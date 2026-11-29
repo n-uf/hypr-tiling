@@ -58,7 +58,9 @@ export interface TilingCommandGates {
 /**
  * The single capability gate a command requires, or `null` when the command is
  * unconditionally available. Used by `isCommandEnabled` to decide whether a
- * dispatch (keyboard or imperative) should run or stay a no-op.
+ * dispatch (keyboard or imperative) should run or stay a no-op. For
+ * `group-tab-cycle` / `group-tab-jump` this is the primary gate only (they also
+ * run on `paneSwitchingEnabled`): use `isCommandEnabled` for the real answer.
  */
 export function commandRequiredCapability(command: TilingCommand): keyof TilingCommandGates | null {
   switch (command.kind) {
