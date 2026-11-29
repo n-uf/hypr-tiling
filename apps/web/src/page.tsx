@@ -70,7 +70,7 @@ import {
 } from "./home-workspaces";
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
-import { ReadSectionLinks, ReadStackMobile } from "./mobile-home/read-stack";
+import { ReadStackMobile } from "./mobile-home/read-stack";
 import { MobileReadBar, MobileTilesBar } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
 import { useIsHydrating } from "./home-first-paint";
@@ -352,7 +352,6 @@ function RepoLink({ skin }: { skin: HomeSkin }): React.ReactElement {
 function HomeTopBar({
   skin,
   onSkinChange,
-  tiles,
   workspaceTabs,
   isMobile,
   mobileMode,
@@ -374,8 +373,6 @@ function HomeTopBar({
   onDragPreviewChange: (next: TilingDragPreview) => void;
   heldLook: TilingHeldLook;
   onHeldLookChange: (next: TilingHeldLook) => void;
-  /** The panes, for Read's section links on a phone. */
-  tiles: ReadonlyArray<TilingTile>;
   workspaceTabs: UseTilingWorkspaceTabsResult;
   isMobile: boolean;
   mobileMode: MobileHomeMode;
@@ -391,8 +388,8 @@ function HomeTopBar({
 
   // Phone (the reset and drag switches stay desktop-only): one thin bar, so the
   // content gets the height. Tiles: the logo, the workspace tabs, a Read button
-  // and the skin glyph (`MobileTilesBar`). Read is a page with no workspaces:
-  // the bar is pinned and holds its section links and a Tiles button instead.
+  // and the skin glyph (`MobileTilesBar`). Read: the same tabs, the bar pinned
+  // over the active workspace's stacked panes, and a Tiles button.
   if (isMobile) {
     return mobileMode === "tiles" ? (
       <MobileTilesBar skin={skin} onSkinChange={onSkinChange} onModeChange={onMobileModeChange}>
@@ -405,7 +402,12 @@ function HomeTopBar({
       </MobileTilesBar>
     ) : (
       <MobileReadBar skin={skin} onSkinChange={onSkinChange} onModeChange={onMobileModeChange}>
-        <ReadSectionLinks tiles={tiles} skin={skin} />
+        <HomeWorkspaceTabStrip
+          skin={skin}
+          tabs={workspaceTabs.tabs}
+          tablistProps={workspaceTabs.tablistProps}
+          phone
+        />
       </MobileReadBar>
     );
   }
@@ -1018,7 +1020,6 @@ export function HomePage({
         <HomeTopBar
           skin={skin}
           onSkinChange={setSkin}
-          tiles={tiles}
           workspaceTabs={workspaceTabs}
           isMobile={isMobile}
           mobileMode={mobileMode}
@@ -1040,12 +1041,21 @@ export function HomePage({
         />
         <div
           className="min-h-0 min-w-0 flex-1"
-          // Read has no workspace tabs, so its page isn't a tab panel.
-          {...(isReadMode ? {} : workspaceTabs.panelProps(workspaceController.set.activeId))}
+          {...workspaceTabs.panelProps(workspaceController.set.activeId)}
         >
           {isReadMode ? (
-            // Phone, Read: the documentation panes as one stacked page.
-            <ReadStackMobile tiles={tiles} skin={skin} />
+            // Phone, Read: the active workspace's panes as one stacked page;
+            // the bar's tabs switch workspaces as in Tiles.
+            <ReadStackMobile
+              tiles={tiles}
+              layout={
+                workspaceController.set.workspaces.find(
+                  (workspace: TilingWorkspace): boolean =>
+                    workspace.id === workspaceController.set.activeId,
+                )?.layout ?? null
+              }
+              skin={skin}
+            />
           ) : (
             // Every other viewport, phones in Tiles included: the one
             // workspace set and renderer. Where a split doesn't fit it folds
