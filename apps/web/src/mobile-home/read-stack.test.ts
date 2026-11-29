@@ -34,6 +34,20 @@ describe("readTileIds", (): void => {
     ]);
   });
 
+  it("Scenarios (it needs the renderer) is never read: its group reads its first other pane", (): void => {
+    const group: TilingLayoutNode = {
+      kind: "group",
+      id: "g",
+      activeMemberId: "scenarios",
+      members: [
+        { kind: "leaf", id: "intro", tileId: "intro" },
+        { kind: "leaf", id: "scenarios", tileId: "scenarios" },
+      ],
+    };
+    expect(readTileIds(group)).toEqual(["intro"]);
+    expect(readTileIds({ kind: "leaf", id: "scenarios", tileId: "scenarios" })).toEqual([]);
+  });
+
   it("an empty workspace reads nothing", (): void => {
     expect(readTileIds(null)).toEqual([]);
   });

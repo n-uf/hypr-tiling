@@ -16,8 +16,16 @@ export function readSectionId(tileId: string): string {
 }
 
 /**
+ * Panes that only work inside the tiling renderer, left out of Read: Scenarios
+ * plays its chords through the renderer's command handle, absent here.
+ */
+const RENDERER_ONLY_TILE_IDS: ReadonlySet<string> = new Set<string>(["scenarios"]);
+
+/**
  * The tiles a layout shows, in reading order: depth first, first side before
- * second. A tab group reads as its active member, the pane it shows.
+ * second. A tab group reads as its active member, the pane it shows (its first
+ * readable member when that one only works in the renderer). Other members of
+ * a group aren't read.
  */
 export function readTileIds(layout: TilingLayoutNode | null): ReadonlyArray<string> {
   if (layout == null) {
@@ -25,9 +33,10 @@ export function readTileIds(layout: TilingLayoutNode | null): ReadonlyArray<stri
   }
   switch (layout.kind) {
     case "leaf":
-      return [layout.tileId];
+      return RENDERER_ONLY_TILE_IDS.has(layout.tileId) ? [] : [layout.tileId];
     case "group": {
-      const active = layout.members.find((member) => member.id === layout.activeMemberId) ?? layout.members[0];
+      const readable = layout.members.filter((member) => !RENDERER_ONLY_TILE_IDS.has(member.tileId));
+      const active = readable.find((member) => member.id === layout.activeMemberId) ?? readable[0];
       return active == null ? [] : [active.tileId];
     }
     case "split":
@@ -64,7 +73,7 @@ export function ReadStackMobile({
             key={tile.id}
             id={readSectionId(tile.id)}
             aria-label={tile.title}
-            className={`min-w-0 ${tokens.readSection} !p-0 overflow-hidden`}
+            className={`min-w-0 ${tokens.readSection}`}
           >
             {/* A thin title strip: which pane this is, and where in the workspace. */}
             <div className={tokens.readSectionTitle}>
@@ -73,7 +82,7 @@ export function ReadStackMobile({
                 {index + 1}/{ordered.length}
               </span>
             </div>
-            <div className="px-4 py-4">{tile.content}</div>
+            <div className={tokens.readSectionBody}>{tile.content}</div>
           </section>
         ),
       )}

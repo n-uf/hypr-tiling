@@ -882,6 +882,20 @@ export function HomePage({
   const [heldLook, onHeldLookChange] = useHomeHeldLook(dragPreview);
   const isMobile: boolean = useIsMobileHomeViewport();
   const isReadMode: boolean = isMobile && mobileMode === "read";
+  // Read scrolls the document: a switch to another workspace starts it at the
+  // top (not at the old page's offset). Entering Read keeps the browser's own
+  // scroll restoration.
+  const readActiveIdRef = React.useRef<string>(workspaceController.set.activeId);
+  React.useLayoutEffect((): void => {
+    const activeId: string = workspaceController.set.activeId;
+    if (readActiveIdRef.current === activeId) {
+      return;
+    }
+    readActiveIdRef.current = activeId;
+    if (isReadMode) {
+      window.scrollTo(0, 0);
+    }
+  }, [isReadMode, workspaceController.set.activeId]);
   // A server render can't measure the screen, so it can't fold: the phone copy
   // would paint the desktop columns squeezed to the phone's width until the
   // script loads. Instead it ships with the focused pane maximized (a whole,
