@@ -146,7 +146,13 @@ const LAYOUT_CONFIG: TilingLayoutConfig = {
 
 // The phone home (`useIsMobileHomeViewport`): the same rule with 6px gaps, so
 // a rail and the pane beside it, or two stacked panes, lose little to gutters.
-const PHONE_LAYOUT_CONFIG: TilingLayoutConfig = { ...LAYOUT_CONFIG, gapPx: 6 };
+// Side by side a pane needs 240px before it stays open: with 6px gaps two
+// 180px columns would fit a 390px phone, too narrow to read.
+const PHONE_LAYOUT_CONFIG: TilingLayoutConfig = {
+  ...LAYOUT_CONFIG,
+  gapPx: 6,
+  fold: { minPanePx: { width: 240, height: MIN_PANE_PX }, spineSizePx: 20 },
+};
 
 const HOME_HEAL_OPTIONS: HomeLayoutHealOptions = {
   knownTileIds: [
