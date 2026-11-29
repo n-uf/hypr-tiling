@@ -122,23 +122,36 @@ interface MobileBarProps {
   children: React.ReactNode;
 }
 
-// The phone's one thin bar (30px), in both modes, so the content gets the
-// height: the logo, `children`, a button to the other mode and the skin menu as
-// a glyph.
-function MobileBar({
+const OTHER_MODE: Record<MobileHomeMode, { mode: MobileHomeMode; label: string; title: string }> = {
+  tiles: { mode: "read", label: "Read", title: "Read every pane as one page" },
+  read: { mode: "tiles", label: "Tiles", title: "Show the panes as tiles" },
+};
+
+/**
+ * The phone's one thin bar (30px), the same component and the same box in both
+ * modes, so the content gets the height: the logo, the workspace tabs
+ * (`children`), a button to the other mode and the skin menu as a glyph. Read
+ * scrolls the page, so there it is pinned on the skin's backdrop; neither
+ * changes its size.
+ */
+export function MobileBar({
   skin,
   onSkinChange,
   onModeChange,
   children,
-  otherMode,
-  className,
+  mode,
 }: MobileBarProps & {
-  otherMode: { mode: MobileHomeMode; label: string; title: string };
-  className: string;
+  /** The mode on show; the bar's button switches to the other. */
+  mode: MobileHomeMode;
 }): React.ReactElement {
   const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
+  const otherMode = OTHER_MODE[mode];
   return (
-    <div className={className}>
+    <div
+      className={`z-30 flex h-[30px] shrink-0 items-stretch gap-0.5 ${
+        mode === "read" ? `sticky top-0 ${tokens.barBackdrop}` : "relative"
+      }`}
+    >
       <span className="flex shrink-0 items-center px-0.5">
         {/* The mosaic mark in the skin's accent: one tall tile, two stacked at falling strength. */}
         <svg role="img" aria-label="hypr tiling" width={20} height={20} viewBox="0 0 20 20" className="block">
@@ -161,29 +174,3 @@ function MobileBar({
   );
 }
 
-/** Tiles: the bar holds the workspace tabs and a Read button. */
-export function MobileTilesBar(props: MobileBarProps): React.ReactElement {
-  return (
-    <MobileBar
-      {...props}
-      otherMode={{ mode: "read", label: "Read", title: "Read every pane as one page" }}
-      className="relative z-30 flex h-[30px] shrink-0 items-stretch gap-0.5"
-    />
-  );
-}
-
-/**
- * Read: the same bar, pinned while the page scrolls, holding the workspace
- * tabs and a Tiles button, on the skin's strip backdrop.
- */
-export function MobileReadBar(props: MobileBarProps): React.ReactElement {
-  const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[props.skin];
-  return (
-    <MobileBar
-      {...props}
-      otherMode={{ mode: "tiles", label: "Tiles", title: "Show the panes as tiles" }}
-      // top-0: pinned flush, so no strip of the page shows above it.
-      className={`sticky top-0 ${tokens.topStrip} !h-[30px] !items-stretch !gap-0.5 !px-0.5 !py-0`}
-    />
-  );
-}
