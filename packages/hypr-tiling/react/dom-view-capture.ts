@@ -123,7 +123,8 @@ export function liveCanvases(root: HTMLElement): HTMLCanvasElement[] {
   const all: NodeListOf<HTMLCanvasElement> = root.querySelectorAll("canvas");
   const live: HTMLCanvasElement[] = [];
   for (let i: number = 0; i < all.length; i += 1) {
-    if (all[i].closest(`[${WORKSPACE_TRANSITION_LAYER_ATTR}]`) == null) {
+    // Same exclusions as `removeTransitionLayers`, so source and clone counts match.
+    if (all[i].closest(`[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}]`) == null) {
       live.push(all[i]);
     }
   }
