@@ -986,11 +986,12 @@ export function HomePage({
         // viewport-sized app whose panes scroll inside themselves. It is
         // sized to the visible viewport (dvh): on phones 100vh is the height
         // with the browser's toolbars hidden, so the bottom of the app sat
-        // under them and the page scrolled. h-screen stays as the fallback
-        // (Tailwind emits h-dvh after it; browsers without dvh drop it).
+        // under them and the page scrolled. h-screen stays as the fallback;
+        // the supports variant is emitted after the base utilities, so dvh
+        // wins where the browser has it (plain h-dvh is emitted first).
         isReadMode
           ? "min-h-screen"
-          : "h-screen h-dvh max-h-screen max-h-dvh min-h-0 overflow-hidden"
+          : "h-screen supports-[height:100dvh]:h-dvh max-h-screen supports-[height:100dvh]:max-h-dvh min-h-0 overflow-hidden"
       } ${
         isMobile ? "gap-1.5 p-1.5" : "gap-2 p-3"
       } ${
