@@ -649,13 +649,23 @@ export function HomePage({
   // (iOS paints it from `theme-color` and the root background) is the skin's
   // page colour, and `color-scheme` makes the status text dark on the light
   // skins. The template ships Mosaic's dark values for the first paint.
-  React.useEffect((): void => {
+  React.useEffect((): (() => void) => {
     const background: string = String(SKIN_PAGE_BACKGROUND[skin].backgroundColor);
     const scheme: string = skin === "mosaic" ? "dark" : "light";
+    const themeColor: Element | null = document.querySelector('meta[name="theme-color"]');
+    const templateThemeColor: string | null = themeColor?.getAttribute("content") ?? null;
     document.documentElement.style.backgroundColor = background;
     document.body.style.backgroundColor = background;
     document.documentElement.style.colorScheme = scheme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
+    themeColor?.setAttribute("content", background);
+    // Back to the template's values when the skin changes or the home goes
+    // (a client-side move to /docs must not keep the home's colours).
+    return (): void => {
+      document.documentElement.style.backgroundColor = "";
+      document.body.style.backgroundColor = "";
+      document.documentElement.style.colorScheme = "";
+      if (templateThemeColor != null) themeColor?.setAttribute("content", templateThemeColor);
+    };
   }, [skin]);
   const [inspectorEvent, setInspectorEvent] =
     React.useState<HomeInspectorEvent | null>(null);
@@ -909,8 +919,9 @@ export function HomePage({
     };
   }, [isReadMode]);
   // Read scrolls the document: a switch to another workspace starts it at the
-  // top (not at the old page's offset). Entering Read keeps the browser's own
-  // scroll restoration.
+  // top (not at the old page's offset). Entering Read from a reload keeps the
+  // browser's own scroll restoration; from Tiles it starts at the top (Tiles
+  // pins the page, which drops its offset).
   const readActiveIndex: number = workspaceController.set.workspaces.findIndex(
     (workspace: TilingWorkspace): boolean => workspace.id === workspaceController.set.activeId,
   );
