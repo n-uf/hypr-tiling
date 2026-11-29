@@ -429,14 +429,17 @@ describe("drag-into-group drop intent", (): void => {
 });
 
 describe("group commands + keybindings (Phase 2 surface)", (): void => {
-  it("gates every grouping command behind the grouping capability", (): void => {
+  it("gates every command that forms or breaks a group behind the grouping capability", (): void => {
     expect(commandRequiredCapability({ kind: "group-leaves", leafIds: ["a", "b"] })).toBe("groupingEnabled");
     expect(commandRequiredCapability({ kind: "toggle-group" })).toBe("groupingEnabled");
     expect(commandRequiredCapability({ kind: "ungroup" })).toBe("groupingEnabled");
     expect(commandRequiredCapability({ kind: "add-to-group", groupId: "g", sourceLeafId: "a" })).toBe("groupingEnabled");
     expect(commandRequiredCapability({ kind: "remove-from-group", groupId: "g", memberId: "a" })).toBe("groupingEnabled");
-    expect(commandRequiredCapability({ kind: "group-tab-cycle", direction: "next" })).toBe("groupingEnabled");
-    expect(commandRequiredCapability({ kind: "group-tab-jump", memberNumber: 2 })).toBe("groupingEnabled");
+  });
+
+  it("switching between a group's tabs is pane switching: it keeps working with grouping off", (): void => {
+    expect(commandRequiredCapability({ kind: "group-tab-cycle", direction: "next" })).toBe("paneSwitchingEnabled");
+    expect(commandRequiredCapability({ kind: "group-tab-jump", memberNumber: 2 })).toBe("paneSwitchingEnabled");
   });
 
   it("bridges the grouping keyboard actions to their commands", (): void => {
