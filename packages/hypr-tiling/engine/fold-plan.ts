@@ -49,10 +49,25 @@ export interface TilingFold {
   spineEdge: TilingFoldEdge;
   /** The split's box */
   rect: TilingRect;
-  /** The spine's box, on {@link TilingFold.spineEdge}, `spineSizePx` thick across the split's axis */
+  /**
+   * The spine's box: its part of the rail ({@link TilingFold.railRect}), which is the whole rail when the rail holds
+   * this fold alone, else one segment of it along the rail's length
+   */
   spineRect: TilingRect;
-  /** The open side's box: the split's box less the spine and the split's gap */
+  /**
+   * The open side's box: the split's box less the rail and the split's gap; a fold whose spine joined an enclosing
+   * fold's rail gives up nothing, so its open side is the split's whole box
+   */
   openRect: TilingRect;
+  /**
+   * The fold heading the rail this spine is drawn in: its own split id, or that of the enclosing fold on the same
+   * edge whose rail it joined. Nested folds on one edge share one rail: a fold whose box starts where an enclosing
+   * fold's open side starts on that edge, and spans the same length along it, adds a segment to that fold's rail
+   * instead of a spine and gap of its own.
+   */
+  railSplitId: string;
+  /** The whole rail's box, on {@link TilingFold.spineEdge}, `spineSizePx` thick across the split's axis */
+  railRect: TilingRect;
   /** The leaves the spine stands for, one per pane (a group: its active member), in reading order */
   leafIds: ReadonlyArray<string>;
   /**
@@ -234,6 +249,75 @@ function foldBoxes(rect: TilingRect, axis: TilingSplitAxis, spineEdge: TilingFol
 
 const NO_FOLDS: ReadonlyArray<string> = [];
 
+/** Px between two segments of one rail. */
+export const TILING_FOLD_RAIL_SEGMENT_GAP_PX: number = 2;
+
+/** A rail open on one edge: the fold heading it, its box, and where the open side next to it starts. */
+interface OpenRail {
+  splitId: string;
+  rect: TilingRect;
+  /** The open side's edge next to the rail: an x for a left or right rail, a y for a top or bottom one */
+  boundaryPx: number;
+}
+
+type OpenRails = Readonly<Partial<Record<TilingFoldEdge, OpenRail>>>;
+
+const NO_RAILS: OpenRails = {};
+
+const nearPx = (a: number, b: number): boolean => Math.abs(a - b) <= 0.5;
+
+/** Whether a fold in `rect` with its spine on `edge` sits right against `rail`, along its whole length. */
+function joinsRail(rail: OpenRail, rect: TilingRect, edge: TilingFoldEdge): boolean {
+  switch (edge) {
+    case "left":
+      return nearPx(rect.x, rail.boundaryPx) && nearPx(rect.y, rail.rect.y) && nearPx(rect.height, rail.rect.height);
+    case "right":
+      return nearPx(rect.x + rect.width, rail.boundaryPx) && nearPx(rect.y, rail.rect.y) && nearPx(rect.height, rail.rect.height);
+    case "top":
+      return nearPx(rect.y, rail.boundaryPx) && nearPx(rect.x, rail.rect.x) && nearPx(rect.width, rail.rect.width);
+    case "bottom":
+      return nearPx(rect.y + rect.height, rail.boundaryPx) && nearPx(rect.x, rail.rect.x) && nearPx(rect.width, rail.rect.width);
+  }
+}
+
+/** Where the open side next to a rail on `edge` starts, given that side's box. */
+function railBoundaryPx(openRect: TilingRect, edge: TilingFoldEdge): number {
+  switch (edge) {
+    case "left":
+      return openRect.x;
+    case "right":
+      return openRect.x + openRect.width;
+    case "top":
+      return openRect.y;
+    case "bottom":
+      return openRect.y + openRect.height;
+  }
+}
+
+/**
+ * The rail's segments, one per fold on it (outermost first, from the rail's top or left end), each as long as its
+ * share of the rail by the panes it stands for, with {@link TILING_FOLD_RAIL_SEGMENT_GAP_PX} between two.
+ */
+function railSegments(railRect: TilingRect, axis: TilingSplitAxis, weights: ReadonlyArray<number>): Array<TilingRect> {
+  const along: boolean = axis === "horizontal"; // a side-by-side fold's rail runs top to bottom
+  const lengthPx: number = along ? railRect.height : railRect.width;
+  const gapPx: number = weights.length > 1 ? Math.min(TILING_FOLD_RAIL_SEGMENT_GAP_PX, lengthPx / (weights.length * 4)) : 0;
+  const totalWeight: number = weights.reduce((sum: number, weight: number): number => sum + weight, 0);
+  const freePx: number = Math.max(0, lengthPx - gapPx * (weights.length - 1));
+  const segments: Array<TilingRect> = [];
+  let offsetPx: number = 0;
+  weights.forEach((weight: number, index: number): void => {
+    const segmentPx: number = index === weights.length - 1 ? Math.max(0, lengthPx - offsetPx) : (freePx * weight) / totalWeight;
+    segments.push(
+      along
+        ? { x: railRect.x, y: railRect.y + offsetPx, width: railRect.width, height: segmentPx }
+        : { x: railRect.x + offsetPx, y: railRect.y, width: segmentPx, height: railRect.height },
+    );
+    offsetPx += segmentPx + gapPx;
+  });
+  return segments;
+}
+
 /**
  * Where every pane of `layout` sits in `container` once the splits that don't fit have folded (see
  * {@link TilingFold}): pure, derived only, never written into the layout.
@@ -248,6 +332,9 @@ const NO_FOLDS: ReadonlyArray<string> = [];
  *   with a child static along it keeps its pins.
  * - The open side is the one holding `focusedLeafId`, else the one holding the first of `recentLeafIds` it holds,
  *   else the first. It is laid out afresh in the split's box less the spine (`spineSizePx`) and the split's gap.
+ * - Nested folds on one edge share one rail: a fold whose box sits right against an enclosing fold's open side on
+ *   that edge, along its whole length, adds a segment to that rail (see {@link TilingFold.railSplitId}) and its open
+ *   side keeps the split's whole box.
  * - A `layoutMode: "master"` split never folds.
  * - Split ids must be unique, as the layout requires; a tree that repeats one is laid out unfolded.
  */
@@ -284,7 +371,7 @@ export function resolveFoldPlan(
     }
   };
 
-  const visit = (node: TilingLayoutNode, geometry: TilingLayoutGeometry, enclosing: ReadonlyArray<string>): void => {
+  const visit = (node: TilingLayoutNode, geometry: TilingLayoutGeometry, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
     if (node.kind !== "split") {
       visitSlot(node, geometry, enclosing);
       return;
@@ -309,8 +396,8 @@ export function resolveFoldPlan(
         kept = resolveLayoutGeometry({ ...node, ratio: judged }, splitGeometry.rect, config);
       }
       splits.set(node.id, kept.splits.get(node.id) ?? splitGeometry);
-      visit(node.first, kept, enclosing);
-      visit(node.second, kept, enclosing);
+      visit(node.first, kept, enclosing, rails);
+      visit(node.second, kept, enclosing, rails);
       return;
     }
 
@@ -319,7 +406,13 @@ export function resolveFoldPlan(
     const spineEdge: TilingFoldEdge =
       node.axis === "horizontal" ? (foldedSide === "first" ? "left" : "right") : foldedSide === "first" ? "top" : "bottom";
     const gapPx: number = Math.max(0, node.gapPx ?? config.gapPx);
-    const { spineRect, openRect } = foldBoxes(splitGeometry.rect, node.axis, spineEdge, spinePx, gapPx);
+    // A fold right against an enclosing fold's rail on the same edge joins that rail: no spine or gap of its own.
+    const rail: OpenRail | undefined = rails[spineEdge];
+    const joined: boolean = rail != null && joinsRail(rail, splitGeometry.rect, spineEdge);
+    const own = joined ? null : foldBoxes(splitGeometry.rect, node.axis, spineEdge, spinePx, gapPx);
+    const openRect: TilingRect = own == null ? { ...splitGeometry.rect } : own.openRect;
+    const railRect: TilingRect = own == null ? { ...(rail as OpenRail).rect } : own.spineRect;
+    const railSplitId: string = own == null ? (rail as OpenRail).splitId : node.id;
     const folded: TilingLayoutNode = node[foldedSide];
     const spineLeafIds: Array<string> = shownLeafIds(folded);
     const target: string | undefined = preferred.find((leafId: string): boolean => spineLeafIds.includes(leafId));
@@ -329,18 +422,40 @@ export function resolveFoldPlan(
       openSide,
       spineEdge,
       rect: { ...splitGeometry.rect },
-      spineRect,
+      spineRect: { ...railRect },
       openRect,
+      railSplitId,
+      railRect,
       leafIds: spineLeafIds,
       targetLeafId: target ?? spineLeafIds[0] ?? null,
       parentSplitId: enclosing.length > 0 ? enclosing[enclosing.length - 1] : null,
     });
     for (const leafId of allLeafIds(folded)) foldedLeafIds.add(leafId);
     const open: TilingLayoutNode = node[openSide];
-    visit(open, resolveLayoutGeometry(open, openRect, config), [...enclosing, node.id]);
+    const openRails: OpenRails =
+      own == null ? rails : { ...rails, [spineEdge]: { splitId: node.id, rect: railRect, boundaryPx: railBoundaryPx(openRect, spineEdge) } };
+    visit(open, resolveLayoutGeometry(open, openRect, config), [...enclosing, node.id], openRails);
   };
 
-  visit(layout, base, NO_FOLDS);
+  visit(layout, base, NO_FOLDS, NO_RAILS);
+  // A rail holding more than one fold: each fold's spine is its segment of the rail.
+  const railMembers: Map<string, Array<TilingFold>> = new Map<string, Array<TilingFold>>();
+  for (const fold of folds) {
+    const members: Array<TilingFold> | undefined = railMembers.get(fold.railSplitId);
+    if (members == null) railMembers.set(fold.railSplitId, [fold]);
+    else members.push(fold);
+  }
+  for (const members of railMembers.values()) {
+    if (members.length < 2) continue;
+    const segments: Array<TilingRect> = railSegments(
+      members[0].railRect,
+      members[0].axis,
+      members.map((fold: TilingFold): number => Math.max(1, fold.leafIds.length)),
+    );
+    members.forEach((fold: TilingFold, index: number): void => {
+      fold.spineRect = segments[index];
+    });
+  }
   if (folds.length === 0 && fittedRatios.size === 0) {
     return { leaves: base.leaves, splits: base.splits, folds, fittedRatios, leafFolds, foldedLeafIds };
   }

@@ -779,6 +779,8 @@ export interface TilingFold {
     openRect: TilingRect;
     openSide: TilingFoldSide;
     parentSplitId: string | null;
+    railRect: TilingRect;
+    railSplitId: string;
     rect: TilingRect;
     spineEdge: TilingFoldEdge;
     spineRect: TilingRect;
