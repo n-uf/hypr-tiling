@@ -51,7 +51,8 @@ export interface TilingFold {
   rect: TilingRect;
   /**
    * The spine's box: its part of the rail ({@link TilingFold.railRect}), which is the whole rail when the rail holds
-   * this fold alone, else one segment of it along the rail's length
+   * this fold alone, else its share along the rail's length (weighted by its `leafIds`). The React renderer draws
+   * it as one segment per pane in `leafIds`.
    */
   spineRect: TilingRect;
   /**

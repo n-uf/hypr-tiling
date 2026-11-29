@@ -9022,7 +9022,8 @@ const TilingRendererComponent = React.forwardRef<
           const leaf: TilingLeafNode | null = findLeafById(node, leafId);
           const tile: TilingTile | undefined =
             leaf == null ? undefined : resolveTile(tiles, leaf.tileId);
-          return tile?.title ?? leafId;
+          // A segment's only name: an empty title falls back to the id.
+          return tile?.title || leafId;
         });
       // The folds whose spines this split's rail holds (itself first), or
       // null when this fold's spine joined an enclosing fold's rail.
