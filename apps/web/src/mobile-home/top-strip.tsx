@@ -165,7 +165,8 @@ export function MobileBar({
         type="button"
         title={otherMode.title}
         onClick={(): void => onModeChange(otherMode.mode)}
-        className={barButtonClass(tokens)}
+        // One width for "Read" and "Tiles", so the tabs don't shift between modes.
+        className={`${barButtonClass(tokens)} !w-[3.25rem] justify-center`}
       >
         {otherMode.label}
       </button>
