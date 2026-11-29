@@ -59,18 +59,19 @@ const WORKSPACE_TAB_CHROME: Record<HomeSkin, WorkspaceTabChrome> = {
   },
 };
 
-// The phone row (Tiles mode): the rail spans the width and the three tabs share
-// it, each at least 32px tall with 12px text. Only the layout differs from the
-// desktop rail; the colours are the skin's own.
-const PHONE_RAIL: string = "relative flex w-full min-w-0 items-stretch gap-1";
+// The phone bar (Tiles mode): the rail takes what the bar leaves beside the
+// Read and skin buttons, and the three tabs share it at the bar's height with
+// 11px text and no index digit, so the panes below get the height. Only the
+// layout differs from the desktop rail; the colours are the skin's own.
+const PHONE_RAIL: string = "relative flex min-w-0 flex-1 items-stretch gap-1";
 
 const PHONE_TAB_BASE: Record<HomeSkin, string> = {
   mosaic:
-    "relative flex min-h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border px-1.5 font-mono text-[12px] uppercase tracking-[0.08em] outline-none transition-colors",
+    "relative flex min-w-0 flex-1 items-center justify-center rounded-[4px] border px-1 font-mono text-[11px] uppercase tracking-[0.04em] outline-none transition-colors",
   editorial:
-    "relative flex min-h-8 min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-1.5 font-mono text-[12px] uppercase tracking-[0.08em] outline-none transition-colors",
+    "relative flex min-w-0 flex-1 items-center justify-center border-b-2 px-1 font-mono text-[11px] uppercase tracking-[0.04em] outline-none transition-colors",
   canvas:
-    "relative flex min-h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border px-1.5 font-mono text-[12px] uppercase tracking-[0.08em] outline-none transition-colors",
+    "relative flex min-w-0 flex-1 items-center justify-center rounded-[4px] border px-1 font-mono text-[11px] uppercase tracking-[0.04em] outline-none transition-colors",
 };
 
 function composeClassName(
@@ -116,7 +117,7 @@ export function HomeWorkspaceTabStrip({
   skin: HomeSkin;
   tabs: ReadonlyArray<TilingWorkspaceTab>;
   tablistProps: TilingWorkspaceTablistElementProps;
-  /** The phone row: full width, equal tabs, no version on the Changelog tab. */
+  /** The phone bar: equal tabs filling the bar beside its buttons, no index digit or version. */
   phone?: boolean;
 }): React.ReactElement {
   const tokens: WorkspaceTabChrome = WORKSPACE_TAB_CHROME[skin];
@@ -146,9 +147,11 @@ export function HomeWorkspaceTabStrip({
               stateClass,
             )}
           >
-            <span aria-hidden className={tokens.tabIndex}>
-              {index + 1}
-            </span>
+            {phone ? null : (
+              <span aria-hidden className={tokens.tabIndex}>
+                {index + 1}
+              </span>
+            )}
             <span className="truncate">
               {!phone && tab.workspace.id === HOME_WORKSPACE_ID_CHANGELOG
                 ? `${tab.workspace.name} \u00b7 ${LIBRARY_VERSION}`
