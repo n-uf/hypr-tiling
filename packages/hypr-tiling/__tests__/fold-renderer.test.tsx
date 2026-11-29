@@ -186,6 +186,13 @@ describe("folding in the renderer", () => {
     expect(segments.map((segment) => segment.getAttribute("data-hpt-fold-spine"))).toEqual(["home-root", "home-features-rest", "home-install-uses"]);
     expect(segments.map((segment) => segment.getAttribute("aria-label"))).toEqual(["Show hypr-tiling, SEO + LLM", "Show Features", "Show Install"]);
     expect(segments.map((segment) => segment.style.flexGrow)).toEqual(["2", "1", "1"]);
+    // a label is never cut: the segment keeps its content's minimum size, runs
+    // vertically on a side rail, and its label isn't clipped
+    for (const segment of segments) {
+      expect(segment.className).not.toMatch(/\b(min-h-0|min-w-0|overflow-hidden)\b/);
+      expect(segment.style.writingMode).toBe("vertical-rl");
+      expect(segment.querySelector("span")?.className).toMatch(/!overflow-visible/);
+    }
     // the joined folds draw no rail or gap of their own
     expect(container.querySelectorAll("[data-hpt-fold-rail-joined]")).toHaveLength(2);
     // a segment opens its own fold's side: Features, two folds out
