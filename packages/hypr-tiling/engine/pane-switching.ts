@@ -288,8 +288,9 @@ export function matchKeymapAction(
     return { kind: "adjust-master-ratio", delta: -0.05 };
   }
   // Grouping / tabbed-stacking chords. Matched
-  // unconditionally; the `groupingEnabled` capability gate is applied at dispatch
-  // (`isCommandEnabled`), so a disabled grouping capability stays browser-graceful.
+  // unconditionally; the capability gate is applied at dispatch
+  // (`isCommandEnabled`: grouping, or for the group-tab chords grouping OR pane
+  // switching), so a disabled capability stays browser-graceful.
   if (matchKeyChord(event, keymap.toggleGroup)) {
     return { kind: "toggle-group" };
   }

@@ -1198,7 +1198,7 @@ export interface TilingGroupingCapability {
    * drag-out-of-group are disabled, and the strip's eject / ungroup controls
    * are hidden. An existing group still renders per `showGroupTabStrip`, and
    * its tabs still switch its panes: `group-tab-cycle` and `group-tab-jump`
-   * are pane switching (gated by `paneSwitching`), not grouping.
+   * work while grouping OR `paneSwitching` is on (off only with both off).
    */
   enable?: boolean;
   /**

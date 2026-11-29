@@ -857,6 +857,9 @@ from `onMoveLeaf`.
 ## Tab groups
 
 `grouping.enable` (default on) lets a drag merge panes into a stacked group.
+With it off nothing forms or breaks a group (no merge, eject, ungroup or
+dragging a tab out), but an existing group's tabs still switch its panes
+while `paneSwitching` is on.
 The built-in strip is the canonical chrome: with `grouping.showGroupTabStrip`
 left at its default `true`, a group of two or more members paints a tab row
 (`role="tablist"`) above the pane header. Tabs are content-width and
