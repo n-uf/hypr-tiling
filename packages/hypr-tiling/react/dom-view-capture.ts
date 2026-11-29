@@ -50,6 +50,13 @@ export const WORKSPACE_TRANSITION_LAYER_ATTR: "data-hpt-workspace-transition-lay
   "data-hpt-workspace-transition-layer";
 
 /**
+ * A fold flip's outgoing clone while it slides (`fold-flip-capture.tsx`).
+ * Removed from a clone too: a capture mid-slide would otherwise freeze it as
+ * a ghost (a cloned node doesn't carry its animation).
+ */
+export const FOLD_FLIP_CLONE_ATTR: "data-hpt-fold-flip-clone" = "data-hpt-fold-flip-clone";
+
+/**
  * Marker written onto the captured clone root so tests and the stage can
  * find it. Not a hit-test attribute.
  */
@@ -100,7 +107,7 @@ export function stripCloneIdentity(root: HTMLElement): void {
  */
 export function removeTransitionLayers(root: HTMLElement): void {
   const layers: NodeListOf<Element> = root.querySelectorAll(
-    `[${WORKSPACE_TRANSITION_LAYER_ATTR}]`,
+    `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}]`,
   );
   for (let i: number = 0; i < layers.length; i += 1) {
     layers[i].remove();
