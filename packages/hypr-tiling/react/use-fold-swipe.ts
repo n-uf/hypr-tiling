@@ -79,12 +79,28 @@ export function useFoldSwipe(params: {
       }
       const { element } = claimed;
       const followed: string = element.style.transform;
-      element.style.transform = "";
       const splitId: string | null = element.getAttribute(FOLD_SPLIT_ATTRIBUTE);
       if (flip && splitId != null) {
+        // The follow stays on: the flip slide (`FoldFlipCapture`) captures
+        // the pane where the finger left it and clears it. Should the fold
+        // not turn, slide it back once the update had its chance.
         latestRef.current.onFlip(splitId);
+        const settleIfStuck = (): void => {
+          if (element.style.transform !== followed) return;
+          element.style.transform = "";
+          if (followed !== "" && !readReducedMotion() && typeof element.animate === "function") {
+            element.animate([{ transform: followed }, { transform: "none" }], {
+              duration: FOLD_SWIPE_RETURN_MS,
+              easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+            });
+          }
+        };
+        requestAnimationFrame((): void => {
+          requestAnimationFrame(settleIfStuck);
+        });
         return;
       }
+      element.style.transform = "";
       if (followed !== "" && !readReducedMotion() && typeof element.animate === "function") {
         element.animate([{ transform: followed }, { transform: "none" }], {
           duration: FOLD_SWIPE_RETURN_MS,
