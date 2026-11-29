@@ -51,6 +51,10 @@ interface TrackedSwipe {
   readonly originY: number;
   /** "none": the gesture belongs to something else (a sideways-scrolling block) */
   axis: "x" | "y" | "none" | null;
+  /** Which way the swipe locked: -1 toward the next workspace, 1 toward the previous */
+  lockSign: number;
+  /** Whether a block under the finger could still scroll sideways, each way, when the touch began */
+  readonly blockScrolls: { readonly next: boolean; readonly prev: boolean };
   dx: number;
   lastX: number;
   lastTs: number;
@@ -168,6 +172,12 @@ export function useReadWorkspaceSwipe(params: {
       swipe = {
         id: touch.identifier,
         target: event.target,
+        lockSign: 0,
+        // Read before the browser scrolls the block (it starts within ~10px).
+        blockScrolls: {
+          next: scrollsSidewaysWithin(event.target, element, -1),
+          prev: scrollsSidewaysWithin(event.target, element, 1),
+        },
         originX: touch.clientX,
         originY: touch.clientY,
         axis: null,
@@ -189,8 +199,10 @@ export function useReadWorkspaceSwipe(params: {
         if (Math.abs(rawDy) >= config.thresholdPx && Math.abs(rawDy) > Math.abs(rawDx)) {
           tracked.axis = "y";
         } else if (Math.abs(rawDx) >= config.thresholdPx && Math.abs(rawDx) > Math.abs(rawDy)) {
-          // A wide block that can still scroll this way keeps the swipe.
-          tracked.axis = scrollsSidewaysWithin(tracked.target, element, rawDx) ? "none" : "x";
+          // A wide block that could still scroll this way keeps the swipe.
+          const blocked: boolean = rawDx < 0 ? tracked.blockScrolls.next : tracked.blockScrolls.prev;
+          tracked.axis = blocked ? "none" : "x";
+          tracked.lockSign = Math.sign(rawDx);
         } else {
           return;
         }
@@ -203,10 +215,12 @@ export function useReadWorkspaceSwipe(params: {
       tracked.lastX = touch.clientX;
       tracked.lastTs = event.timeStamp;
       const { hasPrev, hasNext } = latest.current;
-      const towardNext: boolean = rawDx < 0;
+      // Measured from where the swipe locked (on the side it locked), so the
+      // page doesn't jump the threshold and moves continuously if the finger
+      // turns back.
+      const travel: number = rawDx - tracked.lockSign * config.thresholdPx;
+      const towardNext: boolean = travel < 0;
       const open: boolean = towardNext ? hasNext : hasPrev;
-      // Measured from where the swipe locked, so the page doesn't jump the threshold.
-      const travel: number = rawDx - Math.sign(rawDx) * config.thresholdPx;
       tracked.dx = open ? travel : travel * RUBBER_BAND;
       follow(tracked.dx);
     };
@@ -225,7 +239,7 @@ export function useReadWorkspaceSwipe(params: {
       const velocity: number = event.timeStamp - tracked.lastTs > FLICK_MAX_IDLE_MS ? 0 : tracked.velocityPxMs;
       const towardTarget: number = direction === "next" ? -velocity : velocity;
       const commits: boolean =
-        open && event.type === "touchend" &&
+        open && tracked.dx !== 0 && event.type === "touchend" &&
         (progress >= config.commitFraction || towardTarget >= config.commitVelocityPxMs);
       if (commits) {
         commit(direction, tracked.dx);
