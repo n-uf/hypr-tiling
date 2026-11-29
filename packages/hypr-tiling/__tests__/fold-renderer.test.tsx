@@ -291,7 +291,11 @@ describe("folding in the renderer", () => {
   it("with focus selection off a spine can't open anything: it is disabled", async () => {
     const { container } = renderHome(SITE_FOLD, [], {}, { focus: false });
     await act(async (): Promise<void> => undefined);
-    expect(spine(container, "home-root")?.disabled).toBe(true);
+    const segments = [...container.querySelectorAll<HTMLButtonElement>("[data-hpt-fold-spine]")];
+    expect(segments.length).toBeGreaterThan(1);
+    for (const segment of segments) {
+      expect(segment.disabled).toBe(true);
+    }
   });
 
   it("folding off: no spine at a phone width (the old layout, unchanged)", async () => {
