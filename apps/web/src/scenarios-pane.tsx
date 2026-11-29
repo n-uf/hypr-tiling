@@ -3,8 +3,7 @@ import { CanvasHeading, CanvasLead } from "./content-canvas";
 import { EditorialHeading, EditorialLead } from "./content-editorial";
 import { SectionHeading, SectionLead } from "./docs";
 import {
-  HOME_SCENARIOS,
-  homeScenarioById,
+  homeScenariosFor,
   runHomeScenario,
   scenarioRunDisabled,
   scenarioStepDelayMs,
@@ -83,6 +82,8 @@ export function ScenariosPane({
   const [finalLine, setFinalLine] = React.useState<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const hostRef = React.useRef<ScenarioHost>(host);
+  // Only what this host can really do (no grouping scenario or steps on phones).
+  const scenarios: ReadonlyArray<HomeScenario> = homeScenariosFor(host.groupingEnabled);
   hostRef.current = host;
 
   React.useEffect((): (() => void) => {
@@ -98,7 +99,12 @@ export function ScenariosPane({
     abortRef.current?.abort();
     const controller: AbortController = new AbortController();
     abortRef.current = controller;
-    const scenario: HomeScenario = homeScenarioById(id);
+    const scenario: HomeScenario | undefined = scenarios.find(
+      (candidate: HomeScenario): boolean => candidate.id === id,
+    );
+    if (scenario == null) {
+      return;
+    }
     setRunningId(id);
     setLines([]);
     setFinalLine(null);
@@ -139,7 +145,7 @@ export function ScenariosPane({
     <div className="flex flex-col gap-4">
       <Heading skin={skin}>Scenarios</Heading>
       <ul className="flex flex-col gap-3">
-        {HOME_SCENARIOS.map(
+        {scenarios.map(
           (scenario: HomeScenario): React.ReactElement => {
             const disabled: boolean = scenarioRunDisabled(
               scenario.id,
