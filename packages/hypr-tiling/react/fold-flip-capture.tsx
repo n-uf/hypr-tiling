@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { TilingFold, TilingFoldPlan, TilingFoldSide } from "../engine/fold-plan";
-import { captureViewClone } from "./dom-view-capture";
+import { captureViewClone, FOLD_FLIP_CLONE_ATTR } from "./dom-view-capture";
 
 /**
  * The fold flip, drawn like a workspace switch: when a fold's open side changes (a tapped segment, a swipe, a focus
@@ -21,10 +21,58 @@ export const FOLD_FLIP_SLIDE_MS: number = 300;
 const FOLD_FLIP_MIN_SLIDE_MS: number = 140;
 export const FOLD_FLIP_SLIDE_EASING: string = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
-/** Marks the outgoing clone while it slides (tests, and so a later capture skips it). */
-export const FOLD_FLIP_CLONE_ATTRIBUTE: "data-hpt-fold-flip-clone" = "data-hpt-fold-flip-clone";
-
 const OPEN_SIDE_SELECTOR: string = ':scope > [data-hpt-fold-side="open"]';
+
+/** The fold attributes a clone must not carry (the swipe and focus code look them up). */
+const FOLD_DATA_ATTRIBUTES: ReadonlyArray<string> = [
+  "data-hpt-fold-side",
+  "data-hpt-fold-flip",
+  "data-hpt-fold-split",
+  "data-hpt-fold-spine",
+  "data-hpt-fold-spine-leaf",
+  "data-hpt-fold-rail",
+  "data-hpt-folded",
+];
+
+/** Ends a clone's slide at once: removes it and gives its section its styles back. */
+const settleClone: WeakMap<HTMLElement, () => void> = new WeakMap<HTMLElement, () => void>();
+
+/** A section's own inline overflow / position while one or more clones slide in it. */
+const heldSections: WeakMap<HTMLElement, { count: number; overflow: string; position: string }> = new WeakMap();
+
+function holdSection(section: HTMLElement): void {
+  const held = heldSections.get(section);
+  if (held != null) {
+    held.count += 1;
+    return;
+  }
+  heldSections.set(section, { count: 1, overflow: section.style.overflow, position: section.style.position });
+  section.style.overflow = "hidden";
+  if (getComputedStyle(section).position === "static") section.style.position = "relative";
+}
+
+function releaseSection(section: HTMLElement): void {
+  const held = heldSections.get(section);
+  if (held == null) return;
+  held.count -= 1;
+  if (held.count > 0) return;
+  heldSections.delete(section);
+  section.style.overflow = held.overflow;
+  section.style.position = held.position;
+}
+
+/** Ends every slide still running inside `root` (a flip on top of a flip starts from what is really there). */
+function settleClonesWithin(root: HTMLElement): void {
+  for (const clone of root.querySelectorAll<HTMLElement>(`[${FOLD_FLIP_CLONE_ATTR}]`)) {
+    settleClone.get(clone)?.();
+  }
+}
+
+function stripFoldAttributes(root: HTMLElement): void {
+  for (const element of [root, ...root.querySelectorAll<HTMLElement>("*")]) {
+    for (const name of FOLD_DATA_ATTRIBUTES) element.removeAttribute(name);
+  }
+}
 
 interface FoldFlipCaptureProps {
   readonly plan: TilingFoldPlan | null;
@@ -47,8 +95,8 @@ interface CapturedFlip {
   readonly height: number;
   /** How far a swipe had already moved it along the fold's axis (px), 0 for a tap */
   readonly followPx: number;
-  /** Scroll offsets inside the outgoing side, in document order, to restore on the clone */
-  readonly scrolls: ReadonlyArray<readonly [number, number]>;
+  /** Scroll offsets (top, left) inside the outgoing side, by document-order index, to restore on the clone */
+  readonly scrolls: ReadonlyArray<readonly [number, number, number]>;
 }
 
 function openSides(plan: TilingFoldPlan | null): Map<string, TilingFoldSide> {
@@ -89,21 +137,26 @@ function followOffsetPx(element: HTMLElement): number {
   return match == null ? 0 : Number(match[1]);
 }
 
-function scrollOffsets(root: HTMLElement): Array<readonly [number, number]> {
-  const offsets: Array<readonly [number, number]> = [];
+function scrollOffsets(root: HTMLElement): Array<readonly [number, number, number]> {
+  const offsets: Array<readonly [number, number, number]> = [];
   const all: HTMLElement[] = [root, ...root.querySelectorAll<HTMLElement>("*")];
   all.forEach((element: HTMLElement, index: number): void => {
-    if (element.scrollTop !== 0 || element.scrollLeft !== 0) offsets.push([index, element.scrollTop]);
+    if (element.scrollTop !== 0 || element.scrollLeft !== 0) {
+      offsets.push([index, element.scrollTop, element.scrollLeft]);
+    }
   });
   return offsets;
 }
 
-function restoreScrollOffsets(root: HTMLElement, offsets: ReadonlyArray<readonly [number, number]>): void {
+function restoreScrollOffsets(root: HTMLElement, offsets: ReadonlyArray<readonly [number, number, number]>): void {
   if (offsets.length === 0) return;
   const all: HTMLElement[] = [root, ...root.querySelectorAll<HTMLElement>("*")];
-  for (const [index, top] of offsets) {
+  for (const [index, top, left] of offsets) {
     const element: HTMLElement | undefined = all[index];
-    if (element != null) element.scrollTop = top;
+    if (element != null) {
+      element.scrollTop = top;
+      element.scrollLeft = left;
+    }
   }
 }
 
@@ -115,12 +168,15 @@ export class FoldFlipCapture extends React.Component<FoldFlipCaptureProps> {
       const section: HTMLElement | undefined = this.props.sectionOf(fold.splitId);
       const outgoing: Element | null = section?.querySelector(OPEN_SIDE_SELECTOR) ?? null;
       if (section == null || !(outgoing instanceof HTMLElement) || typeof outgoing.animate !== "function") continue;
+      // A flip on top of a flip: end the slides still running here first.
+      settleClonesWithin(section);
       const box: DOMRect = outgoing.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
       const sectionBox: DOMRect = section.getBoundingClientRect();
       const followPx: number = followOffsetPx(outgoing);
       const horizontal: boolean = fold.axis === "horizontal";
       const clone: HTMLElement = captureViewClone(outgoing).node;
+      stripFoldAttributes(clone);
       captured.push({
         fold,
         section,
@@ -159,7 +215,7 @@ export class FoldFlipCapture extends React.Component<FoldFlipCaptureProps> {
       const duration: number = Math.max(FOLD_FLIP_MIN_SLIDE_MS, FOLD_FLIP_SLIDE_MS * (1 - travelled));
 
       const { clone } = flip;
-      clone.setAttribute(FOLD_FLIP_CLONE_ATTRIBUTE, "");
+      clone.setAttribute(FOLD_FLIP_CLONE_ATTR, "");
       Object.assign(clone.style, {
         position: "absolute",
         left: `${flip.left}px`,
@@ -172,10 +228,9 @@ export class FoldFlipCapture extends React.Component<FoldFlipCaptureProps> {
         display: "flex",
       });
       const section: HTMLElement = flip.section;
-      const restoreOverflow: string = section.style.overflow;
-      const restorePosition: string = section.style.position;
-      section.style.overflow = "hidden";
-      if (getComputedStyle(section).position === "static") section.style.position = "relative";
+      // Clip the slide to the section; its own styles come back when the last
+      // clone sliding in it is gone (two flips may overlap).
+      holdSection(section);
       section.appendChild(clone);
       restoreScrollOffsets(clone, flip.scrolls);
 
@@ -189,11 +244,18 @@ export class FoldFlipCapture extends React.Component<FoldFlipCaptureProps> {
         [{ transform: translateAlong(horizontal, flip.followPx + sign * incomingPx) }, { transform: "none" }],
         { duration, easing: FOLD_FLIP_SLIDE_EASING },
       );
+      let settled: boolean = false;
       const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        settleClone.delete(clone);
         clone.remove();
-        section.style.overflow = restoreOverflow;
-        section.style.position = restorePosition;
+        releaseSection(section);
       };
+      settleClone.set(clone, (): void => {
+        finish();
+        outAnimation.cancel();
+      });
       outAnimation.onfinish = finish;
       outAnimation.oncancel = finish;
     }
