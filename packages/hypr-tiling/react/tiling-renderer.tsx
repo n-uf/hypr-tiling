@@ -9792,8 +9792,10 @@ const TilingRendererComponent = React.forwardRef<
                   }
                 : undefined
             }
+            // Dragging one tab out of its group breaks the group: only with
+            // grouping on. The whole group still drags by its strip.
             onTabPointerDown={
-              isStripDraggable
+              isStripDraggable && isGroupingEnabled
                 ? (event: React.PointerEvent<HTMLElement>, memberId: string): boolean =>
                     beginGroupStripPress(event, groupNode, memberId)
                 : undefined

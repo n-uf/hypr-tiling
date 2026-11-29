@@ -1190,12 +1190,15 @@ export interface ResolvedTilingWorkspacesCapability {
  */
 export interface TilingGroupingCapability {
   /**
-   * Enable grouping. When `true` (default), the grouping commands
-   * (`toggle-group`, `ungroup`, `add-to-group`, `group-tab-cycle`,
-   * `group-tab-jump`, `group-leaves`) and their default keybindings are live,
-   * and drag-onto-a-group's-tab-strip merges into the group. When `false`,
-   * those commands are no-ops and drag-into-group is disabled (an existing
-   * group still renders per this capability's `showGroupTabStrip`).
+   * Enable grouping. When `true` (default), the commands that form or break a
+   * group (`toggle-group`, `ungroup`, `add-to-group`, `remove-from-group`,
+   * `group-leaves`) and their default keybindings are live,
+   * drag-onto-a-group's-tab-strip merges into the group, and a tab drags out
+   * of its group. When `false`, those commands are no-ops, drag-into-group and
+   * drag-out-of-group are disabled, and the strip's eject / ungroup controls
+   * are hidden. An existing group still renders per `showGroupTabStrip`, and
+   * its tabs still switch its panes: `group-tab-cycle` and `group-tab-jump`
+   * are pane switching (gated by `paneSwitching`), not grouping.
    */
   enable?: boolean;
   /**

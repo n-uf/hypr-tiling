@@ -103,9 +103,12 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
     case "ungroup":
     case "add-to-group":
     case "remove-from-group":
+      return "groupingEnabled";
+    // Moving between the tabs of a group that exists is pane switching, not
+    // grouping: with grouping off a group's tabs still switch its panes.
     case "group-tab-cycle":
     case "group-tab-jump":
-      return "groupingEnabled";
+      return "paneSwitchingEnabled";
     case "switch-workspace":
     case "cycle-workspace":
     case "move-leaf-to-workspace":
