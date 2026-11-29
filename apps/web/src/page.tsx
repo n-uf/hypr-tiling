@@ -825,8 +825,11 @@ export function HomePage({
     setSnapshotHeld(false);
   }, [onWorkspaceCommit]);
 
+  const isMobile: boolean = useIsMobileHomeViewport();
   const scenarioHost: ScenarioHost = {
     atDefaults: workspaceController.atDefaults,
+    // Phones don't group (see `interaction.grouping`).
+    groupingEnabled: !isMobile,
     dispatch: (command: TilingCommand): void => {
       commandHandleRef.current?.dispatch(command);
     },
@@ -907,7 +910,6 @@ export function HomePage({
   // How a dragged pane looks while held: the renderer's default
   // ("auto") until the visitor picks another in the top bar.
   const [heldLook, onHeldLookChange] = useHomeHeldLook(dragPreview);
-  const isMobile: boolean = useIsMobileHomeViewport();
   const isReadMode: boolean = isMobile && mobileMode === "read";
   // Tiles (and the desktop) fit the screen and never scroll the page: pin it,
   // so a drag on the page can't bounce it or pull to refresh (index.html).

@@ -26,11 +26,15 @@ export interface ScenarioHost {
   writeBrokenLayout: () => void;
   loadAndHeal: () => ReadonlyArray<string>;
   atDefaults: boolean;
+  /** Whether the renderer groups panes (off on phones): scenarios and steps that group are left out without it. */
+  groupingEnabled: boolean;
 }
 
 export interface HomeScenarioStep {
   readonly label: string;
   readonly run: (host: ScenarioHost) => ReadonlyArray<string>;
+  /** The step forms or breaks a group: skipped where grouping is off. */
+  readonly needsGrouping?: boolean;
 }
 
 export interface HomeScenario {
@@ -39,6 +43,10 @@ export interface HomeScenario {
   readonly description: string;
   readonly steps: ReadonlyArray<HomeScenarioStep>;
   readonly finalLine: string;
+  /** The whole scenario is about grouping: not offered where grouping is off. */
+  readonly needsGrouping?: boolean;
+  /** The description where grouping is off and the grouping steps are left out. */
+  readonly descriptionWithoutGrouping?: string;
 }
 
 export interface HomeScenarioRunOptions {
@@ -226,6 +234,7 @@ const SPLIT_GROUP: HomeScenario = {
   description:
     "Eject Proof and Scenarios from the hero group into their own panes, group the two, cycle the group tab, then ungroup.",
   finalLine: "Group created, cycled, and ungrouped.",
+  needsGrouping: true,
   steps: [
     commandStep("eject proof", [
       { kind: "focus-pane", leafId: "intro" },
@@ -271,8 +280,10 @@ const KEYBOARD_TOUR: HomeScenario = {
   description:
     "Dispatch the default chords Alt+G, Alt+], Alt+[, workspace next, workspace previous, then reset-workspace.",
   finalLine: "Chords dispatched. Active workspace layout is the seed.",
+  descriptionWithoutGrouping:
+    "Dispatch the default chords Alt+], Alt+[, workspace next, workspace previous, then reset-workspace.",
   steps: [
-    commandStep("Alt+G", [{ kind: "toggle-group" }]),
+    { ...commandStep("Alt+G", [{ kind: "toggle-group" }]), needsGrouping: true },
     commandStep("Alt+]", [{ kind: "focus-cycle", direction: "next" }]),
     commandStep("Alt+[", [{ kind: "focus-cycle", direction: "previous" }]),
     commandStep("Alt+ArrowRight", [
@@ -307,6 +318,27 @@ export const HOME_SCENARIOS: ReadonlyArray<HomeScenario> = [
   KEYBOARD_TOUR,
   RESET_ALL,
 ];
+
+/**
+ * The scenarios a host can run: where grouping is off (phones) the grouping
+ * scenario isn't offered, and grouping steps are left out of the others (so a
+ * run never reports a group it couldn't make).
+ */
+export function homeScenariosFor(groupingEnabled: boolean): ReadonlyArray<HomeScenario> {
+  if (groupingEnabled) {
+    return HOME_SCENARIOS;
+  }
+  return HOME_SCENARIOS.filter((scenario: HomeScenario): boolean => scenario.needsGrouping !== true).map(
+    (scenario: HomeScenario): HomeScenario =>
+      scenario.steps.some((step: HomeScenarioStep): boolean => step.needsGrouping === true)
+        ? {
+            ...scenario,
+            description: scenario.descriptionWithoutGrouping ?? scenario.description,
+            steps: scenario.steps.filter((step: HomeScenarioStep): boolean => step.needsGrouping !== true),
+          }
+        : scenario,
+  );
+}
 
 export function homeScenarioById(id: HomeScenarioId): HomeScenario {
   const found: HomeScenario | undefined = HOME_SCENARIOS.find(

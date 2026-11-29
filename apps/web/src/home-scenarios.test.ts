@@ -14,6 +14,7 @@ import {
 import {
   corruptHomeWorkspaceSet,
   HOME_SCENARIOS,
+  homeScenariosFor,
   homeScenarioById,
   homeWorkspaceEnvelope,
   runHomeScenario,
@@ -68,6 +69,7 @@ function recordingHost(
 ): ScenarioHost {
   return {
     atDefaults: false,
+    groupingEnabled: true,
     dispatch: (command: TilingCommand): void => {
       commands.push(command);
     },
@@ -180,6 +182,19 @@ describe("home scenarios", () => {
       "keyboard-tour",
       "reset-all",
     ]);
+  });
+
+  it("without grouping (phones): no grouping scenario, and the tour skips Alt+G", () => {
+    expect(homeScenariosFor(true)).toBe(HOME_SCENARIOS);
+    const phone: ReadonlyArray<HomeScenario> = homeScenariosFor(false);
+    expect(phone.map((scenario: HomeScenario): HomeScenarioId => scenario.id)).toEqual([
+      "corrupt-heal",
+      "keyboard-tour",
+      "reset-all",
+    ]);
+    const tour: HomeScenario | undefined = phone.find((scenario: HomeScenario): boolean => scenario.id === "keyboard-tour");
+    expect(tour?.steps.map((step) => step.label)).not.toContain("Alt+G");
+    expect(tour?.description).not.toContain("Alt+G");
   });
 
   it("disables reset all only when the set is already the seed", () => {
