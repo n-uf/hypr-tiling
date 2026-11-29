@@ -5,6 +5,7 @@ import {
   WORKSPACE_KEY_BINDINGS,
   queryTilingLayout,
   resetWorkspaceLayout,
+  switchWorkspace,
   useTilingWorkspaceSetController,
   useTilingWorkspaceTabs,
   workspaceSetEquals,
@@ -71,7 +72,8 @@ import {
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
 import { ReadStackMobile } from "./mobile-home/read-stack";
-import { MobileReadBar, MobileTilesBar } from "./mobile-home/top-strip";
+import type { ReadSwipeDirection } from "./mobile-home/read-swipe";
+import { MobileBar } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
 import { useIsHydrating } from "./home-first-paint";
 import { useHomeDragPreview } from "./drag-preview-storage";
@@ -386,29 +388,25 @@ function HomeTopBar({
 }): React.ReactElement {
   const tokens: SkinChromeTokens = SKIN_CHROME[skin];
 
-  // Phone (the reset and drag switches stay desktop-only): one thin bar, so the
-  // content gets the height. Tiles: the logo, the workspace tabs, a Read button
-  // and the skin glyph (`MobileTilesBar`). Read: the same tabs, the bar pinned
-  // over the active workspace's stacked panes, and a Tiles button.
+  // Phone (the reset and drag switches stay desktop-only): one thin bar, the
+  // same in both modes, so the content gets the height: the logo, the
+  // workspace tabs, a button to the other mode and the skin glyph
+  // (`MobileBar`; pinned in Read, where the page scrolls).
   if (isMobile) {
-    return mobileMode === "tiles" ? (
-      <MobileTilesBar skin={skin} onSkinChange={onSkinChange} onModeChange={onMobileModeChange}>
+    return (
+      <MobileBar
+        mode={mobileMode}
+        skin={skin}
+        onSkinChange={onSkinChange}
+        onModeChange={onMobileModeChange}
+      >
         <HomeWorkspaceTabStrip
           skin={skin}
           tabs={workspaceTabs.tabs}
           tablistProps={workspaceTabs.tablistProps}
           phone
         />
-      </MobileTilesBar>
-    ) : (
-      <MobileReadBar skin={skin} onSkinChange={onSkinChange} onModeChange={onMobileModeChange}>
-        <HomeWorkspaceTabStrip
-          skin={skin}
-          tabs={workspaceTabs.tabs}
-          tablistProps={workspaceTabs.tablistProps}
-          phone
-        />
-      </MobileReadBar>
+      </MobileBar>
     );
   }
 
@@ -885,6 +883,9 @@ export function HomePage({
   // Read scrolls the document: a switch to another workspace starts it at the
   // top (not at the old page's offset). Entering Read keeps the browser's own
   // scroll restoration.
+  const readActiveIndex: number = workspaceController.set.workspaces.findIndex(
+    (workspace: TilingWorkspace): boolean => workspace.id === workspaceController.set.activeId,
+  );
   const readActiveIdRef = React.useRef<string>(workspaceController.set.activeId);
   React.useLayoutEffect((): void => {
     const activeId: string = workspaceController.set.activeId;
@@ -1054,7 +1055,9 @@ export function HomePage({
           onHeldLookChange={onHeldLookChange}
         />
         <div
-          className="min-h-0 min-w-0 flex-1"
+          // Read: a swipe moves the page sideways; clip it so the document
+          // never scrolls sideways (clip, not hidden: no scroll container).
+          className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "overflow-x-clip" : ""}`}
           {...workspaceTabs.panelProps(workspaceController.set.activeId)}
         >
           {isReadMode ? (
@@ -1069,6 +1072,20 @@ export function HomePage({
                 )?.layout ?? null
               }
               skin={skin}
+              hasPrev={readActiveIndex > 0}
+              hasNext={
+                readActiveIndex >= 0 &&
+                readActiveIndex < workspaceController.set.workspaces.length - 1
+              }
+              onSwipe={(direction: ReadSwipeDirection): void => {
+                // As Tiles' swipe: the neighbour tab, no wrap at the ends.
+                const set: TilingWorkspaceSet = workspaceController.set;
+                const to: TilingWorkspace | undefined =
+                  set.workspaces[readActiveIndex + (direction === "next" ? 1 : -1)];
+                if (to != null) {
+                  workspaceController.onWorkspacesChange(switchWorkspace(set, to.id));
+                }
+              }}
             />
           ) : (
             // Every other viewport, phones in Tiles included: the one

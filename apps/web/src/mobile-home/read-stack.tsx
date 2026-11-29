@@ -1,11 +1,12 @@
 import * as React from "react";
 import type { TilingLayoutNode, TilingTile } from "@n-uf/hypr-tiling";
 import type { HomeSkin } from "../page";
+import { useReadWorkspaceSwipe, type ReadSwipeDirection } from "./read-swipe";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 
 // Read: the phone home's reading path. The active workspace's panes are the
 // stacked sections of one scrolling page, in the order its layout holds them;
-// the pinned bar (`MobileReadBar`) switches workspaces, as in Tiles. No
+// the pinned bar (`MobileBar`) switches workspaces, as in Tiles. No
 // `TilingRenderer` here (Tiles, the default, is the folded demo). The page
 // scrolls as a document (see `page.tsx`), so the browser's own toolbar
 // collapse and scroll restoration keep working.
@@ -48,13 +49,29 @@ export function ReadStackMobile({
   tiles,
   layout,
   skin,
+  hasPrev = false,
+  hasNext = false,
+  onSwipe,
 }: {
   tiles: ReadonlyArray<TilingTile>;
   /** The active workspace's layout */
   layout: TilingLayoutNode | null;
   skin: HomeSkin;
+  /** Whether a workspace lies before / after the active one (a swipe that way switches to it) */
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  /** Switch to the next / previous workspace: a sideways swipe over the page, as in Tiles */
+  onSwipe?: (direction: ReadSwipeDirection) => void;
 }): React.ReactElement {
   const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
+  const stackRef = React.useRef<HTMLDivElement | null>(null);
+  useReadWorkspaceSwipe({
+    elementRef: stackRef,
+    enabled: onSwipe != null,
+    hasPrev,
+    hasNext,
+    onSwipe: (direction: ReadSwipeDirection): void => onSwipe?.(direction),
+  });
   const ordered: ReadonlyArray<TilingTile> = React.useMemo(
     (): ReadonlyArray<TilingTile> =>
       readTileIds(layout).flatMap((id: string): TilingTile[] => {
@@ -66,7 +83,9 @@ export function ReadStackMobile({
     [layout, tiles],
   );
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    // pan-y: sideways is the workspace swipe's; the browser keeps vertical
+    // scroll and pinch zoom.
+    <div ref={stackRef} className="flex min-w-0 touch-pan-y flex-col gap-1">
       {ordered.map(
         (tile: TilingTile, index: number): React.ReactElement => (
           <section

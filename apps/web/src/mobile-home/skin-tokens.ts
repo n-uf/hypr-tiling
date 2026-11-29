@@ -7,8 +7,8 @@ import type { HomeSkin } from "../page";
 // the active skin (Mosaic amber, Editorial ink, Canvas cyan) so the mobile
 // presentation reads as the SAME site, just compacted.
 export interface MobileHomeSkinTokens {
-  /** The strip's look (border, backdrop), worn by Read's pinned 30px bar. */
-  readonly topStrip: string;
+  /** The pinned bar's backdrop in Read, the page's own colour: paint only, no border or padding, so the bar keeps its size. */
+  readonly barBackdrop: string;
   /** The tiny "hypr" wordmark inside the top strip. */
   readonly wordmark: string;
   /** The "skin ▾" overflow menu button in the top strip. */
@@ -43,8 +43,7 @@ const READ_SECTION_TITLE_BASE: string =
 
 export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
   mosaic: {
-    topStrip:
-      "relative z-30 flex h-11 shrink-0 items-center gap-2 rounded-md border border-white/[0.06] bg-[#121316]/85 px-2 backdrop-blur",
+    barBackdrop: "bg-[#0c0d0f]",
     wordmark:
       "shrink-0 px-1 font-mono text-[11px] font-semibold lowercase tracking-[0.24em] text-amber-200/70",
     menuButton:
@@ -69,8 +68,7 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
     logoColor: "#f5c46b",
   },
   editorial: {
-    topStrip:
-      "relative z-30 flex h-11 shrink-0 items-center gap-2 rounded-[4px] border border-[#e2dac6] bg-[#fbf9f2] px-2",
+    barBackdrop: "bg-[#ece3d1]",
     wordmark:
       "shrink-0 px-1 font-display text-[13px] tracking-[0.02em] text-[#241f17]",
     menuButton:
@@ -95,8 +93,7 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
     logoColor: "#241f17",
   },
   canvas: {
-    topStrip:
-      "relative z-30 flex h-11 shrink-0 items-center gap-2 rounded-md border border-slate-200 bg-white/90 px-2 backdrop-blur",
+    barBackdrop: "bg-[#f1f3f5]",
     wordmark:
       "shrink-0 px-1 font-mono text-[11px] font-semibold lowercase tracking-[0.24em] text-slate-500",
     menuButton:
