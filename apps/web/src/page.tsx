@@ -146,7 +146,8 @@ const LAYOUT_CONFIG: TilingLayoutConfig = {
 
 // The phone home (`useIsMobileHomeViewport`): the same rule with the gutters
 // cut to the bone, so the open pane gets the screen. A gutter is 2px of gap
-// plus a 2px painted handle (a touch still grabs a wider invisible strip), and
+// plus a 2px painted handle (a touch grabs a wider invisible strip, from the
+// renderer's coarse-pointer divider hit area), and
 // a rail is 14px. Side by side a pane needs 240px before it stays open:
 // with thin gutters two 180px columns would fit a 390px phone, too narrow to
 // read.

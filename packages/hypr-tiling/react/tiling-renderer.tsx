@@ -9132,12 +9132,13 @@ const TilingRendererComponent = React.forwardRef<
                         "block !overflow-visible whitespace-nowrap",
                       )}
                       // One line, tight: the rail clips across its thickness,
-                      // so a thin rail (under 18px) also scales the type to
-                      // fit it, 4px under the thickness.
+                      // so a thin rail (14px or less) also scales the type
+                      // down to fit it, 4px under the thickness. Only down:
+                      // at 14px that's 10px, no bigger than a theme's title.
                       style={{
                         lineHeight: 1,
-                        ...(railThicknessPx < 18
-                          ? { fontSize: Math.max(7, railThicknessPx - 4) }
+                        ...(railThicknessPx < 15
+                          ? { fontSize: Math.max(6, railThicknessPx - 4) }
                           : {}),
                         ...(isHorizontal && spineFirst ? { transform: "rotate(180deg)" } : {}),
                       }}
