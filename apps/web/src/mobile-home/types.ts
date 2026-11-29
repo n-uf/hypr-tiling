@@ -18,7 +18,7 @@ export const MOBILE_HOME_MODE_OPTIONS: ReadonlyArray<MobileHomeModeOption> = [
   {
     id: "read",
     label: "Read",
-    description: "Read — every section stacked on one page, scroll or tap a section chip",
+    description: "Read — the active workspace's panes stacked on one page; switch workspaces in the bar",
   },
 ];
 

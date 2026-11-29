@@ -118,7 +118,7 @@ interface MobileBarProps {
   skin: HomeSkin;
   onSkinChange: (next: HomeSkin) => void;
   onModeChange: (mode: MobileHomeMode) => void;
-  /** What fills the bar: the workspace tabs (Tiles) or the section links (Read). */
+  /** What fills the bar: the workspace tabs. */
   children: React.ReactNode;
 }
 
