@@ -140,7 +140,6 @@ export function MobileTilesBar({
       {children}
       <button
         type="button"
-        aria-pressed={false}
         title="Read every pane as one page"
         onClick={(): void => onModeChange("read")}
         className={barButtonClass(tokens)}
