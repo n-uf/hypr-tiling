@@ -9095,7 +9095,8 @@ const TilingRendererComponent = React.forwardRef<
                     }}
                     className={cn(
                       theme.paneShell.surface,
-                      "flex min-h-0 min-w-0 cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 disabled:cursor-default",
+                      // ring-inset: the rail clips what is drawn outside a segment.
+                      "flex min-h-0 min-w-0 cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
                     )}
                     style={{
                       flexGrow: Math.max(1, member.leafIds.length),
