@@ -103,12 +103,11 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
     case "ungroup":
     case "add-to-group":
     case "remove-from-group":
-      return "groupingEnabled";
-    // Moving between the tabs of a group that exists is pane switching, not
-    // grouping: with grouping off a group's tabs still switch its panes.
+    // Moving between a group's tabs needs grouping OR pane switching (see
+    // `isCommandEnabled`); grouping is its primary gate.
     case "group-tab-cycle":
     case "group-tab-jump":
-      return "paneSwitchingEnabled";
+      return "groupingEnabled";
     case "switch-workspace":
     case "cycle-workspace":
     case "move-leaf-to-workspace":
@@ -174,6 +173,13 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
  * ```
  */
 export function isCommandEnabled(command: TilingCommand, gates: TilingCommandGates): boolean {
+  // Moving between the tabs of a group that exists is both grouping and pane
+  // switching: it works when either is on, so turning grouping off (no
+  // forming / breaking groups) or pane switching off (a dashboard) still
+  // leaves a group's tabs switching its panes. Off only when both are off.
+  if (command.kind === "group-tab-cycle" || command.kind === "group-tab-jump") {
+    return gates.groupingEnabled || gates.paneSwitchingEnabled;
+  }
   const required: keyof TilingCommandGates | null = commandRequiredCapability(command);
   if (required == null) {
     return true;
