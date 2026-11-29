@@ -1,14 +1,12 @@
 import * as React from "react";
 import type { HomeSkin } from "../page";
-import { MobileModeSwitcher } from "./mode-switcher";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 import type { MobileHomeMode } from "./types";
 
 // The phone home's top chrome, replacing the desktop's stacked wordmark /
-// tab-rail / skin card. Read: one status-bar row (~44px) — wordmark · mode
-// segments · skin menu. Tiles: one thin bar (`MobileTilesBar`, 30px) of the
-// workspace tabs, a Read button and the skin glyph. The skin pills fold into
-// the overflow menu in both.
+// tab-rail / skin card: one thin bar (30px) in both modes — the logo, the
+// workspace tabs (Tiles) or the section links (Read), a button to the other
+// mode, and the skin menu as a glyph.
 
 interface MobileSkinOption {
   readonly id: HomeSkin;
@@ -117,62 +115,71 @@ function barButtonClass(tokens: MobileHomeSkinTokens): string {
   return `${tokens.menuButton} !h-full !px-2 !text-[11px]`;
 }
 
-/**
- * The phone home's chrome in Tiles: ONE thin bar (30px), so the panes get the
- * height. The workspace tabs (`children`) fill it, then a Read button (the
- * other mode) and the skin menu as a glyph. The wordmark stays in Read's strip;
- * in Tiles the first pane carries the name.
- */
-export function MobileTilesBar({
+interface MobileBarProps {
+  skin: HomeSkin;
+  onSkinChange: (next: HomeSkin) => void;
+  onModeChange: (mode: MobileHomeMode) => void;
+  /** What fills the bar: the workspace tabs (Tiles) or the section links (Read). */
+  children: React.ReactNode;
+}
+
+// The phone's one thin bar (30px), in both modes, so the content gets the
+// height: the logo, `children`, a button to the other mode and the skin menu as
+// a glyph.
+function MobileBar({
   skin,
   onSkinChange,
   onModeChange,
   children,
-}: {
-  skin: HomeSkin;
-  onSkinChange: (next: HomeSkin) => void;
-  onModeChange: (mode: MobileHomeMode) => void;
-  children: React.ReactNode;
+  otherMode,
+  className,
+}: MobileBarProps & {
+  otherMode: { mode: MobileHomeMode; label: string; title: string };
+  className: string;
 }): React.ReactElement {
   const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
   return (
-    <div className="relative z-30 flex h-[30px] shrink-0 items-stretch gap-1">
+    <div className={className}>
+      <span className="flex shrink-0 items-center px-0.5">
+        <img src="/favicon.svg" alt="hypr tiling" width={20} height={20} className="block h-5 w-5" />
+      </span>
       {children}
       <button
         type="button"
-        title="Read every pane as one page"
-        onClick={(): void => onModeChange("read")}
+        title={otherMode.title}
+        onClick={(): void => onModeChange(otherMode.mode)}
         className={barButtonClass(tokens)}
       >
-        Read
+        {otherMode.label}
       </button>
       <MobileSkinMenu skin={skin} onSkinChange={onSkinChange} compact />
     </div>
   );
 }
 
-export function MobileTopStrip({
-  skin,
-  onSkinChange,
-  mode,
-  onModeChange,
-  sticky = false,
-}: {
-  skin: HomeSkin;
-  onSkinChange: (next: HomeSkin) => void;
-  mode: MobileHomeMode;
-  onModeChange: (mode: MobileHomeMode) => void;
-  /** Pin the strip to the top while the page scrolls (Read mode). */
-  sticky?: boolean;
-}): React.ReactElement {
-  const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
+/** Tiles: the bar holds the workspace tabs and a Read button. */
+export function MobileTilesBar(props: MobileBarProps): React.ReactElement {
   return (
-    <div className={sticky ? `sticky top-1.5 ${tokens.topStrip}` : tokens.topStrip}>
-      <div aria-label="hypr tiling" className={tokens.wordmark}>
-        hypr
-      </div>
-      <MobileModeSwitcher mode={mode} onModeChange={onModeChange} skin={skin} />
-      <MobileSkinMenu skin={skin} onSkinChange={onSkinChange} />
-    </div>
+    <MobileBar
+      {...props}
+      otherMode={{ mode: "read", label: "Read", title: "Read every pane as one page" }}
+      className="relative z-30 flex h-[30px] shrink-0 items-stretch gap-1"
+    />
+  );
+}
+
+/**
+ * Read: the same bar, pinned while the page scrolls, holding the section links
+ * and a Tiles button. Its backdrop is the skin's strip, so text scrolls under
+ * it unseen.
+ */
+export function MobileReadBar(props: MobileBarProps): React.ReactElement {
+  const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[props.skin];
+  return (
+    <MobileBar
+      {...props}
+      otherMode={{ mode: "tiles", label: "Tiles", title: "Show the panes as tiles" }}
+      className={`sticky top-1.5 ${tokens.topStrip} !h-[30px] !items-stretch !gap-1 !px-0.5 !py-0`}
+    />
   );
 }
