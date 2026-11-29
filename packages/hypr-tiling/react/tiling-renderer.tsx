@@ -9056,7 +9056,9 @@ const TilingRendererComponent = React.forwardRef<
             <div
               data-hpt-fold-rail={node.id}
               data-hpt-spine-edge={fold.spineEdge}
-              className="flex shrink-0 overflow-hidden"
+              // Scrolls (no bar) rather than clip when the labels together
+              // outgrow the rail.
+              className="flex shrink-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               style={{
                 order: spineFirst ? 0 : 2,
                 gap: TILING_FOLD_RAIL_SEGMENT_GAP_PX,
@@ -9096,23 +9098,34 @@ const TilingRendererComponent = React.forwardRef<
                     className={cn(
                       theme.paneShell.surface,
                       // ring-inset: the rail clips what is drawn outside a segment.
-                      "flex min-h-0 min-w-0 cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
+                      "flex cursor-pointer items-center justify-center p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
+                      // Undo the shell's min-size 0, overflow clip and full
+                      // length along the rail (see below).
+                      "min-h-[auto] min-w-[auto] overflow-visible",
+                      isHorizontal ? "h-auto" : "w-auto",
                     )}
+                    // Segments share the rail by pane count, but never get
+                    // shorter than their label: no min-size override and no
+                    // overflow clip, so a flex item's automatic minimum size
+                    // (its content) holds. The button itself runs vertically on
+                    // a side rail, so the label isn't an orthogonal flow inside
+                    // it (WebKit sized that one too short and cut the label).
                     style={{
                       flexGrow: Math.max(1, member.leafIds.length),
                       flexShrink: 1,
                       flexBasis: 0,
+                      ...(isHorizontal ? { writingMode: "vertical-rl" } : {}),
                     }}
                   >
                     <span
-                      className={cn(theme.paneHeader.titleText, "block max-h-full max-w-full")}
+                      // The theme's title type, never truncated: a spine shows
+                      // its whole label.
+                      className={cn(
+                        theme.paneHeader.titleText,
+                        "block !overflow-visible whitespace-nowrap",
+                      )}
                       style={
-                        isHorizontal
-                          ? {
-                              writingMode: "vertical-rl",
-                              transform: spineFirst ? "rotate(180deg)" : undefined,
-                            }
-                          : undefined
+                        isHorizontal && spineFirst ? { transform: "rotate(180deg)" } : undefined
                       }
                     >
                       {titles.join(" · ")}
