@@ -7,7 +7,7 @@ import type { HomeSkin } from "../page";
 // the active skin (Mosaic amber, Editorial ink, Canvas cyan) so the mobile
 // presentation reads as the SAME site, just compacted.
 export interface MobileHomeSkinTokens {
-  /** The one-row top chrome strip shell (wordmark + mode segments + skin menu). */
+  /** The strip's look (border, backdrop), worn by Read's pinned 30px bar. */
   readonly topStrip: string;
   /** The tiny "hypr" wordmark inside the top strip. */
   readonly wordmark: string;
@@ -33,7 +33,8 @@ export interface MobileHomeSkinTokens {
   readonly readChip: string;
 }
 
-// Shared by every Read-mode chip: a 44px-tall tap target, 14px text.
+// Shared by every Read-mode section link; the bar (`ReadSectionLinks`) sizes it
+// down to its 30px height and 11px text.
 const READ_CHIP_BASE: string =
   "flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[3px] border px-3 text-[14px] leading-none transition-colors";
 
@@ -59,7 +60,7 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
       "flex items-center justify-center text-stone-400 transition-colors hover:bg-white/[0.04] hover:text-stone-200",
     switcherDivider: "border-r border-white/[0.06]",
     readSection:
-      "scroll-mt-14 rounded-lg border border-white/[0.07] bg-[#121316] px-4 py-5 shadow-[0_18px_40px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]",
+      "scroll-mt-10 rounded-lg border border-white/[0.07] bg-[#121316] px-4 py-5 shadow-[0_18px_40px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]",
     readChip: `${READ_CHIP_BASE} border-white/[0.08] bg-white/[0.02] text-stone-300 hover:border-amber-300/40 hover:text-amber-100`,
   },
   editorial: {
@@ -83,7 +84,7 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
       "flex items-center justify-center text-[#9c8f77] transition-colors hover:bg-[#f4eedb] hover:text-[#241f17]",
     switcherDivider: "border-r border-[#ddd4bf]",
     readSection:
-      "scroll-mt-14 rounded-[4px] border border-[#e2dac6] bg-[#fbf9f2] px-4 py-5 text-[15px] leading-[1.65] text-[#4b4335] shadow-[0_1px_0_rgba(36,31,23,0.03),0_10px_28px_-22px_rgba(36,31,23,0.4)]",
+      "scroll-mt-10 rounded-[4px] border border-[#e2dac6] bg-[#fbf9f2] px-4 py-5 text-[15px] leading-[1.65] text-[#4b4335] shadow-[0_1px_0_rgba(36,31,23,0.03),0_10px_28px_-22px_rgba(36,31,23,0.4)]",
     readChip: `${READ_CHIP_BASE} border-[#ddd4bf] bg-[#efe8d6] text-[#6b6250] hover:border-[#241f17] hover:text-[#241f17]`,
   },
   canvas: {
@@ -107,7 +108,7 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
       "flex items-center justify-center text-slate-400 transition-colors hover:bg-white/70 hover:text-slate-700",
     switcherDivider: "border-r border-slate-200",
     readSection:
-      "scroll-mt-14 rounded-lg border border-slate-200/80 bg-white px-5 py-5 text-[15px] leading-[1.6] text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-24px_rgba(15,23,42,0.35)]",
+      "scroll-mt-10 rounded-lg border border-slate-200/80 bg-white px-5 py-5 text-[15px] leading-[1.6] text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-24px_rgba(15,23,42,0.35)]",
     readChip: `${READ_CHIP_BASE} border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900`,
   },
 };
