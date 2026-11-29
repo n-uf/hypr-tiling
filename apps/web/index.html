@@ -23,13 +23,22 @@
       body {
         height: 100%;
       }
-      /* No overscroll anywhere: the page doesn't bounce past its ends (iOS
-         rubber band, pull-to-refresh), and a pane or block scrolled to its end
-         neither bounces nor hands the scroll on to the page. */
-      *,
+      /* The page never bounces past its top or bottom (iOS rubber band,
+         pull-to-refresh). Vertical only: sideways keeps the trackpad's
+         back / forward swipe on reading pages. */
       html,
       body {
-        overscroll-behavior: none;
+        overscroll-behavior-y: none;
+      }
+      /* Layouts where the page itself never scrolls (Tiles; the home sets the
+         class): pin the page, so there is nothing to drag at all. */
+      html.hpt-viewport-locked,
+      html.hpt-viewport-locked body {
+        overflow: hidden;
+      }
+      html.hpt-viewport-locked body {
+        position: fixed;
+        inset: 0;
       }
       body {
         font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
