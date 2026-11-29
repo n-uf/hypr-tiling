@@ -71,7 +71,7 @@ import {
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
 import { ReadStackMobile } from "./mobile-home/read-stack";
-import { MobileTopStrip } from "./mobile-home/top-strip";
+import { MobileTilesBar, MobileTopStrip } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
 import { useIsHydrating } from "./home-first-paint";
 import { useHomeDragPreview } from "./drag-preview-storage";
@@ -135,13 +135,18 @@ const MIN_PANE_PX: number = 180;
 // `MIN_PANE_PX` folds (the focused side stays open, the other becomes a spine
 // on its edge). At 1440×900 every split of the three seed workspaces fits, so
 // the desktop demo lays out exactly as without folding; a phone folds to one
-// column with spines, a phone on its side folds the stacked splits.
+// column with spines, a phone on its side folds the stacked splits. Spines on
+// one edge share one rail, kept thin (20px) so the open pane gets the width.
 const LAYOUT_CONFIG: TilingLayoutConfig = {
   gapPx: 14,
   minPaneSizePx: MIN_PANE_PX,
   handleSizePx: 8,
-  fold: { minPanePx: MIN_PANE_PX },
+  fold: { minPanePx: MIN_PANE_PX, spineSizePx: 20 },
 };
+
+// The phone home (`useIsMobileHomeViewport`): the same rule with 6px gaps, so
+// a rail and the pane beside it, or two stacked panes, lose little to gutters.
+const PHONE_LAYOUT_CONFIG: TilingLayoutConfig = { ...LAYOUT_CONFIG, gapPx: 6 };
 
 const HOME_HEAL_OPTIONS: HomeLayoutHealOptions = {
   knownTileIds: [
@@ -372,30 +377,28 @@ function HomeTopBar({
 }): React.ReactElement {
   const tokens: SkinChromeTokens = SKIN_CHROME[skin];
 
-  // Phone: the top chrome is one thin status-bar row (wordmark · mode
-  // segments · skin menu — see `MobileTopStrip`; the reset and drag switches
-  // stay desktop-only). In Tiles the workspace tabs follow on a row of their
-  // own, full width, so all three names fit and each is a 32px target. Read is
-  // a page, so it has no workspaces.
+  // Phone (the reset and drag switches stay desktop-only). Tiles: one thin bar
+  // of the workspace tabs, a Read button and the skin glyph (`MobileTilesBar`),
+  // so the panes get the height. Read is a page, so it has no workspaces: its
+  // strip is the wordmark, the mode segments and the skin menu.
   if (isMobile) {
-    return (
-      <>
-        <MobileTopStrip
+    return mobileMode === "tiles" ? (
+      <MobileTilesBar skin={skin} onSkinChange={onSkinChange} onModeChange={onMobileModeChange}>
+        <HomeWorkspaceTabStrip
           skin={skin}
-          onSkinChange={onSkinChange}
-          mode={mobileMode}
-          onModeChange={onMobileModeChange}
-          sticky={mobileMode === "read"}
+          tabs={workspaceTabs.tabs}
+          tablistProps={workspaceTabs.tablistProps}
+          phone
         />
-        {mobileMode === "tiles" ? (
-          <HomeWorkspaceTabStrip
-            skin={skin}
-            tabs={workspaceTabs.tabs}
-            tablistProps={workspaceTabs.tablistProps}
-            phone
-          />
-        ) : null}
-      </>
+      </MobileTilesBar>
+    ) : (
+      <MobileTopStrip
+        skin={skin}
+        onSkinChange={onSkinChange}
+        mode={mobileMode}
+        onModeChange={onMobileModeChange}
+        sticky
+      />
     );
   }
 
@@ -1045,7 +1048,7 @@ export function HomePage({
               onWorkspacesChange={workspaceController.onWorkspacesChange}
               workspaceDefaults={HOME_WORKSPACE_SEED}
               tiles={tiles}
-              config={LAYOUT_CONFIG}
+              config={isMobile ? PHONE_LAYOUT_CONFIG : LAYOUT_CONFIG}
               interaction={interaction}
               orphanTiles="report"
               paneIdentity={paneIdentity}

@@ -4,10 +4,11 @@ import { MobileModeSwitcher } from "./mode-switcher";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 import type { MobileHomeMode } from "./types";
 
-// The phone home's top status-bar row (~44px) — wordmark · mode segments ·
-// skin menu — replacing the desktop's stacked wordmark/tab-rail/skin card. The
-// skin pills fold into the overflow menu here; in Tiles the workspace tabs get
-// a row of their own below this one (`HomeTopBar` in `page.tsx`).
+// The phone home's top chrome, replacing the desktop's stacked wordmark /
+// tab-rail / skin card. Read: one status-bar row (~44px) — wordmark · mode
+// segments · skin menu. Tiles: one thin bar (`MobileTilesBar`, 30px) of the
+// workspace tabs, a Read button and the skin glyph. The skin pills fold into
+// the overflow menu in both.
 
 interface MobileSkinOption {
   readonly id: HomeSkin;
@@ -26,9 +27,12 @@ const MOBILE_SKIN_OPTIONS: ReadonlyArray<MobileSkinOption> = [
 function MobileSkinMenu({
   skin,
   onSkinChange,
+  compact = false,
 }: {
   skin: HomeSkin;
   onSkinChange: (next: HomeSkin) => void;
+  /** The Tiles bar's button: the bar's height, a glyph instead of the word. */
+  compact?: boolean;
 }): React.ReactElement {
   const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
   const [open, setOpen] = React.useState<boolean>(false);
@@ -60,19 +64,25 @@ function MobileSkinMenu({
     MOBILE_SKIN_OPTIONS.find((option): boolean => option.id === skin)?.label ?? skin;
 
   return (
-    <div ref={rootRef} className="relative shrink-0">
+    <div ref={rootRef} className={compact ? "relative flex shrink-0" : "relative shrink-0"}>
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`skin: ${activeLabel}`}
         onClick={(): void => setOpen((prev: boolean): boolean => !prev)}
-        className={tokens.menuButton}
+        className={compact ? barButtonClass(tokens) : tokens.menuButton}
       >
-        <span>Skin</span>
-        <span aria-hidden className="opacity-60">
-          {"\u25be"}
-        </span>
+        {compact ? (
+          <span aria-hidden>{"\u25d0"}</span>
+        ) : (
+          <>
+            <span>Skin</span>
+            <span aria-hidden className="opacity-60">
+              {"\u25be"}
+            </span>
+          </>
+        )}
       </button>
       {open ? (
         <div role="menu" aria-label="Site skin" className={tokens.menuPanel}>
@@ -97,6 +107,47 @@ function MobileSkinMenu({
           })}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// The Tiles bar's buttons: the skin's menu button at the bar's height, with
+// 11px text and tighter padding.
+function barButtonClass(tokens: MobileHomeSkinTokens): string {
+  return `${tokens.menuButton} !h-full !px-2 !text-[11px]`;
+}
+
+/**
+ * The phone home's chrome in Tiles: ONE thin bar (30px), so the panes get the
+ * height. The workspace tabs (`children`) fill it, then a Read button (the
+ * other mode) and the skin menu as a glyph. The wordmark stays in Read's strip;
+ * in Tiles the first pane carries the name.
+ */
+export function MobileTilesBar({
+  skin,
+  onSkinChange,
+  onModeChange,
+  children,
+}: {
+  skin: HomeSkin;
+  onSkinChange: (next: HomeSkin) => void;
+  onModeChange: (mode: MobileHomeMode) => void;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
+  return (
+    <div className="relative z-30 flex h-[30px] shrink-0 items-stretch gap-1">
+      {children}
+      <button
+        type="button"
+        aria-pressed={false}
+        title="Read every pane as one page"
+        onClick={(): void => onModeChange("read")}
+        className={barButtonClass(tokens)}
+      >
+        Read
+      </button>
+      <MobileSkinMenu skin={skin} onSkinChange={onSkinChange} compact />
     </div>
   );
 }
