@@ -144,14 +144,17 @@ const LAYOUT_CONFIG: TilingLayoutConfig = {
   fold: { minPanePx: MIN_PANE_PX, spineSizePx: 20 },
 };
 
-// The phone home (`useIsMobileHomeViewport`): the same rule with 6px gaps, so
-// a rail and the pane beside it, or two stacked panes, lose little to gutters.
-// Side by side a pane needs 240px before it stays open: with 6px gaps two
-// 180px columns would fit a 390px phone, too narrow to read.
+// The phone home (`useIsMobileHomeViewport`): the same rule with the gutters
+// cut to the bone, so the open pane gets the screen. A gutter is 2px of gap
+// plus a 2px painted handle (a touch still grabs a wider invisible strip), and
+// a rail is 14px. Side by side a pane needs 240px before it stays open:
+// with thin gutters two 180px columns would fit a 390px phone, too narrow to
+// read.
 const PHONE_LAYOUT_CONFIG: TilingLayoutConfig = {
   ...LAYOUT_CONFIG,
-  gapPx: 6,
-  fold: { minPanePx: { width: 240, height: MIN_PANE_PX }, spineSizePx: 20 },
+  gapPx: 2,
+  handleSizePx: 2,
+  fold: { minPanePx: { width: 240, height: MIN_PANE_PX }, spineSizePx: 14 },
 };
 
 const HOME_HEAL_OPTIONS: HomeLayoutHealOptions = {
@@ -1000,7 +1003,7 @@ export function HomePage({
           ? "min-h-screen"
           : "h-screen supports-[height:100dvh]:h-dvh max-h-screen supports-[height:100dvh]:max-h-dvh min-h-0 overflow-hidden"
       } ${
-        isMobile ? "gap-1.5 p-1.5" : "gap-2 p-3"
+        isMobile ? "gap-0.5 p-0.5" : "gap-2 p-3"
       } ${
         skin === "editorial"
           ? "text-[#241f17]"

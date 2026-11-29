@@ -163,7 +163,7 @@ export function MobileTilesBar(props: MobileBarProps): React.ReactElement {
     <MobileBar
       {...props}
       otherMode={{ mode: "read", label: "Read", title: "Read every pane as one page" }}
-      className="relative z-30 flex h-[30px] shrink-0 items-stretch gap-1"
+      className="relative z-30 flex h-[30px] shrink-0 items-stretch gap-0.5"
     />
   );
 }
@@ -180,7 +180,7 @@ export function MobileReadBar(props: MobileBarProps): React.ReactElement {
       {...props}
       otherMode={{ mode: "tiles", label: "Tiles", title: "Show the panes as tiles" }}
       // top-0: pinned flush, so no strip of the page shows above it.
-      className={`sticky top-0 ${tokens.topStrip} !h-[30px] !items-stretch !gap-1 !px-0.5 !py-0`}
+      className={`sticky top-0 ${tokens.topStrip} !h-[30px] !items-stretch !gap-0.5 !px-0.5 !py-0`}
     />
   );
 }
