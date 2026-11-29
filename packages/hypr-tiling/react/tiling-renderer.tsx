@@ -8986,6 +8986,7 @@ const TilingRendererComponent = React.forwardRef<
         fold.railSplitId === fold.splitId
           ? (railMembersBySplitId?.get(fold.splitId) ?? [fold])
           : null;
+      const railThicknessPx: number = isHorizontal ? fold.railRect.width : fold.railRect.height;
       const overflowClass: string = overflowVisible
         ? "overflow-visible"
         : LEAF_MOTION_OVERFLOW_CLASS;
@@ -9130,9 +9131,16 @@ const TilingRendererComponent = React.forwardRef<
                         theme.paneHeader.titleText,
                         "block !overflow-visible whitespace-nowrap",
                       )}
-                      style={
-                        isHorizontal && spineFirst ? { transform: "rotate(180deg)" } : undefined
-                      }
+                      // One line, tight: the rail clips across its thickness,
+                      // so a thin rail (under 18px) also scales the type to
+                      // fit it, 4px under the thickness.
+                      style={{
+                        lineHeight: 1,
+                        ...(railThicknessPx < 18
+                          ? { fontSize: Math.max(7, railThicknessPx - 4) }
+                          : {}),
+                        ...(isHorizontal && spineFirst ? { transform: "rotate(180deg)" } : {}),
+                      }}
                     >
                       {titles.join(" · ")}
                     </span>
