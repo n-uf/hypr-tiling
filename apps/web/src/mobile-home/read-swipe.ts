@@ -22,11 +22,35 @@ const EASING: string = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 /** How much of the finger's travel the page follows when there is no workspace that way. */
 const RUBBER_BAND: number = 0.25;
 
+/** A flick is only a flick if the finger was still moving when it lifted (ms since the last move). */
+const FLICK_MAX_IDLE_MS: number = 100;
+
+/** Marks the phone bar (`MobileBar`): the sliding page is clipped below it. */
+export const MOBILE_BAR_ATTRIBUTE: "data-hpt-mobile-bar" = "data-hpt-mobile-bar";
+
+/**
+ * Whether something between the touch and the page can still scroll sideways
+ * the way the finger moves (a wide code block): then the swipe is its scroll,
+ * not a workspace switch. `dx < 0` moves content left (scrollLeft grows).
+ */
+function scrollsSidewaysWithin(target: EventTarget | null, page: HTMLElement, dx: number): boolean {
+  for (let node = target instanceof Element ? target : null; node != null && node !== page; node = node.parentElement) {
+    if (!(node instanceof HTMLElement) || node.scrollWidth <= node.clientWidth + 1) continue;
+    const overflowX: string = getComputedStyle(node).overflowX;
+    if (overflowX !== "auto" && overflowX !== "scroll") continue;
+    const room: number = dx < 0 ? node.scrollWidth - node.clientWidth - node.scrollLeft : node.scrollLeft;
+    if (room > 1) return true;
+  }
+  return false;
+}
+
 interface TrackedSwipe {
   readonly id: number;
+  readonly target: EventTarget | null;
   readonly originX: number;
   readonly originY: number;
-  axis: "x" | "y" | null;
+  /** "none": the gesture belongs to something else (a sideways-scrolling block) */
+  axis: "x" | "y" | "none" | null;
   dx: number;
   lastX: number;
   lastTs: number;
@@ -62,6 +86,8 @@ export function useReadWorkspaceSwipe(params: {
     if (!params.enabled || element == null) return;
     const config = TILING_WORKSPACE_SWIPE_DEFAULTS;
     let swipe: TrackedSwipe | null = null;
+    /** A slide is running: touches wait for it (as Tiles' lockout). */
+    let sliding: boolean = false;
 
     const follow = (dx: number): void => {
       element.style.transform = dx === 0 ? "" : `translateX(${dx}px)`;
@@ -88,8 +114,14 @@ export function useReadWorkspaceSwipe(params: {
       let clone: HTMLElement | null = null;
       if (animate) {
         const box: DOMRect = element.getBoundingClientRect();
+        // The clone lives in <body>, above the page's stacking context, so it
+        // would paint over the pinned bar: clip off what lies under the bar.
+        const barBottom: number =
+          document.querySelector(`[${MOBILE_BAR_ATTRIBUTE}]`)?.getBoundingClientRect().bottom ?? 0;
+        const hiddenTop: number = Math.max(0, barBottom - box.top);
         clone = captureViewClone(element).node;
         Object.assign(clone.style, {
+          clipPath: `inset(${hiddenTop}px 0 0 0)`,
           position: "fixed",
           left: `${box.left - fromDx}px`,
           top: `${box.top}px`,
@@ -108,6 +140,7 @@ export function useReadWorkspaceSwipe(params: {
         latest.current.onSwipe(direction);
       });
       if (clone == null) return;
+      sliding = true;
       const outgoing: Animation = clone.animate(
         [{ transform: `translateX(${fromDx}px)` }, { transform: `translateX(${sign * width}px)` }],
         { duration, easing: EASING, fill: "forwards" },
@@ -116,7 +149,10 @@ export function useReadWorkspaceSwipe(params: {
         [{ transform: `translateX(${fromDx - sign * width}px)` }, { transform: "none" }],
         { duration, easing: EASING },
       );
-      const done = (): void => clone?.remove();
+      const done = (): void => {
+        sliding = false;
+        clone?.remove();
+      };
       outgoing.onfinish = done;
       outgoing.oncancel = done;
     };
@@ -128,9 +164,10 @@ export function useReadWorkspaceSwipe(params: {
         return;
       }
       const touch: Touch | undefined = event.changedTouches[0];
-      if (touch == null) return;
+      if (touch == null || sliding) return;
       swipe = {
         id: touch.identifier,
+        target: event.target,
         originX: touch.clientX,
         originY: touch.clientY,
         axis: null,
@@ -152,7 +189,8 @@ export function useReadWorkspaceSwipe(params: {
         if (Math.abs(rawDy) >= config.thresholdPx && Math.abs(rawDy) > Math.abs(rawDx)) {
           tracked.axis = "y";
         } else if (Math.abs(rawDx) >= config.thresholdPx && Math.abs(rawDx) > Math.abs(rawDy)) {
-          tracked.axis = "x";
+          // A wide block that can still scroll this way keeps the swipe.
+          tracked.axis = scrollsSidewaysWithin(tracked.target, element, rawDx) ? "none" : "x";
         } else {
           return;
         }
@@ -167,7 +205,9 @@ export function useReadWorkspaceSwipe(params: {
       const { hasPrev, hasNext } = latest.current;
       const towardNext: boolean = rawDx < 0;
       const open: boolean = towardNext ? hasNext : hasPrev;
-      tracked.dx = open ? rawDx : rawDx * RUBBER_BAND;
+      // Measured from where the swipe locked, so the page doesn't jump the threshold.
+      const travel: number = rawDx - Math.sign(rawDx) * config.thresholdPx;
+      tracked.dx = open ? travel : travel * RUBBER_BAND;
       follow(tracked.dx);
     };
 
@@ -181,7 +221,9 @@ export function useReadWorkspaceSwipe(params: {
       const open: boolean = direction === "next" ? hasNext : hasPrev;
       const width: number = element.getBoundingClientRect().width || window.innerWidth;
       const progress: number = Math.abs(tracked.dx) / Math.max(1, width);
-      const towardTarget: number = direction === "next" ? -tracked.velocityPxMs : tracked.velocityPxMs;
+      // A finger that rested before lifting isn't flicking.
+      const velocity: number = event.timeStamp - tracked.lastTs > FLICK_MAX_IDLE_MS ? 0 : tracked.velocityPxMs;
+      const towardTarget: number = direction === "next" ? -velocity : velocity;
       const commits: boolean =
         open && event.type === "touchend" &&
         (progress >= config.commitFraction || towardTarget >= config.commitVelocityPxMs);
