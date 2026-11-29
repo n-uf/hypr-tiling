@@ -50,7 +50,9 @@ export function ReadSectionLinks({
   return (
     <nav
       aria-label="Sections"
-      className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      // The links scroll sideways; the last 16px fade, so a link at the edge
+      // reads as more to scroll to rather than a cut label.
+      className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-16px),transparent)] [&::-webkit-scrollbar]:hidden"
     >
       {readTiles(tiles).map(
         (tile: TilingTile): React.ReactElement => (
