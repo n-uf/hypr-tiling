@@ -70,8 +70,8 @@ import {
 } from "./home-workspaces";
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
-import { ReadStackMobile } from "./mobile-home/read-stack";
-import { MobileTilesBar, MobileTopStrip } from "./mobile-home/top-strip";
+import { ReadSectionLinks, ReadStackMobile } from "./mobile-home/read-stack";
+import { MobileReadBar, MobileTilesBar } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
 import { useIsHydrating } from "./home-first-paint";
 import { useHomeDragPreview } from "./drag-preview-storage";
@@ -343,12 +343,12 @@ function RepoLink({ skin }: { skin: HomeSkin }): React.ReactElement {
 
 // The top chrome bar — site chrome, not floating over content. Left: the
 // wordmark. Middle: the workspace tab strip (`useTilingWorkspaceTabs` — native
-// drop targets, spring-load, swipe-progress tick) — OR, on a phone, the mode
-// switcher (Tiles / Read) in that same slot, with the workspace tabs on a row
-// of their own below it in Tiles. Right: the skin switch.
+// drop targets, spring-load, swipe-progress tick). Right: the skin switch. A
+// phone gets one thin bar instead (see below).
 function HomeTopBar({
   skin,
   onSkinChange,
+  tiles,
   workspaceTabs,
   isMobile,
   mobileMode,
@@ -370,6 +370,8 @@ function HomeTopBar({
   onDragPreviewChange: (next: TilingDragPreview) => void;
   heldLook: TilingHeldLook;
   onHeldLookChange: (next: TilingHeldLook) => void;
+  /** The panes, for Read's section links on a phone. */
+  tiles: ReadonlyArray<TilingTile>;
   workspaceTabs: UseTilingWorkspaceTabsResult;
   isMobile: boolean;
   mobileMode: MobileHomeMode;
@@ -383,10 +385,10 @@ function HomeTopBar({
 }): React.ReactElement {
   const tokens: SkinChromeTokens = SKIN_CHROME[skin];
 
-  // Phone (the reset and drag switches stay desktop-only). Tiles: one thin bar
-  // of the workspace tabs, a Read button and the skin glyph (`MobileTilesBar`),
-  // so the panes get the height. Read is a page, so it has no workspaces: its
-  // strip is the wordmark, the mode segments and the skin menu.
+  // Phone (the reset and drag switches stay desktop-only): one thin bar, so the
+  // content gets the height. Tiles: the logo, the workspace tabs, a Read button
+  // and the skin glyph (`MobileTilesBar`). Read is a page with no workspaces:
+  // the bar is pinned and holds its section links and a Tiles button instead.
   if (isMobile) {
     return mobileMode === "tiles" ? (
       <MobileTilesBar skin={skin} onSkinChange={onSkinChange} onModeChange={onMobileModeChange}>
@@ -398,13 +400,9 @@ function HomeTopBar({
         />
       </MobileTilesBar>
     ) : (
-      <MobileTopStrip
-        skin={skin}
-        onSkinChange={onSkinChange}
-        mode={mobileMode}
-        onModeChange={onMobileModeChange}
-        sticky
-      />
+      <MobileReadBar skin={skin} onSkinChange={onSkinChange} onModeChange={onMobileModeChange}>
+        <ReadSectionLinks tiles={tiles} skin={skin} />
+      </MobileReadBar>
     );
   }
 
@@ -1016,6 +1014,7 @@ export function HomePage({
         <HomeTopBar
           skin={skin}
           onSkinChange={setSkin}
+          tiles={tiles}
           workspaceTabs={workspaceTabs}
           isMobile={isMobile}
           mobileMode={mobileMode}
