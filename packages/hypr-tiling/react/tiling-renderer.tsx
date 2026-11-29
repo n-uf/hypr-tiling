@@ -6505,13 +6505,24 @@ const TilingRendererComponent = React.forwardRef<
       setResizeState(null);
     };
 
+    // Belt and braces next to the divider's `touch-action: none`: while the
+    // resize is live a touch move never scrolls the page or a pane. Must be
+    // non-passive to be allowed to cancel.
+    const handleTouchMove = (event: TouchEvent): void => {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+    };
+
     window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("touchmove", handleTouchMove, { passive: false });
     window.addEventListener("pointerup", endResize);
     window.addEventListener("pointercancel", endResize);
     window.addEventListener("lostpointercapture", endResize);
 
     return (): void => {
       window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("pointerup", endResize);
       window.removeEventListener("pointercancel", endResize);
       window.removeEventListener("lostpointercapture", endResize);
@@ -6602,6 +6613,12 @@ const TilingRendererComponent = React.forwardRef<
         node.axis === "horizontal" ? rect.width : rect.height;
       if (containerSizePx <= 1) {
         return;
+      }
+
+      // A selection left from before the press (a long-press on text, iOS's
+      // handles) would stay highlighted through the whole drag.
+      if (typeof window !== "undefined") {
+        window.getSelection()?.removeAllRanges();
       }
 
       const startPointerPx: number =
@@ -10717,7 +10734,10 @@ const TilingRendererComponent = React.forwardRef<
           // gesture (`select-none` emits both `-webkit-user-select` and
           // `user-select: none`); the rule cascades to every pane body. Dropped
           // when the FSM is `idle`, so panes are normally selectable at rest.
-          isDragGestureActive ? "select-none" : "",
+          // A divider resize is a drag too: a finger sliding over the panes
+          // must not start or extend a selection (iOS shows its handles across
+          // both panes otherwise).
+          isDragGestureActive || resizeState != null ? "select-none" : "",
           // Hide the OS cursor while the custom drag cursor (tier "c") is rendered;
           // `DragCursorOverlay` paints the pointer affordance instead.
           isCustomCursorActive ? "cursor-none" : "",

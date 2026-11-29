@@ -12,7 +12,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import * as React from "react";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
 
@@ -35,7 +35,26 @@ beforeAll((): void => {
     addListener: (): void => undefined,
     removeListener: (): void => undefined,
   })) as unknown as typeof window.matchMedia;
-  const globalScope = globalThis as unknown as { ResizeObserver?: unknown };
+  originals.push(["getBoundingClientRect", Object.getOwnPropertyDescriptor(HTMLElement.prototype, "getBoundingClientRect")]);
+  Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: (): DOMRect => new DOMRect(0, 0, VIEWPORT.width, VIEWPORT.height),
+  });
+  const globalScope = globalThis as unknown as { ResizeObserver?: unknown; PointerEvent?: unknown };
+  if (typeof globalScope.PointerEvent === "undefined") {
+    class StubPointerEvent extends MouseEvent {
+      readonly pointerId: number;
+      readonly pointerType: string;
+      readonly isPrimary: boolean;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+        this.pointerType = init.pointerType ?? "mouse";
+        this.isPrimary = init.isPrimary ?? true;
+      }
+    }
+    globalScope.PointerEvent = StubPointerEvent;
+  }
   if (typeof globalScope.ResizeObserver === "undefined") {
     globalScope.ResizeObserver = class {
       observe(): void {}
@@ -133,5 +152,78 @@ describe("resize divider on touch", () => {
     expect(divider.style.touchAction).toBeFalsy();
     expect(divider.style.userSelect).toBeFalsy();
     expect(divider.style.getPropertyValue("--hpt-divider-hit-extend")).toBe("");
+  });
+});
+
+describe("a divider resize by touch", () => {
+  const press = (divider: HTMLElement, clientY: number): void => {
+    fireEvent.pointerDown(divider, { pointerId: 7, pointerType: "touch", isPrimary: true, clientX: 195, clientY, button: 0 });
+  };
+  const root = (container: HTMLElement): HTMLElement => {
+    const element: HTMLElement | null = container.querySelector<HTMLElement>(".hpt-root");
+    if (element == null) throw new Error("no .hpt-root");
+    return element;
+  };
+
+  it("no text selection while it lasts: the root is select-none from the press to the release", () => {
+    const { container } = renderTiles(STACK, { gapPx: 14, minPaneSizePx: 80, handleSizePx: 8 });
+    expect(root(container).className).not.toContain("select-none");
+    press(separator(container, "stack"), 400);
+    expect(root(container).className).toContain("select-none");
+    act((): void => {
+      window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, pointerType: "touch" }));
+    });
+    expect(root(container).className).not.toContain("select-none");
+  });
+
+  it("a selection left over from before the press is cleared", () => {
+    const { container } = renderTiles(STACK, { gapPx: 14, minPaneSizePx: 80, handleSizePx: 8 });
+    const text: HTMLElement | null = container.querySelector<HTMLElement>("[data-leaf-id]");
+    if (text == null) throw new Error("no pane");
+    window.getSelection()?.selectAllChildren(text);
+    expect(window.getSelection()?.rangeCount).toBe(1);
+    press(separator(container, "stack"), 400);
+    expect(window.getSelection()?.rangeCount).toBe(0);
+  });
+
+  it("a touch move is cancelled while it lasts (no scroll), and left alone after the release", () => {
+    const { container } = renderTiles(STACK, { gapPx: 14, minPaneSizePx: 80, handleSizePx: 8 });
+    const move = (): boolean => {
+      const event: Event = new Event("touchmove", { bubbles: true, cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(move()).toBe(false);
+    press(separator(container, "stack"), 400);
+    expect(move()).toBe(true);
+    act((): void => {
+      window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, pointerType: "touch" }));
+    });
+    expect(move()).toBe(false);
+  });
+
+  it("the pointer drag moves the boundary and a release hands the new ratio to the host", () => {
+    const reported: Array<TilingLayoutNode> = [];
+    const { container } = render(
+      <TilingRenderer
+        layout={STACK}
+        tiles={TILES}
+        config={{ gapPx: 14, minPaneSizePx: 80, handleSizePx: 8 }}
+        interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+        onLayoutChange={(next: TilingLayoutNode): void => {
+          reported.push(next);
+        }}
+      />,
+    );
+    press(separator(container, "stack"), 422);
+    act((): void => {
+      window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 7, pointerType: "touch", clientX: 195, clientY: 522 }));
+    });
+    act((): void => {
+      window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, pointerType: "touch" }));
+    });
+    const last: TilingLayoutNode | undefined = reported[reported.length - 1];
+    expect(last?.kind).toBe("split");
+    expect(last != null && last.kind === "split" ? last.ratio : 0).toBeGreaterThan(0.5);
   });
 });
