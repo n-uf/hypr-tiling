@@ -227,6 +227,13 @@ const CANVAS_BACKGROUND: React.CSSProperties = {
   ].join(", "),
 };
 
+/** Each skin's page background: the page itself, and the browser chrome around it. */
+const SKIN_PAGE_BACKGROUND: Record<HomeSkin, React.CSSProperties> = {
+  mosaic: MOSAIC_BACKGROUND,
+  editorial: EDITORIAL_BACKGROUND,
+  canvas: CANVAS_BACKGROUND,
+};
+
 // Skin-scoped chrome tokens for the top bar + CTAs. Kept as a small lookup so
 // the top bar, tabs, and call-to-action links all read from one coherent per-skin
 // vocabulary.
@@ -638,6 +645,18 @@ export function HomePage({
     null,
   );
   const [skin, setSkin] = React.useState<HomeSkin>("mosaic");
+  // The browser's own chrome follows the skin: the area behind the status bar
+  // (iOS paints it from `theme-color` and the root background) is the skin's
+  // page colour, and `color-scheme` makes the status text dark on the light
+  // skins. The template ships Mosaic's dark values for the first paint.
+  React.useEffect((): void => {
+    const background: string = String(SKIN_PAGE_BACKGROUND[skin].backgroundColor);
+    const scheme: string = skin === "mosaic" ? "dark" : "light";
+    document.documentElement.style.backgroundColor = background;
+    document.body.style.backgroundColor = background;
+    document.documentElement.style.colorScheme = scheme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
+  }, [skin]);
   const [inspectorEvent, setInspectorEvent] =
     React.useState<HomeInspectorEvent | null>(null);
   const [switchFlashNonce, setSwitchFlashNonce] = React.useState<number>(0);
@@ -880,6 +899,15 @@ export function HomePage({
   const [heldLook, onHeldLookChange] = useHomeHeldLook(dragPreview);
   const isMobile: boolean = useIsMobileHomeViewport();
   const isReadMode: boolean = isMobile && mobileMode === "read";
+  // Tiles (and the desktop) fit the screen and never scroll the page: pin it,
+  // so a drag on the page can't bounce it or pull to refresh (index.html).
+  // Read scrolls the page, so it stays free there.
+  React.useEffect((): (() => void) => {
+    document.documentElement.classList.toggle("hpt-viewport-locked", !isReadMode);
+    return (): void => {
+      document.documentElement.classList.remove("hpt-viewport-locked");
+    };
+  }, [isReadMode]);
   // Read scrolls the document: a switch to another workspace starts it at the
   // top (not at the old page's offset). Entering Read keeps the browser's own
   // scroll restoration.
@@ -1000,12 +1028,7 @@ export function HomePage({
     [skin],
   );
 
-  const background: React.CSSProperties =
-    skin === "editorial"
-      ? EDITORIAL_BACKGROUND
-      : skin === "canvas"
-        ? CANVAS_BACKGROUND
-        : MOSAIC_BACKGROUND;
+  const background: React.CSSProperties = SKIN_PAGE_BACKGROUND[skin];
 
   return (
     <main
