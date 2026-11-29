@@ -9128,23 +9128,24 @@ const TilingRendererComponent = React.forwardRef<
                     }),
               }}
             >
-              {railMembers.map((member: TilingFold): React.ReactElement => {
+              {railMembers.flatMap((member: TilingFold): React.ReactElement[] => {
                 const titles: ReadonlyArray<string> = titlesOf(member);
-                return (
+                // One segment per pane: a fold's spine is as many segments as
+                // the panes it hides, each opening its own pane.
+                return member.leafIds.map((leafId: string, index: number): React.ReactElement => (
                   <button
-                    key={member.splitId}
+                    key={`${member.splitId}:${leafId}`}
                     type="button"
                     data-hpt-fold-spine={member.splitId}
+                    data-hpt-fold-spine-leaf={leafId}
                     data-hpt-spine-edge={member.spineEdge}
-                    aria-label={`Show ${titles.join(", ")}`}
-                    title={titles.join(" · ")}
-                    // A spine opens by focusing its pane: with focus selection
-                    // off there is no way to open it.
-                    disabled={member.targetLeafId == null || !isFocusSelectionEnabled}
+                    aria-label={`Show ${titles[index]}`}
+                    title={titles[index]}
+                    // A segment opens by focusing its pane: with focus
+                    // selection off there is no way to open it.
+                    disabled={!isFocusSelectionEnabled}
                     onClick={(): void => {
-                      if (member.targetLeafId != null) {
-                        setFocusedLeaf(member.targetLeafId);
-                      }
+                      setFocusedLeaf(leafId);
                     }}
                     className={cn(
                       theme.paneShell.surface,
@@ -9155,14 +9156,14 @@ const TilingRendererComponent = React.forwardRef<
                       "min-h-[auto] min-w-[auto] overflow-visible",
                       isHorizontal ? "h-auto" : "w-auto",
                     )}
-                    // Segments share the rail by pane count, but never get
-                    // shorter than their label: no min-size override and no
-                    // overflow clip, so a flex item's automatic minimum size
-                    // (its content) holds. The button itself runs vertically on
-                    // a side rail, so the label isn't an orthogonal flow inside
+                    // Segments share the rail equally, but never get shorter
+                    // than their label: no min-size override and no overflow
+                    // clip, so a flex item's automatic minimum size (its
+                    // content) holds. The button itself runs vertically on a
+                    // side rail, so the label isn't an orthogonal flow inside
                     // it (WebKit sized that one too short and cut the label).
                     style={{
-                      flexGrow: Math.max(1, member.leafIds.length),
+                      flexGrow: 1,
                       flexShrink: 1,
                       flexBasis: 0,
                       ...(isHorizontal ? { writingMode: "vertical-rl" } : {}),
@@ -9187,10 +9188,10 @@ const TilingRendererComponent = React.forwardRef<
                         ...(isHorizontal && spineFirst ? { transform: "rotate(180deg)" } : {}),
                       }}
                     >
-                      {titles.join(" · ")}
+                      {titles[index]}
                     </span>
                   </button>
-                );
+                ));
               })}
             </div>
           )}

@@ -137,7 +137,10 @@ describe("folding in the renderer", () => {
     const root = spine(container, "home-root");
     expect(root).not.toBeNull();
     expect(root?.getAttribute("data-hpt-spine-edge")).toBe("right");
-    expect(root?.getAttribute("aria-label")).toBe("Show Features, Install, Use cases");
+    // one segment per folded pane
+    const rootSegments = [...container.querySelectorAll<HTMLButtonElement>('[data-hpt-fold-spine="home-root"]')];
+    expect(rootSegments.map((segment) => segment.getAttribute("aria-label"))).toEqual(["Show Features", "Show Install", "Show Use cases"]);
+    expect(rootSegments.map((segment) => segment.getAttribute("data-hpt-fold-spine-leaf"))).toEqual(["features", "install", "usecases"]);
     const folded = container.querySelector<HTMLElement>('[data-hpt-folded] > [data-hpt-fold-side="folded"]');
     expect(folded?.style.display).toBe("none");
     for (const title of ["Features", "Install", "Use cases"]) {
@@ -160,14 +163,28 @@ describe("folding in the renderer", () => {
     });
     // Features is open: the root's spine moved to the left, and Install · Use cases folded beside Features
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
-    expect(spine(container, "home-root")?.getAttribute("aria-label")).toBe("Show hypr-tiling, SEO + LLM");
+    expect(spine(container, "home-root")?.getAttribute("aria-label")).toBe("Show hypr-tiling");
     expect(spine(container, "home-features-rest")?.getAttribute("data-hpt-spine-edge")).toBe("right");
     for (const layout of reported) {
       expect(layout).toEqual(HOME);
     }
   });
 
-  it("nested folds on one edge share one rail: one segment per fold, each opens its own side", async () => {
+  it("a pane's own segment opens that pane, even deep in the folded side", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    await act(async (): Promise<void> => {
+      fireEvent.click(container.querySelector('[data-hpt-fold-spine-leaf="usecases"]') as HTMLButtonElement);
+    });
+    // Use cases is open in one tap; everything else is a segment on the left rail
+    const opened = [...container.querySelectorAll<HTMLElement>('[data-hpt-fold-side="open"]')].pop();
+    expect(opened?.textContent).toContain("Use cases body text");
+    const rails = container.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]");
+    expect(rails).toHaveLength(1);
+    expect(rails[0].getAttribute("data-hpt-spine-edge")).toBe("left");
+  });
+
+  it("nested folds on one edge share one rail: one segment per pane, each opens its own pane", async () => {
     const { container } = renderHome(SITE_FOLD);
     await act(async (): Promise<void> => undefined);
     for (const splitId of ["home-root", "home-features-rest", "home-install-uses"]) {
@@ -183,9 +200,9 @@ describe("folding in the renderer", () => {
     expect(rail.getAttribute("data-hpt-spine-edge")).toBe("left");
     expect(rail.style.width).toBe("30px");
     const segments = [...rail.querySelectorAll<HTMLButtonElement>("[data-hpt-fold-spine]")];
-    expect(segments.map((segment) => segment.getAttribute("data-hpt-fold-spine"))).toEqual(["home-root", "home-features-rest", "home-install-uses"]);
-    expect(segments.map((segment) => segment.getAttribute("aria-label"))).toEqual(["Show hypr-tiling, SEO + LLM", "Show Features", "Show Install"]);
-    expect(segments.map((segment) => segment.style.flexGrow)).toEqual(["2", "1", "1"]);
+    expect(segments.map((segment) => segment.getAttribute("data-hpt-fold-spine"))).toEqual(["home-root", "home-root", "home-features-rest", "home-install-uses"]);
+    expect(segments.map((segment) => segment.getAttribute("aria-label"))).toEqual(["Show hypr-tiling", "Show SEO + LLM", "Show Features", "Show Install"]);
+    expect(segments.map((segment) => segment.style.flexGrow)).toEqual(["1", "1", "1", "1"]);
     // a label is never cut: the segment keeps its content's minimum size, runs
     // vertically on a side rail, and its label isn't clipped
     for (const segment of segments) {
