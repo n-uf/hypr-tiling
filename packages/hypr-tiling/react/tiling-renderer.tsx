@@ -3673,10 +3673,37 @@ const FOLD_FLIP_DISTANCE_FRACTION: number = 0.35;
 const FOLD_FLIP_START_OPACITY: number = 0.35;
 const FOLD_FLIP_DURATION_MS: number = 260;
 const FOLD_FLIP_EASING: string = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+/**
+ * Smallest touch target a resize divider offers a finger. A gutter narrower
+ * than this grows an invisible hit area (see {@link TILING_DIVIDER_HIT_EXTEND_VAR}),
+ * on coarse pointers only, so the drawn gutter and every mouse hit stay as they are.
+ */
+const TILING_DIVIDER_TOUCH_TARGET_MIN_PX: number = 32;
+/** Per-divider custom property: how far the touch hit area reaches past each gutter edge. */
+const TILING_DIVIDER_HIT_EXTEND_VAR: "--hpt-divider-hit-extend" =
+  "--hpt-divider-hit-extend";
 const TILING_CHROME_CURSOR_CSS: string = `
 .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"] { cursor: col-resize; }
 .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"] { cursor: row-resize; }
 .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="default"] { cursor: default; }
+.hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"],
+.hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"] {
+  -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"],
+  .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"] { position: relative; z-index: 1; }
+  .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"]::before {
+    content: ""; position: absolute; top: 0; bottom: 0;
+    left: calc(-1 * var(${TILING_DIVIDER_HIT_EXTEND_VAR}, 0px));
+    right: calc(-1 * var(${TILING_DIVIDER_HIT_EXTEND_VAR}, 0px));
+  }
+  .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"]::before {
+    content: ""; position: absolute; left: 0; right: 0;
+    top: calc(-1 * var(${TILING_DIVIDER_HIT_EXTEND_VAR}, 0px));
+    bottom: calc(-1 * var(${TILING_DIVIDER_HIT_EXTEND_VAR}, 0px));
+  }
+}
 .hpt-root [${LEAF_MOTION_ACTIVE_ATTR}] .hpt-motion-overflow { overflow: visible !important; }
 `;
 
@@ -10025,6 +10052,22 @@ const TilingRendererComponent = React.forwardRef<
         dividerRenderMode === "render-divider-enabled-visible" ||
         dividerRenderMode === "render-divider-disabled-visible";
       const splitGapOffsetPx: number = renderDivider ? boundaryGutterPx / 2 : 0;
+      // An interactive divider belongs to the resize gesture from the first
+      // touch: `touch-action: none` keeps the browser from taking the drag for a
+      // pan (which cancels our pointer stream), and no selection or callout may
+      // start on it (a press-and-hold otherwise selects text across both panes
+      // on iOS, which needs the -webkit- spellings, set in the chrome stylesheet
+      // with the hit area). Inert dividers keep native touch behaviour.
+      const dividerTouchStyle: React.CSSProperties = isRenderedDividerInteractive
+        ? ({
+            touchAction: "none",
+            userSelect: "none",
+            [TILING_DIVIDER_HIT_EXTEND_VAR]: `${Math.max(
+              0,
+              Math.ceil((TILING_DIVIDER_TOUCH_TARGET_MIN_PX - boundaryGutterPx) / 2),
+            )}px`,
+          } as React.CSSProperties)
+        : {};
       const distribution = resolveBinarySplitDistribution(
         firstStaticAlongAxis,
         secondStaticAlongAxis,
@@ -10225,12 +10268,14 @@ const TilingRendererComponent = React.forwardRef<
                 // content box only (padding stays transparent host chrome).
                 isHorizontal
                   ? {
+                      ...dividerTouchStyle,
                       width: boundaryGutterPx,
                       boxSizing: "border-box",
                       paddingLeft: resolvedGapPx / 2,
                       paddingRight: resolvedGapPx / 2,
                     }
                   : {
+                      ...dividerTouchStyle,
                       height: boundaryGutterPx,
                       boxSizing: "border-box",
                       paddingTop: resolvedGapPx / 2,
