@@ -983,8 +983,14 @@ export function HomePage({
     <main
       className={`mosaic-rise flex w-full flex-col font-sans ${
         // Read mode is a plain scrolling page; every other layout is a
-        // viewport-sized app whose panes scroll inside themselves.
-        isReadMode ? "min-h-screen" : "h-screen max-h-screen min-h-0 overflow-hidden"
+        // viewport-sized app whose panes scroll inside themselves. It is
+        // sized to the visible viewport (dvh): on phones 100vh is the height
+        // with the browser's toolbars hidden, so the bottom of the app sat
+        // under them and the page scrolled. h-screen stays as the fallback
+        // (Tailwind emits h-dvh after it; browsers without dvh drop it).
+        isReadMode
+          ? "min-h-screen"
+          : "h-screen h-dvh max-h-screen max-h-dvh min-h-0 overflow-hidden"
       } ${
         isMobile ? "gap-1.5 p-1.5" : "gap-2 p-3"
       } ${
