@@ -5,8 +5,7 @@ import type { MobileHomeMode } from "./types";
 
 // The phone home's top chrome, replacing the desktop's stacked wordmark /
 // tab-rail / skin card: one thin bar (30px) in both modes — the logo, the
-// workspace tabs (Tiles) or the section links (Read), a button to the other
-// mode, and the skin menu as a glyph.
+// workspace tabs, a button to the other mode, and the skin menu as a glyph.
 
 interface MobileSkinOption {
   readonly id: HomeSkin;
@@ -141,7 +140,12 @@ function MobileBar({
   return (
     <div className={className}>
       <span className="flex shrink-0 items-center px-0.5">
-        <img src="/favicon.svg" alt="hypr tiling" width={20} height={20} className="block h-5 w-5" />
+        {/* The mosaic mark in the skin's accent: one tall tile, two stacked at falling strength. */}
+        <svg role="img" aria-label="hypr tiling" width={20} height={20} viewBox="0 0 20 20" className="block">
+          <rect x={1} y={1} width={8} height={18} rx={2} fill={tokens.logoColor} />
+          <rect x={11} y={1} width={8} height={8} rx={2} fill={tokens.logoColor} opacity={0.6} />
+          <rect x={11} y={11} width={8} height={8} rx={2} fill={tokens.logoColor} opacity={0.35} />
+        </svg>
       </span>
       {children}
       <button
@@ -169,9 +173,8 @@ export function MobileTilesBar(props: MobileBarProps): React.ReactElement {
 }
 
 /**
- * Read: the same bar, pinned while the page scrolls, holding the section links
- * and a Tiles button. Its backdrop is the skin's strip, so text scrolls under
- * it unseen.
+ * Read: the same bar, pinned while the page scrolls, holding the workspace
+ * tabs and a Tiles button, on the skin's strip backdrop.
  */
 export function MobileReadBar(props: MobileBarProps): React.ReactElement {
   const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[props.skin];

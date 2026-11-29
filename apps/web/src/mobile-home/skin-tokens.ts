@@ -29,14 +29,15 @@ export interface MobileHomeSkinTokens {
   readonly switcherDivider: string;
   /** Read mode: one stacked section card around a pane's content. */
   readonly readSection: string;
-  /** Read mode: a section-anchor chip in the jump row. */
-  readonly readChip: string;
+  /** Read mode: the thin title strip atop a section (the pane's title, its n/N). */
+  readonly readSectionTitle: string;
+  /** The bar's mosaic mark, in the skin's accent. */
+  readonly logoColor: string;
 }
 
-// Shared by every Read-mode section link; the bar (`ReadSectionLinks`) sizes it
-// down to its 30px height and 11px text.
-const READ_CHIP_BASE: string =
-  "flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[3px] border px-3 text-[14px] leading-none transition-colors";
+// The Read section title strip: 20px, mono caps, a hairline under it.
+const READ_SECTION_TITLE_BASE: string =
+  "flex h-5 items-center justify-between border-b px-2.5 font-mono text-[10px] uppercase tracking-[0.14em]";
 
 export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
   mosaic: {
@@ -61,7 +62,8 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
     switcherDivider: "border-r border-white/[0.06]",
     readSection:
       "scroll-mt-10 rounded-lg border border-white/[0.07] bg-[#121316] px-4 py-5 shadow-[0_18px_40px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]",
-    readChip: `${READ_CHIP_BASE} border-white/[0.08] bg-white/[0.02] text-stone-300 hover:border-amber-300/40 hover:text-amber-100`,
+    readSectionTitle: `${READ_SECTION_TITLE_BASE} border-white/[0.07] bg-[#16171a] text-amber-200/80`,
+    logoColor: "#f5c46b",
   },
   editorial: {
     topStrip:
@@ -85,7 +87,8 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
     switcherDivider: "border-r border-[#ddd4bf]",
     readSection:
       "scroll-mt-10 rounded-[4px] border border-[#e2dac6] bg-[#fbf9f2] px-4 py-5 text-[15px] leading-[1.65] text-[#4b4335] shadow-[0_1px_0_rgba(36,31,23,0.03),0_10px_28px_-22px_rgba(36,31,23,0.4)]",
-    readChip: `${READ_CHIP_BASE} border-[#ddd4bf] bg-[#efe8d6] text-[#6b6250] hover:border-[#241f17] hover:text-[#241f17]`,
+    readSectionTitle: `${READ_SECTION_TITLE_BASE} border-[#e2dac6] bg-[#f3eee0] text-[#6b6250]`,
+    logoColor: "#241f17",
   },
   canvas: {
     topStrip:
@@ -109,6 +112,7 @@ export const MOBILE_HOME_SKIN_TOKENS: Record<HomeSkin, MobileHomeSkinTokens> = {
     switcherDivider: "border-r border-slate-200",
     readSection:
       "scroll-mt-10 rounded-lg border border-slate-200/80 bg-white px-5 py-5 text-[15px] leading-[1.6] text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-24px_rgba(15,23,42,0.35)]",
-    readChip: `${READ_CHIP_BASE} border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900`,
+    readSectionTitle: `${READ_SECTION_TITLE_BASE} border-slate-200/80 bg-slate-50 text-cyan-700`,
+    logoColor: "#0891b2",
   },
 };

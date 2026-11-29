@@ -1,20 +1,13 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "@jest/globals";
-import type { TilingTile } from "@n-uf/hypr-tiling";
-import { READ_TILE_IDS, ReadSectionLinks, ReadStackMobile, readSectionId } from "./read-stack";
+import type { TilingLayoutNode, TilingTile } from "@n-uf/hypr-tiling";
+import { HOME_WORKSPACE_SEED } from "../home-workspaces";
+import { ReadStackMobile, readSectionId, readTileIds } from "./read-stack";
 
-// Read mode stacks every pane as a section, in reading order, whatever order
-// the page hands the tiles in, and each link in the bar points at its section.
-
-const READING_ORDER: ReadonlyArray<string> = [
-  "intro",
-  "features",
-  "workspaces",
-  "install",
-  "usecases",
-  "discoverability",
-];
+// Read mode stacks the active workspace's panes as sections, in the order its
+// layout holds them (a tab group as its active member), each under a thin
+// title strip with its place in the workspace.
 
 const tile = (id: string): TilingTile => ({
   id,
@@ -23,44 +16,49 @@ const tile = (id: string): TilingTile => ({
   content: React.createElement("p", null, `body ${id}`),
 });
 
+const layoutOf = (id: string): TilingLayoutNode | null =>
+  HOME_WORKSPACE_SEED.workspaces.find((workspace) => workspace.id === id)?.layout ?? null;
+
+describe("readTileIds", (): void => {
+  it("Home reads hero, SEO + LLM, features, install, use cases; the hero group as its active pane", (): void => {
+    expect(readTileIds(layoutOf("ws-home"))).toEqual(["intro", "discoverability", "features", "install", "usecases"]);
+  });
+
+  it("Workspaces and Changelog read their own panes", (): void => {
+    expect(readTileIds(layoutOf("ws-workspaces"))).toEqual(["workspaces", "set-inspector", "swipe-meter"]);
+    expect(readTileIds(layoutOf("ws-changelog"))).toEqual([
+      "release-timeline",
+      "latest-release",
+      "breaking-changes",
+      "version-install",
+    ]);
+  });
+
+  it("an empty workspace reads nothing", (): void => {
+    expect(readTileIds(null)).toEqual([]);
+  });
+});
+
 describe("ReadStackMobile", (): void => {
-  const shuffled: ReadonlyArray<TilingTile> = [
-    "usecases",
-    "intro",
-    "discoverability",
-    "workspaces",
-    "install",
-    "features",
-    "controls",
-  ].map(tile);
+  const ids: ReadonlyArray<string> = readTileIds(layoutOf("ws-home"));
+  const tiles: ReadonlyArray<TilingTile> = [...ids].reverse().concat("controls").map(tile);
   const markup: string = renderToStaticMarkup(
-    React.createElement(ReadStackMobile, { tiles: shuffled, skin: "mosaic" }),
+    React.createElement(ReadStackMobile, { tiles, layout: layoutOf("ws-home"), skin: "mosaic" }),
   );
 
-  it("seats the six documentation panes", (): void => {
-    expect(READ_TILE_IDS).toEqual(READING_ORDER);
-  });
-
-  it("renders all six section ids in reading order, and no other pane", (): void => {
-    const ids = [...markup.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]);
-    expect(ids).toEqual(READING_ORDER.map(readSectionId));
-  });
-
-  it("renders each pane's content inside its own section", (): void => {
-    for (const id of READING_ORDER) {
-      expect(markup).toMatch(
-        new RegExp(`<section id="${readSectionId(id)}"[^>]*><p>body ${id}</p></section>`),
-      );
-    }
+  it("renders the workspace's panes in layout order, and no other pane", (): void => {
+    const sections = [...markup.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]);
+    expect(sections).toEqual(ids.map(readSectionId));
     expect(markup).not.toContain("body controls");
   });
 
-  it("links one bar link to each section, in the same order; the stack itself has none", (): void => {
-    const links: string = renderToStaticMarkup(
-      React.createElement(ReadSectionLinks, { tiles: shuffled, skin: "mosaic" }),
-    );
-    const hrefs = [...links.matchAll(/<a href="#([^"]+)"/g)].map((match) => match[1]);
-    expect(hrefs).toEqual(READING_ORDER.map(readSectionId));
+  it("titles each section with the pane's title and its n/N", (): void => {
+    expect(markup).toContain("title intro");
+    expect(markup).toContain(`1/${ids.length}`);
+    expect(markup).toContain(`${ids.length}/${ids.length}`);
+  });
+
+  it("has no per-pane links any more", (): void => {
     expect(markup).not.toContain("<a href=");
   });
 });
