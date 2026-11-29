@@ -1015,6 +1015,10 @@ export function HomePage({
       },
       maximize: { keepGroupTabStrip: true },
       grouping: {
+        // Phones don't group or ungroup panes (no drag-into-group, no group
+        // commands, no ungroup / eject controls); an existing group still
+        // shows its tabs, so its panes stay reachable.
+        enable: !isMobile,
         showGroupTabStrip: true,
         groupTabStrip: {
           placement: "top",
@@ -1036,7 +1040,7 @@ export function HomePage({
         springLoad: { dwellMs: 450 },
       },
     }),
-    [skin],
+    [isMobile, skin],
   );
 
   const background: React.CSSProperties = SKIN_PAGE_BACKGROUND[skin];
