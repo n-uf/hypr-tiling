@@ -250,6 +250,23 @@ describe("resolveFoldPlan: the Home tree on a phone", () => {
     expect([...plan.leaves.keys()]).toEqual(["intro", "features", "install"]);
   });
 
+  it("390 × 844, focus on Use cases: three folds on the left share one rail, and Use cases keeps all the rest", () => {
+    const plan = resolveFoldPlan(HOME, box(390, 844), SITE_FOLD, "usecases");
+    expect(plan.folds.map((fold) => fold.splitId)).toEqual(["home-root", "home-features-rest", "home-install-uses"]);
+    for (const fold of plan.folds) {
+      expect(fold).toMatchObject({ spineEdge: "left", railSplitId: "home-root" });
+      expectRect(fold.railRect, { x: 0, y: 0, width: 30, height: 844 });
+    }
+    // one segment per fold, top to bottom, by the panes each stands for (2, 1, 1), 2 px apart
+    const free = 844 - 2 * 2;
+    expectRect(foldOf(plan, "home-root").spineRect, { x: 0, y: 0, width: 30, height: free / 2 });
+    expectRect(foldOf(plan, "home-features-rest").spineRect, { x: 0, y: free / 2 + 2, width: 30, height: free / 4 });
+    expectRect(foldOf(plan, "home-install-uses").spineRect, { x: 0, y: (3 * free) / 4 + 4, width: 30, height: free / 4 });
+    // the rail and one gap are all that is taken: Use cases is as wide as one fold would leave it
+    expectRect(foldOf(plan, "home-install-uses").openRect, { x: 44, y: 0, width: 346, height: 844 });
+    expectRect(plan.leaves.get("usecases"), { x: 44, y: 0, width: 346, height: 844 });
+  });
+
   it("never writes into the layout", () => {
     const frozen = deepFreeze(structuredClone(HOME));
     expect(() => resolveFoldPlan(frozen, box(390, 844), SITE_FOLD, "usecases")).not.toThrow();
@@ -261,10 +278,22 @@ describe("resolveFoldPlan: which side opens, and the spine's target", () => {
   const pair = split("r", "horizontal", 0.5, leaf("a"), leaf("b"));
   const NARROW: TilingLayoutConfig = { gapPx: 10, minPaneSizePx: 0, handleSizePx: 0, fold: { minPanePx: 300, spineSizePx: 24 } };
 
+  it("a fold on the same edge that spans only part of the rail's length keeps a spine of its own", () => {
+    // r folds a onto a left rail; inside the open side, t (the bottom half) folds c to the left too
+    const tree = split("r", "horizontal", 0.5, leaf("a"), split("s", "vertical", 0.5, leaf("b"), split("t", "horizontal", 0.5, leaf("c"), leaf("d"))));
+    const plan = resolveFoldPlan(tree, box(400, 900), NARROW, "d");
+    expect(foldOf(plan, "r")).toMatchObject({ spineEdge: "left", railSplitId: "r" });
+    const inner = foldOf(plan, "t");
+    expect(inner).toMatchObject({ spineEdge: "left", railSplitId: "t" });
+    expectRect(inner.spineRect, inner.railRect);
+    expect(inner.openRect.width).toBe(inner.rect.width - 24 - 10);
+  });
+
   it("the side holding focus opens; spineSizePx sets the spine", () => {
     const plan = resolveFoldPlan(pair, box(400, 300), NARROW, "b");
     const fold = foldOf(plan, "r");
-    expect(fold).toMatchObject({ openSide: "second", spineEdge: "left", leafIds: ["a"], targetLeafId: "a" });
+    expect(fold).toMatchObject({ openSide: "second", spineEdge: "left", leafIds: ["a"], targetLeafId: "a", railSplitId: "r" });
+    expectRect(fold.railRect, fold.spineRect);
     expectRect(fold.spineRect, { x: 0, y: 0, width: 24, height: 300 });
     expectRect(plan.leaves.get("b"), { x: 34, y: 0, width: 366, height: 300 });
   });

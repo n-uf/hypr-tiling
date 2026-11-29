@@ -167,6 +167,36 @@ describe("folding in the renderer", () => {
     }
   });
 
+  it("nested folds on one edge share one rail: one segment per fold, each opens its own side", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    for (const splitId of ["home-root", "home-features-rest", "home-install-uses"]) {
+      await act(async (): Promise<void> => {
+        fireEvent.click(spine(container, splitId) as HTMLButtonElement);
+      });
+    }
+    // Use cases is open; the three folds to its left are three segments of the root's rail
+    const rails = container.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]");
+    expect(rails).toHaveLength(1);
+    const rail = rails[0];
+    expect(rail.getAttribute("data-hpt-fold-rail")).toBe("home-root");
+    expect(rail.getAttribute("data-hpt-spine-edge")).toBe("left");
+    expect(rail.style.width).toBe("30px");
+    const segments = [...rail.querySelectorAll<HTMLButtonElement>("[data-hpt-fold-spine]")];
+    expect(segments.map((segment) => segment.getAttribute("data-hpt-fold-spine"))).toEqual(["home-root", "home-features-rest", "home-install-uses"]);
+    expect(segments.map((segment) => segment.getAttribute("aria-label"))).toEqual(["Show hypr-tiling, SEO + LLM", "Show Features", "Show Install"]);
+    expect(segments.map((segment) => segment.style.flexGrow)).toEqual(["2", "1", "1"]);
+    // the joined folds draw no rail or gap of their own
+    expect(container.querySelectorAll("[data-hpt-fold-rail-joined]")).toHaveLength(2);
+    // a segment opens its own fold's side: Features, two folds out
+    await act(async (): Promise<void> => {
+      fireEvent.click(spine(container, "home-features-rest") as HTMLButtonElement);
+    });
+    expect(container.querySelector('[data-hpt-folded] [data-hpt-fold-side="open"]')?.textContent).toContain("Features body text");
+    expect(spine(container, "home-features-rest")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+    expect(container.querySelectorAll("[data-hpt-fold-rail]")).toHaveLength(2);
+  });
+
   it("844 × 390: three columns, the hero's stack and Use cases folded", async () => {
     VIEWPORT.width = 844;
     VIEWPORT.height = 390;

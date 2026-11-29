@@ -132,7 +132,7 @@ import {
   slotRepresentativeLeafId,
   type TilingRect,
 } from "../engine/leaf-geometry";
-import { resolveFoldPlan, type TilingFold, type TilingFoldPlan, type TilingFoldSide } from "../engine/fold-plan";
+import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type TilingFoldPlan, type TilingFoldSide } from "../engine/fold-plan";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
@@ -5418,6 +5418,21 @@ const TilingRendererComponent = React.forwardRef<
           ),
     [displayFoldPlan],
   );
+  // The folds each rail holds, by the split id of the fold heading it,
+  // outermost first (nested folds on one edge share one rail).
+  const railMembersBySplitId: ReadonlyMap<string, ReadonlyArray<TilingFold>> | null =
+    React.useMemo((): ReadonlyMap<string, ReadonlyArray<TilingFold>> | null => {
+      if (displayFoldPlan == null || displayFoldPlan.folds.length === 0) {
+        return null;
+      }
+      const members: Map<string, Array<TilingFold>> = new Map<string, Array<TilingFold>>();
+      for (const fold of displayFoldPlan.folds) {
+        const rail: Array<TilingFold> | undefined = members.get(fold.railSplitId);
+        if (rail == null) members.set(fold.railSplitId, [fold]);
+        else rail.push(fold);
+      }
+      return members;
+    }, [displayFoldPlan]);
   const fittedRatios: ReadonlyMap<string, number> | null =
     displayFoldPlan != null && displayFoldPlan.fittedRatios.size > 0
       ? displayFoldPlan.fittedRatios
@@ -8958,15 +8973,19 @@ const TilingRendererComponent = React.forwardRef<
       const fillPin: LeafPinPermission = isHorizontal
         ? { allowWidthPin: false, allowHeightPin: true }
         : { allowWidthPin: true, allowHeightPin: false };
-      const titles: ReadonlyArray<string> = fold.leafIds.map(
-        (leafId: string): string => {
+      const titlesOf = (member: TilingFold): ReadonlyArray<string> =>
+        member.leafIds.map((leafId: string): string => {
           const leaf: TilingLeafNode | null = findLeafById(node, leafId);
           const tile: TilingTile | undefined =
             leaf == null ? undefined : resolveTile(tiles, leaf.tileId);
           return tile?.title ?? leafId;
-        },
-      );
-      const label: string = titles.join(" · ");
+        });
+      // The folds whose spines this split's rail holds (itself first), or
+      // null when this fold's spine joined an enclosing fold's rail.
+      const railMembers: ReadonlyArray<TilingFold> | null =
+        fold.railSplitId === fold.splitId
+          ? (railMembersBySplitId?.get(fold.splitId) ?? [fold])
+          : null;
       const overflowClass: string = overflowVisible
         ? "overflow-visible"
         : LEAF_MOTION_OVERFLOW_CLASS;
@@ -9026,53 +9045,82 @@ const TilingRendererComponent = React.forwardRef<
           data-hpt-folded=""
         >
           {side("first", node.first)}
-          <button
-            type="button"
-            data-hpt-fold-spine={node.id}
-            data-hpt-spine-edge={fold.spineEdge}
-            aria-label={`Show ${titles.join(", ")}`}
-            title={label}
-            // A spine opens by focusing its pane: with focus selection off
-            // there is no way to open it.
-            disabled={fold.targetLeafId == null || !isFocusSelectionEnabled}
-            onClick={(): void => {
-              if (fold.targetLeafId != null) {
-                setFocusedLeaf(fold.targetLeafId);
-              }
-            }}
-            className={cn(
-              theme.paneShell.surface,
-              "flex shrink-0 cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 disabled:cursor-default",
-            )}
-            style={{
-              order: spineFirst ? 0 : 2,
-              ...(isHorizontal
-                ? {
-                    width: fold.spineRect.width,
-                    height: "100%",
-                    [spineFirst ? "marginRight" : "marginLeft"]: gapPx,
-                  }
-                : {
-                    height: fold.spineRect.height,
-                    width: "100%",
-                    [spineFirst ? "marginBottom" : "marginTop"]: gapPx,
-                  }),
-            }}
-          >
-            <span
-              className={cn(theme.paneHeader.titleText, "block max-h-full max-w-full")}
-              style={
-                isHorizontal
+          {railMembers == null ? (
+            // This spine is a segment of an enclosing fold's rail, drawn
+            // there: no rail and no gap here.
+            <div
+              data-hpt-fold-rail-joined={fold.railSplitId}
+              style={{ display: "none", order: spineFirst ? 0 : 2 }}
+            />
+          ) : (
+            <div
+              data-hpt-fold-rail={node.id}
+              data-hpt-spine-edge={fold.spineEdge}
+              className="flex shrink-0 overflow-hidden"
+              style={{
+                order: spineFirst ? 0 : 2,
+                gap: TILING_FOLD_RAIL_SEGMENT_GAP_PX,
+                ...(isHorizontal
                   ? {
-                      writingMode: "vertical-rl",
-                      transform: spineFirst ? "rotate(180deg)" : undefined,
+                      flexDirection: "column",
+                      width: fold.railRect.width,
+                      height: "100%",
+                      [spineFirst ? "marginRight" : "marginLeft"]: gapPx,
                     }
-                  : undefined
-              }
+                  : {
+                      flexDirection: "row",
+                      height: fold.railRect.height,
+                      width: "100%",
+                      [spineFirst ? "marginBottom" : "marginTop"]: gapPx,
+                    }),
+              }}
             >
-              {label}
-            </span>
-          </button>
+              {railMembers.map((member: TilingFold): React.ReactElement => {
+                const titles: ReadonlyArray<string> = titlesOf(member);
+                return (
+                  <button
+                    key={member.splitId}
+                    type="button"
+                    data-hpt-fold-spine={member.splitId}
+                    data-hpt-spine-edge={member.spineEdge}
+                    aria-label={`Show ${titles.join(", ")}`}
+                    title={titles.join(" · ")}
+                    // A spine opens by focusing its pane: with focus selection
+                    // off there is no way to open it.
+                    disabled={member.targetLeafId == null || !isFocusSelectionEnabled}
+                    onClick={(): void => {
+                      if (member.targetLeafId != null) {
+                        setFocusedLeaf(member.targetLeafId);
+                      }
+                    }}
+                    className={cn(
+                      theme.paneShell.surface,
+                      "flex min-h-0 min-w-0 cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 disabled:cursor-default",
+                    )}
+                    style={{
+                      flexGrow: Math.max(1, member.leafIds.length),
+                      flexShrink: 1,
+                      flexBasis: 0,
+                    }}
+                  >
+                    <span
+                      className={cn(theme.paneHeader.titleText, "block max-h-full max-w-full")}
+                      style={
+                        isHorizontal
+                          ? {
+                              writingMode: "vertical-rl",
+                              transform: spineFirst ? "rotate(180deg)" : undefined,
+                            }
+                          : undefined
+                      }
+                    >
+                      {titles.join(" · ")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {side("second", node.second)}
         </section>
       );
@@ -9080,6 +9128,7 @@ const TilingRendererComponent = React.forwardRef<
     [
       config.gapPx,
       isFocusSelectionEnabled,
+      railMembersBySplitId,
       setFocusedLeaf,
       setSplitContainerRef,
       theme,
