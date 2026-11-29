@@ -179,7 +179,8 @@ export function MobileReadBar(props: MobileBarProps): React.ReactElement {
     <MobileBar
       {...props}
       otherMode={{ mode: "tiles", label: "Tiles", title: "Show the panes as tiles" }}
-      className={`sticky top-1.5 ${tokens.topStrip} !h-[30px] !items-stretch !gap-1 !px-0.5 !py-0`}
+      // top-0: pinned flush, so no strip of the page shows above it.
+      className={`sticky top-0 ${tokens.topStrip} !h-[30px] !items-stretch !gap-1 !px-0.5 !py-0`}
     />
   );
 }
