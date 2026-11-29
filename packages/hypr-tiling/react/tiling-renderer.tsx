@@ -9058,7 +9058,13 @@ const TilingRendererComponent = React.forwardRef<
               data-hpt-spine-edge={fold.spineEdge}
               // Scrolls (no bar) rather than clip when the labels together
               // outgrow the rail.
-              className="flex shrink-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              // Only along the rail: across it the thickness is fixed.
+              className={cn(
+                "flex shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                isHorizontal
+                  ? "overflow-y-auto overflow-x-hidden"
+                  : "overflow-x-auto overflow-y-hidden",
+              )}
               style={{
                 order: spineFirst ? 0 : 2,
                 gap: TILING_FOLD_RAIL_SEGMENT_GAP_PX,
