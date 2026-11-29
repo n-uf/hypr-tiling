@@ -85,7 +85,7 @@ export function ReadStackMobile({
   return (
     // pan-y: sideways is the workspace swipe's; the browser keeps vertical
     // scroll and pinch zoom.
-    <div ref={stackRef} className="flex min-w-0 touch-pan-y flex-col gap-1">
+    <div ref={stackRef} className="flex min-w-0 touch-pan-y touch-pinch-zoom flex-col gap-1">
       {ordered.map(
         (tile: TilingTile, index: number): React.ReactElement => (
           <section

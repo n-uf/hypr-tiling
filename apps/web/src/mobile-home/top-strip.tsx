@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { HomeSkin } from "../page";
+import { MOBILE_BAR_ATTRIBUTE } from "./read-swipe";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 import type { MobileHomeMode } from "./types";
 
@@ -148,6 +149,7 @@ export function MobileBar({
   const otherMode = OTHER_MODE[mode];
   return (
     <div
+      {...{ [MOBILE_BAR_ATTRIBUTE]: "" }}
       className={`z-30 flex h-[30px] shrink-0 items-stretch gap-0.5 ${
         mode === "read" ? `sticky top-0 ${tokens.barBackdrop}` : "relative"
       }`}
