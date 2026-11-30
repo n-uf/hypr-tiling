@@ -77,6 +77,20 @@ describe("the changelog reader", () => {
     expect(releaseLead(release)).toBe("The lead.");
   });
 
+  it("a table starts at a row with its leading pipe; cells keep an escaped pipe and may be empty", () => {
+    const release = onlyRelease(["## Unreleased", "", "a | b", "|---|---|", "| x \\| | |"].join("\n"));
+    expect(kinds(release)).toEqual(["paragraph", "paragraph"]);
+    const table = onlyRelease(["## Unreleased", "", "| a | b |", "|---|---|", "| x \\| | |", "| y | z \\|"].join("\n"))
+      .blocks[0];
+    if (table?.kind !== "table") {
+      throw new Error("not a table");
+    }
+    expect(table.rows.map((row) => row.map(changelogInlinesText))).toEqual([
+      ["x |", ""],
+      ["y", "z |"],
+    ]);
+  });
+
   it("rows starting with a pipe but no delimiter row stay prose", () => {
     const release = onlyRelease(["## Unreleased", "", "| one | two |", "| three |"].join("\n"));
     expect(kinds(release)).toEqual(["paragraph"]);

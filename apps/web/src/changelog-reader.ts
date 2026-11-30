@@ -93,22 +93,28 @@ function parseInlines(raw: string): ReadonlyArray<ChangelogInline> {
 
 /** A table row's cells: split on `|` except an escaped `\|`, which is a `|` in the cell. */
 function tableCells(row: string): ReadonlyArray<ChangelogCell> {
-  const inner: string = row.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  const inner: string = row.trim().replace(/^\|/, "");
   const cells: Array<string> = [];
   let cell: string = "";
+  // An unescaped `|` that ends the row closes the last cell; it opens none after it.
+  let closed: boolean = false;
   for (let i = 0; i < inner.length; i += 1) {
     const char: string = inner.charAt(i);
+    closed = false;
     if (char === "\\" && inner.charAt(i + 1) === "|") {
       cell += "|";
       i += 1;
     } else if (char === "|") {
       cells.push(cell);
       cell = "";
+      closed = true;
     } else {
       cell += char;
     }
   }
-  cells.push(cell);
+  if (!closed) {
+    cells.push(cell);
+  }
   return cells.map((text: string): ChangelogCell => parseInlines(text.trim()));
 }
 
