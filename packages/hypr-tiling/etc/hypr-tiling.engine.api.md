@@ -1033,7 +1033,7 @@ export interface TilingSwipeCues {
 }
 
 // @public
-export type TilingSwipeCuesBetween = "gap" | "label" | "cards";
+export type TilingSwipeCuesBetween = "none" | "gap" | "label" | "cards";
 
 // @public
 export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
