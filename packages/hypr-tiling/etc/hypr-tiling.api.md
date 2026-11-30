@@ -31,18 +31,6 @@ export interface AdoptIncomingWorkspaceTreesResult {
 }
 
 // @public
-export function canElementScrollFurther(element: HTMLElement, axis: ScrollChainAxis, direction: ScrollChainDirection): boolean;
-
-// @public
-export interface CapturedViewClone {
-    readonly degraded: boolean;
-    readonly node: HTMLElement;
-}
-
-// @public
-export function captureViewClone(root: HTMLElement): CapturedViewClone;
-
-// @public
 export function clampUnitProgress(progress: number): number;
 
 // @public
@@ -50,14 +38,6 @@ export function classifyIncomingWorkspaceSet(incoming: TilingWorkspaceSet, lastC
 
 // @public
 export function clientRectContains(rect: TilingClientRect, point: TilingClientPoint): boolean;
-
-// Warning: (ae-forgotten-export) The symbol "ElementRef" needs to be exported by the entry point index.d.ts
-//
-// @public
-export function createDomScrollChainPort(rootRef: ElementRef<HTMLElement | null>): ScrollChainPort<EventTarget>;
-
-// @public
-export function createDomWheelTouchPort(element: HTMLElement, options: DomWheelTouchPortOptions): WheelTouchInputPort;
 
 // @public
 export function createPersistedTilingLayout(options: CreatePersistedTilingLayoutOptions): PersistedTilingLayout;
@@ -115,14 +95,6 @@ export function deleteWorkspace(set: TilingWorkspaceSet, id: TilingWorkspaceId):
 export function diffWorkspaceTreeLayouts(current: TilingWorkspaceSet, next: TilingWorkspaceSet): ReadonlyArray<TilingWorkspaceTreeDiff>;
 
 // @public
-export interface DomWheelTouchPortOptions {
-    now?: () => number;
-    scrollChain: ScrollChainPort<EventTarget>;
-    touch: boolean;
-    wheel: boolean;
-}
-
-// @public
 export const DRAG_ANIMATION_SPEED_MAX_PERCENT: number;
 
 // @public
@@ -174,12 +146,6 @@ export interface MoveTileToWorkspaceOptions {
 export interface MultiSelectModifierState {
     readonly altKey: boolean;
 }
-
-// @public
-export function normaliseWheelDelta(event: WheelEvent, clientWidth: number): {
-    dx: number;
-    dy: number;
-};
 
 // @public
 export function normalizeWorkspaceName(name: string): string | null;
@@ -294,6 +260,7 @@ export interface ResolvedTilingInteractionCapabilities {
     rearrange: boolean;
     resize: TilingResizeCapability;
     resizeHandlesVisible: boolean;
+    swipe: TilingSwipeConfig;
     touchDrag: ResolvedTilingTouchDragCapability;
     workspaces: ResolvedTilingWorkspacesCapability;
 }
@@ -393,7 +360,6 @@ export interface ResolvedTilingWorkspacesCapability {
 
 // @public
 export interface ResolvedTilingWorkspaceSwitchCapability {
-    swipe: TilingWorkspaceSwipeConfig;
     touchSwipe: boolean;
     transition: TilingWorkspaceTransitionMode;
     wheelSwipe: boolean;
@@ -433,17 +399,6 @@ export function revealTile(set: TilingWorkspaceSet, tileId: string, prefer?: Til
 export function sampleTransitionEase(t: number): number;
 
 // @public
-export type ScrollChainAxis = "x" | "y";
-
-// @public
-export type ScrollChainDirection = -1 | 1;
-
-// @public
-export interface ScrollChainPort<TElement = unknown> {
-    canScrollFurther(element: TElement | null, axis: ScrollChainAxis, direction: ScrollChainDirection): boolean;
-}
-
-// @public
 export function setWorkspaceLayout(set: TilingWorkspaceSet, id: TilingWorkspaceId, layout: TilingLayoutNode | null): TilingWorkspaceSet;
 
 // @public
@@ -474,6 +429,9 @@ export const TILING_DEFAULT_WORKSPACE_PLACEMENT: TilingWorkspacePlacement;
 export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCapabilities;
 
 // @public
+export const TILING_KEEP_SWIPE_ATTRIBUTE: "data-swipe-keep";
+
+// @public
 export const TILING_MAIN_WORKSPACE_ID: TilingWorkspaceId;
 
 // @public
@@ -484,6 +442,9 @@ export const TILING_PANE_TAB_STRIP_THEME_DEFAULTS: ResolvedTilingGroupTabStripTh
 
 // @public
 export const TILING_SPRING_LOAD_DEFAULTS: TilingSpringLoadConfig;
+
+// @public
+export const TILING_SWIPE_DEFAULTS: TilingSwipeConfig;
 
 // @public
 export const TILING_THEME_REGISTRY: Record<TilingThemeId, TilingTheme>;
@@ -499,9 +460,6 @@ export const TILING_TILE_ACCENTS: readonly TilingTileAccent[];
 
 // @public
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number;
-
-// @public
-export const TILING_WORKSPACE_SWIPE_DEFAULTS: TilingWorkspaceSwipeConfig;
 
 // @public
 export const TILING_WORKSPACES_MAX: number;
@@ -918,6 +876,7 @@ export interface TilingInteractionCapabilities {
     rearrange?: boolean;
     resize?: TilingResizeCapability;
     resizeHandlesVisible?: boolean;
+    swipe?: Partial<TilingSwipeConfig>;
     touchDrag?: TilingTouchDragCapability;
     workspaces?: boolean | TilingWorkspacesCapability;
 }
@@ -1329,6 +1288,25 @@ export interface TilingSpringLoadConfig {
 }
 
 // @public
+export interface TilingSwipeConfig {
+    commitFraction: number;
+    commitVelocityPxMs: number;
+    edgeZonePx: number;
+    flickRestMs: number;
+    lockoutMs: number;
+    modifier: TilingSwipeModifier;
+    thresholdPx: number;
+    wheelIdleMs: number;
+    wrap: boolean;
+}
+
+// @public
+export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
+
+// @public
+export type TilingSwipeOutcome = "commit" | "cancel";
+
+// @public
 export interface TilingTheme {
     readonly divider: TilingThemeDividerTokens;
     readonly dragChrome?: Partial<TilingThemeDragChromeTokens>;
@@ -1570,19 +1548,21 @@ export interface TilingWorkspaceSetRepairResult {
 }
 
 // @public
-export interface TilingWorkspaceSwipeConfig {
-    commitFraction: number;
-    commitVelocityPxMs: number;
-    lockoutMs: number;
-    modifier: TilingWorkspaceSwipeModifier;
-    thresholdPx: number;
-    wheelIdleMs: number;
-    widthPx: number;
-    wrap: boolean;
+export interface TilingWorkspaceSwipeFrame {
+    readonly fromOffsetPx?: number;
+    readonly offsetPx: number;
+    readonly outcome?: TilingSwipeOutcome;
+    readonly phase: TilingWorkspaceSwipePhase;
+    readonly progress: number;
 }
 
 // @public
-export type TilingWorkspaceSwipeModifier = "meta" | "alt" | "shift" | null;
+export interface TilingWorkspaceSwipeOptions {
+    config?: Partial<TilingSwipeConfig>;
+    draw?: (frame: TilingWorkspaceSwipeFrame) => void | Promise<void>;
+    enabled?: boolean;
+    wheel?: boolean;
+}
 
 // @public
 export type TilingWorkspaceSwipePhase = "idle" | "armed" | "tracking" | "settling" | "lockout";
@@ -1606,7 +1586,7 @@ export type TilingWorkspaceSwipeTarget = "prev" | "next";
 export interface TilingWorkspaceSwitchCapability {
     touchSwipe?: boolean;
     transition?: TilingWorkspaceTransitionMode;
-    wheelSwipe?: boolean | Partial<TilingWorkspaceSwipeConfig>;
+    wheelSwipe?: boolean;
 }
 
 // @public
@@ -1735,15 +1715,6 @@ export interface TilingWorkspaceTreeDiff {
 export type TilingWorkspaceTreeMap = ReadonlyMap<TilingWorkspaceId, TilingLayoutNode | null>;
 
 // @public
-export interface TouchInputSample {
-    canScrollFurther: boolean;
-    ts: number;
-    widthPx: number | null;
-    x: number;
-    y: number;
-}
-
-// @public
 export function transitionTransform(progress: number, direction: TilingWorkspaceTransitionDirection, mode: TilingWorkspaceTransitionMode): TilingWorkspaceTransitionTransform;
 
 // @public
@@ -1754,6 +1725,9 @@ export function useTilingTheme(): TilingTheme;
 
 // @public
 export function useTilingWorkspaceSetController(options: TilingWorkspaceSetControllerOptions): TilingWorkspaceSetController;
+
+// @public
+export function useTilingWorkspaceSwipe(elementRef: React_2.RefObject<HTMLElement | null>, controller: TilingWorkspaceSetController, options?: TilingWorkspaceSwipeOptions): TilingWorkspaceSwipeSnapshot;
 
 // @public
 export function useTilingWorkspaceTabs(options: UseTilingWorkspaceTabsOptions): UseTilingWorkspaceTabsResult;
@@ -1820,37 +1794,7 @@ export interface UseWorkspaceTransitionResult {
 }
 
 // @public
-export const VIEW_CAPTURE_CANVAS_PIXEL_BUDGET: number;
-
-// @public
 export function viewedWorkspaceSet(value: TilingWorkspaceSet, localTrees: TilingWorkspaceTreeMap, localActiveId?: TilingWorkspaceId | null): TilingWorkspaceSet;
-
-// @public
-export interface WheelInputSample {
-    altKey: boolean;
-    canScrollFurther: boolean;
-    ctrlKey: boolean;
-    dx: number;
-    dy: number;
-    metaKey: boolean;
-    shiftKey: boolean;
-    ts: number;
-    widthPx: number | null;
-}
-
-// @public
-export interface WheelTouchInputListener {
-    onTouchEnd(ts: number): void;
-    onTouchMove(sample: TouchInputSample): void;
-    onTouchStart(sample: TouchInputSample): void;
-    onWheel(sample: WheelInputSample): void;
-}
-
-// @public
-export interface WheelTouchInputPort {
-    setTracking(tracking: boolean): void;
-    subscribe(listener: WheelTouchInputListener): () => void;
-}
 
 // @public
 export const WORKSPACE_KEY_BINDINGS: ReadonlyArray<TilingKeyBinding>;
