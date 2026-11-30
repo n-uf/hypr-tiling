@@ -13,6 +13,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { SWIPE_LIFT_WAIT_MS } from "@n-uf/motion/browser";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
 
@@ -338,6 +339,14 @@ async function swipe(from: Element, dx: number, dy: number = 0, end: "touchend" 
   await act(async (): Promise<void> => {
     touch(from, end, finger(200 + dx, 400 + dy));
   });
+  await liftJudged();
+}
+
+/** A lift ends the swipe a little later (its last frame's scrolls still count): wait for it. */
+async function liftJudged(): Promise<void> {
+  await act(async (): Promise<void> => {
+    await new Promise((resolve) => setTimeout(resolve, SWIPE_LIFT_WAIT_MS + 5));
+  });
 }
 
 const openSide = (root: HTMLElement): HTMLElement | null =>
@@ -400,6 +409,7 @@ describe("folds on touch and keys", () => {
           touch(pane, "touchend", finger(160, 400));
         });
       }
+      await liftJudged();
     };
     const { container } = renderHome(SITE_FOLD);
     await act(async (): Promise<void> => undefined);
