@@ -11,7 +11,8 @@
  */
 
 import * as React from "react";
-import { settleValue, SETTLE_TEMPO, type MotionValue, type Settle } from "@n-uf/motion";
+import { createFrameLoop, settleValue, SETTLE_TEMPO, type FrameLoop, type MotionValue, type Settle } from "@n-uf/motion";
+import { createBrowserClock } from "@n-uf/motion/browser";
 
 import {
   swipeBetweenFrame,
@@ -23,7 +24,6 @@ import {
   captureViewClone,
   WORKSPACE_TRANSITION_LAYER_ATTR,
 } from "./dom-view-capture";
-import { leafMotionFrameLoop } from "./leaf-motion-dom";
 import { resolveWorkspaceTransition, useTilingTheme } from "./theme";
 import {
   DEFAULT_WORKSPACE_TRANSITION_DURATION_MS,
@@ -318,6 +318,8 @@ export function useWorkspaceTransition(
   const [pulled, setPulled] = React.useState<{ offsetPx: number; pastEnd: "first" | "last" } | null>(null);
   const pulledRef = React.useRef<{ offsetPx: number; pastEnd: "first" | "last" } | null>(null);
   const bandSpringRef = React.useRef<{ readonly dispose: () => void } | null>(null);
+  // The stage's own frame loop, made on the first band.
+  const loopRef = React.useRef<FrameLoop | null>(null);
 
   const report = React.useCallback((unit: number): void => {
     onProgressRef.current?.(unit);
@@ -510,7 +512,8 @@ export function useWorkspaceTransition(
       return;
     }
     // The band springs back with the stage's own settle.
-    const value: MotionValue<number, Settle<number>> = settleValue(leafMotionFrameLoop(), from.offsetPx, {
+    loopRef.current ??= createFrameLoop({ clock: createBrowserClock() });
+    const value: MotionValue<number, Settle<number>> = settleValue(loopRef.current, from.offsetPx, {
       omega: SETTLE_TEMPO.default,
       restDelta: BAND_REST_DELTA_PX,
       reducedMotion: (): boolean => reducedMotionRef.current,
@@ -586,19 +589,21 @@ function slideStylesWithCues(
 ): { outgoing: React.CSSProperties; incoming: React.CSSProperties } {
   const sign: number = direction === "next" ? 1 : -1;
   const u: number = Math.min(1, Math.max(0, unit));
-  const scale: string = frame.scale === 1 ? "" : ` scale(${frame.scale})`;
+  // Written rounded: no float noise in the style (`22.400000000000002px`).
+  const r = (value: number): number => Math.round(value * 1e4) / 1e4 + 0;
+  const scale: string = frame.scale === 1 ? "" : ` scale(${r(frame.scale)})`;
   const frameStyle: React.CSSProperties =
     frame.frameOpacity > 0
       ? { outline: `1.5px solid rgb(127 127 127 / ${frame.frameOpacity})`, outlineOffset: "-1px", borderRadius: 14 }
       : {};
   return {
     outgoing: {
-      transform: `translateX(calc(${-sign * u * 100}% + ${-sign * u * frame.gapPx}px))${scale}`,
+      transform: `translateX(calc(${r(-sign * u * 100)}% + ${r(-sign * u * frame.gapPx)}px))${scale}`,
       opacity: 1,
       ...frameStyle,
     },
     incoming: {
-      transform: `translateX(calc(${sign * (1 - u) * 100}% + ${sign * (1 - u) * frame.gapPx}px))${scale}`,
+      transform: `translateX(calc(${r(sign * (1 - u) * 100)}% + ${r(sign * (1 - u) * frame.gapPx)}px))${scale}`,
       opacity: 1,
       ...frameStyle,
     },
