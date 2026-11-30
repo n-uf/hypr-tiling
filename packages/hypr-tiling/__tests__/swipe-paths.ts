@@ -7,10 +7,21 @@
 /** One input of a path. Times are ms; `dx` / `dy` are wheel deltas in px; `x` / `y` a finger's client position. */
 export type SwipePathInput =
   | { readonly kind: "context"; readonly hasPrev: boolean; readonly hasNext: boolean; readonly size: number }
-  | { readonly kind: "wheel"; readonly dx: number; readonly dy: number; readonly t: number; readonly ctrl: boolean; readonly canScrollFurther: boolean }
+  | { readonly kind: "wheel"; readonly dx: number; readonly dy: number; readonly t: number; readonly ctrl: boolean; readonly canScrollFurther: boolean; readonly meta?: boolean; readonly alt?: boolean }
   | { readonly kind: "touch-start"; readonly x: number; readonly y: number; readonly t: number }
   | { readonly kind: "touch-move"; readonly x: number; readonly y: number; readonly t: number; readonly canScrollFurther: boolean }
-  | { readonly kind: "touch-end"; readonly t: number };
+  | { readonly kind: "touch-end"; readonly t: number }
+  /** The host stops the swipe (it went away mid-gesture). */
+  | { readonly kind: "cancel" }
+  /** A pane drag starts or ends. */
+  | { readonly kind: "block"; readonly on: boolean };
+
+/** The configs the second fixture runs every path under, in the library's own field names (over the defaults). */
+export const SWIPE_PATH_CONFIGS: Readonly<Record<string, { readonly modifier?: "alt"; readonly wrap?: boolean; readonly thresholdPx?: number; readonly commitFraction?: number }>> = {
+  default: {},
+  alt: { modifier: "alt" },
+  wrap: { wrap: true, thresholdPx: 10, commitFraction: 0.5 },
+};
 
 /** The trace after one input: its phase, target and (while settling) outcome. */
 export interface SwipeTraceStep {
@@ -112,3 +123,53 @@ export function generateSwipePath(seed: number): SwipePathInput[] {
 
 /** The number of generated paths the parity fixture holds. */
 export const SWIPE_PATH_COUNT = 600;
+
+/**
+ * More paths, for the second fixture: slow long drags and wheel runs that travel past the commit share under the
+ * flick speed (so a commit by distance is pinned), wheel runs holding Alt or Meta, a host's cancel and a pane drag's
+ * block in the middle of a finger's swipe.
+ */
+export function generateMoreSwipePaths(seed: number): SwipePathInput[] {
+  const random = rng(seed * 7919 + 13);
+  const size = 400 + Math.floor(random() * 3) * 200;
+  const path: SwipePathInput[] = [{ kind: "context", hasPrev: random() < 0.75, hasNext: random() < 0.75, size }];
+  let t = 1000;
+  const gestures = 1 + Math.floor(random() * 3);
+  for (let g = 0; g < gestures; g += 1) {
+    const kind = random();
+    const dir = random() < 0.5 ? -1 : 1;
+    if (kind < 0.35) {
+      // A slow wheel run: 2–7 px per 16 ms (well under 0.6 px/ms), far enough to pass the commit share or not.
+      const samples = 20 + Math.floor(random() * 80);
+      const meta = random() < 0.3;
+      const alt = random() < 0.5;
+      for (let i = 0; i < samples; i += 1) {
+        t = q(t + 16);
+        path.push({ kind: "wheel", dx: q(dir * (2 + random() * 5)), dy: q((random() - 0.5) * 2), t, ctrl: false, canScrollFurther: false, meta, alt });
+      }
+    } else {
+      // A slow finger: 2–6 px per 16 ms, sometimes cancelled by the host or blocked by a drag on the way.
+      let x = q(dir < 0 ? 350 + random() * 50 : 20 + random() * 50);
+      const y = q(200 + random() * 300);
+      path.push({ kind: "touch-start", x, y, t });
+      const moves = 20 + Math.floor(random() * 70);
+      const interrupt = random();
+      const at = Math.floor(random() * moves);
+      for (let i = 0; i < moves; i += 1) {
+        t = q(t + 16);
+        x = q(x + dir * (2 + random() * 4));
+        path.push({ kind: "touch-move", x, y: q(y + (random() - 0.5) * 4), t, canScrollFurther: false });
+        if (i === at && interrupt < 0.15) path.push({ kind: "cancel" });
+        if (i === at && interrupt >= 0.15 && interrupt < 0.3) path.push({ kind: "block", on: true });
+      }
+      t = q(t + 2 + random() * 30);
+      path.push({ kind: "touch-end", t });
+      if (interrupt >= 0.15 && interrupt < 0.3) path.push({ kind: "block", on: false });
+    }
+    t = q(t + 200 + random() * 600);
+  }
+  return path;
+}
+
+/** The number of paths of the second fixture, run under each of {@link SWIPE_PATH_CONFIGS}. */
+export const MORE_SWIPE_PATH_COUNT = 300;
