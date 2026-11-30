@@ -22,9 +22,9 @@ export const PROOF_FACTS: ProofFacts = {
   version: "26.11.14",
   testSuites: 93,
   tests: 1610,
-  gzipIndexBytes: 140097,
-  gzipIndexWithLibrariesBytes: 203039,
-  gzipEngineBytes: 31159,
+  gzipIndexBytes: 140109,
+  gzipIndexWithLibrariesBytes: 203051,
+  gzipEngineBytes: 31166,
   runtimeDependencyCount: 4,
   runtimeDependencies: [
     "@n-uf/motion",
