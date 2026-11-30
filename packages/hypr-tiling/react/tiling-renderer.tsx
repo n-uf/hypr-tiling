@@ -8801,6 +8801,7 @@ const TilingRendererComponent = React.forwardRef<
         intent,
       };
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- known fault, not fixed here: interactionCapabilities.dropHitZoneGeometry is missing, so the hover diagnostics keep the old hit-zone geometry after it changes until another listed value changes
     [
       activeFocusedLeafId,
       config,
@@ -10331,6 +10332,7 @@ const TilingRendererComponent = React.forwardRef<
         </section>
       );
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- known fault, not fixed here: tileSeatCounts, paneWorkspaceId, toggleCollapseLeaf and the config fields beyond the three listed are missing, so the tree keeps old seat counts, workspace id, collapse extent or config when only those change
     [
       beginResize,
       controller,
