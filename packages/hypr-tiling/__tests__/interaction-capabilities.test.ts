@@ -62,6 +62,8 @@ const RESOLVED_DEFAULTS: ResolvedTilingInteractionCapabilities = {
       wheelSwipe: false,
       touchSwipe: false,
       transition: "none",
+      cues: { between: "label", ends: "wall" },
+      endLabels: { first: null, last: null },
     },
     springLoad: null,
   },
@@ -685,6 +687,8 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       wheelSwipe: false,
       touchSwipe: false,
       transition: "none",
+      cues: { between: "label", ends: "wall" },
+      endLabels: { first: null, last: null },
     });
   });
 
@@ -708,10 +712,11 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
   });
 
   it("resolves workspaces.switch's inputs independently, and the swipe's numbers from interaction.swipe", (): void => {
+    const cueDefaults = { cues: { between: "label", ends: "wall" }, endLabels: { first: null, last: null } };
     expect(resolveInteractionCapabilities({ workspaces: { switch: { wheelSwipe: true } } }).workspaces.switch)
-      .toEqual({ wheelSwipe: true, touchSwipe: false, transition: "none" });
+      .toEqual({ wheelSwipe: true, touchSwipe: false, transition: "none", ...cueDefaults });
     expect(resolveInteractionCapabilities({ workspaces: { switch: { touchSwipe: true } } }).workspaces.switch)
-      .toEqual({ wheelSwipe: false, touchSwipe: true, transition: "none" });
+      .toEqual({ wheelSwipe: false, touchSwipe: true, transition: "none", ...cueDefaults });
     expect(resolveInteractionCapabilities({ workspaces: { switch: { wheelSwipe: false } } }).workspaces.switch)
       .toEqual(RESOLVED_DEFAULTS.workspaces.switch);
     expect(resolveInteractionCapabilities({}).swipe).toEqual(RESOLVED_DEFAULTS.swipe);

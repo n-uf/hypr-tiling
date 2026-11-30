@@ -20,6 +20,7 @@ import * as React from "react";
 import { pagedSwipeOn, type PagedSwipeOn, type SWIPE_KEEP_ATTRIBUTE, type SwipeElement } from "@n-uf/motion/browser";
 import { PAGED_SWIPE_IDLE, rubberBand, type PagedSwipeState } from "@n-uf/motion/gestures";
 import type { SchedulerPort } from "../engine/scheduler-port";
+import { swipePastEnd, swipePosition } from "../engine/swipe-cues";
 import {
   TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT,
   pagedSwipeConfigOf,
@@ -144,6 +145,10 @@ export interface TilingWorkspaceSwipeFrame {
   readonly offsetPx: number;
   /** While settling: how the swipe ended (a commit has switched the workspace already, towards `progress`'s sign). */
   readonly outcome?: "commit" | "cancel";
+  /** Where the swipe is across the set, as the snapshot's `position`. */
+  readonly position?: number;
+  /** Which end the finger is held past, as the snapshot's `pastEnd`: draw the end cue (`offsetPx` is the band). */
+  readonly pastEnd?: "first" | "last" | null;
 }
 
 /** The px to draw an element at for a machine state: the travel against the finger, rubber-banded where nothing lies. */
@@ -291,6 +296,40 @@ export interface UseWorkspaceSwipeDriverParams {
   settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
   /** Timer / clock port; default the `window` scheduler. */
   scheduler?: SchedulerPort;
+  /** The active workspace's index (for the snapshot's `position`). */
+  activeIndex?: number;
+  /** Every machine state with the element's width, before it is published (the stage draws the band from it). */
+  onFrame?: (state: PagedSwipeState, sizePx: number) => void;
+}
+
+/**
+ * The facts a workspace swipe publishes beside its phase: where it is across the set and which end a finger is held
+ * past. The index it started at is held from its first state to its last, so the commit (which moves the active index
+ * mid-settle) never makes the position jump by a whole workspace.
+ */
+function createSwipeFacts(): (
+  state: PagedSwipeState,
+  activeIndex: number,
+  count: number,
+  wrap: boolean,
+) => { position: number; pastEnd: "first" | "last" | null } | undefined {
+  let start: number | null = null;
+  let end: number | null = null;
+  return (state, activeIndex, count, wrap) => {
+    if (state.phase === "idle") {
+      start = null;
+      end = null;
+      return undefined;
+    }
+    start ??= activeIndex;
+    const at = (raw: number): number => swipePosition(raw, 0, count, wrap);
+    if (state.phase === "settling") {
+      end ??= state.outcome === "commit" && state.target != null ? start + (state.target === "next" ? 1 : -1) : start;
+      return { position: at(start + state.progress), pastEnd: null };
+    }
+    if (state.phase === "lockout") return { position: at(end ?? start), pastEnd: null };
+    return { position: at(start + state.progress), pastEnd: swipePastEnd(state, wrap) };
+  };
 }
 
 /**
@@ -302,9 +341,14 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
   const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
   const dispatchRef = React.useRef(params.dispatch);
   dispatchRef.current = params.dispatch;
+  const latest = React.useRef(params);
+  latest.current = params;
+  const factsRef = React.useRef(createSwipeFacts());
   const onState = React.useCallback(
-    (state: PagedSwipeState): void => {
-      snapshotRef.current = workspaceSwipeSnapshotOf(state, snapshotRef.current);
+    (state: PagedSwipeState, sizePx: number): void => {
+      latest.current.onFrame?.(state, sizePx);
+      const facts = factsRef.current(state, latest.current.activeIndex ?? 0, Number.POSITIVE_INFINITY, false);
+      snapshotRef.current = workspaceSwipeSnapshotOf(state, snapshotRef.current, facts);
       store.publish(snapshotRef.current);
     },
     [store],
@@ -374,19 +418,24 @@ export function useTilingWorkspaceSwipe(
   latest.current = { controller, options, index, count, config };
   const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
   const pendingDraw = React.useRef<Promise<void> | null>(null);
+  const factsRef = React.useRef(createSwipeFacts());
 
   const onState = React.useCallback(
     (state: PagedSwipeState, sizePx: number): void => {
-      snapshotRef.current = workspaceSwipeSnapshotOf(state, snapshotRef.current);
+      const { index: at, count: total, config: numbers } = latest.current;
+      const facts = factsRef.current(state, Math.max(0, at), total, numbers.wrap && total > 1);
+      snapshotRef.current = workspaceSwipeSnapshotOf(state, snapshotRef.current, facts);
       store.publish(snapshotRef.current);
       const draw = latest.current.options.draw;
       if (draw == null) {
         return;
       }
+      const position: number = facts?.position ?? Math.max(0, at);
+      const pastEnd: "first" | "last" | null = facts?.pastEnd ?? null;
       const frame: TilingWorkspaceSwipeFrame =
         state.phase === "settling"
-          ? { phase: state.phase, progress: state.progress, offsetPx: 0, outcome: state.outcome }
-          : { phase: state.phase, progress: state.progress, offsetPx: offsetOf(state, sizePx) };
+          ? { phase: state.phase, progress: state.progress, offsetPx: 0, outcome: state.outcome, position, pastEnd }
+          : { phase: state.phase, progress: state.progress, offsetPx: offsetOf(state, sizePx), position, pastEnd };
       const result: void | Promise<void> = draw(frame);
       pendingDraw.current = state.phase === "settling" && result instanceof Promise ? result : null;
     },

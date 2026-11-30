@@ -10,6 +10,7 @@ import type {
   TilingWorkspaceSetIssue,
 } from "./workspace-set";
 import type { TilingSwipeConfig } from "./swipe-config";
+import type { ResolvedTilingSwipeCues, TilingSwipeCues, TilingSwipeEndLabels } from "./swipe-cues";
 import type {
   TilingSpringLoadCapability,
   TilingSpringLoadConfig,
@@ -1159,9 +1160,18 @@ export interface TilingWorkspaceSwitchCapability {
    * captured (see `resolveTransitionMode`).
    */
   transition?: TilingWorkspaceTransitionMode;
+  /**
+   * What a swipe draws at a workspace boundary and at the first / last workspace (see {@link TilingSwipeCues}).
+   * Drawing only, and only where a stage is drawn: nothing with `transition: "none"` (so nothing by default),
+   * `between` under `"slide"`, `ends` under `"slide"` and `"fade"`. Defaults `{ between: "label", ends: "wall" }`;
+   * `null` reads as the defaults.
+   */
+  cues?: TilingSwipeCues | null;
+  /** The words a `"wall"` shows at each end, in the host's language. None by default: the wall then shows no word. */
+  endLabels?: TilingSwipeEndLabels;
 }
 
-/** Resolved {@link TilingWorkspaceSwitchCapability} (no optional fields). */
+/** Resolved {@link TilingWorkspaceSwitchCapability}. */
 export interface ResolvedTilingWorkspaceSwitchCapability {
   /** Wheel swipe is on. */
   wheelSwipe: boolean;
@@ -1169,6 +1179,10 @@ export interface ResolvedTilingWorkspaceSwitchCapability {
   touchSwipe: boolean;
   /** The requested switch transition (`"none"` mounts no stage). */
   transition: TilingWorkspaceTransitionMode;
+  /** The swipe cues (always set by the resolver). */
+  cues?: ResolvedTilingSwipeCues;
+  /** The wall's words (always set by the resolver; each `null` when the host gave none). */
+  endLabels?: { readonly first: string | null; readonly last: string | null };
 }
 
 /** Resolved workspace-set navigation capability (no optional fields). */
