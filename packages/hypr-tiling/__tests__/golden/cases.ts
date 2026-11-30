@@ -46,14 +46,6 @@ import {
   type TilingSpringLoadEvent,
   type TilingSpringLoadState,
 } from "../../engine/workspace-spring-load";
-import {
-  TILING_WORKSPACE_SWIPE_DEFAULTS,
-  TILING_WORKSPACE_SWIPE_INITIAL_STATE,
-  workspaceSwipeReducer,
-  type TilingWorkspaceSwipeConfig,
-  type TilingWorkspaceSwipeEvent,
-  type TilingWorkspaceSwipeState,
-} from "../../engine/workspace-navigation";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "../../engine/types";
 
 // ---------------------------------------------------------------- inputs
@@ -618,73 +610,8 @@ export function motionCases(flushEach = false): Record<string, unknown[]> {
 
 // ---------------------------------------------------------------- gestures
 
-/** A seeded run of wheel, touch and control events. */
-function swipeScript(r: () => number, length: number, fractional = false): TilingWorkspaceSwipeEvent[] {
-  // Whole numbers keep the first fixture as recorded; fractional deltas and times reach floating-point rounding.
-  const round = (v: number): number => (fractional ? v : Math.round(v));
-  const events: TilingWorkspaceSwipeEvent[] = [];
-  let ts = 0;
-  let touching = false;
-  let tx = 400;
-  for (let i = 0; i < length; i++) {
-    ts += round(r() * 60);
-    const roll = r();
-    if (roll < 0.5) {
-      const dx = round((r() - 0.4) * 60);
-      events.push({ type: "WHEEL", dx, dy: Math.round((r() - 0.5) * (r() < 0.2 ? 80 : 10)), ctrlKey: r() < 0.05, metaKey: r() < 0.2, altKey: r() < 0.2, shiftKey: r() < 0.1, ts, canScrollFurther: r() < 0.1, ...(r() < 0.2 ? { widthPx: 600 } : {}) });
-    } else if (roll < 0.62) {
-      if (!touching) {
-        touching = true;
-        tx = 400;
-        events.push({ type: "TOUCH_START", x: tx, y: 300, ts });
-      } else {
-        tx += Math.round((r() - 0.6) * 120);
-        events.push({ type: "TOUCH_MOVE", x: tx, y: 300 + Math.round((r() - 0.5) * 30), ts });
-      }
-    } else if (roll < 0.68 && touching) {
-      touching = false;
-      events.push({ type: "TOUCH_END", ts });
-    } else if (roll < 0.8) {
-      ts += 130;
-      events.push({ type: "IDLE_TICK", ts });
-    } else if (roll < 0.87) {
-      events.push({ type: "SETTLE_DONE" });
-    } else if (roll < 0.91) {
-      events.push({ type: "SET_CONTEXT", hasPrev: r() < 0.7, hasNext: r() < 0.8, ...(r() < 0.5 ? { widthPx: 900 } : {}) });
-    } else if (roll < 0.95) {
-      events.push({ type: "DRAG_ACTIVE", active: r() < 0.5 });
-    } else if (roll < 0.97) {
-      events.push({ type: "CANCEL" });
-    } else {
-      ts += 400;
-      events.push({ type: "IDLE_TICK", ts });
-    }
-  }
-  return events;
-}
-
-/** Workspace swipe states after every event of seeded scripts, under three configs (fractional: no rounding). */
-export function swipeCases(fractional = false): Record<string, unknown[]> {
-  const out: Record<string, unknown[]> = {};
-  const configs: Record<string, TilingWorkspaceSwipeConfig> = {
-    default: TILING_WORKSPACE_SWIPE_DEFAULTS,
-    alt: { ...TILING_WORKSPACE_SWIPE_DEFAULTS, modifier: "alt" },
-    wrap: { ...TILING_WORKSPACE_SWIPE_DEFAULTS, wrap: true, thresholdPx: 10, commitFraction: 0.5 },
-  };
-  for (const [cname, config] of Object.entries(configs)) {
-    for (let seed = 1; seed <= 14; seed++) {
-      const r = seeded(9000 + seed);
-      let state: TilingWorkspaceSwipeState = workspaceSwipeReducer(TILING_WORKSPACE_SWIPE_INITIAL_STATE, { type: "SET_CONTEXT", hasPrev: true, hasNext: true, widthPx: 800 }, config);
-      const trace: unknown[] = [];
-      for (const event of swipeScript(r, 40, fractional)) {
-        state = workspaceSwipeReducer(state, event, config);
-        trace.push(state);
-      }
-      out[`${cname}/${seed}`] = trace;
-    }
-  }
-  return out;
-}
+// The workspace swipe's machine is `@n-uf/motion`'s paged swipe: its trace on generated paths is
+// `swipe-machine-parity.test.ts`'s fixture.
 
 /** Spring-load states after every event of seeded scripts. */
 export function springLoadCases(): Record<string, unknown[]> {
@@ -1052,8 +979,6 @@ export const GOLDEN_SECTIONS: Readonly<Record<string, () => unknown>> = {
   normalize: normalizeCases,
   motion: () => motionCases(false),
   "motion-flushed": () => motionCases(true),
-  swipe: () => swipeCases(false),
-  "swipe-fractional": () => swipeCases(true),
   "spring-load": springLoadCases,
   "drop-boundary": dropBoundaryCases,
   "drag-home": dragHomeCases,

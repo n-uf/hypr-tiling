@@ -18,9 +18,9 @@ import { TilingRenderer } from "../react/tiling-renderer";
 import { TilingWorkspaceSwipeScope, useWorkspaceSwipe } from "../react/use-workspace-swipe";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import {
-  TILING_WORKSPACE_SWIPE_DEFAULTS,
+  TILING_SWIPE_DEFAULTS as TILING_WORKSPACE_SWIPE_DEFAULTS,
   type TilingWorkspaceSwipeSnapshot,
-} from "../engine/workspace-navigation";
+} from "../engine/swipe-config";
 import type {
   TilingLayoutNode,
   TilingLeafNode,
@@ -315,7 +315,7 @@ describe("TilingRenderer set mode — wheel swipe navigation (N1)", (): void => 
 
   it("keeps overscroll-behavior-x: contain when wheelSwipe requires a modifier", (): void => {
     const { result, onWorkspacesChange } = renderControlled({
-      interaction: { workspaces: { switch: { wheelSwipe: { modifier: "meta" } } } },
+      interaction: { workspaces: { switch: { wheelSwipe: true } }, swipe: { modifier: "meta" } },
     });
     const host: HTMLElement = root(result);
     expect(host.style.overscrollBehaviorX).toBe("contain");

@@ -308,32 +308,16 @@ export {
   type TilingWorkspaceTransitionMode,
   type TilingWorkspaceTransitionTransform,
 } from "./engine/workspace-transition";
-// N1 — workspace swipe navigation (pure FSM + framework-free port contracts)
+// Swiping: the one config (the machine is the paged swipe of `@n-uf/motion`)
 export {
-  TILING_WORKSPACE_SWIPE_DEFAULTS,
-  TILING_WORKSPACE_SWIPE_EMPTY_CONTEXT,
-  TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT,
-  TILING_WORKSPACE_SWIPE_INITIAL_STATE,
-  hasSwipeNeighbour,
-  resolveSwipeArming,
-  resolveWorkspaceSwipeConfig,
-  shouldCommitSwipe,
-  swipeCommitCommand,
-  swipeProgressOfTravel,
-  swipeTargetOfTravel,
-  workspaceSwipeReducer,
-  workspaceSwipeSnapshot,
-  type TilingWorkspaceSwipeConfig,
-  type TilingWorkspaceSwipeContext,
-  type TilingWorkspaceSwipeModifier,
-  type TilingWorkspaceSwipeEvent,
-  type TilingWorkspaceSwipeInput,
-  type TilingWorkspaceSwipeOutcome,
+  TILING_SWIPE_DEFAULTS,
+  resolveSwipeConfig,
+  type TilingSwipeConfig,
+  type TilingSwipeModifier,
   type TilingWorkspaceSwipePhase,
   type TilingWorkspaceSwipeSnapshot,
-  type TilingWorkspaceSwipeState,
   type TilingWorkspaceSwipeTarget,
-} from "./engine/workspace-navigation";
+} from "./engine/swipe-config";
 export { resolveWorkspaceSwitchCapability } from "./engine/interaction-capabilities";
 export type {
   ResolvedTilingWorkspaceSwitchCapability,
@@ -344,15 +328,6 @@ export type {
   TilingInactiveWorkspacesMode,
   TilingOrphanTilePolicy,
 } from "./engine/types";
-export type {
-  ScrollChainAxis,
-  ScrollChainDirection,
-  ScrollChainPort,
-  TouchInputSample,
-  WheelInputSample,
-  WheelTouchInputListener,
-  WheelTouchInputPort,
-} from "./engine/wheel-touch-port";
 
 // N3 — spring-loaded tab drop (engine half)
 export {

@@ -1,11 +1,12 @@
 /**
- * `useWorkspaceSwipe` + the swipe scope. The set-mode renderer runs the
- * pure swipe FSM (`engine/workspace-navigation.ts`) over the wheel / touch
- * ports and publishes its state through a small external store. A host tab
- * strip mounted OUTSIDE the renderer reads that store through
- * {@link useWorkspaceSwipe} when both sit under one
- * {@link TilingWorkspaceSwipeScope}; without a scope the renderer owns a
- * private store and the hook reports the idle snapshot.
+ * Swiping between workspaces. The swipe itself is `@n-uf/motion`'s paged swipe on an element (`pagedSwipeOn`: the
+ * machine, the touch and wheel listeners, the nearest-thing-that-way walk, the screen's edge); this module binds it to
+ * workspace paging and publishes what a tab strip reads.
+ *
+ * - The set-mode renderer runs one on its root (`useWorkspaceSwipeDriver`, internal).
+ * - {@link useTilingWorkspaceSwipe} puts one on any element, over a workspace set controller (a page that lists a
+ *   workspace's panes, for one).
+ * - {@link useWorkspaceSwipe} reads the swipe in progress under a {@link TilingWorkspaceSwipeScope}.
  *
  * ```tsx
  * <TilingWorkspaceSwipeScope>
@@ -16,75 +17,59 @@
  * ```
  */
 import * as React from "react";
+import { pagedSwipeOn, type PagedSwipeOn, type SWIPE_KEEP_ATTRIBUTE, type SwipeElement } from "@n-uf/motion/browser";
+import { PAGED_SWIPE_IDLE, rubberBand, type PagedSwipeState } from "@n-uf/motion/gestures";
 import type { SchedulerPort } from "../engine/scheduler-port";
-import type { TilingCommand } from "../engine/types";
-import type {
-  TouchInputSample,
-  WheelInputSample,
-  WheelTouchInputListener,
-  WheelTouchInputPort,
-} from "../engine/wheel-touch-port";
 import {
   TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT,
-  TILING_WORKSPACE_SWIPE_INITIAL_STATE,
-  workspaceSwipeReducer,
-  workspaceSwipeSnapshot,
-  type TilingWorkspaceSwipeConfig,
-  type TilingWorkspaceSwipeEvent,
-  type TilingWorkspaceSwipeOutcome,
+  pagedSwipeConfigOf,
+  resolveSwipeConfig,
+  swipeCommitCommand,
+  workspaceSwipeSnapshotOf,
+  type TilingSwipeConfig,
+  type TilingWorkspaceSwipePhase,
   type TilingWorkspaceSwipeSnapshot,
-  type TilingWorkspaceSwipeState,
-} from "../engine/workspace-navigation";
-import { createDomScrollChainPort } from "./dom-scroll-chain-port";
-import { createDomWheelTouchPort } from "./dom-wheel-touch-port";
+  type TilingWorkspaceSwipeTarget,
+} from "../engine/swipe-config";
+import type { TilingCommand } from "../engine/types";
+import { switchWorkspace, type TilingWorkspace } from "../engine/workspace-set";
+import type { TilingWorkspaceSetController } from "./use-tiling-workspace-set-controller";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 
+/** How a swipe ended. */
+export type TilingSwipeOutcome = "commit" | "cancel";
+
 /**
- * The external store one swipe FSM publishes through. Created by
- * {@link TilingWorkspaceSwipeScope} (shared) or privately by the set-mode
- * renderer. `send` runs the reducer and notifies subscribers when the state
- * changed; the renderer's driver hook owns timers and command dispatch.
+ * Put on an element inside a pane whose content keeps its own gestures (a map, a carousel, a slider): a swipe that
+ * starts on it never opens a folded pane or changes workspace. Empty for both axes, or `"x"` / `"y"` for one.
  */
+// Its value is the swipe's own (motion's), pinned by its type.
+export const TILING_KEEP_SWIPE_ATTRIBUTE: typeof SWIPE_KEEP_ATTRIBUTE = "data-swipe-keep";
+
+/** The external store a workspace swipe publishes its snapshot through. */
 export interface TilingWorkspaceSwipeStore {
-  /** Current FSM state. */
-  getState(): TilingWorkspaceSwipeState;
-  /** Host-facing projection (`useSyncExternalStore` snapshot; the idle state is a stable constant). */
+  /** The swipe now (`useSyncExternalStore` snapshot; the idle snapshot is a stable constant). */
   getSnapshot(): TilingWorkspaceSwipeSnapshot;
-  /** Reduce one event with `config`; returns the next state. */
-  send(event: TilingWorkspaceSwipeEvent, config: TilingWorkspaceSwipeConfig): TilingWorkspaceSwipeState;
-  /** Subscribe to state changes; returns the unsubscribe. */
+  /** Publish a new snapshot; subscribers hear of it when it differs. */
+  publish(snapshot: TilingWorkspaceSwipeSnapshot): void;
+  /** Subscribe to changes; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
 }
 
-/** Create a {@link TilingWorkspaceSwipeStore} holding the initial idle state. */
+/** Create a {@link TilingWorkspaceSwipeStore} at rest. */
 export function createWorkspaceSwipeStore(): TilingWorkspaceSwipeStore {
-  let state: TilingWorkspaceSwipeState = TILING_WORKSPACE_SWIPE_INITIAL_STATE;
   let snapshot: TilingWorkspaceSwipeSnapshot = TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT;
   const listeners: Set<() => void> = new Set<() => void>();
   return {
-    getState: (): TilingWorkspaceSwipeState => state,
     getSnapshot: (): TilingWorkspaceSwipeSnapshot => snapshot,
-    send: (
-      event: TilingWorkspaceSwipeEvent,
-      config: TilingWorkspaceSwipeConfig,
-    ): TilingWorkspaceSwipeState => {
-      const next: TilingWorkspaceSwipeState = workspaceSwipeReducer(state, event, config);
-      if (next === state) {
-        return state;
+    publish: (next: TilingWorkspaceSwipeSnapshot): void => {
+      if (next === snapshot) {
+        return;
       }
-      state = next;
-      const nextSnapshot: TilingWorkspaceSwipeSnapshot = workspaceSwipeSnapshot(next);
-      if (
-        nextSnapshot.phase !== snapshot.phase ||
-        nextSnapshot.progress !== snapshot.progress ||
-        nextSnapshot.target !== snapshot.target
-      ) {
-        snapshot = nextSnapshot;
-        for (const listener of listeners) {
-          listener();
-        }
+      snapshot = next;
+      for (const listener of listeners) {
+        listener();
       }
-      return next;
     },
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
@@ -99,9 +84,9 @@ const WorkspaceSwipeStoreContext: React.Context<TilingWorkspaceSwipeStore | null
   React.createContext<TilingWorkspaceSwipeStore | null>(null);
 
 /**
- * Shares one swipe store between a set-mode `TilingRenderer` and host chrome
- * (a tab strip) so {@link useWorkspaceSwipe} outside the renderer follows the
- * gesture. Optional: without it the renderer keeps a private store.
+ * Shares one swipe store between a workspace swipe (a set-mode `TilingRenderer`, or an element under
+ * {@link useTilingWorkspaceSwipe}) and host chrome (a tab strip), so {@link useWorkspaceSwipe} follows the gesture.
+ * Optional: without it each swipe keeps a private store.
  */
 export function TilingWorkspaceSwipeScope({
   children,
@@ -112,11 +97,7 @@ export function TilingWorkspaceSwipeScope({
   return React.createElement(WorkspaceSwipeStoreContext.Provider, { value: store }, children);
 }
 
-/**
- * The store the set-mode renderer publishes on: the enclosing
- * {@link TilingWorkspaceSwipeScope}'s when present, else a private one that
- * lives as long as the renderer.
- */
+/** The store a swipe publishes on: the enclosing {@link TilingWorkspaceSwipeScope}'s, else a private one. */
 export function useWorkspaceSwipeStore(): TilingWorkspaceSwipeStore {
   const scoped: TilingWorkspaceSwipeStore | null = React.useContext(WorkspaceSwipeStoreContext);
   const privateStore: TilingWorkspaceSwipeStore = React.useMemo(createWorkspaceSwipeStore, []);
@@ -132,11 +113,9 @@ function readIdleSnapshot(): TilingWorkspaceSwipeSnapshot {
 }
 
 /**
- * Headless read of the workspace swipe in progress: `{ progress, target,
- * phase }`. `progress` is `-1..1` (negative = towards the previous workspace),
- * `target` the side the swipe heads to, `phase` the FSM phase. Live only under
- * a {@link TilingWorkspaceSwipeScope} that also contains the set-mode
- * `TilingRenderer`; elsewhere it is the idle snapshot. Use it to move a tab
+ * Headless read of the workspace swipe in progress: `{ progress, target, phase }`. `progress` is `-1..1` (negative =
+ * towards the previous workspace), `target` the side the swipe heads to. Live only under a
+ * {@link TilingWorkspaceSwipeScope} that also holds the swipe; elsewhere it is the idle snapshot. Use it to move a tab
  * indicator in step with the gesture.
  */
 export function useWorkspaceSwipe(): TilingWorkspaceSwipeSnapshot {
@@ -148,225 +127,297 @@ export function useWorkspaceSwipe(): TilingWorkspaceSwipeSnapshot {
   );
 }
 
+/** One frame of a workspace swipe, for an element that draws it itself ({@link useTilingWorkspaceSwipe}'s `draw`). */
+export interface TilingWorkspaceSwipeFrame {
+  readonly phase: TilingWorkspaceSwipePhase;
+  /** `-1..1`, as the snapshot's: negative towards the previous workspace; 0 towards a side with none. */
+  readonly progress: number;
+  /**
+   * How far to move the element (CSS px, along x): it follows the finger, and past the first or last workspace it
+   * gives a little (a rubber band). 0 at rest and while settling.
+   */
+  readonly offsetPx: number;
+  /** While settling: how the swipe ended (a commit has switched the workspace already). */
+  readonly outcome?: TilingSwipeOutcome;
+  /** While settling: where the element was drawn when the finger lifted (CSS px). */
+  readonly fromOffsetPx?: number;
+}
+
+/** The px to draw an element at for a machine state: the travel against the finger, rubber-banded where nothing lies. */
+function offsetOf(state: PagedSwipeState, sizePx: number): number {
+  if (state.phase !== "tracking") {
+    return 0;
+  }
+  // `travel > 0` is a finger moving left (towards next): the element moves left with it.
+  const travel: number = state.travel;
+  const towardsNothing: boolean = state.target === null && travel !== 0;
+  const drawn: number = towardsNothing ? rubberBand(travel, sizePx) : Math.max(-sizePx, Math.min(sizePx, travel));
+  return drawn === 0 ? 0 : -drawn;
+}
+
+/** Parameters of {@link usePagedSwipe} (internal). */
+interface UsePagedSwipeParams {
+  readonly element: HTMLElement | null;
+  readonly wheel: boolean;
+  readonly touch: boolean;
+  /** A finger may follow towards a side with nothing (the rubber band). */
+  readonly band: boolean;
+  readonly config: TilingSwipeConfig;
+  readonly hasPrev: boolean;
+  readonly hasNext: boolean;
+  /** Something else owns the pointer (a pane drag): nothing arms, and a swipe in progress gives way. */
+  readonly blocked: boolean;
+  /** Every change of the machine's state (after the commit callback, when one runs). */
+  readonly onState: (state: PagedSwipeState, sizePx: number) => void;
+  /** A committed swipe: switch the workspace. */
+  readonly onCommit: (target: TilingWorkspaceSwipeTarget) => void;
+  /** Holds the settle until the host's transition is done; without one it ends at once. A stale `done` is inert. */
+  readonly settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
+  readonly scheduler?: SchedulerPort;
+}
+
+/** A paged swipe on `element`, its context, block and settle kept in step with React (internal). */
+function usePagedSwipe(params: UsePagedSwipeParams): void {
+  const { element, wheel, touch, band, config, hasPrev, hasNext, blocked } = params;
+  const latest = React.useRef<UsePagedSwipeParams>(params);
+  latest.current = params;
+  const onRef = React.useRef<PagedSwipeOn | null>(null);
+  const scheduler: SchedulerPort = React.useMemo(
+    (): SchedulerPort => params.scheduler ?? createWindowSchedulerPort(),
+    [params.scheduler],
+  );
+  const enabled: boolean = element != null && (wheel || touch);
+
+  React.useEffect((): (() => void) | void => {
+    if (!enabled || element == null) {
+      return;
+    }
+    const on: PagedSwipeOn = pagedSwipeOn(element as unknown as SwipeElement, {
+      clock: scheduler,
+      config: pagedSwipeConfigOf(config, { band }),
+      touch,
+      wheel,
+      edgeZone: config.edgeZonePx,
+    });
+    onRef.current = on;
+    const { swipe } = on;
+    swipe.send({ type: "context", hasPrev: latest.current.hasPrev, hasNext: latest.current.hasNext });
+    swipe.send({ type: "block", on: latest.current.blocked });
+    // Each settle is numbered, so a `done` released after disposal or a later gesture is inert.
+    let serial: number = 0;
+    let disposed: boolean = false;
+    const unsubscribe: () => void = swipe.subscribe((next: PagedSwipeState, previous: PagedSwipeState): void => {
+      const sizePx: number = Math.max(1, element.clientWidth);
+      if (next.phase === "settling" && previous.phase !== "settling") {
+        if (next.outcome === "commit" && next.target != null) {
+          latest.current.onCommit(next.target);
+        }
+        latest.current.onState(next, sizePx);
+        const mine: number = ++serial;
+        const gate = latest.current.settleGate;
+        const done = (): void => {
+          if (disposed || mine !== serial || swipe.peek().phase !== "settling") {
+            return;
+          }
+          swipe.send({ type: "settled" });
+        };
+        if (gate == null) {
+          done();
+        } else {
+          gate(next.outcome, done);
+        }
+        return;
+      }
+      latest.current.onState(next, sizePx);
+    });
+    return (): void => {
+      disposed = true;
+      serial += 1;
+      unsubscribe();
+      onRef.current = null;
+      on.dispose();
+      latest.current.onState(PAGED_SWIPE_IDLE, 1);
+    };
+    // The machine is rebuilt only when its element, inputs or numbers change; pages and blocking are sent below.
+  }, [enabled, element, wheel, touch, band, config, scheduler]);
+
+  React.useEffect((): void => {
+    onRef.current?.swipe.send({ type: "context", hasPrev, hasNext });
+  }, [hasPrev, hasNext]);
+
+  React.useEffect((): void => {
+    onRef.current?.swipe.send({ type: "block", on: blocked });
+  }, [blocked]);
+}
+
 /** Parameters of {@link useWorkspaceSwipeDriver} (internal to the set-mode renderer). */
 export interface UseWorkspaceSwipeDriverParams {
   /** The store to publish on. */
   store: TilingWorkspaceSwipeStore;
-  /** The renderer root the ports attach to (`null` while unmounted). */
+  /** The renderer root the swipe runs on (`null` while unmounted). */
   element: HTMLElement | null;
   /** Wheel swipe enabled. */
   wheel: boolean;
   /** Touch swipe enabled. */
   touch: boolean;
-  /** The FSM config (resolved capability). */
-  config: TilingWorkspaceSwipeConfig;
+  /** The swipe's numbers. */
+  config: TilingSwipeConfig;
   /** A workspace exists before the active one. */
   hasPrev: boolean;
   /** A workspace exists after the active one. */
   hasNext: boolean;
-  /** A pane drag is in flight (arming is refused; a tracking swipe yields). */
+  /** A pane drag is in flight (nothing arms; a tracking swipe yields). */
   dragActive: boolean;
-  /**
-   * Dispatch the committed `cycle-workspace` command through the renderer's
-   * command path (the wrapper's `applyWorkspaceCommand(…, "swipe")`).
-   */
+  /** Dispatch the committed `cycle-workspace` command through the renderer's command path. */
   dispatch: (command: TilingCommand) => void;
-  /**
-   * Holds `SETTLE_DONE` until the wrapper's switch transition has
-   * settled. Called once per gesture on entry to `settling`, AFTER the commit
-   * command was dispatched; the FSM stays `settling` until `done` runs
-   * (synchronously or later — a stale `done` from a gesture that already
-   * left `settling` is ignored). Omitted → `SETTLE_DONE` is sent at once.
-   * Disposal and disable still force-settle without consulting the gate.
-   */
-  settleGate?: (outcome: TilingWorkspaceSwipeOutcome, done: () => void) => void;
+  /** Holds the settle until the switch transition has settled; omitted → it ends at once. */
+  settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
   /** Timer / clock port; default the `window` scheduler. */
   scheduler?: SchedulerPort;
 }
 
 /**
- * Runs the swipe FSM for the set-mode renderer: subscribes the DOM wheel /
- * touch port on `element`, feeds samples to the store, arms the wheel-idle
- * timer (`IDLE_TICK`), dispatches the emitted command on `settling(commit)`,
- * sends `SETTLE_DONE` once the `settleGate` releases (at once without one),
- * expires `lockout` on the clock, and mirrors `hasPrev` / `hasNext` /
- * `dragActive` into the FSM context. Effects only — returns nothing; read
- * the state through the store.
+ * The set-mode renderer's workspace swipe: a paged swipe on its root, publishing its snapshot on `store`, dispatching
+ * the commit's `cycle-workspace`, and holding the settle through `settleGate`.
  */
 export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): void {
-  const { store, element, wheel, touch, config, hasPrev, hasNext, dragActive, dispatch } = params;
-  const scheduler: SchedulerPort = React.useMemo(
-    (): SchedulerPort => params.scheduler ?? createWindowSchedulerPort(),
-    [params.scheduler],
+  const { store } = params;
+  const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
+  const dispatchRef = React.useRef(params.dispatch);
+  dispatchRef.current = params.dispatch;
+  const onState = React.useCallback(
+    (state: PagedSwipeState): void => {
+      snapshotRef.current = workspaceSwipeSnapshotOf(state, snapshotRef.current);
+      store.publish(snapshotRef.current);
+    },
+    [store],
   );
-  const configRef = React.useRef<TilingWorkspaceSwipeConfig>(config);
-  configRef.current = config;
-  const dispatchRef = React.useRef<(command: TilingCommand) => void>(dispatch);
-  dispatchRef.current = dispatch;
-  const settleGateRef = React.useRef<UseWorkspaceSwipeDriverParams["settleGate"]>(
-    params.settleGate,
-  );
-  settleGateRef.current = params.settleGate;
-  const enabled: boolean = element != null && (wheel || touch);
+  const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget): void => {
+    dispatchRef.current(swipeCommitCommand(target));
+  }, []);
+  usePagedSwipe({
+    element: params.element,
+    wheel: params.wheel,
+    touch: params.touch,
+    // A finger at the first or last workspace gives a little; a wheel never arms towards nothing.
+    band: params.touch,
+    config: params.config,
+    hasPrev: params.hasPrev,
+    hasNext: params.hasNext,
+    blocked: params.dragActive,
+    onState,
+    onCommit,
+    settleGate: params.settleGate,
+    scheduler: params.scheduler,
+  });
+}
 
-  React.useEffect((): void => {
-    store.send({ type: "SET_CONTEXT", hasPrev, hasNext }, configRef.current);
-  }, [store, hasPrev, hasNext]);
+/** Options of {@link useTilingWorkspaceSwipe}. */
+export interface TilingWorkspaceSwipeOptions {
+  /** The swipe's numbers (fields not given keep `TILING_SWIPE_DEFAULTS`). */
+  config?: Partial<TilingSwipeConfig>;
+  /** A trackpad's wheel run swipes too. Default `false` (a finger only). */
+  wheel?: boolean;
+  /** Default `true`. */
+  enabled?: boolean;
+  /**
+   * Draw the swipe: called on every frame of it with where to put the element. While settling, a returned promise
+   * holds the next swipe until it resolves (the element's slide in or back). Without it nothing is drawn.
+   */
+  draw?: (frame: TilingWorkspaceSwipeFrame) => void | Promise<void>;
+}
 
-  React.useEffect((): void => {
-    store.send({ type: "DRAG_ACTIVE", active: dragActive }, configRef.current);
-  }, [store, dragActive]);
-
-  React.useEffect((): (() => void) | void => {
-    if (!enabled || element == null) {
-      // Disabled mid-gesture: drop whatever was in flight.
-      if (store.getState().phase !== "idle") {
-        store.send({ type: "CANCEL" }, configRef.current);
-        store.send({ type: "SETTLE_DONE" }, configRef.current);
-      }
-      return;
+/**
+ * Swipe an element sideways to change workspace: the same swipe as the set-mode renderer's, on any element (a page
+ * that lists the active workspace's panes, for one), over a workspace set controller. A committed swipe switches to
+ * the neighbouring workspace (wrapping when `config.wrap`). Content that can still scroll that way, or that keeps its
+ * gestures (`TILING_KEEP_SWIPE_ATTRIBUTE`), takes the swipe first; a swipe that starts at the screen's edge is the
+ * system's. Under a {@link TilingWorkspaceSwipeScope} it publishes what {@link useWorkspaceSwipe} reads; it returns the
+ * same snapshot.
+ */
+export function useTilingWorkspaceSwipe(
+  elementRef: React.RefObject<HTMLElement | null>,
+  controller: TilingWorkspaceSetController,
+  options: TilingWorkspaceSwipeOptions = {},
+): TilingWorkspaceSwipeSnapshot {
+  const store: TilingWorkspaceSwipeStore = useWorkspaceSwipeStore();
+  const [element, setElement] = React.useState<HTMLElement | null>(null);
+  React.useLayoutEffect((): void => {
+    if (elementRef.current !== element) {
+      setElement(elementRef.current);
     }
-    const port: WheelTouchInputPort = createDomWheelTouchPort(element, {
-      wheel,
-      touch,
-      scrollChain: createDomScrollChainPort({ current: element }),
-      now: (): number => scheduler.now(),
-    });
-    let idleTimer: number | null = null;
-    let lockoutTimer: number | null = null;
-    let disposed: boolean = false;
+  });
+  // A config object made anew each render must not rebuild the swipe: it is keyed by its fields.
+  const configKey: string = JSON.stringify(options.config ?? null);
+  const config: TilingSwipeConfig = React.useMemo(
+    (): TilingSwipeConfig => resolveSwipeConfig(JSON.parse(configKey) as Partial<TilingSwipeConfig> | null),
+    [configKey],
+  );
+  const set = controller.set;
+  const index: number = set.workspaces.findIndex((workspace: TilingWorkspace): boolean => workspace.id === set.activeId);
+  const count: number = set.workspaces.length;
+  const latest = React.useRef({ controller, options, index, count, config });
+  latest.current = { controller, options, index, count, config };
+  const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
+  const pendingDraw = React.useRef<Promise<void> | null>(null);
+  const lastOffset = React.useRef<number>(0);
 
-    const clearIdleTimer = (): void => {
-      if (idleTimer != null) {
-        scheduler.clearTimer(idleTimer);
-        idleTimer = null;
-      }
-    };
-    const clearLockoutTimer = (): void => {
-      if (lockoutTimer != null) {
-        scheduler.clearTimer(lockoutTimer);
-        lockoutTimer = null;
-      }
-    };
-
-    // Each gesture's settle is numbered so a `done` the gate releases late
-    // (after disposal / a forced settle already left `settling`) is inert.
-    let settleSerial: number = 0;
-
-    // Run one event, then the phase-driven side effects: command dispatch on
-    // a commit settle, SETTLE_DONE through the settle gate, the lockout expiry
-    // timer, the wheel-idle timer, and the port's passive/non-passive wheel
-    // policy.
-    const send = (event: TilingWorkspaceSwipeEvent): void => {
-      if (disposed) {
+  const onState = React.useCallback(
+    (state: PagedSwipeState, sizePx: number): void => {
+      snapshotRef.current = workspaceSwipeSnapshotOf(state, snapshotRef.current);
+      store.publish(snapshotRef.current);
+      const draw = latest.current.options.draw;
+      if (draw == null) {
         return;
       }
-      const before: TilingWorkspaceSwipeState = store.getState();
-      let state: TilingWorkspaceSwipeState = store.send(event, configRef.current);
-      if (state.phase === "settling" && before.phase !== "settling") {
-        clearIdleTimer();
-        if (state.command != null) {
-          dispatchRef.current(state.command);
-        }
-        // The gate holds the phase while the switch transition animates;
-        // `done` re-enters `send` so the lockout timer arms from the release.
-        const serial: number = ++settleSerial;
-        const outcome: TilingWorkspaceSwipeOutcome = state.outcome;
-        const gate: UseWorkspaceSwipeDriverParams["settleGate"] = settleGateRef.current;
-        if (gate == null) {
-          state = store.send({ type: "SETTLE_DONE" }, configRef.current);
-        } else {
-          let released: boolean = false;
-          gate(outcome, (): void => {
-            if (released || disposed || serial !== settleSerial) {
-              return;
-            }
-            released = true;
-            if (store.getState().phase === "settling") {
-              send({ type: "SETTLE_DONE" });
-            }
-          });
-          if (store.getState().phase === "settling") {
-            port.setTracking(false);
-            return;
-          }
-          state = store.getState();
-        }
-      }
-      if (state.phase === "lockout" && before.phase !== "lockout") {
-        clearLockoutTimer();
-        const delay: number = Math.max(0, state.until - scheduler.now());
-        lockoutTimer = scheduler.setTimer((): void => {
-          lockoutTimer = null;
-          send({ type: "IDLE_TICK", ts: scheduler.now() });
-        }, delay + 1);
-      }
-      if ((state.phase === "armed" || state.phase === "tracking") && state.input === "wheel") {
-        if (event.type === "WHEEL") {
-          clearIdleTimer();
-          idleTimer = scheduler.setTimer((): void => {
-            idleTimer = null;
-            send({ type: "IDLE_TICK", ts: scheduler.now() });
-          }, configRef.current.wheelIdleMs + 1);
-        }
+      let frame: TilingWorkspaceSwipeFrame;
+      if (state.phase === "settling") {
+        frame = { phase: state.phase, progress: state.progress, offsetPx: 0, outcome: state.outcome, fromOffsetPx: lastOffset.current };
+        lastOffset.current = 0;
       } else {
-        clearIdleTimer();
+        const offsetPx: number = offsetOf(state, sizePx);
+        lastOffset.current = offsetPx;
+        frame = { phase: state.phase, progress: state.progress, offsetPx };
       }
-      port.setTracking(state.phase === "tracking");
-    };
+      const result: void | Promise<void> = draw(frame);
+      pendingDraw.current = state.phase === "settling" && result instanceof Promise ? result : null;
+    },
+    [store],
+  );
+  const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget): void => {
+    const { controller: live, index: at, count: total, config: numbers } = latest.current;
+    if (at < 0 || total === 0) {
+      return;
+    }
+    const step: number = target === "next" ? 1 : -1;
+    const to: number = numbers.wrap ? (at + step + total) % total : at + step;
+    const workspace: TilingWorkspace | undefined = live.set.workspaces[to];
+    if (workspace != null) {
+      live.onWorkspacesChange(switchWorkspace(live.set, workspace.id));
+    }
+  }, []);
+  const settleGate = React.useCallback((_outcome: TilingSwipeOutcome, done: () => void): void => {
+    const pending: Promise<void> | null = pendingDraw.current;
+    pendingDraw.current = null;
+    if (pending == null) {
+      done();
+      return;
+    }
+    pending.then(done, done);
+  }, []);
 
-    const listener: WheelTouchInputListener = {
-      onWheel: (sample: WheelInputSample): void => {
-        send({
-          type: "WHEEL",
-          dx: sample.dx,
-          dy: sample.dy,
-          ctrlKey: sample.ctrlKey,
-          metaKey: sample.metaKey,
-          altKey: sample.altKey,
-          shiftKey: sample.shiftKey,
-          ts: sample.ts,
-          canScrollFurther: sample.canScrollFurther,
-          widthPx: sample.widthPx ?? undefined,
-        });
-      },
-      onTouchStart: (sample: TouchInputSample): void => {
-        send({
-          type: "TOUCH_START",
-          x: sample.x,
-          y: sample.y,
-          ts: sample.ts,
-          widthPx: sample.widthPx ?? undefined,
-        });
-      },
-      onTouchMove: (sample: TouchInputSample): void => {
-        send({
-          type: "TOUCH_MOVE",
-          x: sample.x,
-          y: sample.y,
-          ts: sample.ts,
-          canScrollFurther: sample.canScrollFurther,
-          widthPx: sample.widthPx ?? undefined,
-        });
-      },
-      onTouchEnd: (ts: number): void => {
-        send({ type: "TOUCH_END", ts });
-      },
-    };
-    const unsubscribe: () => void = port.subscribe(listener);
-
-    return (): void => {
-      disposed = true;
-      settleSerial += 1;
-      clearIdleTimer();
-      clearLockoutTimer();
-      unsubscribe();
-      port.setTracking(false);
-      // Force-settle whatever is in flight — a held settle included.
-      if (store.getState().phase !== "idle") {
-        store.send({ type: "CANCEL" }, configRef.current);
-        store.send({ type: "SETTLE_DONE" }, configRef.current);
-      }
-    };
-  }, [store, element, enabled, wheel, touch, scheduler]);
+  usePagedSwipe({
+    element: options.enabled === false ? null : element,
+    wheel: options.wheel === true,
+    touch: true,
+    band: true,
+    config,
+    hasPrev: index > 0 || (config.wrap && count > 1),
+    hasNext: (index >= 0 && index < count - 1) || (config.wrap && count > 1),
+    blocked: false,
+    onState,
+    onCommit,
+    settleGate,
+  });
+  return React.useSyncExternalStore(store.subscribe, store.getSnapshot, readIdleSnapshot);
 }

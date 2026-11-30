@@ -17,7 +17,7 @@ import { TilingWorkspaceSwipeScope, useWorkspaceSwipe } from "../react/use-works
 import { WORKSPACE_TRANSITION_CLONE_ATTR } from "../react/dom-view-capture";
 import { resolveTilingTheme, type TilingTheme } from "../react/theme";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
-import { TILING_WORKSPACE_SWIPE_DEFAULTS } from "../engine/workspace-navigation";
+import { TILING_SWIPE_DEFAULTS as TILING_WORKSPACE_SWIPE_DEFAULTS } from "../engine/swipe-config";
 import type {
   TilingCommandHandle,
   TilingInteractionCapabilities,

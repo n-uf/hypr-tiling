@@ -1,42 +1,39 @@
 /**
- * The machine is one: generated wheel and touch paths, replayed through the workspace swipe's machine with the
- * library's numbers, leave the same trace (phase, target, outcome after every input) as the one recorded in
- * `fixtures/swipe-machine-paths.json`. `RECORD_SWIPE_PATHS=1` rewrites the fixture from the machine under test.
+ * The machine is one: generated wheel and touch paths, replayed through the machine the swipe runs on (`@n-uf/motion`'s
+ * paged swipe) with this library's numbers, leave the same trace (phase, target, outcome after every input and timer
+ * tick) as the one recorded in `fixtures/swipe-machine-paths.json` from the workspace swipe's own machine before it was
+ * replaced. The two finger rules that machine didn't have are off here: no rest-before-lift (`flickRestMs`) and no
+ * rubber band; the paths hold no claimed starts, scrolls or cancels. `RECORD_SWIPE_PATHS=1` rewrites the fixture.
  */
 import { describe, expect, it } from "@jest/globals";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import {
-  TILING_WORKSPACE_SWIPE_DEFAULTS,
-  TILING_WORKSPACE_SWIPE_INITIAL_STATE,
-  workspaceSwipeReducer,
-  type TilingWorkspaceSwipeEvent,
-  type TilingWorkspaceSwipeState,
-} from "../engine/workspace-navigation";
+import { NO_MODIFIERS, pagedSwipeDeadline, pagedSwipeReducer, PAGED_SWIPE_IDLE, type PagedSwipeInput, type PagedSwipeState } from "@n-uf/motion/gestures";
+import { pagedSwipeConfigOf, TILING_SWIPE_DEFAULTS } from "../engine/swipe-config";
 import { generateSwipePath, replaySwipePath, SWIPE_PATH_COUNT, type SwipePathInput, type SwipePathMachine, type SwipeTraceStep } from "./swipe-paths";
 
 const FIXTURE: string = path.join(__dirname, "fixtures", "swipe-machine-paths.json");
 
 function machineUnderTest(): SwipePathMachine {
-  const config = TILING_WORKSPACE_SWIPE_DEFAULTS;
-  let state: TilingWorkspaceSwipeState = TILING_WORKSPACE_SWIPE_INITIAL_STATE;
-  const send = (event: TilingWorkspaceSwipeEvent): void => {
-    state = workspaceSwipeReducer(state, event, config);
+  const config = pagedSwipeConfigOf({ ...TILING_SWIPE_DEFAULTS, flickRestMs: Number.POSITIVE_INFINITY }, { band: false });
+  let state: PagedSwipeState = PAGED_SWIPE_IDLE;
+  const send = (event: PagedSwipeInput): void => {
+    state = pagedSwipeReducer(state, event, config);
   };
   const step = (): SwipeTraceStep =>
     state.phase === "settling" ? { phase: state.phase, target: state.target, outcome: state.outcome } : { phase: state.phase, target: state.target };
-  const toEvent = (event: SwipePathInput): TilingWorkspaceSwipeEvent => {
+  const toEvent = (event: SwipePathInput): PagedSwipeInput => {
     switch (event.kind) {
       case "context":
-        return { type: "SET_CONTEXT", hasPrev: event.hasPrev, hasNext: event.hasNext, widthPx: event.size };
+        return { type: "context", hasPrev: event.hasPrev, hasNext: event.hasNext, size: event.size };
       case "wheel":
-        return { type: "WHEEL", dx: event.dx, dy: event.dy, ctrlKey: event.ctrl, metaKey: false, altKey: false, shiftKey: false, ts: event.t, canScrollFurther: event.canScrollFurther };
+        return { type: "wheel", dx: event.dx, dy: event.dy, t: event.t, modifiers: { ...NO_MODIFIERS, ctrl: event.ctrl }, canScrollFurther: event.canScrollFurther };
       case "touch-start":
-        return { type: "TOUCH_START", x: event.x, y: event.y, ts: event.t };
+        return { type: "touch-start", x: event.x, y: event.y, t: event.t };
       case "touch-move":
-        return { type: "TOUCH_MOVE", x: event.x, y: event.y, ts: event.t, canScrollFurther: event.canScrollFurther };
+        return { type: "touch-move", x: event.x, y: event.y, t: event.t, canScrollFurther: event.canScrollFurther };
       case "touch-end":
-        return { type: "TOUCH_END", ts: event.t };
+        return { type: "touch-end", t: event.t };
     }
   };
   return {
@@ -44,17 +41,13 @@ function machineUnderTest(): SwipePathMachine {
       send(toEvent(event));
       return step();
     },
-    due: (): number | null => {
-      if ((state.phase === "armed" || state.phase === "tracking") && state.input === "wheel") return state.lastTs + config.wheelIdleMs;
-      if (state.phase === "lockout") return state.until;
-      return null;
-    },
+    due: (): number | null => pagedSwipeDeadline(state, config)?.at ?? null,
     tick: (t: number): SwipeTraceStep => {
-      send({ type: "IDLE_TICK", ts: t });
+      send({ type: "tick", t });
       return step();
     },
     settling: (): boolean => state.phase === "settling",
-    settled: (): void => send({ type: "SETTLE_DONE" }),
+    settled: (): void => send({ type: "settled" }),
   };
 }
 

@@ -346,24 +346,25 @@ export {
   type WorkspaceTransitionSettleKind,
   type WorkspaceTransitionStageProps,
 } from "./react/workspace-transition";
+// Swiping: between workspaces (the set-mode renderer, or any element) and to
+// open a folded pane, on one config.
 export {
-  VIEW_CAPTURE_CANVAS_PIXEL_BUDGET,
-  captureViewClone,
-  type CapturedViewClone,
-} from "./react/dom-view-capture";
-// N1 — workspace swipe navigation
-export {
+  TILING_KEEP_SWIPE_ATTRIBUTE,
   TilingWorkspaceSwipeScope,
+  useTilingWorkspaceSwipe,
   useWorkspaceSwipe,
+  type TilingSwipeOutcome,
+  type TilingWorkspaceSwipeFrame,
+  type TilingWorkspaceSwipeOptions,
 } from "./react/use-workspace-swipe";
 export {
-  TILING_WORKSPACE_SWIPE_DEFAULTS,
-  type TilingWorkspaceSwipeConfig,
-  type TilingWorkspaceSwipeModifier,
+  TILING_SWIPE_DEFAULTS,
+  type TilingSwipeConfig,
+  type TilingSwipeModifier,
   type TilingWorkspaceSwipePhase,
   type TilingWorkspaceSwipeSnapshot,
   type TilingWorkspaceSwipeTarget,
-} from "./engine/workspace-navigation";
+} from "./engine/swipe-config";
 export type {
   ResolvedTilingWorkspaceSwitchCapability,
   TilingWorkspaceSwitchCapability,
@@ -377,24 +378,6 @@ export type {
   TilingInactiveWorkspacesMode,
   TilingOrphanTilePolicy,
 } from "./engine/types";
-export {
-  canElementScrollFurther,
-  createDomScrollChainPort,
-} from "./react/dom-scroll-chain-port";
-export {
-  createDomWheelTouchPort,
-  normaliseWheelDelta,
-  type DomWheelTouchPortOptions,
-} from "./react/dom-wheel-touch-port";
-export type {
-  ScrollChainAxis,
-  ScrollChainDirection,
-  ScrollChainPort,
-  TouchInputSample,
-  WheelInputSample,
-  WheelTouchInputListener,
-  WheelTouchInputPort,
-} from "./engine/wheel-touch-port";
 
 // N3 — spring-loaded tab drop
 // Consumer-facing config surface of the dwell FSM behind
