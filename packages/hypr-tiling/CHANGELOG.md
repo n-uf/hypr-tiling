@@ -9,6 +9,11 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+Opening a folded pane and changing workspace are now one swipe,
+`@n-uf/motion`'s paged swipe, with one set of numbers. Breaking: the swipe's
+options move to `interaction.swipe`, and its types and engine exports are
+renamed or removed.
+
 ### One swipe (breaking)
 
 - **A swipe goes to the nearest thing that way**: content under the finger
