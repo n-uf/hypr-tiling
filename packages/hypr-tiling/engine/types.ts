@@ -2220,6 +2220,7 @@ export type TilingDropActionSplitContainerInsert = "split-container-insert";
 export type TilingDropAction =
   | "swap"
   | "edge-insert"
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the deprecated member stays in the union until a major release removes it
   | TilingDropActionSplitContainerInsert
   | "group-merge"
   | "none";

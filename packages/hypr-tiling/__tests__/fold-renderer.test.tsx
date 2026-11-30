@@ -444,6 +444,7 @@ describe("folds on touch and keys", () => {
     const { container, unmount } = renderHome(SITE_FOLD);
     await act(async (): Promise<void> => undefined);
     const removed: Array<string> = [];
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- saved to be restored onto the prototype, then called with its receiver
     const original = EventTarget.prototype.removeEventListener;
     EventTarget.prototype.removeEventListener = function (
       this: EventTarget,

@@ -72,6 +72,7 @@ export function useFoldSwipe(params: {
       if (pagers.current.has(element) || (token !== "x+" && token !== "x-")) {
         continue;
       }
+      // eslint-disable-next-line react-hooks/immutability -- a function declaration, hoisted; the effect runs after it exists
       pagers.current.set(element, createFoldPager(element, token));
     }
     for (const pager of pagers.current.values()) {

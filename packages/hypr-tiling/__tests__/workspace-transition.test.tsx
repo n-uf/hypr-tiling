@@ -42,6 +42,7 @@ function installCanvasContextMock(options: {
   nullContext?: boolean;
   spy: DrawImageSpy;
 }): () => void {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- saved to be restored onto the prototype, then called with its receiver
   const original: CanvasGetContext = HTMLCanvasElement.prototype.getContext;
   const mockGetContext: CanvasGetContext = ((
     contextId: string,

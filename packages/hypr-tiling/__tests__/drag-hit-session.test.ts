@@ -86,7 +86,9 @@ describe("the drag's hit session", (): void => {
       measureGroupTabStripRect: (id: string) => (id === "g1" ? rect(0, 0, 500, 30) : rect(500, 0, 500, 30)),
       measureGroupTabMemberRects: (id: string) =>
         id === "g1"
+          // eslint-disable-next-line @typescript-eslint/no-misused-spread -- rect() builds a plain object typed as DOMRect; there is no prototype to lose
           ? [{ index: 0, ...rect(0, 0, 100, 30) }, { index: 1, ...rect(104, 0, 100, 30) }]
+          // eslint-disable-next-line @typescript-eslint/no-misused-spread -- as above
           : [{ index: 0, ...rect(500, 0, 300, 30) }],
       measureGroupDropTargetRects: () => [],
     };

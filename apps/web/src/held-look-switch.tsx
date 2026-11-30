@@ -98,6 +98,7 @@ export function useHomeHeldLook(preview: TilingDragPreview): readonly [
     (): TilingHeldLook => (hydrating ? DEFAULT_HOME_HELD_LOOK : readStoredHeldLook()),
   );
   React.useEffect((): void => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored choice is read after hydration so the server HTML and the first client render agree
     setLook(readStoredHeldLook());
   }, []);
   const changeLook = React.useCallback((next: TilingHeldLook): void => {
@@ -106,6 +107,7 @@ export function useHomeHeldLook(preview: TilingDragPreview): readonly [
   }, []);
   React.useEffect((): void => {
     if (!heldLookFits(look, preview)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a look the preview mode cannot show falls back to the default, and the fallback is stored
       changeLook(DEFAULT_HOME_HELD_LOOK);
     }
   }, [look, preview, changeLook]);

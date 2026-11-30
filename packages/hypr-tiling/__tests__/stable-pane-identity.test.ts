@@ -128,15 +128,20 @@ function ObservedPane({
   const observation: PaneObservation | undefined = observations.get(
     args.tile.id,
   );
+  // eslint-disable-next-line react-hooks/immutability -- test instrumentation: the probe records its mounts on a shared object
   React.useEffect((): void => {
     if (observation != null) {
       observation.mounts += 1;
     }
   }, [observation]);
   if (observation != null) {
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation: each render records what the test reads back
     observation.instanceToken = tokenRef.current;
+    // eslint-disable-next-line react-hooks/immutability -- as above
     observation.counter = counter;
+    // eslint-disable-next-line react-hooks/immutability -- as above
     observation.setCounter = setCounter;
+    // eslint-disable-next-line react-hooks/immutability -- as above
     observation.leafId = args.leafId;
   }
   return React.createElement(

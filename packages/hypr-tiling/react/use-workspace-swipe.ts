@@ -123,7 +123,9 @@ function readIdleSnapshot(): TilingWorkspaceSwipeSnapshot {
 export function useWorkspaceSwipe(): TilingWorkspaceSwipeSnapshot {
   const store: TilingWorkspaceSwipeStore | null = React.useContext(WorkspaceSwipeStoreContext);
   return React.useSyncExternalStore(
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- the store's methods are arrow functions
     store == null ? subscribeToNothing : store.subscribe,
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- as above
     store == null ? readIdleSnapshot : store.getSnapshot,
     readIdleSnapshot,
   );
@@ -353,6 +355,7 @@ export function useTilingWorkspaceSwipe(
 ): TilingWorkspaceSwipeSnapshot {
   const store: TilingWorkspaceSwipeStore = useWorkspaceSwipeStore();
   const [element, setElement] = React.useState<HTMLElement | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every commit to notice a new node behind the ref; the update is guarded
   React.useLayoutEffect((): void => {
     if (elementRef.current !== element) {
       setElement(elementRef.current);
@@ -425,5 +428,6 @@ export function useTilingWorkspaceSwipe(
     onCommit,
     settleGate,
   });
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the store's methods are arrow functions
   return React.useSyncExternalStore(store.subscribe, store.getSnapshot, readIdleSnapshot);
 }

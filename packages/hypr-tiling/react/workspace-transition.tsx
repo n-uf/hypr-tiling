@@ -174,6 +174,7 @@ function usePrefersReducedMotion(override?: boolean): boolean {
   const [matches, setMatches] = React.useState<boolean>(override ?? false);
   React.useEffect((): (() => void) | void => {
     if (override !== undefined) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- an override given after mount takes over from the media query
       setMatches(override);
       return;
     }
