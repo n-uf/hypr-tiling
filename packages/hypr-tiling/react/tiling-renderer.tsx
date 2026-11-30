@@ -268,6 +268,7 @@ import type {
   ResolvedTilingGroupTabStripOptions,
   ResolvedTilingInteractionCapabilities,
   ResolvedTilingWorkspaceSwitchCapability,
+  TilingInteractionCapabilities,
   ResolvedTilingKeymap,
   TilingCommand,
   TilingCommandHandle,
@@ -11026,6 +11027,24 @@ class WorkspaceSwitchSentinel extends React.Component<WorkspaceSwitchSentinelPro
   }
 }
 
+let warnedWheelSwipeObject: boolean = false;
+
+/** Development only, once: `switch.wheelSwipe` given a config object, the shape from before `interaction.swipe`. */
+function warnWheelSwipeObject(interaction: TilingInteractionCapabilities | undefined): void {
+  const workspaces = interaction?.workspaces;
+  const wheelSwipe: unknown = typeof workspaces === "object" && workspaces != null ? workspaces.switch?.wheelSwipe : undefined;
+  if (warnedWheelSwipeObject || typeof wheelSwipe !== "object" || wheelSwipe == null) {
+    return;
+  }
+  if (typeof process === "undefined" || process.env == null || process.env.NODE_ENV === "production") {
+    return;
+  }
+  warnedWheelSwipeObject = true;
+  console.warn(
+    "[hypr-tiling] interaction.workspaces.switch.wheelSwipe takes a boolean; its numbers (and `modifier`) now go in interaction.swipe. The object turns wheel swipe on and its fields are ignored.",
+  );
+}
+
 /**
  * Workspace-set mode of {@link TilingRenderer}: paints the active workspace's
  * tree through the single-layout renderer and folds every reported tree edit
@@ -11140,6 +11159,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const innerHandleRef = React.useRef<TilingCommandHandle | null>(null);
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
+  warnWheelSwipeObject(rest.interaction);
   const workspacesEnabled: boolean = interactionCapabilities.workspaces.enable;
   const followMovedLeaf: boolean = interactionCapabilities.workspaces.followMovedLeaf;
   const workspacesEnabledRef = React.useRef<boolean>(workspacesEnabled);
