@@ -1,13 +1,14 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "@jest/globals";
-import type { TilingLayoutNode, TilingTile } from "@n-uf/hypr-tiling";
+import type { TilingLayoutNode, TilingTile, TilingWorkspaceSetController } from "@n-uf/hypr-tiling";
+import { tileOrderByLeafId } from "@n-uf/hypr-tiling/engine";
 import { HOME_WORKSPACE_SEED } from "../home-workspaces";
 import { ReadStackMobile, readSectionId, readTileIds } from "./read-stack";
 
-// Read mode stacks the active workspace's panes as sections, in the order its
-// layout holds them (a tab group as its active member), each under a thin
-// title strip with its place in the workspace.
+// Read mode stacks the active workspace's panes as sections, in the layout's
+// reading order (every member of a tab group too), each under a thin title
+// strip with its place in the workspace.
 
 const tile = (id: string): TilingTile => ({
   id,
@@ -20,8 +21,8 @@ const layoutOf = (id: string): TilingLayoutNode | null =>
   HOME_WORKSPACE_SEED.workspaces.find((workspace) => workspace.id === id)?.layout ?? null;
 
 describe("readTileIds", (): void => {
-  it("Home reads hero, SEO + LLM, features, install, use cases; the hero group as its active pane", (): void => {
-    expect(readTileIds(layoutOf("ws-home"))).toEqual(["intro", "discoverability", "features", "install", "usecases"]);
+  it("Home reads hero, proof, SEO + LLM, features, install, use cases: the hero group's members in tab order", (): void => {
+    expect(readTileIds(layoutOf("ws-home"))).toEqual(["intro", "proof", "discoverability", "features", "install", "usecases"]);
   });
 
   it("Workspaces and Changelog read their own panes", (): void => {
@@ -34,17 +35,13 @@ describe("readTileIds", (): void => {
     ]);
   });
 
-  it("Scenarios (it needs the renderer) is never read: its group reads its first other pane", (): void => {
-    const group: TilingLayoutNode = {
-      kind: "group",
-      id: "g",
-      activeMemberId: "scenarios",
-      members: [
-        { kind: "leaf", id: "intro", tileId: "intro" },
-        { kind: "leaf", id: "scenarios", tileId: "scenarios" },
-      ],
-    };
-    expect(readTileIds(group)).toEqual(["intro"]);
+  it("is the library's reading order, every pane once, less Scenarios (it needs the renderer)", (): void => {
+    for (const workspace of HOME_WORKSPACE_SEED.workspaces) {
+      if (workspace.layout == null) continue;
+      const ids: ReadonlyArray<string> = readTileIds(workspace.layout);
+      expect(ids).toEqual(tileOrderByLeafId(workspace.layout).filter((id: string): boolean => id !== "scenarios"));
+      expect(new Set(ids).size).toBe(ids.length);
+    }
     expect(readTileIds({ kind: "leaf", id: "scenarios", tileId: "scenarios" })).toEqual([]);
   });
 
@@ -56,11 +53,13 @@ describe("readTileIds", (): void => {
 describe("ReadStackMobile", (): void => {
   const ids: ReadonlyArray<string> = readTileIds(layoutOf("ws-home"));
   const tiles: ReadonlyArray<TilingTile> = [...ids].reverse().concat("controls").map(tile);
-  const markup: string = renderToStaticMarkup(
-    React.createElement(ReadStackMobile, { tiles, layout: layoutOf("ws-home"), skin: "mosaic" }),
-  );
+  const controller = {
+    set: { workspaces: HOME_WORKSPACE_SEED.workspaces, activeId: "ws-home" },
+    onWorkspacesChange: (): void => {},
+  } as unknown as TilingWorkspaceSetController;
+  const markup: string = renderToStaticMarkup(React.createElement(ReadStackMobile, { tiles, controller, skin: "mosaic" }));
 
-  it("renders the workspace's panes in layout order, and no other pane", (): void => {
+  it("renders the workspace's panes in reading order, and no other pane", (): void => {
     const sections = [...markup.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]);
     expect(sections).toEqual(ids.map(readSectionId));
     expect(markup).not.toContain("body controls");
