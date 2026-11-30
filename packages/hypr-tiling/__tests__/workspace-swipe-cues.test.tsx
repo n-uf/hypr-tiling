@@ -204,8 +204,8 @@ describe("the incoming slot while a swipe is held", () => {
     expect(incoming(r).style.visibility).toBe("");
   });
 
-  it("with `gap` or `cards` the card shows the name itself, once", () => {
-    for (const between of ["gap", "cards"] as const) {
+  it("with `none`, `gap` or `cards` the card shows the name itself, once", () => {
+    for (const between of ["none", "gap", "cards"] as const) {
       const r = render(React.createElement(Host, { cues: { between } }));
       hold(r);
       expect(chip(r)).toBeNull();
@@ -241,8 +241,8 @@ describe("the hand-over at the commit", () => {
 });
 
 describe("between", () => {
-  it("`gap`, `label` and `cards` set the gap under slide; `cards` also scales and frames both pages", () => {
-    const transformAt = (between: "gap" | "label" | "cards"): string => {
+  it("`none`, `gap`, `label` and `cards` set the gap under slide; `cards` also scales and frames both pages", () => {
+    const transformAt = (between: "none" | "gap" | "label" | "cards"): string => {
       const r = render(React.createElement(Host, { cues: { between } }));
       hold(r);
       const transform: string = incoming(r).style.transform;
@@ -254,6 +254,15 @@ describe("between", () => {
       cleanup();
       return transform;
     };
+    // `none`: flush, as before cues (no gap, no label, no scale or frame); the card still stands in the slot.
+    const flush = render(React.createElement(Host, { cues: { between: "none" } }));
+    hold(flush);
+    expect(incoming(flush).style.transform).toBe("translateX(calc(80% + 0px))");
+    expect(incoming(flush).style.outline).toBe("");
+    expect(chip(flush)).toBeNull();
+    expect(card(flush)).not.toBeNull();
+    expect(card(flush)?.style.outline ?? "").toBe("");
+    cleanup();
     expect(transformAt("gap")).toBe("translateX(calc(80% + 12.8px))");
     expect(transformAt("label")).toBe("translateX(calc(80% + 35.2px))");
     expect(transformAt("cards")).toMatch(/^translateX\(calc\(80% \+ 22\.4px\)\) scale\(0\.9[0-9]*\)$/);
@@ -275,9 +284,9 @@ describe("between", () => {
     expect(r.container.querySelector("[data-hpt-workspace-transition]")).toBeNull();
   });
 
-  it("property: a cue is drawing only: every one of the nine combinations commits the same workspaces", () => {
+  it("property: a cue is drawing only: every one of the twelve combinations commits the same workspaces", () => {
     const outcomes: string[] = [];
-    for (const between of ["gap", "label", "cards"] as const) {
+    for (const between of ["none", "gap", "label", "cards"] as const) {
       for (const ends of ["band", "hatch", "wall"] as const) {
         const log: string[] = [];
         const r = render(React.createElement(Host, { cues: { between, ends }, activeLog: log }));

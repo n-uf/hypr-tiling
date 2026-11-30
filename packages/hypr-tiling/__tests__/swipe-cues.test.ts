@@ -24,8 +24,8 @@ describe("resolving the cues", () => {
     expect(resolveSwipeCues({ between: "nope", ends: "off" } as unknown as TilingSwipeCues)).toEqual({ between: "label", ends: "wall" });
   });
 
-  it("property: resolving a resolved value gives the same value, for all nine combinations", () => {
-    for (const between of ["gap", "label", "cards"] as const) {
+  it("property: resolving a resolved value gives the same value, for all twelve combinations", () => {
+    for (const between of ["none", "gap", "label", "cards"] as const) {
       for (const ends of ["band", "hatch", "wall"] as const) {
         const once = resolveSwipeCues({ between, ends });
         expect(once).toEqual({ between, ends });
@@ -67,6 +67,8 @@ describe("the crossing and the between drawing", () => {
       const gap = swipeBetweenFrame(u, "gap", "slide");
       const label = swipeBetweenFrame(u, "label", "slide");
       const cards = swipeBetweenFrame(u, "cards", "slide");
+      // `none`: the two pages flush, no cue drawn in any frame.
+      expect(swipeBetweenFrame(u, "none", "slide")).toEqual({ gapPx: 0, labelOpacity: 0, scale: 1, frameOpacity: 0 });
       expect(gap).toEqual({ gapPx: 16, labelOpacity: 0, scale: 1, frameOpacity: 0 });
       expect(label.labelOpacity).toBeCloseTo(c, 12);
       expect(label.gapPx).toBeGreaterThan(gap.gapPx);
@@ -83,7 +85,7 @@ describe("the crossing and the between drawing", () => {
 
   it("under fade or none, no between cue at all", () => {
     for (const mode of ["fade", "none"]) {
-      for (const between of ["gap", "label", "cards"] as const) {
+      for (const between of ["none", "gap", "label", "cards"] as const) {
         expect(swipeBetweenFrame(0.5, between, mode)).toEqual({ gapPx: 0, labelOpacity: 0, scale: 1, frameOpacity: 0 });
       }
     }
