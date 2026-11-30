@@ -345,6 +345,12 @@ export interface ResolvedTilingPaneTitleBarControlsCapability {
 }
 
 // @public
+export interface ResolvedTilingSwipeCues {
+    readonly between: TilingSwipeCuesBetween;
+    readonly ends: TilingSwipeCuesEnds;
+}
+
+// @public
 export interface ResolvedTilingTouchDragCapability {
     enable: boolean;
     longPressMs: number;
@@ -360,6 +366,11 @@ export interface ResolvedTilingWorkspacesCapability {
 
 // @public
 export interface ResolvedTilingWorkspaceSwitchCapability {
+    cues?: ResolvedTilingSwipeCues;
+    endLabels?: {
+        readonly first: string | null;
+        readonly last: string | null;
+    };
     touchSwipe: boolean;
     transition: TilingWorkspaceTransitionMode;
     wheelSwipe: boolean;
@@ -1301,7 +1312,28 @@ export interface TilingSwipeConfig {
 }
 
 // @public
+export interface TilingSwipeCues {
+    between?: TilingSwipeCuesBetween;
+    ends?: TilingSwipeCuesEnds;
+}
+
+// @public
+export type TilingSwipeCuesBetween = "gap" | "label" | "cards";
+
+// @public
+export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
+
+// @public
+export interface TilingSwipeEndLabels {
+    first?: string | null;
+    last?: string | null;
+}
+
+// @public
 export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
+
+// @public
+export type TilingSwipePastEnd = "first" | "last";
 
 // @public
 export interface TilingTheme {
@@ -1548,7 +1580,9 @@ export interface TilingWorkspaceSetRepairResult {
 export interface TilingWorkspaceSwipeFrame {
     readonly offsetPx: number;
     readonly outcome?: "commit" | "cancel";
+    readonly pastEnd?: "first" | "last" | null;
     readonly phase: TilingWorkspaceSwipePhase;
+    readonly position?: number;
     readonly progress: number;
 }
 
@@ -1568,7 +1602,9 @@ export function TilingWorkspaceSwipeScope(input: {
 
 // @public
 export interface TilingWorkspaceSwipeSnapshot {
+    pastEnd?: "first" | "last" | null;
     phase: TilingWorkspaceSwipePhase;
+    position?: number;
     progress: number;
     target: TilingWorkspaceSwipeTarget | null;
 }
@@ -1578,6 +1614,8 @@ export type TilingWorkspaceSwipeTarget = "prev" | "next";
 
 // @public
 export interface TilingWorkspaceSwitchCapability {
+    cues?: TilingSwipeCues | null;
+    endLabels?: TilingSwipeEndLabels;
     touchSwipe?: boolean;
     transition?: TilingWorkspaceTransitionMode;
     wheelSwipe?: boolean;
@@ -1762,9 +1800,15 @@ export function useWorkspaceTransition(options: UseWorkspaceTransitionOptions): 
 
 // @public
 export interface UseWorkspaceTransitionOptions {
+    readonly cues?: ResolvedTilingSwipeCues;
     readonly durationMs?: number;
     readonly easing?: string;
+    readonly endLabels?: {
+        readonly first: string | null;
+        readonly last: string | null;
+    };
     readonly mode?: TilingWorkspaceTransitionMode;
+    readonly onProgress?: (unitProgress: number) => void;
     readonly onSettled?: (kind: WorkspaceTransitionSettleKind) => void;
     readonly reducedMotion?: boolean;
     readonly viewportRef: React_2.RefObject<HTMLElement | null>;
@@ -1776,14 +1820,24 @@ export interface UseWorkspaceTransitionResult {
     readonly begin: (input: {
         direction: TilingWorkspaceTransitionDirection;
         mode?: TilingWorkspaceTransitionMode;
+        card?: TilingWorkspaceTransitionCard;
     }) => void;
+    readonly card?: TilingWorkspaceTransitionCard | null;
+    readonly cardOpacity?: number;
     readonly direction: TilingWorkspaceTransitionDirection | null;
     readonly finish: (kind: WorkspaceTransitionSettleKind) => void;
     readonly incomingStyle: React_2.CSSProperties;
     readonly outgoingNode: HTMLElement | null;
     readonly outgoingStyle: React_2.CSSProperties;
     readonly phase: WorkspaceTransitionPhase;
+    readonly pull?: (offsetPx: number, pastEnd: "first" | "last") => void;
+    readonly pulled?: {
+        readonly offsetPx: number;
+        readonly pastEnd: "first" | "last";
+    } | null;
+    readonly releasePull?: () => void;
     readonly scrub: (progress: number) => void;
+    readonly treeHidden?: boolean;
     readonly unitProgress: number;
 }
 
@@ -1826,14 +1880,24 @@ export const WorkspaceTransitionStage: React_2.ForwardRefExoticComponent<Workspa
 export interface WorkspaceTransitionStageProps {
     readonly children?: React_2.ReactNode;
     readonly className?: string;
+    readonly cues?: ResolvedTilingSwipeCues;
     readonly durationMs?: number;
     readonly easing?: string;
+    readonly endLabels?: {
+        readonly first: string | null;
+        readonly last: string | null;
+    };
     readonly mode?: TilingWorkspaceTransitionMode;
+    readonly onProgress?: (unitProgress: number) => void;
     readonly onSettled?: (kind: WorkspaceTransitionSettleKind) => void;
     readonly progress?: number | null;
     readonly reducedMotion?: boolean;
     readonly viewportRef: React_2.RefObject<HTMLElement | null>;
 }
+
+// Warnings were encountered during analysis:
+//
+// dist/index.d.ts:1160:9 - (ae-forgotten-export) The symbol "TilingWorkspaceTransitionCard" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
