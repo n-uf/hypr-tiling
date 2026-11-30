@@ -165,6 +165,7 @@ describe("dist/engine entry is React-free", () => {
       };
       throw new Error(
         `engine probe exited non-zero.\nstdout: ${failed.stdout ?? ""}\nstderr: ${failed.stderr ?? ""}`,
+        { cause: error },
       );
     }
     const report: ProbeReport = JSON.parse(stdout.trim().split("\n").pop() ?? "{}") as ProbeReport;
