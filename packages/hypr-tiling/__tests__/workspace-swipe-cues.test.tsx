@@ -1,0 +1,415 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Swipe cues in the set-mode renderer's stage (`interaction.workspaces.switch.cues`): a held workspace swipe shows
+ * the workspace ahead as a card and mounts none of its panes; the commit hands the slot to the live tree without a
+ * blank frame; `between` draws the gap, the label or the cards under `slide`; a finger past an end bands and shows
+ * the `ends` cue with the host's words. Cues are drawing only: every combination commits the same workspaces.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import * as React from "react";
+import { act, cleanup, render, type RenderResult } from "@testing-library/react";
+import { rubberBand } from "@n-uf/motion/gestures";
+import { TilingRenderer } from "../react/tiling-renderer";
+import {
+  TilingWorkspaceSwipeScope,
+  useTilingWorkspaceSwipe,
+  useWorkspaceSwipe,
+  type TilingWorkspaceSwipeFrame,
+} from "../react/use-workspace-swipe";
+import type { TilingWorkspaceSetController } from "../react/use-tiling-workspace-set-controller";
+import { WORKSPACE_TRANSITION_CLONE_ATTR } from "../react/dom-view-capture";
+import { resolveTilingTheme, type TilingTheme } from "../react/theme";
+import type { TilingWorkspaceSet } from "../engine/workspace-set";
+import { TILING_SWIPE_DEFAULTS } from "../engine/swipe-config";
+import type { TilingSwipeCues, TilingSwipeEndLabels } from "../engine/swipe-cues";
+import type { TilingWorkspaceSwipeSnapshot } from "../engine/swipe-config";
+import type {
+  TilingInteractionCapabilities,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingRenderTileProps,
+  TilingSplitNode,
+  TilingTile,
+} from "../engine/types";
+
+const WIDTH = 800;
+const RECT: DOMRect = { x: 0, y: 0, left: 0, top: 0, right: WIDTH, bottom: 600, width: WIDTH, height: 600, toJSON: () => ({}) };
+
+beforeAll((): void => {
+  const scope = globalThis as unknown as { ResizeObserver?: unknown };
+  if (scope.ResizeObserver === undefined) {
+    scope.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  }
+  HTMLElement.prototype.getBoundingClientRect = (): DOMRect => RECT;
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: (): number => WIDTH });
+});
+
+beforeEach((): void => {
+  jest.useFakeTimers();
+});
+
+afterEach((): void => {
+  cleanup();
+  jest.useRealTimers();
+  mounts.clear();
+});
+
+const leaf = (id: string): TilingLeafNode => ({ kind: "leaf", id: `leaf:${id}`, tileId: id });
+const split = (id: string, first: TilingLayoutNode, second: TilingLayoutNode): TilingSplitNode => ({
+  kind: "split",
+  id,
+  axis: "horizontal",
+  ratio: 0.5,
+  first,
+  second,
+});
+const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c"].map((id: string): TilingTile => ({ id, title: `tile-${id}`, accent: "amber" }));
+
+// main: a | b      ops: a | c      spare: c
+function set(activeId: string = "main"): TilingWorkspaceSet {
+  return {
+    workspaces: [
+      { id: "main", name: "Main", layout: split("main-root", leaf("a"), leaf("b")) },
+      { id: "ops", name: "Ops", layout: split("ops-root", leaf("a"), leaf("c")) },
+      { id: "spare", name: "Spare", layout: leaf("c") },
+    ],
+    activeId,
+  };
+}
+
+/** How many times each tile's pane has mounted. */
+const mounts: Map<string, number> = new Map<string, number>();
+
+function Pane({ id, title }: { id: string; title: string }): React.ReactElement {
+  React.useEffect((): void => {
+    mounts.set(id, (mounts.get(id) ?? 0) + 1);
+  }, [id]);
+  return React.createElement("article", { "data-tile-id": id, "data-surface": "pane" }, title);
+}
+
+function renderTile(args: TilingRenderTileProps): React.ReactNode {
+  return React.createElement(Pane, { id: args.tile.id, title: args.tile.title ?? args.tile.id });
+}
+
+const SLOW: TilingTheme = { ...resolveTilingTheme(undefined), workspaceTransition: { durationMs: 200 } };
+
+const seen: TilingWorkspaceSwipeSnapshot[] = [];
+function Probe(): null {
+  seen.push(useWorkspaceSwipe());
+  return null;
+}
+
+function Host(props: {
+  initial?: TilingWorkspaceSet;
+  cues?: TilingSwipeCues;
+  endLabels?: TilingSwipeEndLabels;
+  transition?: "slide" | "fade" | "none";
+  touch?: boolean;
+  activeLog?: string[];
+}): React.ReactElement {
+  const [value, setValue] = React.useState<TilingWorkspaceSet>(props.initial ?? set());
+  const interaction: TilingInteractionCapabilities = {
+    dragRecovery: { enable: false },
+    paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
+    workspaces: {
+      switch: {
+        wheelSwipe: true,
+        touchSwipe: props.touch === true,
+        transition: props.transition ?? "slide",
+        cues: props.cues,
+        endLabels: props.endLabels,
+      },
+    },
+  };
+  return React.createElement(
+    TilingWorkspaceSwipeScope,
+    null,
+    React.createElement(Probe),
+    React.createElement(TilingRenderer, {
+      workspaces: value,
+      onWorkspacesChange: (next: TilingWorkspaceSet): void => {
+        props.activeLog?.push(next.activeId);
+        setValue(next);
+      },
+      tiles: TILES,
+      config: { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 },
+      theme: SLOW,
+      paneIdentity: "stable",
+      interaction,
+      renderTile,
+    }),
+  );
+}
+
+const root = (r: RenderResult): HTMLElement => r.container.querySelector<HTMLElement>(".hpt-root") as HTMLElement;
+const incoming = (r: RenderResult): HTMLElement =>
+  r.container.querySelector<HTMLElement>("[data-hpt-workspace-transition-incoming]") as HTMLElement;
+const card = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-card]");
+const chip = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-between]");
+const endArea = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-end]");
+const cloneOf = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>(`[${WORKSPACE_TRANSITION_CLONE_ATTR}]`);
+
+function wheel(target: EventTarget, deltaX: number, steps: number, gapMs: number = 8): void {
+  for (let i = 0; i < steps; i += 1) {
+    act((): void => {
+      target.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY: 0, bubbles: true, cancelable: true }));
+    });
+    act((): void => {
+      jest.advanceTimersByTime(gapMs);
+    });
+  }
+}
+
+function idle(ms: number): void {
+  act((): void => {
+    jest.advanceTimersByTime(ms);
+  });
+}
+
+/** A held wheel swipe towards the next workspace, short of the commit (4 × 40 px of 800). */
+function hold(r: RenderResult): void {
+  wheel(root(r), 40, 4, 100);
+}
+
+describe("the incoming slot while a swipe is held", () => {
+  it("shows the card of the workspace ahead, hides the live tree, and mounts none of its panes", () => {
+    const r = render(React.createElement(Host));
+    expect(mounts.get("c") ?? 0).toBe(0);
+    const before = new Map(mounts);
+    hold(r);
+    const shown = card(r);
+    expect(shown).not.toBeNull();
+    expect(shown?.getAttribute("aria-hidden")).toBe("true");
+    expect(shown?.hasAttribute("inert")).toBe(true);
+    // Its panes' titles, from the set; with `label` the name is the gap's, not the card's.
+    expect(shown?.textContent).toBe("tile-atile-c");
+    expect(chip(r)?.textContent).toBe("Ops");
+    // No pane inside the card; the live tree (still Main) is hidden behind it.
+    expect(shown?.querySelector("article")).toBeNull();
+    expect(incoming(r).style.visibility).toBe("hidden");
+    // A peek mounts nothing, and nothing mounted twice or unmounted.
+    expect(mounts.get("c") ?? 0).toBe(0);
+    expect(new Map(mounts)).toEqual(before);
+    // Released short: it slides back; still nothing of Ops mounted.
+    idle(TILING_SWIPE_DEFAULTS.wheelIdleMs + 5);
+    idle(400);
+    expect(mounts.get("c") ?? 0).toBe(0);
+    expect(card(r)).toBeNull();
+    expect(cloneOf(r)).toBeNull();
+    expect(incoming(r).style.visibility).toBe("");
+  });
+
+  it("with `gap` or `cards` the card shows the name itself, once", () => {
+    for (const between of ["gap", "cards"] as const) {
+      const r = render(React.createElement(Host, { cues: { between } }));
+      hold(r);
+      expect(chip(r)).toBeNull();
+      expect(card(r)?.textContent).toBe("Opstile-atile-c");
+      cleanup();
+    }
+  });
+});
+
+describe("the hand-over at the commit", () => {
+  it("from the commit on, every frame has the card or the tree in the slot, never neither; then rest", () => {
+    const r = render(React.createElement(Host));
+    wheel(root(r), 40, 12);
+    idle(TILING_SWIPE_DEFAULTS.wheelIdleMs + 5);
+    let frames = 0;
+    while (cloneOf(r) != null && frames < 60) {
+      const treeShown: boolean = incoming(r).style.visibility !== "hidden" && r.container.querySelector('[data-hpt-workspace-transition-incoming] article[data-tile-id="c"]') != null;
+      const cardShown: boolean = card(r) != null && Number(card(r)?.style.opacity ?? "1") > 0;
+      expect(treeShown || cardShown).toBe(true);
+      idle(16);
+      frames += 1;
+    }
+    expect(frames).toBeGreaterThan(1);
+    idle(TILING_SWIPE_DEFAULTS.lockoutMs + 5);
+    expect(card(r)).toBeNull();
+    expect(cloneOf(r)).toBeNull();
+    expect(incoming(r).style.visibility).toBe("");
+    expect(seen[seen.length - 1]?.phase).toBe("idle");
+    // Ops's own pane mounted once, at the commit; Main's shared pane never remounted.
+    expect(mounts.get("c")).toBe(1);
+    expect(mounts.get("a")).toBe(1);
+  });
+});
+
+describe("between", () => {
+  it("`gap`, `label` and `cards` set the gap under slide; `cards` also scales and frames both pages", () => {
+    const transformAt = (between: "gap" | "label" | "cards"): string => {
+      const r = render(React.createElement(Host, { cues: { between } }));
+      hold(r);
+      const transform: string = incoming(r).style.transform;
+      if (between === "cards") {
+        expect(incoming(r).style.outline).toMatch(/solid/);
+      }
+      cleanup();
+      return transform;
+    };
+    expect(transformAt("gap")).toBe("translateX(calc(80% + 12.8px))");
+    expect(transformAt("label")).toBe("translateX(calc(80% + 35.2px))");
+    expect(transformAt("cards")).toMatch(/^translateX\(calc\(80% \+ 22\.4px\)\) scale\(0\.9[0-9]*\)$/);
+  });
+
+  it("under fade there is no between cue, but the card still stands in for the workspace ahead", () => {
+    const r = render(React.createElement(Host, { transition: "fade" }));
+    hold(r);
+    expect(chip(r)).toBeNull();
+    expect(incoming(r).style.transform).toBe("none");
+    expect(card(r)?.textContent).toContain("tile-c");
+  });
+
+  it("with `transition: \"none\"` nothing is drawn at all", () => {
+    const r = render(React.createElement(Host, { transition: "none" }));
+    hold(r);
+    expect(card(r)).toBeNull();
+    expect(chip(r)).toBeNull();
+    expect(r.container.querySelector("[data-hpt-workspace-transition]")).toBeNull();
+  });
+
+  it("property: a cue is drawing only: every one of the nine combinations commits the same workspaces", () => {
+    const outcomes: string[] = [];
+    for (const between of ["gap", "label", "cards"] as const) {
+      for (const ends of ["band", "hatch", "wall"] as const) {
+        const log: string[] = [];
+        const r = render(React.createElement(Host, { cues: { between, ends }, activeLog: log }));
+        wheel(root(r), 40, 12);
+        idle(TILING_SWIPE_DEFAULTS.wheelIdleMs + 5);
+        idle(600);
+        wheel(root(r), 40, 4, 100);
+        idle(TILING_SWIPE_DEFAULTS.wheelIdleMs + 5);
+        idle(600);
+        outcomes.push(log.join(","));
+        cleanup();
+      }
+    }
+    expect(new Set(outcomes)).toEqual(new Set(["ops"]));
+  });
+});
+
+describe("the position", () => {
+  it("is continuous through the commit and the settle, never a whole-index jump, and at the new index after", () => {
+    seen.length = 0;
+    const r = render(React.createElement(Host));
+    wheel(root(r), 40, 12);
+    idle(TILING_SWIPE_DEFAULTS.wheelIdleMs + 5);
+    for (let i = 0; i < 20; i += 1) idle(16);
+    const positions: number[] = seen.map((s) => s.position).filter((p): p is number => p != null);
+    expect(positions.length).toBeGreaterThan(3);
+    for (let i = 1; i < positions.length; i += 1) {
+      expect(Math.abs(positions[i] - positions[i - 1])).toBeLessThan(1);
+    }
+    expect(positions[positions.length - 1]).toBeCloseTo(1, 2);
+    void r;
+  });
+});
+
+interface FakeTouch {
+  identifier: number;
+  clientX: number;
+  clientY: number;
+}
+function touch(target: EventTarget, type: string, x: number): void {
+  const finger: FakeTouch = { identifier: 3, clientX: x, clientY: 300 };
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "changedTouches", { value: [finger] });
+  Object.defineProperty(event, "touches", { value: type === "touchend" ? [] : [finger] });
+  act((): void => {
+    target.dispatchEvent(event);
+  });
+}
+
+describe("past an end", () => {
+  it("a finger held past the first workspace bands the page by rubberBand(travel, width), with the host's word", () => {
+    seen.length = 0;
+    const r = render(React.createElement(Host, { touch: true, endLabels: { first: "Anfang", last: "Ende" } }));
+    const at = root(r);
+    touch(at, "touchstart", 200);
+    for (const x of [230, 260, 300, 340]) {
+      touch(at, "touchmove", x);
+      idle(16);
+    }
+    const travel: number = -(340 - 200);
+    expect(incoming(r).style.transform).toBe(`translateX(${-rubberBand(travel, WIDTH)}px)`);
+    const area = endArea(r);
+    expect(area?.getAttribute("data-hpt-workspace-end")).toBe("first");
+    expect(area?.textContent).toBe("Anfang");
+    expect(r.container.textContent).not.toMatch(/Start|End\b/);
+    // The snapshot says which end; it changed once for the whole band, not per sample.
+    const pastEnds = seen.map((s) => s.pastEnd ?? null);
+    expect(pastEnds[pastEnds.length - 1]).toBe("first");
+    expect(new Set(seen).size).toBeLessThanOrEqual(4);
+  });
+
+  it("on release the band springs back and the end cue goes: nothing is left", async () => {
+    jest.useRealTimers();
+    const r = render(React.createElement(Host, { touch: true }));
+    const at = root(r);
+    touch(at, "touchstart", 200);
+    for (const x of [240, 300, 360]) touch(at, "touchmove", x);
+    expect(endArea(r)).not.toBeNull();
+    touch(at, "touchend", 360);
+    for (let waited = 0; waited < 2000 && (endArea(r) != null || incoming(r).style.transform !== "none"); waited += 20) {
+      await act(async (): Promise<void> => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    expect(endArea(r)).toBeNull();
+    expect(incoming(r).style.transform).toBe("none");
+    expect(seen[seen.length - 1]?.pastEnd ?? null).toBeNull();
+  });
+
+  it("a `useTilingWorkspaceSwipe` host's frames carry pastEnd and the same band; none under wrap", () => {
+    const run = (wrap: boolean): TilingWorkspaceSwipeFrame[] => {
+      const frames: TilingWorkspaceSwipeFrame[] = [];
+      function Page(): React.ReactElement {
+        const ref = React.useRef<HTMLDivElement | null>(null);
+        const controller = { set: set("main"), onWorkspacesChange: (): void => undefined } as unknown as TilingWorkspaceSetController;
+        useTilingWorkspaceSwipe(ref, controller, {
+          config: { wrap },
+          draw: (frame: TilingWorkspaceSwipeFrame): void => {
+            frames.push(frame);
+          },
+        });
+        return React.createElement("div", { ref, "data-page": "" });
+      }
+      const r = render(React.createElement(Page));
+      const page = r.container.querySelector("[data-page]") as HTMLElement;
+      touch(page, "touchstart", 200);
+      for (const x of [240, 300, 340]) touch(page, "touchmove", x);
+      cleanup();
+      return frames;
+    };
+    const plain = run(false);
+    const tracked = plain.filter((frame) => frame.phase === "tracking");
+    const last = tracked[tracked.length - 1];
+    expect(last?.pastEnd).toBe("first");
+    expect(last?.offsetPx).toBeCloseTo(-rubberBand(-(340 - 200), WIDTH), 9);
+    expect(last?.position).toBe(0);
+    const wrapped = run(true);
+    expect(wrapped.every((frame) => (frame.pastEnd ?? null) === null)).toBe(true);
+  });
+
+  it("without the host's words a wall shows none; `band` draws no area; `hatch` draws it without a word", () => {
+    for (const ends of ["wall", "band", "hatch"] as const) {
+      const r = render(React.createElement(Host, { touch: true, cues: { ends } }));
+      const at = root(r);
+      touch(at, "touchstart", 200);
+      for (const x of [240, 300, 360]) touch(at, "touchmove", x);
+      if (ends === "band") {
+        expect(endArea(r)).toBeNull();
+      } else {
+        expect(endArea(r)).not.toBeNull();
+        expect(endArea(r)?.textContent).toBe("");
+      }
+      expect(incoming(r).style.transform).toMatch(/^translateX\(\d/);
+      cleanup();
+    }
+  });
+});
