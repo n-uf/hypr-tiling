@@ -1076,7 +1076,7 @@ function ChangelogBlockView({
               <tr>
                 {block.header.map(
                   (cell: ChangelogCell, index: number): React.ReactElement => (
-                    <th key={index}>
+                    <th key={index} scope="col">
                       <ChangelogInlines inlines={cell} />
                     </th>
                   ),
@@ -1118,6 +1118,9 @@ function ChangelogBlockView({
               </span>
             ) : null}
             <span className="max-w-[68ch] text-[13px] leading-[1.65] text-stone-300/90">
+              {block.ordered ? (
+                <span className="font-mono text-stone-500">{`${index + 1}. `}</span>
+              ) : null}
               <ChangelogInlines inlines={bullet.inlines} />
             </span>
           </li>
