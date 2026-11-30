@@ -9,7 +9,8 @@ import { describe, expect, it } from "@jest/globals";
 import { createFakeClock, createFrameLoop, createSettle, SETTLE_TEMPO, type FakeClock, type FrameLoop } from "@n-uf/motion";
 import { checkMonotonic, checkNoOvershoot } from "@n-uf/motion/testing";
 import { foldStripOffsets } from "../engine/fold-swipe";
-import { flipSlideFrames } from "../react/fold-flip-capture";
+import type { TilingFold } from "../engine/fold-plan";
+import { flipSlideFrames, stripTaking } from "../react/fold-flip-capture";
 import { isFoldTurnRunningOver } from "../react/fold-section-hold";
 import { createFoldStrip, foldStripOf, stripReleaseVelocity, type FoldStrip, type FoldStripEnd } from "../react/fold-strip";
 import { releaseSpeedPxPerS } from "../react/use-fold-swipe";
@@ -243,18 +244,36 @@ describe("the release", () => {
 });
 
 describe("a tap's slide and a swipe's strip", () => {
-  it("property: the tap's slide starts at the strip's first frame and ends with the incoming pane at its place", () => {
+  it("property: from any offset, the slide starts where the strip is and ends with the incoming pane at its place", () => {
     const r = seeded(59_300);
-    for (let i = 0; i < 200; i += 1) {
+    for (let i = 0; i < 300; i += 1) {
       const sign: 1 | -1 = r() < 0.5 ? 1 : -1;
       const incoming: number = 100 + r() * 900;
       const outgoing: number = incoming + r() * 60;
-      const frames = flipSlideFrames(0, sign, incoming, outgoing);
-      const strip = foldStripOffsets(0, sign, incoming);
-      expect(frames.outgoingFrom).toBe(strip.outgoingPx);
-      expect(frames.incomingFrom).toBe(strip.incomingPx);
+      const d: number = i % 3 === 0 ? 0 : -sign * r() * incoming;
+      const frames = flipSlideFrames(d, sign, incoming, outgoing);
+      // The two panes one incoming-width apart, as the strip draws them at that offset.
+      expect(frames.outgoingFrom).toBe(d);
+      expect(frames.incomingFrom - frames.outgoingFrom).toBeCloseTo(sign * incoming, 9);
+      expect(frames.incomingFrom).toBe(foldStripOffsets(d, sign, incoming).incomingPx);
       expect(frames.incomingTo).toBe(0);
       expect(frames.outgoingTo).toBe(-sign * outgoing);
     }
+  });
+});
+
+describe("the hand-over", () => {
+  const fold = (splitId: string, openSide: "first" | "second") => ({ splitId, openSide }) as unknown as TilingFold;
+
+  it("only the strip of the fold that turned, committing, to the side it predicted, is handed the commit", () => {
+    const s = stage(-120);
+    expect(stripTaking(s.section, fold("root", "second"))).toBeNull();
+    s.strip.release("commit", 0);
+    expect(stripTaking(s.section, fold("root", "second"))).toBe(s.strip);
+    expect(stripTaking(s.section, fold("root", "first"))).toBeNull();
+    expect(stripTaking(s.section, fold("other", "second"))).toBeNull();
+    s.strip.revert();
+    expect(stripTaking(s.section, fold("root", "second"))).toBeNull();
+    s.strip.abort();
   });
 });
