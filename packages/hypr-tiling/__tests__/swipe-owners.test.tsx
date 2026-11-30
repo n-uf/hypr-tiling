@@ -18,6 +18,7 @@ import { SWIPE_LIFT_WAIT_MS, SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser"
 import { findFoldToward, resolveFoldPlan, type TilingFoldPlan } from "../engine/fold-plan";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 const VIEWPORT = { width: 390, height: 844 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];
@@ -197,6 +198,43 @@ describe("a sideways swipe in a folded layout", () => {
       seen.flips += 1;
       cleanup();
     }
+  });
+
+  it("a wheel run over a fold's open side still swipes the workspace: the fold pages a finger only", async () => {
+    const layout = LAYOUTS.home;
+    const switched: string[] = [];
+    function Host(): React.ReactElement {
+      const [set, setSet] = React.useState<TilingWorkspaceSet>({ workspaces: [{ id: "one", name: "one", layout }, { id: "two", name: "two", layout: leaf("solo") }], activeId: "one" });
+      return (
+        <TilingRenderer
+          tiles={[...tilesOf(layout), { id: "solo", title: "solo", rows: ["solo body"] }]}
+          config={CONFIG}
+          workspaces={set}
+          onWorkspacesChange={(next: TilingWorkspaceSet): void => {
+            switched.push(next.activeId);
+            setSet(next);
+          }}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false, workspaces: { switch: { wheelSwipe: true, touchSwipe: true } } }}
+        />
+      );
+    }
+    const { container } = render(<Host />);
+    await act(async (): Promise<void> => undefined);
+    const open = container.querySelector<HTMLElement>("[data-hpt-fold-flip]");
+    expect(open?.getAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe("x+");
+    const pane = open?.querySelector("[data-hpt-leaf]") as Element;
+    for (let i = 0; i < 12; i += 1) {
+      act((): void => {
+        pane.dispatchEvent(new WheelEvent("wheel", { deltaX: 60, bubbles: true, cancelable: true }));
+      });
+      await act(async (): Promise<void> => {
+        await new Promise((resolve) => setTimeout(resolve, 8));
+      });
+    }
+    await act(async (): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(switched).toEqual(["two"]);
   });
 
   it("met fold pagers, ways with none, and swipes that opened a folded pane", () => {
