@@ -93,9 +93,11 @@ export type TilingWorkspaceSwipePhase = "idle" | "armed" | "tracking" | "settlin
 
 /** What a tab strip reads of a workspace swipe in progress (`useWorkspaceSwipe`). */
 export interface TilingWorkspaceSwipeSnapshot {
+  /** Where the swipe is: `idle` at rest, `tracking` while it follows the finger or the wheel, `settling` as it ends. */
   phase: TilingWorkspaceSwipePhase;
   /** `-1..1`; negative towards the previous workspace. */
   progress: number;
+  /** The side the swipe heads to, `null` at rest or towards a side with no workspace. */
   target: TilingWorkspaceSwipeTarget | null;
 }
 

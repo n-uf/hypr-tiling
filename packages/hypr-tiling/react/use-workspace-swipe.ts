@@ -43,8 +43,10 @@ export type TilingSwipeOutcome = "commit" | "cancel";
  * Put on an element inside a pane whose content keeps its own gestures (a map, a carousel, a slider): a swipe that
  * starts on it never opens a folded pane or changes workspace. Empty for both axes, or `"x"` / `"y"` for one.
  */
-// Its value is the swipe's own (motion's), pinned by its type.
-export const TILING_KEEP_SWIPE_ATTRIBUTE: typeof SWIPE_KEEP_ATTRIBUTE = "data-swipe-keep";
+export const TILING_KEEP_SWIPE_ATTRIBUTE: "data-swipe-keep" = "data-swipe-keep";
+// Its value is the swipe's own (motion's): pinned here, so a change there fails the type check.
+const KEEP_ATTRIBUTE_PINNED: typeof SWIPE_KEEP_ATTRIBUTE = TILING_KEEP_SWIPE_ATTRIBUTE;
+void KEEP_ATTRIBUTE_PINNED;
 
 /** The external store a workspace swipe publishes its snapshot through. */
 export interface TilingWorkspaceSwipeStore {
@@ -129,6 +131,7 @@ export function useWorkspaceSwipe(): TilingWorkspaceSwipeSnapshot {
 
 /** One frame of a workspace swipe, for an element that draws it itself ({@link useTilingWorkspaceSwipe}'s `draw`). */
 export interface TilingWorkspaceSwipeFrame {
+  /** Where the swipe is, as the snapshot's. */
   readonly phase: TilingWorkspaceSwipePhase;
   /** `-1..1`, as the snapshot's: negative towards the previous workspace; 0 towards a side with none. */
   readonly progress: number;
