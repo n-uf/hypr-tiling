@@ -15,22 +15,42 @@ export interface PreloadableRoute {
   readonly isLoaded: () => boolean;
 }
 
-function preloadableRoute(
+/**
+ * A route whose component loads on demand. A failed load (offline, a chunk gone
+ * after a redeploy) is not kept: `preload` rejects with its error, the next
+ * render throws that error once (for an error boundary), and a later render or
+ * `preload` loads again.
+ */
+export function preloadableRoute(
   load: () => Promise<{ default: RouteComponent }>,
 ): PreloadableRoute {
   let Loaded: RouteComponent | null = null;
   let pending: Promise<void> | null = null;
+  let failure: { readonly error: unknown } | null = null;
   const preload = (): Promise<void> => {
     if (pending == null) {
-      pending = load().then((module): void => {
-        Loaded = module.default;
-      });
+      failure = null;
+      pending = load().then(
+        (module): void => {
+          Loaded = module.default;
+        },
+        (error: unknown): never => {
+          pending = null;
+          failure = { error };
+          throw error;
+        },
+      );
     }
     return pending;
   };
   const Route = (props: RouteProps): React.ReactElement => {
     const Resolved: RouteComponent | null = Loaded;
     if (Resolved == null) {
+      if (failure != null) {
+        const { error } = failure;
+        failure = null;
+        throw error;
+      }
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- Suspense: a render that is not ready throws the promise it waits for
       throw preload();
     }
