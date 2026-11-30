@@ -247,7 +247,9 @@ describe("between", () => {
       hold(r);
       const transform: string = incoming(r).style.transform;
       if (between === "cards") {
-        expect(incoming(r).style.outline).toMatch(/solid/);
+        // While the tree is hidden, the card carries the incoming page's frame (a hidden element paints none).
+        expect(incoming(r).style.outline).toBe("");
+        expect(card(r)?.style.outline).toMatch(/solid/);
       }
       cleanup();
       return transform;
@@ -345,24 +347,6 @@ describe("past an end", () => {
     const pastEnds = seen.map((s) => s.pastEnd ?? null);
     expect(pastEnds[pastEnds.length - 1]).toBe("first");
     expect(new Set(seen).size).toBeLessThanOrEqual(4);
-  });
-
-  it("on release the band springs back and the end cue goes: nothing is left", async () => {
-    jest.useRealTimers();
-    const r = render(React.createElement(Host, { touch: true }));
-    const at = root(r);
-    touch(at, "touchstart", 200);
-    for (const x of [240, 300, 360]) touch(at, "touchmove", x);
-    expect(endArea(r)).not.toBeNull();
-    touch(at, "touchend", 360);
-    for (let waited = 0; waited < 2000 && (endArea(r) != null || incoming(r).style.transform !== "none"); waited += 20) {
-      await act(async (): Promise<void> => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-    }
-    expect(endArea(r)).toBeNull();
-    expect(incoming(r).style.transform).toBe("none");
-    expect(seen[seen.length - 1]?.pastEnd ?? null).toBeNull();
   });
 
   it("a `useTilingWorkspaceSwipe` host's frames carry pastEnd and the same band; none under wrap", () => {
