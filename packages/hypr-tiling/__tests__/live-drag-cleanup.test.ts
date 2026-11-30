@@ -9,7 +9,7 @@ import {
   type DragResolvedTarget,
 } from "../engine/drag-machine";
 import type { TilingDropIntentState } from "../engine/drop-intent-resolver";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafDropZone, TilingLeafNode, TilingSplitNode } from "../engine/types";
+import type { TilingLayoutConfig, TilingLeafDropZone, TilingLeafNode, TilingSplitNode } from "../engine/types";
 import { hitRun, layoutDrag } from "./golden/cases";
 
 function leaf(id: string, tileId: string): TilingLeafNode {

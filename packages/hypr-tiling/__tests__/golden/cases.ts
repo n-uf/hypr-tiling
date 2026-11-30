@@ -29,7 +29,7 @@ import {
   tilingStillTiles,
   type TilingDragTree,
 } from "../../engine/tiling-drag-tree";
-import { collectLeafFootprints, footprintsByLeafId, resolveLayoutGeometry } from "../../engine/leaf-geometry";
+import { resolveLayoutGeometry } from "../../engine/leaf-geometry";
 import { buildDefaultDwindleLayout, normalizeLayout } from "../../engine/layout-normalize";
 import { createLeafMotion, type LeafMotion, type LeafMotionFrame } from "../../engine/leaf-motion";
 import {

@@ -523,7 +523,7 @@ const rectText = (r) => (r == null ? "none" : `${Math.round(r.x)},${Math.round(r
  * (its jump check starts anew);
  * `expect.after(layout)` returns failures about the committed layout.
  */
-async function dragScenario(name, { preview, tileId, homeTileId, start: startAt, to, via, steps = 30, nearStart = false, layout = INITIAL, setup, teardown, during, expect }) {
+async function dragScenario(name, { preview, tileId, homeTileId, start: startAt, to, via, steps = 30, layout = INITIAL, setup, teardown, during, expect }) {
   if (only != null && !name.includes(only)) return;
   await page.evaluate((next) => window.__motionLab.setLayout(next), layout);
   await page.evaluate((p) => window.__motionLab.setDragPreview(p), preview);

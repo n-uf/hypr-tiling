@@ -8,7 +8,7 @@ import {
   SITE_URL,
   SOCIAL_IMAGE_URL,
 } from "./docs";
-import { DocsRoute, normalizePath, preloadRoute, splitHref } from "./docs-route";
+import { DocsRoute, normalizePath, splitHref } from "./docs-route";
 import { HomePage } from "./page";
 
 // Tiny client-side router. `/` renders the docs homepage (the SEO / prerender

@@ -4,7 +4,6 @@ import * as React from "react";
 
 import { cn } from "./cn";
 import {
-  DEFAULT_TILE_ACCENT,
   accentHue,
   type TilingAccentHue,
 } from "../engine/accent-hues";
