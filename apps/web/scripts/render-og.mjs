@@ -1,3 +1,4 @@
+/* global document -- the callbacks handed to the page run in the browser */
 // Renders the 1200x630 share images in apps/web/public/og/: one per use-case and
 // blog page (`<section>-<slug>.png`) and one per section index (`<section>.png`).
 // The PNGs are committed; the build fails when a page has none (see

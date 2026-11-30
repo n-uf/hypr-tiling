@@ -1,3 +1,4 @@
+/* global document -- the callbacks handed to the page run in the browser */
 // Renders the site icons in apps/web/public/ from public/favicon.svg (the
 // source: the mark on its own, transparent, cropped to a square viewBox). The
 // files are committed; run this only after changing the SVG:

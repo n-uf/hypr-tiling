@@ -600,7 +600,7 @@ describe("drag-machine — touch lifecycle (long-press, scroll-escape, multi-tou
   });
 
   it("LONG_PRESS while dragging is a no-op (already picked up; never re-enters armed)", (): void => {
-    let state: DragMachineState = dragMachineReducer(toTouchArmed(), { type: "LONG_PRESS", pointerId: 1 });
+    const state: DragMachineState = dragMachineReducer(toTouchArmed(), { type: "LONG_PRESS", pointerId: 1 });
     expect(state.phase).toBe("dragging");
     const after: DragMachineState = dragMachineReducer(state, { type: "LONG_PRESS", pointerId: 1 });
     expect(after).toBe(state);

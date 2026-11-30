@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// The callbacks handed to the page run in the browser:
+/* global window, document, getComputedStyle, requestAnimationFrame, DOMMatrixReadOnly */
 // Frame-sampled browser spec of pane motion (leaf motion, @n-uf/motion settle).
 //
 //   pnpm --filter hypr-tiling-web motion:spec [-- --url http://localhost:5301] [--tiles custom] [--shots <dir>]

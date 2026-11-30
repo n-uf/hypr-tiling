@@ -193,7 +193,8 @@ export function processMarkdown(body: string, file: string): MarkdownResult {
   const taken = new Set<string>(RESERVED_HEADING_IDS);
   let words = 0;
 
-  marked.walkTokens(tokens, (token: Token): void => {
+  // The walker is synchronous: the promises walkTokens can return (from async extensions) are none here.
+  void marked.walkTokens(tokens, (token: Token): void => {
     if (token.type === "heading") {
       const heading = token as HeadingToken;
       const text: string = plainText(heading).trim();

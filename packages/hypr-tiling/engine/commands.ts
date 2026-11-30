@@ -100,13 +100,14 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
     case "cycle-master-orientation":
     case "adjust-master-ratio":
       return "layoutEnabled";
+    // The group commands. Moving between a group's tabs (`group-tab-cycle`,
+    // `group-tab-jump`) needs grouping OR pane switching (see
+    // `isCommandEnabled`); grouping is its primary gate.
     case "group-leaves":
     case "toggle-group":
     case "ungroup":
     case "add-to-group":
     case "remove-from-group":
-    // Moving between a group's tabs needs grouping OR pane switching (see
-    // `isCommandEnabled`); grouping is its primary gate.
     case "group-tab-cycle":
     case "group-tab-jump":
       return "groupingEnabled";

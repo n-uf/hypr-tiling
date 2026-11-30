@@ -887,7 +887,7 @@ function workspaceOf(set: TilingWorkspaceSet, id: string): TilingWorkspace {
 
 describe("H6 — set mode takes the whole tile pool; coverage is per tree", (): void => {
   let restoreViewport: (() => void) | null = null;
-  let warnSpy: ReturnType<typeof jest.spyOn> | null = null;
+  let warnSpy: jest.SpiedFunction<typeof console.warn> | null = null;
 
   beforeAll((): void => {
     restoreViewport = withMeasuredViewport(1200, 800);

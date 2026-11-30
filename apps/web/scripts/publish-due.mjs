@@ -100,7 +100,7 @@ function pageFiles(contentRoot) {
  * Works on the raw text so line endings and every other line stay untouched.
  */
 function inspect(raw, label) {
-  const block = raw.match(/^(﻿?---[ \t]*\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/);
+  const block = raw.match(/^(\u{feff}?---[ \t]*\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/u);
   if (block == null) {
     return null;
   }
