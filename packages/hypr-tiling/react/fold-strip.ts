@@ -134,10 +134,14 @@ class InlineWrites {
   constructor(readonly element: HTMLElement) {}
 
   set(name: StyleName, value: string): void {
-    const written: Written | undefined = this.styles.get(name);
-    if (written == null) this.styles.set(name, { found: this.element.style[name], wrote: value });
-    else written.wrote = value;
+    const found: string = this.element.style[name];
     this.element.style[name] = value;
+    // What the page holds now, as the browser reads it back (it normalises: `translateX(-159.5412px)` reads back
+    // `translateX(-159.541px)`), so a later restore recognises its own value.
+    const wrote: string = this.element.style[name];
+    const written: Written | undefined = this.styles.get(name);
+    if (written == null) this.styles.set(name, { found, wrote });
+    else written.wrote = wrote;
   }
 
   attribute(name: string, value: string): void {

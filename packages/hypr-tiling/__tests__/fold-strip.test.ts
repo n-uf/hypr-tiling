@@ -200,6 +200,57 @@ describe("the fold strip", () => {
     expect(s.strip.phase).toBe("adopted");
   });
 
+  it("gives back a transform the browser reads back normalised (as a browser rounds a fractional px)", () => {
+    // jsdom keeps strings as written; a browser does not. Make the panes' transforms read back rounded.
+    const normalising = (element: HTMLElement): void => {
+      let held: string = "";
+      Object.defineProperty(element.style, "transform", {
+        configurable: true,
+        get: (): string => held,
+        set: (value: string): void => {
+          held = value.replace(/-?\d+\.\d+/g, (n: string): string => String(Math.round(Number(n) * 1000) / 1000));
+        },
+      });
+    };
+    for (const end of ["commit", "cancel"] as const) {
+      const section = document.createElement("section");
+      const outgoing = document.createElement("div");
+      const incoming = document.createElement("div");
+      incoming.style.display = "none";
+      normalising(outgoing);
+      normalising(incoming);
+      section.append(outgoing, incoming);
+      document.body.append(section);
+      const clock: FakeClock = createFakeClock();
+      const strip = createFoldStrip(
+        {
+          splitId: "root",
+          section,
+          outgoing,
+          incoming,
+          box: BOX,
+          sign: 1,
+          opens: "second",
+          reducedMotion: (): boolean => false,
+          onEnd: (): void => undefined,
+          loop: createFrameLoop({ clock }),
+        },
+        -24,
+      );
+      strip.track(-159.54123456);
+      expect(outgoing.style.transform).toBe("translateX(-159.541px)");
+      strip.release(end, -300);
+      clock.frames(2);
+      if (end === "commit") {
+        incoming.style.display = "";
+        strip.adopt(document.createElement("div"), (): void => undefined);
+      }
+      clock.runUntilIdle();
+      expect(outgoing.style.transform).toBe("");
+      expect(incoming.style.transform).toBe("");
+    }
+  });
+
   it("only a committing strip is handed over", () => {
     const s = stage(-60);
     expect(s.strip.adopt(null, (): void => undefined)).toBe(false);
