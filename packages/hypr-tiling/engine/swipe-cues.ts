@@ -6,7 +6,7 @@
  */
 
 /** What separates the two pages while a swipe crosses a workspace boundary. */
-export type TilingSwipeCuesBetween = "gap" | "label" | "cards";
+export type TilingSwipeCuesBetween = "none" | "gap" | "label" | "cards";
 
 /** What a finger held past the first or last workspace shows. There is no "off": the band is the least it shows. */
 export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
@@ -14,8 +14,9 @@ export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
 /**
  * The swipe cues (`interaction.workspaces.switch.cues`).
  *
- * - `between`: `"gap"` (a plain gap between the two pages), `"label"` (a wider gap with the incoming workspace's name,
- *   the default) or `"cards"` (both pages shrink a little, framed, while they cross).
+ * - `between`: `"none"` (the two pages flush, nothing between them), `"gap"` (a plain gap between the two pages),
+ *   `"label"` (a wider gap with the incoming workspace's name, the default) or `"cards"` (both pages shrink a little,
+ *   framed, while they cross). Whichever it is, a held swipe's incoming slot shows the workspace's card.
  * - `ends`: `"band"` (the page gives under the finger), `"hatch"` (and a hatched area where it uncovers) or `"wall"`
  *   (and the host's word for that end in it, see `endLabels`; the default).
  */
@@ -37,7 +38,7 @@ export interface ResolvedTilingSwipeCues {
 /** The defaults: the incoming name in the gap, and a wall at the ends. */
 export const TILING_SWIPE_CUES_DEFAULTS: ResolvedTilingSwipeCues = Object.freeze({ between: "label", ends: "wall" });
 
-const BETWEEN: ReadonlySet<string> = new Set<TilingSwipeCuesBetween>(["gap", "label", "cards"]);
+const BETWEEN: ReadonlySet<string> = new Set<TilingSwipeCuesBetween>(["none", "gap", "label", "cards"]);
 const ENDS: ReadonlySet<string> = new Set<TilingSwipeCuesEnds>(["band", "hatch", "wall"]);
 
 /** Resolve `cues`: missing, `null` or unknown values take the defaults. Resolving a resolved value gives it back. */
@@ -115,7 +116,7 @@ export interface TilingSwipeBetweenFrame {
 }
 
 /** The gap each `between` option leaves between the two pages (px): tuning, not contract. */
-export const TILING_SWIPE_CUES_GAP_PX: Readonly<Record<TilingSwipeCuesBetween, number>> = { gap: 16, label: 44, cards: 28 };
+export const TILING_SWIPE_CUES_GAP_PX: Readonly<Record<TilingSwipeCuesBetween, number>> = { none: 0, gap: 16, label: 44, cards: 28 };
 
 /** How far `cards` shrinks the pages at the height of a crossing. */
 const CARDS_SHRINK: number = 0.1;

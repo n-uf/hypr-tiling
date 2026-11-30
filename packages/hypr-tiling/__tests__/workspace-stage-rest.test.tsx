@@ -79,7 +79,7 @@ describe("swipe cues at rest", () => {
       writeFileSync(FIXTURE, `${JSON.stringify(recorded, null, 1)}\n`);
     }
     expect(plain).toBe(recorded[transition]);
-    for (const between of ["gap", "label", "cards"]) {
+    for (const between of ["none", "gap", "label", "cards"]) {
       for (const ends of ["band", "hatch", "wall"]) {
         expect(markup(transition, { between, ends })).toBe(recorded[transition]);
       }
