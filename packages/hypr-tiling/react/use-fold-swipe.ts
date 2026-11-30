@@ -102,7 +102,7 @@ export function useFoldSwipe(params: {
     };
     const unsubscribe: () => void = on.swipe.subscribe((next: PagedSwipeState, previous: PagedSwipeState): void => {
       if (next.phase === "tracking") {
-        const followPx: number = foldSwipeFollowPx(next.travel, element.clientWidth, direction);
+        const followPx: number = foldSwipeFollowPx(next.travel, element.clientWidth, direction, config.commitFraction);
         element.style.transform = followPx === 0 ? "" : `translateX(${followPx}px)`;
         return;
       }

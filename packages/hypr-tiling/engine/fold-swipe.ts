@@ -1,3 +1,4 @@
+import { rubberBand } from "@n-uf/motion/gestures";
 import type { TilingFoldEdge } from "./fold-plan";
 
 /**
@@ -30,17 +31,18 @@ export function foldFlipToken(edge: TilingFoldEdge): string {
   }
 }
 
-/** The open side follows the finger at this share of its travel, up to {@link FOLD_SWIPE_MAX_FOLLOW_FRACTION} of its extent. */
-const FOLD_SWIPE_FOLLOW: number = 0.6;
-const FOLD_SWIPE_MAX_FOLLOW_FRACTION: number = 0.4;
-
 /**
  * Where the open side is drawn (px along the axis) while a swipe towards its rail has travelled `travelPx` (the paged
- * swipe's travel: positive towards `next`, a finger moving left): it follows towards the rail only, damped, as the
+ * swipe's travel: positive towards `next`, a finger moving left). It follows towards the rail only. Up to the commit
+ * point (`commitFraction` of `extentPx`, where the swipe's end turns the fold) it stays under the finger, as the
+ * workspace swipe does. Past it, it gives ever more slowly (motion's rubber band) and stays under `extentPx`, as the
  * fold cannot draw the incoming pane yet; the flip's slide takes over from there.
  */
-export function foldSwipeFollowPx(travelPx: number, extentPx: number, direction: 1 | -1): number {
-  const limit: number = Math.max(0, extentPx) * FOLD_SWIPE_MAX_FOLLOW_FRACTION;
-  const toward: number = Math.max(0, Math.min(limit, direction * travelPx * FOLD_SWIPE_FOLLOW));
+export function foldSwipeFollowPx(travelPx: number, extentPx: number, direction: 1 | -1, commitFraction: number): number {
+  const extent: number = Math.max(0, extentPx);
+  const commitPx: number = extent * Math.min(1, Math.max(0, commitFraction));
+  const travel: number = Math.max(0, direction * travelPx);
+  const toward: number =
+    travel <= commitPx ? travel : Math.min(extent, commitPx + rubberBand(travel - commitPx, extent - commitPx));
   return toward === 0 ? 0 : -direction * toward;
 }

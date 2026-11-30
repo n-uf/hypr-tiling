@@ -17,8 +17,9 @@ the version number alone does not flag them.
   changing workspace are one swipe, `@n-uf/motion`'s paged swipe, with one
   set of numbers: the fold flip now starts after 24 px (was 10) and commits
   as the workspace swipe does (past 35 % of the pane, or a flick of
-  0.6 px/ms; was a quarter of the pane, or 0.35 px/ms past 24 px), and
-  follows the finger as before.
+  0.6 px/ms; was a quarter of the pane, or 0.35 px/ms past 24 px). The
+  open side stays under the finger up to that 35 % and gives slowly past
+  it (it followed at 0.6 of the finger's travel, up to 40 % of the pane).
 - **A wheel that reports lines or pages** (not pixels) now counts a line as
   40 px (was 16) and a page as 800 px (was the element's width), as
   `@n-uf/motion`'s `wheelDelta` does. Trackpads and most mice report pixels
