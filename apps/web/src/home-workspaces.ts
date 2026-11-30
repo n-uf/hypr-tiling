@@ -201,7 +201,7 @@ function isWorkspaceSet(value: JsonValue): value is TilingWorkspaceSet & JsonRec
     return false;
   }
   const ids: Array<string> = [];
-  for (const entry of workspaces) {
+  for (const entry of workspaces as ReadonlyArray<JsonValue>) {
     if (!isJsonRecord(entry)) {
       return false;
     }

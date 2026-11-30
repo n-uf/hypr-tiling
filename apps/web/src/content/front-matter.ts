@@ -16,7 +16,7 @@ export interface SplitFile {
  * problem of every file at once.
  */
 export function splitFrontMatter(raw: string, file: string): SplitFile {
-  const text: string = raw.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  const text: string = raw.replace(/^\u{feff}/u, "").replace(/\r\n?/g, "\n");
   const match: RegExpMatchArray | null = text.match(
     /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/,
   );

@@ -52,13 +52,8 @@ function frontMatter(overrides: Record<string, unknown> = {}): Record<string, un
     sources: [{ title: "Source", url: "https://example.com/a", checked: "2026-11-01" }],
     related: ["/", "/docs"],
   };
-  const merged: Record<string, unknown> = { ...base, ...overrides };
-  for (const key of Object.keys(merged)) {
-    if (merged[key] === undefined) {
-      delete merged[key];
-    }
-  }
-  return merged;
+  // An override of `undefined` drops the field.
+  return Object.fromEntries(Object.entries({ ...base, ...overrides }).filter(([, value]) => value !== undefined));
 }
 
 function yamlOf(data: Record<string, unknown>): string {

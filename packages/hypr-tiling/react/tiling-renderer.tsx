@@ -3645,8 +3645,7 @@ const PANE_SWITCHER_OVERLAY_Z_INDEX: number = 240;
  * divider, `"row"` → stacked (axis `vertical`) divider, `"default"` → an
  * inert/hidden gutter.
  */
-const TILING_RESIZE_CURSOR_ATTR: "data-hpt-resize-cursor" =
-  "data-hpt-resize-cursor";
+const TILING_RESIZE_CURSOR_ATTR = "data-hpt-resize-cursor" as const;
 type TilingResizeCursor = "col" | "row" | "default";
 
 /**
@@ -3677,8 +3676,7 @@ const LEAF_MOTION_OVERFLOW_CLASS: string = "overflow-hidden hpt-motion-overflow"
  */
 const TILING_DIVIDER_TOUCH_TARGET_MIN_PX: number = 32;
 /** Per-divider custom property: how far the touch hit area reaches past each gutter edge. */
-const TILING_DIVIDER_HIT_EXTEND_VAR: "--hpt-divider-hit-extend" =
-  "--hpt-divider-hit-extend";
+const TILING_DIVIDER_HIT_EXTEND_VAR = "--hpt-divider-hit-extend" as const;
 const TILING_CHROME_CURSOR_CSS: string = `
 .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"] { cursor: col-resize; }
 .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"] { cursor: row-resize; }
@@ -4075,7 +4073,7 @@ interface TilingSpringLoadBridge {
   /** Inner → wrapper: the drag FSM's identity changed (phase / pointer / source leaf). */
   readonly onDragIdentityChange: (identity: TilingDragIdentity) => void;
   /** Inner → wrapper: the rearm channel, populated on every render of the inner renderer. */
-  readonly channelRef: React.MutableRefObject<TilingSpringLoadChannel | null>;
+  readonly channelRef: React.RefObject<TilingSpringLoadChannel | null>;
 }
 
 /** A tile the stable pane pool keeps mounted while its workspace is inactive. */

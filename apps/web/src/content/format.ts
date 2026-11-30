@@ -26,5 +26,5 @@ export function readingMinutes(words: number): number {
 
 /** Escape the characters that would end a markdown link's text early (`[`, `]`, `(`, `)`, `\`). */
 export function escapeLinkText(text: string): string {
-  return text.replace(/[\\\[\]()]/g, (char): string => `\\${char}`);
+  return text.replace(/[\\[\]()]/g, (char): string => `\\${char}`);
 }

@@ -46,22 +46,20 @@ export const HIT_TEST_DATA_ATTRIBUTES: ReadonlyArray<string> = [
  * clone so a mid-flight second `begin` captures the live view, not the
  * previous overlay (which would recurse).
  */
-export const WORKSPACE_TRANSITION_LAYER_ATTR: "data-hpt-workspace-transition-layer" =
-  "data-hpt-workspace-transition-layer";
+export const WORKSPACE_TRANSITION_LAYER_ATTR = "data-hpt-workspace-transition-layer" as const;
 
 /**
  * A fold flip's outgoing clone while it slides (`fold-flip-capture.tsx`).
  * Removed from a clone too: a capture mid-slide would otherwise freeze it as
  * a ghost (a cloned node doesn't carry its animation).
  */
-export const FOLD_FLIP_CLONE_ATTR: "data-hpt-fold-flip-clone" = "data-hpt-fold-flip-clone";
+export const FOLD_FLIP_CLONE_ATTR = "data-hpt-fold-flip-clone" as const;
 
 /**
  * Marker written onto the captured clone root so tests and the stage can
  * find it. Not a hit-test attribute.
  */
-export const WORKSPACE_TRANSITION_CLONE_ATTR: "data-hpt-workspace-transition-clone" =
-  "data-hpt-workspace-transition-clone";
+export const WORKSPACE_TRANSITION_CLONE_ATTR = "data-hpt-workspace-transition-clone" as const;
 
 /** Result of {@link captureViewClone}. */
 export interface CapturedViewClone {

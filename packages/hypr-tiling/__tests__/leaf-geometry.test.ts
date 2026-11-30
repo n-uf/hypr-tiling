@@ -206,7 +206,7 @@ describe("collectLeafFootprints — multi-static composite (nested W• pins + g
     expect(document).toBeDefined();
     expect(document?.left).toBe(256 + gutter);
     expect(document?.width).toBe(1200 - 256 - gutter - gutter - 384);
-    expect(document?.left! + document?.width! + gutter).toBe(map.get("review")!.left);
+    expect(document!.left + document!.width + gutter).toBe(map.get("review")!.left);
 
     // Invariant: leaf extents + all inter-pane gutters reconstruct the container.
     const leafWidths: number =
