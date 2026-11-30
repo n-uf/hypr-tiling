@@ -17,7 +17,10 @@ export interface SwipeCueSettings {
 
 export const DEFAULT_SWIPE_CUE_SETTINGS: SwipeCueSettings = { between: "label", ends: "wall", dots: false };
 
-/** The options as the settings row lists them, with their short names ("Flush" and "Stretch": the look before cues). */
+/**
+ * The options as the settings row lists them, with their short names. "Flush" and "Stretch" come closest to the look
+ * before cues (the card and the band at the ends stay).
+ */
 export const BETWEEN_OPTIONS: ReadonlyArray<{ readonly id: TilingSwipeCuesBetween; readonly label: string }> = [
   { id: "none", label: "Flush" },
   { id: "gap", label: "Gap" },
