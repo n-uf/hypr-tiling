@@ -11,7 +11,7 @@
  *
  * jsdom has no layout: every element's client size is `VIEWPORT`.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { SWIPE_LIFT_WAIT_MS, SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
@@ -218,23 +218,29 @@ describe("a sideways swipe in a folded layout", () => {
         />
       );
     }
-    const { container } = render(<Host />);
-    await act(async (): Promise<void> => undefined);
-    const open = container.querySelector<HTMLElement>("[data-hpt-fold-flip]");
-    expect(open?.getAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe("x+");
-    const pane = open?.querySelector("[data-hpt-leaf]") as Element;
-    for (let i = 0; i < 12; i += 1) {
+    // The wheel run's timing on a clock of its own, so a loaded machine can't stretch it past the run's idle end.
+    jest.useFakeTimers();
+    try {
+      const { container } = render(<Host />);
+      await act(async (): Promise<void> => undefined);
+      const open = container.querySelector<HTMLElement>("[data-hpt-fold-flip]");
+      expect(open?.getAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe("x+");
+      const pane = open?.querySelector("[data-hpt-leaf]") as Element;
+      for (let i = 0; i < 12; i += 1) {
+        act((): void => {
+          pane.dispatchEvent(new WheelEvent("wheel", { deltaX: 60, bubbles: true, cancelable: true }));
+        });
+        act((): void => {
+          jest.advanceTimersByTime(8);
+        });
+      }
       act((): void => {
-        pane.dispatchEvent(new WheelEvent("wheel", { deltaX: 60, bubbles: true, cancelable: true }));
+        jest.advanceTimersByTime(200);
       });
-      await act(async (): Promise<void> => {
-        await new Promise((resolve) => setTimeout(resolve, 8));
-      });
+      expect(switched).toEqual(["two"]);
+    } finally {
+      jest.useRealTimers();
     }
-    await act(async (): Promise<void> => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-    expect(switched).toEqual(["two"]);
   });
 
   it("met fold pagers, ways with none, and swipes that opened a folded pane", () => {
