@@ -38,6 +38,16 @@ describe("foldSwipeFollowPx", () => {
     expect(foldSwipeFollowPx(80, 400, -1, commit)).toBe(0);
   });
 
+  it("edges: a commit share of 0 or 1, a side with no extent, numbers that are not finite", () => {
+    expect(-foldSwipeFollowPx(100, 400, 1, 0)).toBeGreaterThan(0);
+    expect(-foldSwipeFollowPx(100, 400, 1, 0)).toBeLessThan(100);
+    expect(foldSwipeFollowPx(399, 400, 1, 1)).toBeCloseTo(-399, 9);
+    expect(-foldSwipeFollowPx(10_000, 400, 1, 1)).toBeLessThanOrEqual(400);
+    expect(foldSwipeFollowPx(100, 0, 1, commit)).toBe(0);
+    expect(foldSwipeFollowPx(100, 400, 1, Number.NaN)).not.toBeNaN();
+    expect(foldSwipeFollowPx(Number.NaN, 400, 1, commit)).toBe(0);
+  });
+
   it("property: towards the rail, before the commit point, the follow equals the travel", () => {
     const r = seeded(58_100);
     for (let i = 0; i < 500; i += 1) {

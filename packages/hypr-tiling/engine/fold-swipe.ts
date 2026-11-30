@@ -39,9 +39,9 @@ export function foldFlipToken(edge: TilingFoldEdge): string {
  * fold cannot draw the incoming pane yet; the flip's slide takes over from there.
  */
 export function foldSwipeFollowPx(travelPx: number, extentPx: number, direction: 1 | -1, commitFraction: number): number {
-  const extent: number = Math.max(0, extentPx);
-  const commitPx: number = extent * Math.min(1, Math.max(0, commitFraction));
-  const travel: number = Math.max(0, direction * travelPx);
+  const extent: number = Number.isFinite(extentPx) ? Math.max(0, extentPx) : 0;
+  const commitPx: number = Number.isFinite(commitFraction) ? extent * Math.min(1, Math.max(0, commitFraction)) : 0;
+  const travel: number = Number.isFinite(travelPx) ? Math.max(0, direction * travelPx) : 0;
   const toward: number =
     travel <= commitPx ? travel : Math.min(extent, commitPx + rubberBand(travel - commitPx, extent - commitPx));
   return toward === 0 ? 0 : -direction * toward;
