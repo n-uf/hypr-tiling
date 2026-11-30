@@ -319,6 +319,14 @@ export {
 } from "./engine/swipe-config";
 export { resolveWorkspaceSwitchCapability } from "./engine/interaction-capabilities";
 export type {
+  ResolvedTilingSwipeCues,
+  TilingSwipeCues,
+  TilingSwipeCuesBetween,
+  TilingSwipeCuesEnds,
+  TilingSwipeEndLabels,
+  TilingSwipePastEnd,
+} from "./engine/swipe-cues";
+export type {
   ResolvedTilingWorkspaceSwitchCapability,
   TilingWorkspaceSwitchCapability,
 } from "./engine/types";

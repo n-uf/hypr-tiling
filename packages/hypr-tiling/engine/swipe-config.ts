@@ -99,6 +99,17 @@ export interface TilingWorkspaceSwipeSnapshot {
   progress: number;
   /** The side the swipe heads to, `null` at rest or towards a side with no workspace. */
   target: TilingWorkspaceSwipeTarget | null;
+  /**
+   * Where the swipe is across the set: the index it started at plus how far it has gone, through the commit and the
+   * settle (never a whole-index jump); under `wrap` a point on `[0, count)`. Set by hypr-tiling's swipes while one is
+   * in progress; absent at rest, where it is the active workspace's index.
+   */
+  position?: number;
+  /**
+   * Which end a finger is held past (`"first"` or `"last"`): tracking towards a side with no workspace. `null`
+   * otherwise, always under `wrap`, for a wheel, and for a fold swipe. Set by hypr-tiling's swipes.
+   */
+  pastEnd?: "first" | "last" | null;
 }
 
 /** The snapshot of a swipe at rest. */
@@ -111,11 +122,31 @@ const TARGETS_PINNED: SameKeys<TilingWorkspaceSwipeTarget | null, PagedSwipeStat
 void PHASES_PINNED;
 void TARGETS_PINNED;
 
-/** The snapshot of a machine state, the idle constant when at rest (a stable `useSyncExternalStore` value). */
-export function workspaceSwipeSnapshotOf(state: PagedSwipeState, previous: TilingWorkspaceSwipeSnapshot): TilingWorkspaceSwipeSnapshot {
+/**
+ * The snapshot of a machine state, the idle constant when at rest (a stable `useSyncExternalStore` value). `facts`
+ * adds the position and the end; the previous snapshot is kept while nothing a reader sees has changed, so a finger
+ * held past an end (progress 0, no target) publishes once, not per sample.
+ */
+export function workspaceSwipeSnapshotOf(
+  state: PagedSwipeState,
+  previous: TilingWorkspaceSwipeSnapshot,
+  facts?: { readonly position?: number; readonly pastEnd?: "first" | "last" | null },
+): TilingWorkspaceSwipeSnapshot {
   if (state.phase === "idle") return TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT;
-  if (state.phase === previous.phase && state.progress === previous.progress && state.target === previous.target) return previous;
-  return { phase: state.phase, progress: state.progress, target: state.target };
+  const position: number | undefined = facts?.position;
+  const pastEnd: "first" | "last" | null | undefined = facts?.pastEnd;
+  if (
+    state.phase === previous.phase &&
+    state.progress === previous.progress &&
+    state.target === previous.target &&
+    position === previous.position &&
+    pastEnd === previous.pastEnd
+  ) {
+    return previous;
+  }
+  return facts == null
+    ? { phase: state.phase, progress: state.progress, target: state.target }
+    : { phase: state.phase, progress: state.progress, target: state.target, position, pastEnd };
 }
 
 /** The command a committed workspace swipe dispatches. */

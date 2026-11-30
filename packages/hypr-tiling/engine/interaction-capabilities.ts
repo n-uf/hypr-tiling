@@ -3,6 +3,10 @@ import { DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS } from "./drag-recovery";
 import { TILING_DROP_INTENT_CONFIG } from "./drop-intent-resolver";
 import { TILING_KEYMAP_DEFAULTS, resolveKeymap } from "./pane-switching";
 import { TILING_SWIPE_DEFAULTS, resolveSwipeConfig } from "./swipe-config";
+import { TILING_SWIPE_CUES_DEFAULTS, resolveSwipeCues, type ResolvedTilingSwipeCues } from "./swipe-cues";
+
+/** No wall words: the host gave none. */
+const NO_END_LABELS: { readonly first: string | null; readonly last: string | null } = Object.freeze({ first: null, last: null });
 import { resolveSpringLoadCapability } from "./workspace-spring-load";
 import type { TilingWorkspaceTransitionMode } from "./workspace-transition";
 import type {
@@ -151,6 +155,8 @@ export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCa
       wheelSwipe: false,
       touchSwipe: false,
       transition: "none",
+      cues: TILING_SWIPE_CUES_DEFAULTS,
+      endLabels: NO_END_LABELS,
     },
     // Spring-loaded tab drop is opt-in too: a pane parked over a tab must not
     // move workspaces unless the host asked for it.
@@ -448,7 +454,11 @@ export function resolveWorkspaceSwitchCapability(
   const wheelSwipe: boolean = capability?.wheelSwipe == null ? defaults.wheelSwipe : Boolean(capability.wheelSwipe);
   const touchSwipe: boolean = capability?.touchSwipe ?? defaults.touchSwipe;
   const transition: TilingWorkspaceTransitionMode = capability?.transition ?? defaults.transition;
-  return { wheelSwipe, touchSwipe, transition };
+  const cues: ResolvedTilingSwipeCues = resolveSwipeCues(capability?.cues);
+  const first: string | null = typeof capability?.endLabels?.first === "string" ? capability.endLabels.first : null;
+  const last: string | null = typeof capability?.endLabels?.last === "string" ? capability.endLabels.last : null;
+  const endLabels = first == null && last == null ? NO_END_LABELS : { first, last };
+  return { wheelSwipe, touchSwipe, transition, cues, endLabels };
 }
 
 /**
