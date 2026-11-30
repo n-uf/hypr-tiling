@@ -341,6 +341,7 @@ export {
 export {
   WorkspaceTransitionStage,
   useWorkspaceTransition,
+  type TilingWorkspaceTransitionCard,
   type UseWorkspaceTransitionOptions,
   type UseWorkspaceTransitionResult,
   type WorkspaceTransitionPhase,

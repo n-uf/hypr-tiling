@@ -4,9 +4,6 @@ import { TILING_DROP_INTENT_CONFIG } from "./drop-intent-resolver";
 import { TILING_KEYMAP_DEFAULTS, resolveKeymap } from "./pane-switching";
 import { TILING_SWIPE_DEFAULTS, resolveSwipeConfig } from "./swipe-config";
 import { TILING_SWIPE_CUES_DEFAULTS, resolveSwipeCues, type ResolvedTilingSwipeCues } from "./swipe-cues";
-
-/** No wall words: the host gave none. */
-const NO_END_LABELS: { readonly first: string | null; readonly last: string | null } = Object.freeze({ first: null, last: null });
 import { resolveSpringLoadCapability } from "./workspace-spring-load";
 import type { TilingWorkspaceTransitionMode } from "./workspace-transition";
 import type {
@@ -30,6 +27,9 @@ import type {
   ResolvedTilingWorkspacesCapability,
   ResolvedTilingWorkspaceSwitchCapability,
 } from "./types";
+
+/** No wall words: the host gave none. */
+const NO_END_LABELS: { readonly first: string | null; readonly last: string | null } = Object.freeze({ first: null, last: null });
 
 /**
  * Default CSS tokens for the built-in group tab strip: a dark row with a

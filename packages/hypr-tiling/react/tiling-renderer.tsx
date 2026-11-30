@@ -383,7 +383,7 @@ import {
   type WorkspaceTransitionSettleKind,
 } from "./workspace-transition";
 import type { ResolvedTilingSwipeCues } from "../engine/swipe-cues";
-import { swipePastEnd } from "../engine/swipe-cues";
+import { swipePastEnd, swipePosition } from "../engine/swipe-cues";
 
 /** Same external target (kind / targetId / workspaceId) — the point may differ. */
 function isSameExternalDragTarget(
@@ -987,6 +987,9 @@ function resolveTile(
   }
   return tiles.get(tileId);
 }
+
+/** How long a swipe's commit waits for the host to switch before it settles back (ms): a last resort. */
+const SWIPE_COMMIT_REFUSED_MS: number = 500;
 
 /** How many pane titles a workspace's card lists before "+N". */
 const WORKSPACE_CARD_TITLES: number = 4;
@@ -11379,7 +11382,24 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       if (outcome === "cancel" || emittedSwitchToRef.current == null) {
         transitionArmedForRef.current = null;
         stage.finish("cancel");
+        return;
       }
+      // A commit the host doesn't apply: when it still hasn't switched after
+      // a last-resort wait, the swipe settles back (the live tree is hidden
+      // behind the card until a commit hands over). A host that applies the
+      // switch does so long before.
+      const leaving: string = workspacesRef.current.activeId;
+      window.setTimeout((): void => {
+        if (
+          transitionArmedForRef.current != null &&
+          emittedSwitchToRef.current != null &&
+          workspacesRef.current.activeId === leaving
+        ) {
+          transitionArmedForRef.current = null;
+          emittedSwitchToRef.current = null;
+          transitionStageRef.current?.finish("cancel");
+        }
+      }, SWIPE_COMMIT_REFUSED_MS);
     },
     [transitionMode, releaseSwipeSettleHold],
   );
@@ -11698,9 +11718,14 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // springs it back when the finger leaves that state. Per sample, without a
   // snapshot (the snapshot changes only when `pastEnd` does).
   const pullingRef = React.useRef<boolean>(false);
+  const swipeWrap: boolean = interactionCapabilities.swipe.wrap && workspaces.workspaces.length > 1;
+  const swipeWrapRef = React.useRef<boolean>(swipeWrap);
+  swipeWrapRef.current = swipeWrap;
+  const workspaceCountRef = React.useRef<number>(workspaces.workspaces.length);
+  workspaceCountRef.current = workspaces.workspaces.length;
   const drawSwipeBand = React.useCallback((state: PagedSwipeState, sizePx: number): void => {
     const stage: UseWorkspaceTransitionResult | null = transitionStageRef.current;
-    const pastEnd: "first" | "last" | null = swipePastEnd(state);
+    const pastEnd: "first" | "last" | null = swipePastEnd(state, swipeWrapRef.current);
     if (pastEnd != null && stage?.pull != null) {
       pullingRef.current = true;
       stage.pull(workspaceSwipeOffsetPx(state, sizePx), pastEnd);
@@ -11723,7 +11748,12 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     const sign: number = snapshot.target === "next" ? 1 : -1;
     const frame = settleFrameRef.current ?? { start: snapshot.position - snapshot.progress, sign };
     settleFrameRef.current = frame;
-    const position: number = frame.start + frame.sign * unitProgress;
+    const position: number = swipePosition(
+      frame.start + frame.sign * unitProgress,
+      0,
+      workspaceCountRef.current,
+      swipeWrapRef.current,
+    );
     if (position !== snapshot.position) {
       swipeStore.publish({ ...snapshot, position });
     }
@@ -11740,6 +11770,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     dispatch: dispatchSwipeCommand,
     settleGate: gateSwipeSettle,
     activeIndex: Math.max(0, activeIndex),
+    count: workspaces.workspaces.length,
+    wrap: swipeWrap,
     onFrame: drawSwipeBand,
   });
   // N2 × N1: while a swipe TRACKS, the stage follows the finger. `begin` at
@@ -11760,6 +11792,14 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       if (snapshot.phase === "tracking") {
         wasTracking = true;
         if (snapshot.target == null) {
+          // The finger came back past where it started, towards a side with
+          // no workspace: the stage armed for the other side lets go at
+          // once (at its start, so nothing moves), and the band takes over.
+          if (transitionArmedForRef.current != null) {
+            transitionArmedForRef.current = null;
+            transitionStageRef.current?.scrub(0);
+            transitionStageRef.current?.finish("cancel");
+          }
           return;
         }
         const current: TilingWorkspaceSet = workspacesRef.current;
