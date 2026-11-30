@@ -17,15 +17,16 @@ export interface SwipeCueSettings {
 
 export const DEFAULT_SWIPE_CUE_SETTINGS: SwipeCueSettings = { between: "label", ends: "wall", dots: false };
 
-/** The options as the settings row lists them, with their short names. */
+/** The options as the settings row lists them, with their short names ("Flush" and "Stretch": the look before cues). */
 export const BETWEEN_OPTIONS: ReadonlyArray<{ readonly id: TilingSwipeCuesBetween; readonly label: string }> = [
+  { id: "none", label: "Flush" },
   { id: "gap", label: "Gap" },
   { id: "label", label: "Label" },
   { id: "cards", label: "Cards" },
 ];
 
 export const ENDS_OPTIONS: ReadonlyArray<{ readonly id: TilingSwipeCuesEnds; readonly label: string }> = [
-  { id: "band", label: "Band" },
+  { id: "band", label: "Stretch" },
   { id: "hatch", label: "Hatch" },
   { id: "wall", label: "Wall" },
 ];
