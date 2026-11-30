@@ -16,6 +16,8 @@ import { join } from "node:path";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { SWIPE_LIFT_WAIT_MS } from "@n-uf/motion/browser";
+import { isFoldTurnRunningWithin } from "../react/fold-section-hold";
+import { foldStripsWithin } from "../react/fold-strip";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
 
@@ -437,6 +439,17 @@ async function liftJudged(): Promise<void> {
   });
 }
 
+/** A turn settles after the lift, and no swipe starts until it is done: wait for every one in `root` to end. */
+async function turnsDone(root: HTMLElement): Promise<void> {
+  for (let waited = 0; waited < 3000; waited += 20) {
+    if (foldStripsWithin(root).length === 0 && !isFoldTurnRunningWithin(root)) return;
+    await act(async (): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+  throw new Error("a fold turn never ended");
+}
+
 const openSide = (root: HTMLElement): HTMLElement | null =>
   root.querySelector<HTMLElement>('[data-hpt-folded] > [data-hpt-fold-side="open"]');
 
@@ -461,7 +474,8 @@ describe("folds on touch and keys", () => {
     await act(async (): Promise<void> => undefined);
     await swipe(leafElement(container, "intro"), -200);
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
-    // Features is open; a swipe right turns back to the hero column
+    // Features is open; once the turn has settled, a swipe right turns back to the hero column
+    await turnsDone(container);
     await swipe(leafElement(container, "features"), 200);
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
   });
@@ -479,6 +493,7 @@ describe("folds on touch and keys", () => {
     const { container } = renderHome(SITE_FOLD);
     await act(async (): Promise<void> => undefined);
     await swipe(leafElement(container, "intro"), -200, 0, "touchcancel");
+    await turnsDone(container);
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
     expect(openSide(container)?.style.transform).toBe("");
   });
@@ -503,6 +518,7 @@ describe("folds on touch and keys", () => {
     await act(async (): Promise<void> => undefined);
     await flick(leafElement(container, "intro"), 160);
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+    await turnsDone(container);
     await flick(leafElement(container, "intro"), 0);
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
   });
@@ -524,6 +540,7 @@ describe("folds on touch and keys", () => {
       touch(pane, "touchmove", finger(0, 400), [finger(0, 400), finger(300, 500, 8)]);
       touch(pane, "touchend", finger(0, 400), [finger(300, 500, 8)]);
     });
+    await turnsDone(container);
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
     expect(openSide(container)?.style.transform).toBe("");
   });
@@ -577,5 +594,214 @@ describe("folds on touch and keys", () => {
     });
     // Install, on the inner spine, opens next
     expect(spine(container, "home-features-rest")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+  });
+});
+
+/** A finger down on `pane` and moved to each x in its own task, not lifted. */
+async function hold(pane: Element, xs: ReadonlyArray<number>): Promise<void> {
+  await act(async (): Promise<void> => {
+    touch(pane, "touchstart", finger(300, 400));
+  });
+  for (const x of xs) {
+    await act(async (): Promise<void> => {
+      touch(pane, "touchmove", finger(x, 400));
+    });
+  }
+}
+
+async function lift(pane: Element, x: number): Promise<void> {
+  await act(async (): Promise<void> => {
+    touch(pane, "touchend", finger(x, 400));
+  });
+  await liftJudged();
+}
+
+const rootSection = (root: HTMLElement): HTMLElement =>
+  root.querySelector('[data-hpt-fold-split="home-root"]')?.parentElement as HTMLElement;
+const sideOf = (section: HTMLElement, which: "open" | "folded"): HTMLElement =>
+  section.querySelector<HTMLElement>(`:scope > [data-hpt-fold-side="${which}"]`) as HTMLElement;
+const translatePx = (element: HTMLElement): number =>
+  element.style.transform === "" ? 0 : Number(/translateX\((-?[\d.e+-]+)px\)/.exec(element.style.transform)?.[1]);
+
+/** Nothing a swipe drew is left on the fold: its sides and its section are as the renderer drew them. */
+function expectNoLeftovers(section: HTMLElement): void {
+  expect(sideOf(section, "folded").style.cssText).toBe("display: none;");
+  expect(sideOf(section, "folded").hasAttribute("inert")).toBe(false);
+  expect(sideOf(section, "open").style.transform).toBe("");
+  expect(sideOf(section, "open").style.position).toBe("");
+  expect(sideOf(section, "open").hasAttribute("inert")).toBe(false);
+  expect(section.style.overflow).toBe("");
+}
+
+describe("a swipe pulls the folded pane in", () => {
+  it("from the first tracked frame, the folded pane is drawn beside the open side, one pane-width along, inert", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const section = rootSection(container);
+    const incoming = sideOf(section, "folded");
+    const width: number = Number(incoming.getAttribute("data-hpt-fold-incoming")?.split(" ")[2]);
+    expect(width).toBeGreaterThan(200);
+    await hold(leafElement(container, "intro"), [290, 270, 240, 200]);
+    expect(incoming.style.position).toBe("absolute");
+    expect(incoming.style.width).toBe(`${width}px`);
+    expect(incoming.hasAttribute("inert")).toBe(true);
+    expect(incoming.getAttribute("aria-hidden")).toBe("true");
+    const outgoing = sideOf(section, "open");
+    expect(translatePx(outgoing)).toBeCloseTo(-100, 6);
+    // The same strip as the flip's first frame at that offset: one pane-width apart.
+    expect(translatePx(incoming) - translatePx(outgoing)).toBeCloseTo(width, 6);
+    await lift(leafElement(container, "intro"), 200);
+    await turnsDone(container);
+    expectNoLeftovers(section);
+  });
+
+  it("a swipe that never tracks draws nothing: a tap, a move under the start, a vertical drag", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const incoming = sideOf(rootSection(container), "folded");
+    const writes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => writes.push(...records));
+    observer.observe(incoming, { attributes: true });
+    const pane = leafElement(container, "intro");
+    await hold(pane, []);
+    await lift(pane, 300);
+    await hold(pane, [290, 285]);
+    await lift(pane, 285);
+    await swipe(pane, -5, -300);
+    observer.disconnect();
+    expect(writes).toEqual([]);
+  });
+
+  it("a commit settles and leaves nothing; a second swipe doesn't start until the turn is done", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    await swipe(leafElement(container, "intro"), -200);
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+    // Right away, during the settle: this swipe back doesn't arm.
+    await swipe(leafElement(container, "features"), 200);
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+    await turnsDone(container);
+    expectNoLeftovers(rootSection(container));
+    await swipe(leafElement(container, "features"), 200);
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+  });
+
+  it("no swipe starts while a tapped spine's slide runs", async () => {
+    const running: Array<{ finish: () => void }> = [];
+    const proto = HTMLElement.prototype as unknown as { animate?: unknown; getBoundingClientRect: unknown };
+    const saved = proto.animate;
+    const savedRect = proto.getBoundingClientRect;
+    // jsdom has no layout: every box is the viewport, enough for the slide to run.
+    proto.getBoundingClientRect = (): DOMRect => ({ x: 0, y: 0, left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844, toJSON: () => ({}) }) as DOMRect;
+    proto.animate = function (): unknown {
+      const animation = {
+        onfinish: null as null | (() => void),
+        oncancel: null as null | (() => void),
+        cancel(): void {
+          animation.oncancel?.();
+        },
+        finish(): void {
+          animation.onfinish?.();
+        },
+      };
+      running.push(animation);
+      return animation;
+    };
+    try {
+      const { container } = renderHome(SITE_FOLD);
+      await act(async (): Promise<void> => undefined);
+      await act(async (): Promise<void> => {
+        fireEvent.click(spine(container, "home-root") as HTMLButtonElement);
+      });
+      expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+      expect(running.length).toBeGreaterThan(0);
+      await swipe(leafElement(container, "features"), 200);
+      expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+      await act(async (): Promise<void> => {
+        for (const animation of running.splice(0)) animation.finish();
+      });
+      await swipe(leafElement(container, "features"), 200);
+      expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+    } finally {
+      proto.animate = saved;
+      proto.getBoundingClientRect = savedRect;
+    }
+  });
+
+  it("a commit that turns nothing settles back at once, with no wait for a hand-over", async () => {
+    const { container } = renderHome(SITE_FOLD, [], {}, { focus: false });
+    await act(async (): Promise<void> => undefined);
+    const pane = leafElement(container, "intro");
+    await hold(pane, [280, 240, 200, 160, 120]);
+    await lift(pane, 120);
+    const strips = foldStripsWithin(container);
+    expect(strips.every((strip) => strip.phase === "cancelling")).toBe(true);
+    const started: number = Date.now();
+    await turnsDone(container);
+    expect(Date.now() - started).toBeLessThan(450);
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+    expectNoLeftovers(rootSection(container));
+  });
+
+  it("under reduced motion a commit hands over at once: the old pane never shows again", async () => {
+    const saved: unknown = Reflect.get(window, "matchMedia");
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("reduce"),
+      media: query,
+      addEventListener: (): void => undefined,
+      removeEventListener: (): void => undefined,
+      addListener: (): void => undefined,
+      removeListener: (): void => undefined,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const { container } = renderHome(SITE_FOLD);
+      await act(async (): Promise<void> => undefined);
+      await swipe(leafElement(container, "intro"), -200);
+      expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+      expect(foldStripsWithin(container)).toEqual([]);
+      expectNoLeftovers(rootSection(container));
+    } finally {
+      Reflect.set(window, "matchMedia", saved);
+    }
+  });
+
+  it("a tap on the spine while the finger tracks: the tap turns it, the strip stops, and the swipe is free again", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const pane = leafElement(container, "intro");
+    await hold(pane, [290, 260, 230]);
+    expect(foldStripsWithin(container).length).toBe(1);
+    await act(async (): Promise<void> => {
+      fireEvent.click(spine(container, "home-root") as HTMLButtonElement);
+    });
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+    expect(foldStripsWithin(container)).toEqual([]);
+    await lift(pane, 230);
+    await turnsDone(container);
+    expectNoLeftovers(rootSection(container));
+    await swipe(leafElement(container, "features"), 200);
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+  });
+
+  it("a tap on the spine while a cancel settles: the strip stops, the tap turns it, nothing is left", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const pane = leafElement(container, "intro");
+    await hold(pane, [290, 270, 255]);
+    // A rest before the lift: no flick, so a short swipe cancels.
+    await act(async (): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, 160));
+    });
+    await act(async (): Promise<void> => {
+      touch(pane, "touchend", finger(255, 400));
+    });
+    await liftJudged();
+    expect(foldStripsWithin(container).map((strip) => strip.phase)).toEqual(["cancelling"]);
+    await act(async (): Promise<void> => {
+      fireEvent.click(spine(container, "home-root") as HTMLButtonElement);
+    });
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+    await turnsDone(container);
+    expectNoLeftovers(rootSection(container));
   });
 });
