@@ -7,6 +7,47 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+A workspace swipe now shows the workspace ahead while it is held, and says
+where the set begins and ends: `interaction.workspaces.switch.cues`, drawn
+wherever a switch transition is (`slide` or `fade`).
+
+### Swipe cues
+
+- **The workspace ahead, while held**: the incoming side of a held
+  workspace swipe showed a copy of the workspace being left (its tree
+  switches only at the commit). It now shows a card with the workspace's
+  name and its panes' titles, from the set; none of its panes mounts until
+  the commit, and a swipe held and let go mounts nothing. At the commit the
+  real panes appear under the card, which fades out.
+- **`cues.between`**, under `slide`: what separates the two workspaces
+  while they cross. `"label"` (default): a wider gap with the incoming
+  workspace's name. `"gap"`: a plain gap. `"cards"`: both pages shrink a
+  little, framed, as they cross. Apps using `slide` get the default after
+  upgrading.
+- **`cues.ends`**, under `slide` and `fade`: a finger held past the first
+  or last workspace. The set-mode renderer now moves the page there with a
+  rubber band (the same as `useTilingWorkspaceSwipe`'s `offsetPx`); until
+  now only `useTilingWorkspaceSwipe` hosts had it, and 26.11.14's line
+  "a finger's swipe gives a little" held for those only. `"wall"`
+  (default): the band, a hatched strip in the space it uncovers, and the
+  word for that end from `endLabels`. `"hatch"`: no word. `"band"`: the
+  band alone.
+- **`endLabels: { first, last }`**: the wall's words, in the host's
+  language. The library has none of its own: without them a wall shows no
+  word.
+- **The snapshot and the draw frame** gain `position` (where the swipe is
+  across the set, through the commit and the settle, never a whole-index
+  jump; under `wrap` a point on `[0, count)`) and `pastEnd` (`"first"`,
+  `"last"` or `null`; never under `wrap`, for a wheel or for a fold swipe).
+  Both are optional fields.
+- **Unchanged**: with `transition: "none"` (the default) nothing is drawn;
+  under reduced motion a switch is instant, as before; a tab or key switch
+  keeps its slide; `scrub(progress)` and the stage's other members keep
+  their signatures (`begin` takes an optional `card`, and the stage gains
+  `pull` and `releasePull`).
+
 ## 26.11.14 — 2026-11-30
 
 Opening a folded pane and changing workspace are now one swipe,

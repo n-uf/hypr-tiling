@@ -20,13 +20,17 @@ export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
  *   (and the host's word for that end in it, see `endLabels`; the default).
  */
 export interface TilingSwipeCues {
+  /** What separates the two workspaces while a swipe crosses (under `"slide"`). Default `"label"`. */
   between?: TilingSwipeCuesBetween;
+  /** What a finger held past the first or last workspace shows (under `"slide"` and `"fade"`). Default `"wall"`. */
   ends?: TilingSwipeCuesEnds;
 }
 
 /** Resolved {@link TilingSwipeCues}. */
 export interface ResolvedTilingSwipeCues {
+  /** What separates the two workspaces while a swipe crosses. */
   readonly between: TilingSwipeCuesBetween;
+  /** What a finger held past the first or last workspace shows. */
   readonly ends: TilingSwipeCuesEnds;
 }
 
@@ -51,7 +55,9 @@ export function resolveSwipeCues(cues: TilingSwipeCues | ResolvedTilingSwipeCues
  * library has none of its own: without them a wall draws its hatched area with no word.
  */
 export interface TilingSwipeEndLabels {
+  /** The word past the first workspace (a finger swiping back from it). */
   first?: string | null;
+  /** The word past the last workspace (a finger swiping on from it). */
   last?: string | null;
 }
 

@@ -1698,7 +1698,13 @@ export function DocsPage({
                   <Code>interaction.swipe</Code>; a swipe goes to the nearest
                   thing that way: content that can still scroll, then a folded
                   pane, then the workspace),{" "}
-                  <Code>switch.transition</Code>,{" "}
+                  <Code>switch.transition</Code>, <Code>switch.cues</Code>:
+                  what a swipe draws between workspaces (
+                  <Code>between: &quot;label&quot; | &quot;gap&quot; | &quot;cards&quot;</Code>
+                  ) and past the first or last one (
+                  <Code>ends: &quot;wall&quot; | &quot;hatch&quot; | &quot;band&quot;</Code>
+                  , words from <Code>switch.endLabels</Code>), drawn only where
+                  a transition is (<Code>slide</Code> or <Code>fade</Code>),{" "}
                   <Code>springLoad</Code>).{" "}
                   <Code>followMovedLeaf: true</Code> moves and switches in one{" "}
                   <Code>onWorkspacesChange</Code> (

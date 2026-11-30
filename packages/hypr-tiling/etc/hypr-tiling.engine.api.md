@@ -488,6 +488,12 @@ export function resetWorkspaceSet(set: TilingWorkspaceSet, defaults: TilingWorks
 export function resolveDragCursorPresentation(resolvedTarget: DragResolvedTarget | null, sourceLeafId: string): DragCursorPresentation;
 
 // @public
+export interface ResolvedTilingSwipeCues {
+    readonly between: TilingSwipeCuesBetween;
+    readonly ends: TilingSwipeCuesEnds;
+}
+
+// @public
 export interface ResolvedTilingWorkspacesCapability {
     enable: boolean;
     followMovedLeaf: boolean;
@@ -497,6 +503,11 @@ export interface ResolvedTilingWorkspacesCapability {
 
 // @public
 export interface ResolvedTilingWorkspaceSwitchCapability {
+    cues?: ResolvedTilingSwipeCues;
+    endLabels?: {
+        readonly first: string | null;
+        readonly last: string | null;
+    };
     touchSwipe: boolean;
     transition: TilingWorkspaceTransitionMode;
     wheelSwipe: boolean;
@@ -1016,7 +1027,28 @@ export interface TilingSwipeConfig {
 }
 
 // @public
+export interface TilingSwipeCues {
+    between?: TilingSwipeCuesBetween;
+    ends?: TilingSwipeCuesEnds;
+}
+
+// @public
+export type TilingSwipeCuesBetween = "gap" | "label" | "cards";
+
+// @public
+export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
+
+// @public
+export interface TilingSwipeEndLabels {
+    first?: string | null;
+    last?: string | null;
+}
+
+// @public
 export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
+
+// @public
+export type TilingSwipePastEnd = "first" | "last";
 
 // @public
 export interface TilingWorkspace {
@@ -1100,7 +1132,9 @@ export type TilingWorkspaceSwipePhase = "idle" | "armed" | "tracking" | "settlin
 
 // @public
 export interface TilingWorkspaceSwipeSnapshot {
+    pastEnd?: "first" | "last" | null;
     phase: TilingWorkspaceSwipePhase;
+    position?: number;
     progress: number;
     target: TilingWorkspaceSwipeTarget | null;
 }
@@ -1110,6 +1144,8 @@ export type TilingWorkspaceSwipeTarget = "prev" | "next";
 
 // @public
 export interface TilingWorkspaceSwitchCapability {
+    cues?: TilingSwipeCues | null;
+    endLabels?: TilingSwipeEndLabels;
     touchSwipe?: boolean;
     transition?: TilingWorkspaceTransitionMode;
     wheelSwipe?: boolean;
