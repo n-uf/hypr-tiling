@@ -100,12 +100,52 @@ function swipeTickStyle(
     return null;
   }
   const widthPercent: number = 100 / tabs.length;
-  const shift: number = activeIndex + swipe.progress;
+  // The swipe's position: continuous through the commit (the active index
+  // changes mid-settle; the position never jumps a whole workspace).
+  const shift: number = swipe.position ?? activeIndex + swipe.progress;
   return {
     width: `${widthPercent}%`,
     transform: `translateX(${shift * 100}%)`,
-    opacity: Math.min(1, Math.abs(swipe.progress)),
+    opacity: Math.min(1, Math.abs(shift - activeIndex)),
   };
+}
+
+/** The dots' spacing (px), and one dot's size. */
+const DOT_STEP_PX: number = 10;
+const DOT_PX: number = 5;
+
+/**
+ * The position dots (the site's setting): one per workspace, the active one a
+ * pill that stretches towards the workspace a swipe heads to, drawn from the
+ * swipe's `position` (at rest, the active index).
+ */
+function PositionDots({ count, position }: { count: number; position: number }): React.ReactElement {
+  const at: number = Math.min(count - 1, Math.max(0, position));
+  const lo: number = Math.floor(at);
+  const fraction: number = at - lo;
+  // The pill grows towards the next dot over the first half, then its back follows.
+  const left: number = lo * DOT_STEP_PX + (fraction > 0.5 ? (fraction - 0.5) * 2 * DOT_STEP_PX : 0);
+  const right: number = lo * DOT_STEP_PX + DOT_PX + (fraction < 0.5 ? fraction * 2 * DOT_STEP_PX : DOT_STEP_PX);
+  return (
+    <span
+      aria-hidden
+      data-position-dots=""
+      className="pointer-events-none absolute bottom-0.5 left-1/2 h-[5px] -translate-x-1/2"
+      style={{ width: (count - 1) * DOT_STEP_PX + DOT_PX }}
+    >
+      {Array.from({ length: count }, (_unused: unknown, index: number): React.ReactElement => (
+        <span
+          key={index}
+          className="absolute top-0 rounded-full bg-current opacity-30"
+          style={{ left: index * DOT_STEP_PX, width: DOT_PX, height: DOT_PX }}
+        />
+      ))}
+      <span
+        className="absolute top-0 rounded-full bg-current"
+        style={{ left, width: Math.max(DOT_PX, right - left), height: DOT_PX }}
+      />
+    </span>
+  );
 }
 
 export function HomeWorkspaceTabStrip({
@@ -113,17 +153,21 @@ export function HomeWorkspaceTabStrip({
   tabs,
   tablistProps,
   phone = false,
+  dots = false,
 }: {
   skin: HomeSkin;
   tabs: ReadonlyArray<TilingWorkspaceTab>;
   tablistProps: TilingWorkspaceTablistElementProps;
   /** The phone bar: equal tabs filling the bar beside its buttons, no index digit or version. */
   phone?: boolean;
+  /** The position dots (the site's setting, off by default). */
+  dots?: boolean;
 }): React.ReactElement {
   const tokens: WorkspaceTabChrome = WORKSPACE_TAB_CHROME[skin];
   const swipe: TilingWorkspaceSwipeSnapshot = useWorkspaceSwipe();
   const tickStyle: React.CSSProperties | null = swipeTickStyle(tabs, swipe);
   const tabBase: string = phone ? PHONE_TAB_BASE[skin] : tokens.tabBase;
+  const activeIndex: number = tabs.findIndex((tab: TilingWorkspaceTab): boolean => tab.isActive);
 
   return (
     <div
@@ -162,6 +206,9 @@ export function HomeWorkspaceTabStrip({
       })}
       {tickStyle != null ? (
         <span aria-hidden className={tokens.swipeTick} style={tickStyle} />
+      ) : null}
+      {dots && tabs.length > 1 ? (
+        <PositionDots count={tabs.length} position={swipe.position ?? Math.max(0, activeIndex)} />
       ) : null}
     </div>
   );

@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { HomeSkin } from "../page";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
+import { BETWEEN_OPTIONS, ENDS_OPTIONS, type SwipeCueSettings } from "./swipe-cue-settings";
 import type { MobileHomeMode } from "./types";
 
 // The phone home's top chrome, replacing the desktop's stacked wordmark /
@@ -21,13 +22,19 @@ const MOBILE_SKIN_OPTIONS: ReadonlyArray<MobileSkinOption> = [
 // The skin switch, tucked into a single overflow control ("Mosaic ▾") so it
 // costs one button's width instead of a full second row of pills. Opens a small
 // floating panel of the three skins; closes on select, outside pointer, or Esc.
+// Below the skins, the swipe's settings: one row each for what a swipe shows
+// between workspaces and at the ends, and the dots (these keep the panel open).
 function MobileSkinMenu({
   skin,
   onSkinChange,
+  swipeCues,
+  onSwipeCuesChange,
   compact = false,
 }: {
   skin: HomeSkin;
   onSkinChange: (next: HomeSkin) => void;
+  swipeCues: SwipeCueSettings;
+  onSwipeCuesChange: (next: SwipeCueSettings) => void;
   /** The Tiles bar's button: the bar's height, a glyph instead of the word. */
   compact?: boolean;
 }): React.ReactElement {
@@ -102,8 +109,68 @@ function MobileSkinMenu({
               </button>
             );
           })}
+          <SwipeCueRow
+            tokens={tokens}
+            label="Between"
+            options={BETWEEN_OPTIONS}
+            value={swipeCues.between}
+            onChange={(between): void => onSwipeCuesChange({ ...swipeCues, between })}
+          />
+          <SwipeCueRow
+            tokens={tokens}
+            label="Ends"
+            options={ENDS_OPTIONS}
+            value={swipeCues.ends}
+            onChange={(ends): void => onSwipeCuesChange({ ...swipeCues, ends })}
+          />
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={swipeCues.dots}
+            onClick={(): void => onSwipeCuesChange({ ...swipeCues, dots: !swipeCues.dots })}
+            className={swipeCues.dots ? tokens.menuItemActive : tokens.menuItem}
+          >
+            <span>Dots</span>
+            {swipeCues.dots ? <span aria-hidden>{"\u2713"}</span> : null}
+          </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** One swipe setting as a row of choices: a small state difference, so one row, not a panel of its own. */
+function SwipeCueRow<T extends string>({
+  tokens,
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  tokens: MobileHomeSkinTokens;
+  label: string;
+  options: ReadonlyArray<{ readonly id: T; readonly label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+}): React.ReactElement {
+  return (
+    <div role="group" aria-label={label} className="flex items-center gap-1 px-2 py-1">
+      <span className="w-14 shrink-0 text-[10px] uppercase tracking-[0.12em] opacity-60">{label}</span>
+      {options.map((option): React.ReactElement => {
+        const active: boolean = option.id === value;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={active}
+            onClick={(): void => onChange(option.id)}
+            className={`${active ? tokens.menuItemActive : tokens.menuItem} !w-auto !px-2`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -117,6 +184,8 @@ function barButtonClass(tokens: MobileHomeSkinTokens): string {
 interface MobileBarProps {
   skin: HomeSkin;
   onSkinChange: (next: HomeSkin) => void;
+  swipeCues: SwipeCueSettings;
+  onSwipeCuesChange: (next: SwipeCueSettings) => void;
   onModeChange: (mode: MobileHomeMode) => void;
   /** What fills the bar: the workspace tabs. */
   children: React.ReactNode;
@@ -137,6 +206,8 @@ const OTHER_MODE: Record<MobileHomeMode, { mode: MobileHomeMode; label: string; 
 export function MobileBar({
   skin,
   onSkinChange,
+  swipeCues,
+  onSwipeCuesChange,
   onModeChange,
   children,
   mode,
@@ -170,7 +241,13 @@ export function MobileBar({
       >
         {otherMode.label}
       </button>
-      <MobileSkinMenu skin={skin} onSkinChange={onSkinChange} compact />
+      <MobileSkinMenu
+        skin={skin}
+        onSkinChange={onSkinChange}
+        swipeCues={swipeCues}
+        onSwipeCuesChange={onSwipeCuesChange}
+        compact
+      />
     </div>
   );
 }

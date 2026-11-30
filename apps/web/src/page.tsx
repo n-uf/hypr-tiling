@@ -73,6 +73,7 @@ import { ScenariosPane } from "./scenarios-pane";
 import { ReadStackMobile } from "./mobile-home/read-stack";
 import { MobileBar } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
+import { SWIPE_END_LABELS, useSwipeCueSettings, type SwipeCueSettings } from "./mobile-home/swipe-cue-settings";
 import { useIsHydrating } from "./home-first-paint";
 import { useHomeDragPreview } from "./drag-preview-storage";
 import { DragPreviewSwitch } from "./drag-preview-switch";
@@ -359,6 +360,8 @@ function RepoLink({ skin }: { skin: HomeSkin }): React.ReactElement {
 function HomeTopBar({
   skin,
   onSkinChange,
+  swipeCues,
+  onSwipeCuesChange,
   workspaceTabs,
   isMobile,
   mobileMode,
@@ -384,6 +387,8 @@ function HomeTopBar({
   isMobile: boolean;
   mobileMode: MobileHomeMode;
   onMobileModeChange: (mode: MobileHomeMode) => void;
+  swipeCues: SwipeCueSettings;
+  onSwipeCuesChange: (next: SwipeCueSettings) => void;
   onResetWorkspace: () => void;
   onResetAll: () => void;
   resetWorkspaceDisabled: boolean;
@@ -403,6 +408,8 @@ function HomeTopBar({
         mode={mobileMode}
         skin={skin}
         onSkinChange={onSkinChange}
+        swipeCues={swipeCues}
+        onSwipeCuesChange={onSwipeCuesChange}
         onModeChange={onMobileModeChange}
       >
         <HomeWorkspaceTabStrip
@@ -410,6 +417,7 @@ function HomeTopBar({
           tabs={workspaceTabs.tabs}
           tablistProps={workspaceTabs.tablistProps}
           phone
+          dots={swipeCues.dots}
         />
       </MobileBar>
     );
@@ -905,6 +913,10 @@ export function HomePage({
   // page. Persisted in `localStorage` so a returning visitor's choice sticks.
   // `isMobile` gates it entirely: wider viewports never see this state.
   const [mobileMode, onMobileModeChange] = useMobileHomeMode();
+  // What a workspace swipe shows between workspaces and at the ends (the
+  // library's cues), and the bar's dots (the site's). Set in the phone bar's
+  // menu; persisted like the mode.
+  const [swipeCues, onSwipeCuesChange] = useSwipeCueSettings();
   // How a pane drag previews its drop: the drop indicator (default) or snap to
   // slot. The bottom bar toggles it; persisted like the mobile mode.
   const [dragPreview, onDragPreviewChange] = useHomeDragPreview();
@@ -1038,11 +1050,13 @@ export function HomePage({
           wheelSwipe: true,
           touchSwipe: true,
           transition: "slide",
+          cues: { between: swipeCues.between, ends: swipeCues.ends },
+          endLabels: SWIPE_END_LABELS,
         },
         springLoad: { dwellMs: 450 },
       },
     }),
-    [isMobile, skin],
+    [isMobile, skin, swipeCues.between, swipeCues.ends],
   );
 
   const background: React.CSSProperties = SKIN_PAGE_BACKGROUND[skin];
@@ -1079,6 +1093,8 @@ export function HomePage({
           isMobile={isMobile}
           mobileMode={mobileMode}
           onMobileModeChange={onMobileModeChange}
+          swipeCues={swipeCues}
+          onSwipeCuesChange={onSwipeCuesChange}
           onResetWorkspace={(): void => {
             applyReset("workspace");
           }}
@@ -1103,7 +1119,7 @@ export function HomePage({
           {isReadMode ? (
             // Phone, Read: the active workspace's panes as one stacked page;
             // the bar's tabs switch workspaces as in Tiles.
-            <ReadStackMobile tiles={tiles} controller={workspaceController} skin={skin} />
+            <ReadStackMobile tiles={tiles} controller={workspaceController} skin={skin} ends={swipeCues.ends} />
           ) : (
             // Every other viewport, phones in Tiles included: the one
             // workspace set and renderer. Where a split doesn't fit it folds
