@@ -24,8 +24,10 @@ wherever a switch transition is (`slide` or `fade`).
 - **`cues.between`**, under `slide`: what separates the two workspaces
   while they cross. `"label"` (default): a wider gap with the incoming
   workspace's name. `"gap"`: a plain gap. `"cards"`: both pages shrink a
-  little, framed, as they cross. Apps using `slide` get the default after
-  upgrading.
+  little, framed, as they cross. `"none"`: the two pages flush, nothing
+  between them, as before. Apps using `slide` get the default after
+  upgrading; `between: "none"` with `ends: "band"` keeps the look from
+  before cues, apart from the card.
 - **`cues.ends`**, under `slide` and `fade`: a finger held past the first
   or last workspace. The set-mode renderer now moves the page there with a
   rubber band (the same as `useTilingWorkspaceSwipe`'s `offsetPx`); until
