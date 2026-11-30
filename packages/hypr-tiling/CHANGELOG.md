@@ -25,6 +25,17 @@ renamed or removed.
   0.6 px/ms; was a quarter of the pane, or 0.35 px/ms past 24 px). The
   open side stays under the finger up to that 35 % and gives slowly past
   it (it followed at 0.6 of the finger's travel, up to 40 % of the pane).
+- **A fold swipe pulls the folded pane in**: from the swipe's first tracked
+  frame the folded pane is drawn beside the open side, at its open size,
+  and both move with the finger, the fold's spine and gap between them, as
+  in the flip. On the lift they carry on from where the finger left them,
+  at its speed, to the end or back, never past either; a turn that ends
+  hands over to the flip without a jump. Until it opens, the pane coming in
+  takes no input and is hidden from assistive tech. A folded side is now
+  laid out as it will be open (its own folds too), so nothing reflows when
+  it opens; what is drawn is unchanged. A fold swipe doesn't start while
+  that fold is still turning. Under reduced motion the panes follow the
+  finger and the turn ends at once. A tapped spine's slide is unchanged.
 - **A wheel that reports lines or pages** (not pixels) now counts a line as
   40 px (was 16) and a page as 800 px (was the element's width), as
   `@n-uf/motion`'s `wheelDelta` does. Trackpads and most mice report pixels
