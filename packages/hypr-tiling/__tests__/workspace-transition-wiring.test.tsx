@@ -125,6 +125,7 @@ interface HostProps {
 function Host({ initial, interaction, theme, handleRef, onWorkspaceSwitch, setRef, transitionOff }: HostProps): React.ReactElement {
   const [set, setSet] = React.useState<TilingWorkspaceSet>(initial);
   if (setRef != null) {
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation: hands the host's setter to the test
     (setRef as { current: ((next: TilingWorkspaceSet) => void) | null }).current = setSet;
   }
   return React.createElement(TilingRenderer, {
@@ -351,7 +352,9 @@ describe("N2 wiring — transition capability on the set-mode renderer", (): voi
         onchange: null,
         addEventListener: (): void => {},
         removeEventListener: (): void => {},
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- the mock fills the whole MediaQueryList shape, deprecated members included
         addListener: (): void => {},
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- as above
         removeListener: (): void => {},
         dispatchEvent: (): boolean => false,
       }) as MediaQueryList;
@@ -503,7 +506,9 @@ describe("N1 × N2 — the swipe FSM's SETTLE_DONE waits for the switch transiti
         onchange: null,
         addEventListener: (): void => {},
         removeEventListener: (): void => {},
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- the mock fills the whole MediaQueryList shape, deprecated members included
         addListener: (): void => {},
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- as above
         removeListener: (): void => {},
         dispatchEvent: (): boolean => false,
       }) as MediaQueryList;

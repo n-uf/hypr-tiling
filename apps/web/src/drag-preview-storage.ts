@@ -58,6 +58,7 @@ export function useHomeDragPreview(): readonly [
       hydrating ? DEFAULT_HOME_DRAG_PREVIEW : readStoredDragPreview(),
   );
   React.useEffect((): void => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored choice is read after hydration so the server HTML and the first client render agree
     setPreview(readStoredDragPreview());
   }, []);
   const changePreview = React.useCallback((next: TilingDragPreview): void => {

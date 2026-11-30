@@ -31,6 +31,7 @@ function preloadableRoute(
   const Route = (props: RouteProps): React.ReactElement => {
     const Resolved: RouteComponent | null = Loaded;
     if (Resolved == null) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- Suspense: a render that is not ready throws the promise it waits for
       throw preload();
     }
     return <Resolved {...props} />;

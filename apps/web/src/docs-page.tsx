@@ -579,6 +579,7 @@ function ReferenceTreeNav({
   // inside the reference (keeps the collapsed default but follows the reader).
   React.useEffect((): void => {
     if (activeInReference) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the scroll-spy into the reference, as the comment above says
       setOpen(true);
       if (activeMeta?.categoryId != null) {
         const categoryId = activeMeta.categoryId;

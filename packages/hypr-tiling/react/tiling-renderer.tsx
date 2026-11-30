@@ -1379,6 +1379,7 @@ function StablePaneHost({
   // Every commit: seat the wrapper in its slot (or park it). Runs AFTER the
   // slots' callback refs registered (the pool is a later sibling of the
   // viewport, and React runs layout work in tree order).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every commit on purpose; the state update is guarded and happens once
   React.useLayoutEffect((): void => {
     const wrapper: HTMLDivElement | null = wrapperRef.current;
     const pool: HTMLDivElement | null = poolRef.current;
@@ -1391,6 +1392,7 @@ function StablePaneHost({
       target.insertBefore(wrapper, target.firstChild);
     }
     if (!placed && slot != null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- set once, when the slot first exists after a commit
       setPlaced(true);
     }
   });
@@ -1400,6 +1402,7 @@ function StablePaneHost({
   React.useLayoutEffect((): (() => void) => {
     const wrapper: HTMLDivElement | null = wrapperRef.current;
     return (): void => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the pool is read at unmount on purpose: the wrapper goes back to the pool as it is then
       const pool: HTMLDivElement | null = poolRef.current;
       if (wrapper != null && pool != null && wrapper.parentNode !== pool) {
         pool.appendChild(wrapper);
@@ -1667,6 +1670,7 @@ export function usePrefersReducedMotion(): boolean {
     const query: MediaQueryList = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     );
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the media query after mount so the server render and hydration agree
     setPrefersReducedMotion(query.matches);
     const handleChange = (event: MediaQueryListEvent): void => {
       setPrefersReducedMotion(event.matches);
@@ -1817,6 +1821,7 @@ function DragCursorOverlay({
   const isActive: boolean = pointer != null;
   React.useEffect((): (() => void) | void => {
     if (!isActive || prefersReducedMotion) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- without motion the entry state follows the drag at once
       setEntered(isActive);
       return;
     }
@@ -4580,13 +4585,17 @@ const TilingRendererComponent = React.forwardRef<
   }
   const controller: TilingController = controllerRef.current;
   const controllerState: TilingControllerState = React.useSyncExternalStore(
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- the controller's methods are closures and never read `this`
     controller.subscribe,
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- as above
     controller.getState,
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- as above
     controller.getState,
   );
   const dragState: DragMachineState = controllerState.drag;
   const dispatchDrag: (
     event: Parameters<TilingController["dispatch"]>[0],
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- the controller's methods are closures and never read `this`
   ) => void = controller.dispatch;
   // Latest FSM state mirrored to a ref so the window-level pointer listeners read
   // the current phase synchronously without re-subscribing on every move.
@@ -4755,6 +4764,7 @@ const TilingRendererComponent = React.forwardRef<
     [controller, dispatchDrag],
   );
   if (springLoad != null) {
+    // eslint-disable-next-line react-hooks/immutability -- the spring-load bridge reads this channel between renders; writing it during render is a known pattern still to be judged
     springLoad.channelRef.current = {
       lastClientPoint: (): DragMachinePoint | null => lastDragClientPointRef.current,
       commitAndQueueRearm: commitAndQueueSpringLoadRearm,
@@ -5135,6 +5145,7 @@ const TilingRendererComponent = React.forwardRef<
     (tabStripThemePicker != null ||
       tabStripAccentPicker != null ||
       showContentToggle);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- removing the memo drops a hook call and changes the built output; it goes in its own change
   const paneShortcutChips: ReadonlyArray<PaneShortcutChipDescriptor> =
     React.useMemo(
       (): ReadonlyArray<PaneShortcutChipDescriptor> =>
@@ -5148,6 +5159,7 @@ const TilingRendererComponent = React.forwardRef<
           focusHistory: controller.getFocusHistory(),
           isLeafRearrangeEligible,
         }),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the controller is stable for the renderer's life
       [
         keymap,
         commandGates,
@@ -5165,10 +5177,13 @@ const TilingRendererComponent = React.forwardRef<
   // `layout`, so zone jitter cannot accumulate and the committed tree equals the
   // last candidate (no release-time jump). Preview mode keeps the prop layout and
   // paints the projected overlays on top (System A/B). See drag-machine.ts.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- removing it changes the built output; it goes with its comment in its own change
   const resolvedTargetLeafId: string | null =
     presentationDropState?.leafId ?? null;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- as above
   const resolvedTargetZone: TilingLeafDropZone | null =
     presentationDropState?.zone ?? null;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- as above
   const resolvedTargetAction: TilingDropState["action"] | null =
     presentationDropState?.action ?? null;
   // The leaf whose slot the dragged pane lands in for the resolved target (the
@@ -5537,7 +5552,9 @@ const TilingRendererComponent = React.forwardRef<
     isLiveDragging,
     dragSourceTileId,
     liftedGroupStripPx,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the lift's anchor only while dragging, as the comment above says
     dragState.phase === "dragging" ? dragState.anchorFootprint : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
     dragState.phase === "dragging" ? dragState.pointerAnchorOffset : null,
   ]);
   const liftGeometryRef = React.useRef(liftGeometry);
@@ -5909,6 +5926,7 @@ const TilingRendererComponent = React.forwardRef<
       }
       leafWrappersRef.current = new Map<string, HTMLElement>();
       leafMotionContainerSizeRef.current = null;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the viewport node is read at unmount on purpose: the mark comes off the node shown then
       viewportRef.current?.removeAttribute(LEAF_MOTION_ACTIVE_ATTR);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5921,6 +5939,7 @@ const TilingRendererComponent = React.forwardRef<
   // lifted pane is held where the pointer is, and a resized container snaps
   // everything. `flush()` draws the leaves before this paint, so the new
   // layout never shows for a frame before the glide starts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every commit on purpose (see above); its state update is guarded
   React.useLayoutEffect((): void => {
     const motion: LeafMotion | null = leafMotionRef.current;
     const container: HTMLDivElement | null = viewportRef.current;
@@ -6158,6 +6177,7 @@ const TilingRendererComponent = React.forwardRef<
       });
     }
     return hitZoneByLeafId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- viewportSize is passed whole but changes only with its width and height, which are listed
   }, [
     activeFocusedLeafId,
     config,
@@ -6362,6 +6382,7 @@ const TilingRendererComponent = React.forwardRef<
       });
       fillSlackBroken = slackPx >= LAYOUT_FILL_SLACK_TOLERANCE_PX;
       if (fillSlackBroken) {
+        // eslint-disable-next-line no-console -- a development warning when the layout leaves slack it should fill
         console.warn(
           `[hypr-tiling] layout fill invariant violated (slack=${slackPx.toFixed(2)}px); forcing normalizeLayout`,
         );
@@ -6371,6 +6392,7 @@ const TilingRendererComponent = React.forwardRef<
       return;
     }
     if (tileCoverageBroken && isDev) {
+      // eslint-disable-next-line no-console -- a development warning when the layout drops a host tile
       console.warn(
         "[hypr-tiling] layout tile coverage broken vs host tiles; forcing normalizeLayout",
       );
@@ -8031,7 +8053,9 @@ const TilingRendererComponent = React.forwardRef<
           );
         },
         {
+          // eslint-disable-next-line @typescript-eslint/unbound-method -- the window port's methods are arrow functions
           request: WINDOW_SCHEDULER_PORT.requestFrame,
+          // eslint-disable-next-line @typescript-eslint/unbound-method -- as above
           cancel: WINDOW_SCHEDULER_PORT.cancelFrame,
         },
       );
@@ -8282,6 +8306,7 @@ const TilingRendererComponent = React.forwardRef<
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("scroll", handleScroll, { capture: true });
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- controller, dispatchDrag, inputDriver and pointerCapturePort are stable for the renderer's life
   }, [
     activeDragPointerId,
     applyResolvedExternalDragHover,
@@ -8377,6 +8402,7 @@ const TilingRendererComponent = React.forwardRef<
     // the dropped one included — settles back from where it is drawn. A host
     // claim (`onExternalDrop`) took the pane off this tree.
     snappedRef.current = null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the settle effect closes the drag; clearing the snap is part of that step
     setSnappedTarget(null);
     // Reset the seat/latch cluster (seat anchor, committable seat, decaying
     // fallback, latched release commit) so the next drag starts clean.
@@ -8387,6 +8413,7 @@ const TilingRendererComponent = React.forwardRef<
       onExternalDragHoverChangeRef.current?.(null);
     }
     dispatchDrag({ type: "SETTLE_DONE" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispatchDrag, inputDriver and pointerCapturePort are stable; dragStill is derived from layout, which is listed
   }, [
     armLayoutIdleSettle,
     dragState,
@@ -8605,6 +8632,7 @@ const TilingRendererComponent = React.forwardRef<
     }
     const watchdog: DragWatchdog = createDragWatchdog({
       maxIdleMs: dragRecoveryMaxIdleMs,
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- the window port's methods are arrow functions
       now: WINDOW_SCHEDULER_PORT.now,
       scheduler: WINDOW_SCHEDULER_PORT,
       onExpire: (): void => {
@@ -8629,6 +8657,7 @@ const TilingRendererComponent = React.forwardRef<
         watchdogRef.current = null;
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispatchDrag and inputDriver are the controller's own members, stable for its life
   }, [
     dragState,
     isDragRecoveryEnabled,
@@ -9798,6 +9827,7 @@ const TilingRendererComponent = React.forwardRef<
                     : "100%",
               }}
             >
+              {/* eslint-disable-next-line react-hooks/immutability -- a recursive call, made when the callback runs, after its declaration */}
               {renderBranch(
                 activeMember,
                 containerWidthPx,
@@ -11005,6 +11035,7 @@ function warnWheelSwipeObject(interaction: TilingInteractionCapabilities | undef
     return;
   }
   warnedWheelSwipeObject = true;
+  // eslint-disable-next-line no-console -- a one-time warning for a config shape that is no longer read
   console.warn(
     "[hypr-tiling] interaction.workspaces.switch.wheelSwipe takes a boolean; its numbers (and `modifier`) now go in interaction.swipe. The object turns wheel swipe on and its fields are ignored.",
   );
@@ -11722,6 +11753,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           const delay: number = Math.max(0, (fireAt ?? 0) - WINDOW_SCHEDULER_PORT.now());
           springLoadTimerRef.current = WINDOW_SCHEDULER_PORT.setTimer((): void => {
             springLoadTimerRef.current = null;
+            // eslint-disable-next-line react-hooks/immutability -- the timer fires after the declaration below has run
             sendSpringLoad({ type: "TICK", ts: WINDOW_SCHEDULER_PORT.now() });
           }, delay);
         }

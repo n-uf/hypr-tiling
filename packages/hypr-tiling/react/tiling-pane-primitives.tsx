@@ -161,7 +161,7 @@ export function TilingPaneAction({
 }
 
 /** Props for {@link TilingPaneTitleBarContent}. */
-export interface TilingPaneTitleBarContentProps extends React.HTMLAttributes<HTMLDivElement> {}
+export interface TilingPaneTitleBarContentProps extends React.HTMLAttributes<HTMLDivElement> {} // eslint-disable-line @typescript-eslint/no-empty-object-type -- a named public props type, kept so it can grow without a breaking change
 
 /**
  * Middle slot of a custom pane titlebar — between the title (left) and native

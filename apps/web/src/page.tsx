@@ -676,6 +676,7 @@ export function HomePage({
   const [paneIdentity, setPaneIdentity] =
     React.useState<TilingPaneIdentityMode>("slot");
   React.useEffect((): void => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- switches to stable pane identity after mount, as the comment above says
     setPaneIdentity("stable");
   }, []);
 
@@ -761,6 +762,7 @@ export function HomePage({
     }
     hydratedStorageRef.current = true;
     if (readHomeLayoutSnapshot() != null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is read once after hydration so the server HTML and the first client render agree
       setSnapshotHeld(true);
     }
     let raw: string | null;
@@ -880,6 +882,7 @@ export function HomePage({
   React.useEffect((): void => {
     if (activeLayout == null) {
       if (focusedLeafId != null) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- focus follows the active workspace's layout; the update is guarded
         setFocusedLeafId(null);
       }
       if (maximizedLeafId != null) {

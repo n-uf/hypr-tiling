@@ -417,6 +417,7 @@ function SetInspectorWidget({
     if (flashNonce === 0 || lastEvent == null) {
       return undefined;
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a new event starts the flash; the timer below ends it
     setFlashing(true);
     const timer: number = window.setTimeout((): void => {
       setFlashing(false);

@@ -307,6 +307,7 @@ export type {
   TilingLeafPreviewMode,
   TilingLeafPreviewRole,
   TilingDropAction,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- still exported until a major release removes it
   TilingDropActionSplitContainerInsert,
 } from "./engine/types";
 

@@ -959,6 +959,7 @@ describe("built-in group tab strip", (): void => {
   });
 
   it("drops the active-indicator transition under prefers-reduced-motion", (): void => {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- saved to be put back on window after the test
     const original: typeof window.matchMedia | undefined = window.matchMedia;
     window.matchMedia = ((query: string): MediaQueryList =>
       ({
@@ -967,7 +968,9 @@ describe("built-in group tab strip", (): void => {
         onchange: null,
         addEventListener: (): void => {},
         removeEventListener: (): void => {},
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- the mock fills the whole MediaQueryList shape, deprecated members included
         addListener: (): void => {},
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- as above
         removeListener: (): void => {},
         dispatchEvent: (): boolean => false,
       }) as MediaQueryList);

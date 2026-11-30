@@ -59,6 +59,7 @@ export function useMobileHomeMode(): readonly [
       hydrating ? DEFAULT_MOBILE_HOME_MODE : readStoredMobileHomeMode(),
   );
   React.useEffect((): void => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored choice is read after hydration so the server HTML and the first client render agree
     setMode(readStoredMobileHomeMode());
   }, []);
   const changeMode = React.useCallback((next: MobileHomeMode): void => {
