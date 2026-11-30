@@ -94,11 +94,12 @@ export function WorkspacesExample(): ReactElement {
         paneIdentity="stable"
         interaction={{
           keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
+          swipe: { modifier: "meta" },
           workspaces: {
             followMovedLeaf: true,
             switch: {
               transition: "slide",
-              wheelSwipe: { modifier: "meta" },
+              wheelSwipe: true,
               touchSwipe: true,
             },
             springLoad: { dwellMs: 500 },

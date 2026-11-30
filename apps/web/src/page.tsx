@@ -72,7 +72,6 @@ import {
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
 import { ReadStackMobile } from "./mobile-home/read-stack";
-import type { ReadSwipeDirection } from "./mobile-home/read-swipe";
 import { MobileBar } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
 import { useIsHydrating } from "./home-first-paint";
@@ -924,9 +923,6 @@ export function HomePage({
   // top (not at the old page's offset). Entering Read from a reload keeps the
   // browser's own scroll restoration; from Tiles it starts at the top (Tiles
   // pins the page, which drops its offset).
-  const readActiveIndex: number = workspaceController.set.workspaces.findIndex(
-    (workspace: TilingWorkspace): boolean => workspace.id === workspaceController.set.activeId,
-  );
   const readActiveIdRef = React.useRef<string>(workspaceController.set.activeId);
   React.useLayoutEffect((): void => {
     const activeId: string = workspaceController.set.activeId;
@@ -1031,11 +1027,13 @@ export function HomePage({
       },
       resizeHandlesVisible: skin === "mosaic",
       keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
+      // A trackpad swipes workspaces with Cmd held, so a plain sideways scroll stays the panes'.
+      swipe: { modifier: "meta" },
       workspaces: {
         enable: true,
         followMovedLeaf: true,
         switch: {
-          wheelSwipe: { modifier: "meta" },
+          wheelSwipe: true,
           touchSwipe: true,
           transition: "slide",
         },
@@ -1103,30 +1101,7 @@ export function HomePage({
           {isReadMode ? (
             // Phone, Read: the active workspace's panes as one stacked page;
             // the bar's tabs switch workspaces as in Tiles.
-            <ReadStackMobile
-              tiles={tiles}
-              layout={
-                workspaceController.set.workspaces.find(
-                  (workspace: TilingWorkspace): boolean =>
-                    workspace.id === workspaceController.set.activeId,
-                )?.layout ?? null
-              }
-              skin={skin}
-              hasPrev={readActiveIndex > 0}
-              hasNext={
-                readActiveIndex >= 0 &&
-                readActiveIndex < workspaceController.set.workspaces.length - 1
-              }
-              onSwipe={(direction: ReadSwipeDirection): void => {
-                // As Tiles' swipe: the neighbour tab, no wrap at the ends.
-                const set: TilingWorkspaceSet = workspaceController.set;
-                const to: TilingWorkspace | undefined =
-                  set.workspaces[readActiveIndex + (direction === "next" ? 1 : -1)];
-                if (to != null) {
-                  workspaceController.onWorkspacesChange(switchWorkspace(set, to.id));
-                }
-              }}
-            />
+            <ReadStackMobile tiles={tiles} controller={workspaceController} skin={skin} />
           ) : (
             // Every other viewport, phones in Tiles included: the one
             // workspace set and renderer. Where a split doesn't fit it folds
