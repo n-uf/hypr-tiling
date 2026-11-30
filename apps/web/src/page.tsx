@@ -764,7 +764,7 @@ export function HomePage({
     if (readHomeLayoutSnapshot() != null) {
       setSnapshotHeld(true);
     }
-    let raw: string | null = null;
+    let raw: string | null;
     try {
       raw = window.localStorage.getItem(HOME_WORKSPACE_STORAGE_KEY);
     } catch {
@@ -853,7 +853,7 @@ export function HomePage({
       }
     },
     loadAndHeal: (): ReadonlyArray<string> => {
-      let raw: string | null = null;
+      let raw: string | null;
       try {
         raw = window.localStorage.getItem(HOME_WORKSPACE_STORAGE_KEY);
       } catch {

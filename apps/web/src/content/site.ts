@@ -50,7 +50,7 @@ export function readContentDirectory(root: string): ContentDirectory {
   const strays: Array<string> = [];
   const rejected: Array<{ section: ContentSection; name: string }> = [];
   const files: Array<ContentFile> = [];
-  let top: ReadonlyArray<string> = [];
+  let top: ReadonlyArray<string>;
   try {
     top = readdirSync(root).filter((name): boolean => !name.startsWith("."));
   } catch {
@@ -62,7 +62,7 @@ export function readContentDirectory(root: string): ContentDirectory {
     }
   }
   for (const section of CONTENT_SECTIONS) {
-    let names: ReadonlyArray<string> = [];
+    let names: ReadonlyArray<string>;
     try {
       names = readdirSync(join(root, section)).filter((name): boolean => !name.startsWith("."));
     } catch {
