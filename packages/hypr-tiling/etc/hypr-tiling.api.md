@@ -1304,9 +1304,6 @@ export interface TilingSwipeConfig {
 export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
 
 // @public
-export type TilingSwipeOutcome = "commit" | "cancel";
-
-// @public
 export interface TilingTheme {
     readonly divider: TilingThemeDividerTokens;
     readonly dragChrome?: Partial<TilingThemeDragChromeTokens>;
@@ -1549,9 +1546,8 @@ export interface TilingWorkspaceSetRepairResult {
 
 // @public
 export interface TilingWorkspaceSwipeFrame {
-    readonly fromOffsetPx?: number;
     readonly offsetPx: number;
-    readonly outcome?: TilingSwipeOutcome;
+    readonly outcome?: "commit" | "cancel";
     readonly phase: TilingWorkspaceSwipePhase;
     readonly progress: number;
 }
@@ -1560,8 +1556,6 @@ export interface TilingWorkspaceSwipeFrame {
 export interface TilingWorkspaceSwipeOptions {
     config?: Partial<TilingSwipeConfig>;
     draw?: (frame: TilingWorkspaceSwipeFrame) => void | Promise<void>;
-    enabled?: boolean;
-    wheel?: boolean;
 }
 
 // @public

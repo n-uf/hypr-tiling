@@ -45,23 +45,28 @@ function reducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Draw the swipe on the page: follow the finger; on a commit slide the new page in from the side it lay on, else back. */
-function drawPage(element: HTMLElement | null, frame: TilingWorkspaceSwipeFrame): void | Promise<void> {
+/**
+ * Draw the swipe on the page: follow the finger; on a commit slide the new page in from the side it lay on, else slide
+ * back. `drawn` holds where the page was last drawn (the slide starts there).
+ */
+function drawPage(element: HTMLElement | null, frame: TilingWorkspaceSwipeFrame, drawn: { offsetPx: number }): void | Promise<void> {
   if (element == null) {
     return;
   }
   if (frame.phase !== "settling") {
+    drawn.offsetPx = frame.offsetPx;
     element.style.transform = frame.offsetPx === 0 ? "" : `translateX(${frame.offsetPx}px)`;
     return;
   }
-  const from: number = frame.fromOffsetPx ?? 0;
+  const from: number = drawn.offsetPx;
+  drawn.offsetPx = 0;
   element.style.transform = "";
   if (reducedMotion() || typeof element.animate !== "function") {
     return;
   }
   const width: number = element.getBoundingClientRect().width || window.innerWidth;
-  // A commit has switched the workspace: the incoming page comes from where the finger was taking it.
-  const start: number = frame.outcome === "commit" ? from + (from <= 0 ? width : -width) : from;
+  // A commit has switched the workspace: the incoming page comes from the side it lay on (next: the right).
+  const start: number = frame.outcome === "commit" ? from + (frame.progress >= 0 ? width : -width) : from;
   if (start === 0) {
     return;
   }
@@ -86,8 +91,9 @@ export function ReadStackMobile({
 }): React.ReactElement {
   const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
   const stackRef = React.useRef<HTMLDivElement | null>(null);
+  const drawnRef = React.useRef<{ offsetPx: number }>({ offsetPx: 0 });
   useTilingWorkspaceSwipe(stackRef, controller, {
-    draw: (frame: TilingWorkspaceSwipeFrame): void | Promise<void> => drawPage(stackRef.current, frame),
+    draw: (frame: TilingWorkspaceSwipeFrame): void | Promise<void> => drawPage(stackRef.current, frame, drawnRef.current),
   });
   const layout: TilingLayoutNode | null =
     controller.set.workspaces.find((workspace: TilingWorkspace): boolean => workspace.id === controller.set.activeId)?.layout ?? null;

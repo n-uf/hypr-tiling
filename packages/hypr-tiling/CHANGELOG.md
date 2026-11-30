@@ -15,9 +15,14 @@ the version number alone does not flag them.
   that can still scroll that way, else the folded pane on that side, else
   the neighbouring workspace, else nothing. Opening a folded pane and
   changing workspace are one swipe, `@n-uf/motion`'s paged swipe, with one
-  set of numbers: the fold flip now commits as the workspace swipe does
-  (past 35 % of the pane, or a flick of 0.6 px/ms), and follows the finger
-  as before.
+  set of numbers: the fold flip now starts after 24 px (was 10) and commits
+  as the workspace swipe does (past 35 % of the pane, or a flick of
+  0.6 px/ms; was a quarter of the pane, or 0.35 px/ms past 24 px), and
+  follows the finger as before.
+- **A wheel that reports lines or pages** (not pixels) now counts a line as
+  40 px (was 16) and a page as 800 px (was the element's width), as
+  `@n-uf/motion`'s `wheelDelta` does. Trackpads and most mice report pixels
+  and are unchanged.
 - **A swipe that starts at the screen's left or right edge** (24 px,
   `edgeZonePx`) no longer moves panes or workspaces: the system takes those
   (browser back).
@@ -27,15 +32,21 @@ the version number alone does not flag them.
   isn't a flick.
 - **At the first or last workspace** a finger's swipe gives a little and
   snaps back (a rubber band); the wheel doesn't move there.
-- **`useTilingWorkspaceSwipe(ref, controller, { draw?, config?, wheel? })`**
-  puts the workspace swipe on any element, over a workspace set controller;
+- **`useTilingWorkspaceSwipe(ref, controller, { config?, draw? })`** puts the
+  workspace swipe (a finger's) on any element, over a workspace set
+  controller: `config` takes the same numbers as `interaction.swipe`, and
+  `draw` gets a `TilingWorkspaceSwipeFrame` on every frame to move the
+  element by (`offsetPx`; while settling, the outcome, and a returned
+  promise holds the next swipe until its slide is done).
   **`TILING_KEEP_SWIPE_ATTRIBUTE`** (`data-swipe-keep`) marks content that
   keeps its own gestures.
 
 | Before | Now |
 |---|---|
 | `switch.wheelSwipe: { …config }` | `switch.wheelSwipe: true` and `interaction.swipe: { …config }` |
-| `TilingWorkspaceSwipeConfig`, `TILING_WORKSPACE_SWIPE_DEFAULTS`, `resolveWorkspaceSwipeConfig` | `TilingSwipeConfig`, `TILING_SWIPE_DEFAULTS`, `resolveSwipeConfig` (gains `edgeZonePx`, `flickRestMs`; `widthPx` is gone) |
+| `TilingWorkspaceSwipeConfig`, `TILING_WORKSPACE_SWIPE_DEFAULTS` | `TilingSwipeConfig`, `TILING_SWIPE_DEFAULTS` (gains `edgeZonePx`, `flickRestMs`; `widthPx` is gone) |
+| `resolveWorkspaceSwipeConfig` (`./engine`) | removed: `interaction.swipe` takes a partial config and resolves it |
+| `TilingWorkspaceSwipeOutcome` (`./engine`) | removed: a frame's `outcome` is `"commit" \| "cancel"` |
 | `TilingWorkspaceSwipeModifier` | `TilingSwipeModifier` |
 | `ResolvedTilingWorkspaceSwitchCapability.swipe` | `ResolvedTilingInteractionCapabilities.swipe` |
 | `workspaceSwipeReducer`, `workspaceSwipeSnapshot`, `resolveSwipeArming`, `shouldCommitSwipe`, `swipeProgressOfTravel`, `swipeTargetOfTravel`, `swipeCommitCommand`, `hasSwipeNeighbour`, `TILING_WORKSPACE_SWIPE_INITIAL_STATE` / `_EMPTY_CONTEXT` / `_IDLE_SNAPSHOT`, `TilingWorkspaceSwipeContext` / `Event` / `Input` / `Outcome` / `State` (`./engine`) | removed: the machine is `@n-uf/motion/gestures`' `pagedSwipeReducer` |

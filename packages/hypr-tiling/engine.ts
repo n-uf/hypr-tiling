@@ -311,7 +311,6 @@ export {
 // Swiping: the one config (the machine is the paged swipe of `@n-uf/motion`)
 export {
   TILING_SWIPE_DEFAULTS,
-  resolveSwipeConfig,
   type TilingSwipeConfig,
   type TilingSwipeModifier,
   type TilingWorkspaceSwipePhase,
