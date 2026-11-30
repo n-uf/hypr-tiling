@@ -179,9 +179,23 @@ interface UsePagedSwipeParams {
   readonly scheduler?: SchedulerPort;
 }
 
+/**
+ * The same config object for as long as its numbers stay the same. A host's `interaction` is resolved anew on every
+ * render; a swipe rebuilt for each would drop its listeners mid-gesture and lose its lockout.
+ */
+export function useConfigByValue(config: TilingSwipeConfig): TilingSwipeConfig {
+  const held = React.useRef<{ key: string; config: TilingSwipeConfig } | null>(null);
+  const key: string = JSON.stringify(config);
+  if (held.current == null || held.current.key !== key) {
+    held.current = { key, config };
+  }
+  return held.current.config;
+}
+
 /** A paged swipe on `element`, its context, block and settle kept in step with React (internal). */
 function usePagedSwipe(params: UsePagedSwipeParams): void {
-  const { element, wheel, touch, band, config, hasPrev, hasNext, blocked } = params;
+  const { element, wheel, touch, band, hasPrev, hasNext, blocked } = params;
+  const config: TilingSwipeConfig = useConfigByValue(params.config);
   const latest = React.useRef<UsePagedSwipeParams>(params);
   latest.current = params;
   const onRef = React.useRef<PagedSwipeOn | null>(null);

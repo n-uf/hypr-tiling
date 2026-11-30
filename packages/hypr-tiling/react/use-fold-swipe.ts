@@ -5,6 +5,7 @@ import type { ElementRef } from "../engine/element-ref";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldSwipeFollowPx } from "../engine/fold-swipe";
 import type { SchedulerPort } from "../engine/scheduler-port";
 import { pagedSwipeConfigOf, type TilingSwipeConfig } from "../engine/swipe-config";
+import { useConfigByValue } from "./use-workspace-swipe";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 
 /** How long a swipe that doesn't turn the fold takes to slide back (ms). */
@@ -32,7 +33,8 @@ export function useFoldSwipe(params: {
   onFlip: (splitId: string) => void;
   scheduler?: SchedulerPort;
 }): void {
-  const { rootRef, enabled, blocked, config } = params;
+  const { rootRef, enabled, blocked } = params;
+  const config: TilingSwipeConfig = useConfigByValue(params.config);
   const latest = React.useRef(params);
   latest.current = params;
   const pagers = React.useRef<Map<HTMLElement, FoldPager>>(new Map());
