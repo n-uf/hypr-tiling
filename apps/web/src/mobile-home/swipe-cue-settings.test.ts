@@ -15,7 +15,7 @@ afterEach((): void => {
 });
 
 describe("the phone home's swipe cue settings", () => {
-  it("default to the operator's choice: label between workspaces, a wall at the ends, no dots", () => {
+  it("default to label between workspaces, a wall at the ends, and no dots", () => {
     expect(DEFAULT_SWIPE_CUE_SETTINGS).toEqual({ between: "label", ends: "wall", dots: false });
     expect(readStoredSwipeCueSettings()).toEqual(DEFAULT_SWIPE_CUE_SETTINGS);
   });
