@@ -11,8 +11,17 @@
     "typecheck": "pnpm -r --filter './packages/*' typecheck && pnpm --filter hypr-tiling-web typecheck",
     "test": "pnpm --filter @n-uf/hypr-tiling test",
     "check:guardrails": "pnpm --filter @n-uf/hypr-tiling check:guardrails",
-    "check": "pnpm typecheck && pnpm test",
+    "lint": "node apps/web/scripts/content-index.mjs && eslint . --max-warnings 0",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
     "release:next-version": "pnpm --filter @n-uf/hypr-tiling release:next-version",
     "version:bump": "pnpm --filter @n-uf/hypr-tiling exec node ./scripts/calendar-version-bump.mjs --apply"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1"
   }
 }
