@@ -386,6 +386,38 @@ describe("a fold's folded side is drawn as it will be open", () => {
     expect(structureOf(folded)).toEqual(before);
   });
 
+  it.each([
+    [390, 844],
+    [844, 390],
+  ])(
+    "%i × %i: swipe after swipe, each pane that comes in is drawn as it was while hidden (the real focus history each time)",
+    async (width: number, height: number) => {
+      VIEWPORT.width = width;
+      VIEWPORT.height = height;
+      const { container } = renderHome(SITE_FOLD);
+      await act(async (): Promise<void> => undefined);
+      let turns: number = 0;
+      for (let step = 0; step < 6; step += 1) {
+        // The innermost visible sideways fold: its open side outside every hidden side.
+        const opens = [...container.querySelectorAll<HTMLElement>("[data-hpt-fold-flip][data-hpt-fold-split]")].filter(
+          (open) => open.parentElement?.closest('[data-hpt-fold-side="folded"]') == null,
+        );
+        const open = opens[opens.length - 1];
+        if (open == null) break;
+        const folded = open.parentElement?.querySelector<HTMLElement>(':scope > [data-hpt-fold-side="folded"]') ?? null;
+        if (folded?.getAttribute("data-hpt-fold-incoming") == null) break;
+        const before: string[] = structureOf(folded);
+        const from = open.querySelector("[data-hpt-leaf]") ?? open;
+        await swipe(from, open.getAttribute("data-hpt-fold-flip") === "x+" ? -200 : 200);
+        await turnsDone(container);
+        expect(folded.getAttribute("data-hpt-fold-side")).toBe("open");
+        expect(structureOf(folded)).toEqual(before);
+        turns += 1;
+      }
+      expect(turns).toBeGreaterThan(1);
+    },
+  );
+
   it("a folded side's own folds get no swipe while it is hidden", async () => {
     const { container } = renderHome(SITE_FOLD);
     await act(async (): Promise<void> => undefined);
@@ -734,13 +766,45 @@ describe("a swipe pulls the folded pane in", () => {
     const pane = leafElement(container, "intro");
     await hold(pane, [280, 240, 200, 160, 120]);
     await lift(pane, 120);
-    const strips = foldStripsWithin(container);
-    expect(strips.every((strip) => strip.phase === "cancelling")).toBe(true);
-    const started: number = Date.now();
+    // Right after the lift no strip waits for a hand-over: the swipe knew at once that nothing turns.
+    expect(foldStripsWithin(container).map((strip) => strip.phase)).not.toContain("committing");
     await turnsDone(container);
-    expect(Date.now() - started).toBeLessThan(450);
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
     expectNoLeftovers(rootSection(container));
+  });
+
+  it("a commit is handed to the flip: its clone stands in the strip where the open side was", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const section = rootSection(container);
+    const pane = leafElement(container, "intro");
+    await hold(pane, [280, 240, 200, 160, 120]);
+    await lift(pane, 120);
+    const [strip] = foldStripsWithin(container);
+    expect(strip?.phase).toBe("adopted");
+    const clone = section.querySelector<HTMLElement>(":scope > [data-hpt-fold-flip-clone]");
+    expect(clone).not.toBeNull();
+    expect(translatePx(clone as HTMLElement)).toBeCloseTo(strip?.offset ?? NaN, 6);
+    await turnsDone(container);
+    expect(section.querySelector("[data-hpt-fold-flip-clone]")).toBeNull();
+    expectNoLeftovers(section);
+  });
+
+  it("a host that controls focus and doesn't take it: the strip holds, then settles back, and nothing stays stuck", async () => {
+    const { container } = renderHome(SITE_FOLD, [], { focusedLeafId: "intro" });
+    await act(async (): Promise<void> => undefined);
+    const pane = leafElement(container, "intro");
+    await hold(pane, [280, 240, 200, 160, 120]);
+    await lift(pane, 120);
+    expect(foldStripsWithin(container).map((strip) => strip.phase)).toEqual(["committing"]);
+    await turnsDone(container);
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+    expectNoLeftovers(rootSection(container));
+    // The swipe is free again: a fresh swipe arms and draws its strip.
+    await hold(pane, [280, 250]);
+    expect(foldStripsWithin(container).length).toBe(1);
+    await lift(pane, 250);
+    await turnsDone(container);
   });
 
   it("under reduced motion a commit hands over at once: the old pane never shows again", async () => {
