@@ -19,8 +19,10 @@ import {
 import {
   CHANGELOG_NAV_LEAVES,
   CHANGELOG_RELEASES,
+  changelogInlinesText,
   type ChangelogBlock,
   type ChangelogBullet,
+  type ChangelogCell,
   type ChangelogInline,
   type ChangelogRelease,
 } from "./changelog";
@@ -1060,8 +1062,50 @@ function ChangelogBlockView({
       </p>
     );
   }
+  if (block.kind === "code") {
+    return <Pre>{block.text}</Pre>;
+  }
+  if (block.kind === "table") {
+    // The API reference's table look (API_PROSE_STYLES), which stacks rows on a phone.
+    const labels: ReadonlyArray<string> = block.header.map(changelogInlinesText);
+    return (
+      <div className="ht-api">
+        <div className="ht-api-table" tabIndex={0} role="region" aria-label="Changelog table">
+          <table>
+            <thead>
+              <tr>
+                {block.header.map(
+                  (cell: ChangelogCell, index: number): React.ReactElement => (
+                    <th key={index}>
+                      <ChangelogInlines inlines={cell} />
+                    </th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map(
+                (row: ReadonlyArray<ChangelogCell>, rowIndex: number): React.ReactElement => (
+                  <tr key={rowIndex}>
+                    {row.map(
+                      (cell: ChangelogCell, index: number): React.ReactElement => (
+                        <td key={index} data-label={labels[index] ?? ""}>
+                          <ChangelogInlines inlines={cell} />
+                        </td>
+                      ),
+                    )}
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+  const ListTag: "ol" | "ul" = block.ordered ? "ol" : "ul";
   return (
-    <ul className="flex flex-col gap-2.5">
+    <ListTag className="flex flex-col gap-2.5">
       {block.bullets.map(
         (bullet: ChangelogBullet, index: number): React.ReactElement => (
           <li
@@ -1079,7 +1123,7 @@ function ChangelogBlockView({
           </li>
         ),
       )}
-    </ul>
+    </ListTag>
   );
 }
 
