@@ -1,0 +1,97 @@
+import type { FocusHistory } from "../engine/focus-history";
+import { previewFoldFlip, type TilingFold, type TilingFoldPlan } from "../engine/fold-plan";
+import type { TilingRect } from "../engine/leaf-geometry";
+import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
+
+/**
+ * What the renderer reads from a fold plan while it draws a subtree: the folds by split id, the folds each rail holds
+ * (outermost first), the fitted ratios, and, for the plan the tree is drawn with, each sideways fold's preview (the
+ * plan once it has turned). The tree reads the plan it is drawn with; a fold's folded side, and everything in it,
+ * reads that fold's preview, so the pane coming in is already laid out as it will be open.
+ */
+export interface FoldLookup {
+  readonly foldBySplitId: ReadonlyMap<string, TilingFold> | null;
+  readonly railMembersBySplitId: ReadonlyMap<string, ReadonlyArray<TilingFold>> | null;
+  readonly fittedRatios: ReadonlyMap<string, number> | null;
+  /** Each sideways fold's preview, by split id: only on the lookup of the plan the tree is drawn with. */
+  readonly previews: ReadonlyMap<string, FoldPreview> | null;
+}
+
+/** A fold's preview: the lookup its folded side is drawn with, and the fold as it is once turned. */
+export interface FoldPreview {
+  readonly lookup: FoldLookup;
+  readonly turned: TilingFold;
+}
+
+export const EMPTY_FOLD_LOOKUP: FoldLookup = { foldBySplitId: null, railMembersBySplitId: null, fittedRatios: null, previews: null };
+
+/** A plan's lookup, without previews. */
+export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<string, FoldPreview> | null = null): FoldLookup {
+  if (plan == null) return previews == null ? EMPTY_FOLD_LOOKUP : { ...EMPTY_FOLD_LOOKUP, previews };
+  const folds: ReadonlyArray<TilingFold> = plan.folds;
+  const members: Map<string, Array<TilingFold>> = new Map<string, Array<TilingFold>>();
+  for (const fold of folds) {
+    const rail: Array<TilingFold> | undefined = members.get(fold.railSplitId);
+    if (rail == null) members.set(fold.railSplitId, [fold]);
+    else rail.push(fold);
+  }
+  return {
+    foldBySplitId: folds.length === 0 ? null : new Map(folds.map((fold: TilingFold): [string, TilingFold] => [fold.splitId, fold])),
+    railMembersBySplitId: folds.length === 0 ? null : members,
+    fittedRatios: plan.fittedRatios.size > 0 ? plan.fittedRatios : null,
+    previews,
+  };
+}
+
+/**
+ * The previews of a plan's sideways folds (the ones a swipe turns): for each, the plan once it has turned
+ * ({@link previewFoldFlip}). One plan per sideways fold, each laying out the whole tree: nothing where nothing folds.
+ */
+export function foldPreviewsOf(
+  plan: TilingFoldPlan | null,
+  layout: TilingLayoutNode,
+  container: TilingRect,
+  config: TilingLayoutConfig,
+  history: FocusHistory,
+): ReadonlyMap<string, FoldPreview> | null {
+  if (plan == null) return null;
+  const previews: Map<string, FoldPreview> = new Map<string, FoldPreview>();
+  for (const fold of plan.folds) {
+    if (fold.axis !== "horizontal") continue;
+    const next: TilingFoldPlan | null = previewFoldFlip(layout, container, config, fold, history);
+    const turned: TilingFold | undefined = next?.folds.find((candidate: TilingFold): boolean => candidate.splitId === fold.splitId);
+    if (next == null || turned == null || turned.openSide === fold.openSide) continue;
+    previews.set(fold.splitId, { lookup: foldLookupOf(next), turned });
+  }
+  return previews.size === 0 ? null : previews;
+}
+
+/**
+ * The attribute on a sideways fold's folded side giving where it stands once open, relative to its section:
+ * `left top width height` in px, `height` `auto` when the pane keeps its own height across the split. The swipe reads
+ * it to draw the pane coming in at its resting place.
+ */
+export const FOLD_INCOMING_ATTRIBUTE: string = "data-hpt-fold-incoming";
+
+export function foldIncomingValue(fold: TilingFold, turned: TilingFold, ownHeight: boolean): string {
+  const r: TilingRect = turned.openRect;
+  return `${r.x - fold.rect.x} ${r.y - fold.rect.y} ${r.width} ${ownHeight ? "auto" : r.height}`;
+}
+
+/** Where the pane coming in stands once open, read back from {@link FOLD_INCOMING_ATTRIBUTE}; null when unmarked. */
+export interface FoldIncomingBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number | null;
+}
+
+export function readFoldIncoming(value: string | null): FoldIncomingBox | null {
+  if (value == null) return null;
+  const [left, top, width, height] = value.split(" ");
+  const numbers: number[] = [left, top, width].map(Number);
+  if (numbers.some((n: number): boolean => !Number.isFinite(n)) || !(numbers[2] > 0)) return null;
+  const h: number | null = height === "auto" ? null : Number(height);
+  if (h != null && !Number.isFinite(h)) return null;
+  return { left: numbers[0], top: numbers[1], width: numbers[2], height: h };
+}

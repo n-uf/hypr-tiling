@@ -136,6 +136,7 @@ import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
+import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import type { MeasurementPort } from "../engine/measurement-port";
 import {
@@ -5410,37 +5411,27 @@ const TilingRendererComponent = React.forwardRef<
         : resolveFoldPlanFor(displayLayout),
     [displayLayout, layout, layoutFoldPlan, resolveFoldPlanFor],
   );
-  const foldBySplitId: ReadonlyMap<string, TilingFold> | null = React.useMemo(
-    (): ReadonlyMap<string, TilingFold> | null =>
-      displayFoldPlan == null || displayFoldPlan.folds.length === 0
-        ? null
-        : new Map<string, TilingFold>(
-            displayFoldPlan.folds.map((fold: TilingFold): [string, TilingFold] => [
-              fold.splitId,
-              fold,
-            ]),
-          ),
-    [displayFoldPlan],
+  // What the tree reads from the plan as it draws (folds, rails, fitted
+  // ratios), and each sideways fold's preview: its folded side is drawn from
+  // the plan once it has turned, so the pane a swipe pulls in is already laid
+  // out as it will be open. One plan per sideways fold, none where nothing
+  // folds.
+  const displayFoldLookup: FoldLookup = React.useMemo(
+    (): FoldLookup =>
+      foldLookupOf(
+        displayFoldPlan,
+        foldPreviewsOf(
+          displayFoldPlan,
+          displayLayout,
+          { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height },
+          config,
+          controller.getFocusHistory(),
+        ),
+      ),
+    // The focus history is read, not tracked: a focus change gives a new plan.
+    [config, controller, displayFoldPlan, displayLayout, viewportSize.height, viewportSize.width],
   );
-  // The folds each rail holds, by the split id of the fold heading it,
-  // outermost first (nested folds on one edge share one rail).
-  const railMembersBySplitId: ReadonlyMap<string, ReadonlyArray<TilingFold>> | null =
-    React.useMemo((): ReadonlyMap<string, ReadonlyArray<TilingFold>> | null => {
-      if (displayFoldPlan == null || displayFoldPlan.folds.length === 0) {
-        return null;
-      }
-      const members: Map<string, Array<TilingFold>> = new Map<string, Array<TilingFold>>();
-      for (const fold of displayFoldPlan.folds) {
-        const rail: Array<TilingFold> | undefined = members.get(fold.railSplitId);
-        if (rail == null) members.set(fold.railSplitId, [fold]);
-        else rail.push(fold);
-      }
-      return members;
-    }, [displayFoldPlan]);
-  const fittedRatios: ReadonlyMap<string, number> | null =
-    displayFoldPlan != null && displayFoldPlan.fittedRatios.size > 0
-      ? displayFoldPlan.fittedRatios
-      : null;
+  const foldBySplitId: ReadonlyMap<string, TilingFold> | null = displayFoldLookup.foldBySplitId;
   // While the pane is held, a leaf of the display tree that carries it (the
   // slot the others made room around, or a root leaf with nothing to close
   // over) is its kept place: painted empty, so the pane shows only once.
@@ -8991,6 +8982,9 @@ const TilingRendererComponent = React.forwardRef<
   // the DOM keeps every pane's text and nothing remounts when it opens. The
   // same three child slots as an ordinary split (first, boundary, second), so
   // folding and unfolding (a turned phone) keeps both sides' panes mounted.
+  // A sideways fold's folded side is drawn from its preview (the plan once it
+  // has turned): at its open size, with its own folds, marked with where it
+  // stands once open, so a swipe can pull it in already laid out.
   const renderFoldedSplit = React.useCallback(
     (
       node: TilingSplitNode,
@@ -8999,10 +8993,14 @@ const TilingRendererComponent = React.forwardRef<
         child: TilingLayoutNode,
         widthPx: number,
         heightPx: number,
-        pinPermission?: LeafPinPermission,
+        pinPermission: LeafPinPermission | undefined,
+        isLiftedPane: boolean,
+        lookup: FoldLookup,
       ) => React.ReactElement,
       overflowVisible: boolean,
+      lookup: FoldLookup,
     ): React.ReactElement => {
+      const railMembersBySplitId: FoldLookup["railMembersBySplitId"] = lookup.railMembersBySplitId;
       const isHorizontal: boolean = node.axis === "horizontal";
       const gapPx: number = Math.max(0, node.gapPx ?? config.gapPx);
       const spineFirst: boolean = fold.openSide === "second";
@@ -9027,11 +9025,13 @@ const TilingRendererComponent = React.forwardRef<
       const overflowClass: string = overflowVisible
         ? "overflow-visible"
         : LEAF_MOTION_OVERFLOW_CLASS;
+      const preview = lookup.previews?.get(node.id);
       const side = (
         which: TilingFoldSide,
         child: TilingLayoutNode,
       ): React.ReactElement => {
         const open: boolean = which === fold.openSide;
+        const ownHeight: boolean = isStaticOnCrossAxis(child, node.axis);
         return (
           <div
             className={cn("flex min-h-0 min-w-0", overflowClass)}
@@ -9044,6 +9044,9 @@ const TilingRendererComponent = React.forwardRef<
                   [FOLD_SPLIT_ATTRIBUTE]: node.id,
                 }
               : {})}
+            {...(!open && preview != null
+              ? { [FOLD_INCOMING_ATTRIBUTE]: foldIncomingValue(fold, preview.turned, ownHeight) }
+              : {})}
             style={
               open
                 ? {
@@ -9051,9 +9054,7 @@ const TilingRendererComponent = React.forwardRef<
                     flexShrink: 1,
                     flexBasis: 0,
                     order: 1,
-                    ...(isStaticOnCrossAxis(child, node.axis)
-                      ? { alignSelf: "flex-start" }
-                      : {}),
+                    ...(ownHeight ? { alignSelf: "flex-start" } : {}),
                     ...(isHorizontal ? { touchAction: "pan-y pinch-zoom" } : {}),
                   }
                 : { display: "none" }
@@ -9065,8 +9066,19 @@ const TilingRendererComponent = React.forwardRef<
                   fold.openRect.width,
                   fold.openRect.height,
                   fillPin,
+                  false,
+                  lookup,
                 )
-              : renderChild(child, fold.rect.width, fold.rect.height)}
+              : preview != null
+                ? renderChild(
+                    child,
+                    preview.turned.openRect.width,
+                    preview.turned.openRect.height,
+                    fillPin,
+                    false,
+                    preview.lookup,
+                  )
+                : renderChild(child, fold.rect.width, fold.rect.height, undefined, false, lookup)}
           </div>
         );
       };
@@ -9195,7 +9207,6 @@ const TilingRendererComponent = React.forwardRef<
     [
       config.gapPx,
       isFocusSelectionEnabled,
-      railMembersBySplitId,
       setFocusedLeaf,
       setSplitContainerRef,
       theme,
@@ -9212,6 +9223,9 @@ const TilingRendererComponent = React.forwardRef<
       // The lifted pane itself (rendered outside the tree): never its own
       // held-slot reservation.
       isLiftedPane: boolean = false,
+      // The plan this subtree is drawn with: the tree's, or inside a fold's
+      // folded side, that fold's preview.
+      lookup: FoldLookup = displayFoldLookup,
     ): React.ReactElement => {
       if (node.kind === "leaf") {
         const tile: TilingTile | undefined = resolveTile(tiles, node.tileId);
@@ -9835,6 +9849,7 @@ const TilingRendererComponent = React.forwardRef<
                 memberHeightPx,
                 undefined,
                 isLiftedPane,
+                lookup,
               )}
             </div>
             {groupStripPlacement === "bottom" ? groupStrip : null}
@@ -9911,6 +9926,9 @@ const TilingRendererComponent = React.forwardRef<
                       slot,
                       slotFootprint.width,
                       slotFootprint.height,
+                      undefined,
+                      false,
+                      lookup,
                     )}
                   </div>
                 );
@@ -10022,8 +10040,8 @@ const TilingRendererComponent = React.forwardRef<
       // A split the fold plan folded: one side open, the other a spine. A split
       // it kept but whose stored ratio left a pane under the fold floor: laid
       // out at the fitted ratio (derived; the stored ratio is unchanged).
-      const fold: TilingFold | null = foldBySplitId?.get(node.id) ?? null;
-      const fittedRatio: number | undefined = fittedRatios?.get(node.id);
+      const fold: TilingFold | null = lookup.foldBySplitId?.get(node.id) ?? null;
+      const fittedRatio: number | undefined = lookup.fittedRatios?.get(node.id);
       // A resize starts from where the boundary is drawn (the fitted ratio).
       const resizeNode: TilingSplitNode =
         fittedRatio != null ? { ...node, ratio: fittedRatio } : node;
@@ -10036,7 +10054,7 @@ const TilingRendererComponent = React.forwardRef<
         ratioSafetyBounds,
       );
       if (fold != null) {
-        return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow);
+        return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow, lookup);
       }
       const isDividerResizeEnabled: boolean = isResizeAxisEnabled(
         interactionCapabilities.resize,
@@ -10187,6 +10205,8 @@ const TilingRendererComponent = React.forwardRef<
               firstBranchWidthPx,
               firstBranchHeightPx,
               firstPinPermission,
+              false,
+              lookup,
             )}
           </div>
 
@@ -10327,6 +10347,8 @@ const TilingRendererComponent = React.forwardRef<
               secondBranchWidthPx,
               secondBranchHeightPx,
               secondPinPermission,
+              false,
+              lookup,
             )}
           </div>
         </section>
@@ -10336,8 +10358,7 @@ const TilingRendererComponent = React.forwardRef<
     [
       beginResize,
       controller,
-      foldBySplitId,
-      fittedRatios,
+      displayFoldLookup,
       renderFoldedSplit,
       handleSeparatorKeyDown,
       moveModeState,

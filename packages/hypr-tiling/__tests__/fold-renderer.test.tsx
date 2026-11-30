@@ -11,6 +11,8 @@
  * jsdom has no layout: the viewport's client size is `VIEWPORT`.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { SWIPE_LIFT_WAIT_MS } from "@n-uf/motion/browser";
@@ -304,6 +306,92 @@ describe("folding in the renderer", () => {
     await act(async (): Promise<void> => undefined);
     expect(container.querySelector("[data-hpt-fold-spine]")).toBeNull();
     expect(container.querySelector("[data-hpt-folded]")).toBeNull();
+  });
+});
+
+/**
+ * The markup as drawn: every element with an inline `display: none` (a fold's folded side) is a bare `<hidden>`, its
+ * attributes and subtree left out. What a person sees and what assistive tech reads come from this part only.
+ */
+function visibleMarkup(root: Element): string {
+  const copy: Element = root.cloneNode(true) as Element;
+  for (const hidden of [...copy.querySelectorAll<HTMLElement>("*")].filter((element) => element.style.display === "none")) {
+    if (copy.contains(hidden)) hidden.replaceWith(document.createElement("hidden"));
+  }
+  return copy.innerHTML;
+}
+
+/**
+ * The structure of a subtree as drawn: per element, its fold and leaf marks and its inline sizes. A folded side inside
+ * it stays hidden through a turn of the fold around it, so its contents are left out (the next turn draws them).
+ */
+function structureOf(root: Element): string[] {
+  const marks = ["data-hpt-fold-side", "data-hpt-folded", "data-hpt-fold-spine", "data-hpt-spine-edge", "data-hpt-fold-split", "data-hpt-fold-flip", "data-leaf-id"];
+  const hiddenInside = (element: HTMLElement): boolean => {
+    for (let up: HTMLElement | null = element.parentElement; up != null && up !== root; up = up.parentElement) {
+      if (up.style.display === "none") return true;
+    }
+    return false;
+  };
+  const drawn = [...root.querySelectorAll<HTMLElement>("*")].filter((element) => !hiddenInside(element));
+  return drawn.map((element): string =>
+    [
+      element.tagName,
+      ...marks.map((name) => element.getAttribute(name) ?? ""),
+      element.style.width,
+      element.style.height,
+      element.style.flexBasis,
+      element.style.display,
+    ].join("|"),
+  );
+}
+
+describe("a fold's folded side is drawn as it will be open", () => {
+  const VISIBLE = JSON.parse(
+    readFileSync(join(__dirname, "golden", "fixtures", "fold-visible-dom.json"), "utf8"),
+  ) as Record<string, string>;
+
+  it.each([
+    [390, 844],
+    [844, 390],
+    [1440, 900],
+  ])("%i × %i: what is drawn is the same as before folded sides were drawn open (recorded at the earlier renderer)", async (width: number, height: number) => {
+    VIEWPORT.width = width;
+    VIEWPORT.height = height;
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const markup: string = visibleMarkup(container);
+    if (process.env.RECORD_FOLD_VISIBLE === "1") {
+      VISIBLE[`${width}x${height}`] = markup;
+      writeFileSync(join(__dirname, "golden", "fixtures", "fold-visible-dom.json"), `${JSON.stringify(VISIBLE, null, 1)}\n`);
+    }
+    expect(markup).toBe(VISIBLE[`${width}x${height}`]);
+  });
+
+  it("the folded side before a turn has the structure the open side has after it (nested folds, sizes)", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const section = container.querySelector('[data-hpt-fold-split="home-root"]')?.parentElement as HTMLElement;
+    const folded = section.querySelector<HTMLElement>(':scope > [data-hpt-fold-side="folded"]') as HTMLElement;
+    const before: string[] = structureOf(folded);
+    // Drawn as it will be open: Features beside Install and Use cases folds again at this width.
+    expect(folded.querySelector('[data-hpt-fold-side="open"]')).not.toBeNull();
+    expect(folded.getAttribute("data-hpt-fold-incoming")).toMatch(/^\d+(\.\d+)? 0 \d+(\.\d+)? (\d+(\.\d+)?|auto)$/);
+    await act(async (): Promise<void> => {
+      fireEvent.click(spine(container, "home-root") as HTMLButtonElement);
+    });
+    expect(folded.getAttribute("data-hpt-fold-side")).toBe("open");
+    expect(structureOf(folded)).toEqual(before);
+  });
+
+  it("a folded side's own folds get no swipe while it is hidden", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const hiddenOpen = container.querySelector<HTMLElement>('[data-hpt-fold-side="folded"] [data-hpt-fold-flip]');
+    expect(hiddenOpen).not.toBeNull();
+    // A swipe on the visible open side still turns the outer fold (the hidden inner one never took it).
+    await swipe(leafElement(container, "intro"), -200);
+    expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
   });
 });
 

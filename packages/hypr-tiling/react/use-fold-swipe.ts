@@ -8,6 +8,9 @@ import { pagedSwipeConfigOf, type TilingSwipeConfig } from "../engine/swipe-conf
 import { useConfigByValue } from "./use-workspace-swipe";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 
+/** A fold's folded side (hidden; its subtree is drawn as it will be open). */
+const FOLDED_SIDE_SELECTOR: string = '[data-hpt-fold-side="folded"]';
+
 /** How long a swipe that doesn't turn the fold takes to slide back (ms). */
 const FOLD_SWIPE_RETURN_MS: number = 180;
 
@@ -55,11 +58,16 @@ export function useFoldSwipe(params: {
   React.useEffect((): void => disposeAll(), [config, scheduler, disposeAll]);
   React.useEffect((): (() => void) => disposeAll, [disposeAll]);
 
-  // After every render: one pager per open side the renderer marked, kept as long as its element is.
+  // After every render: one pager per open side the renderer marked, kept as long as its element is. A folded side's
+  // subtree is drawn as it will be open, its own folds marked too: none of those swipe until it opens.
   React.useEffect((): void => {
     const root: HTMLElement | null = rootRef.current;
     const marked: HTMLElement[] =
-      enabled && root != null ? [...root.querySelectorAll<HTMLElement>(`[${FOLD_FLIP_ATTRIBUTE}][${FOLD_SPLIT_ATTRIBUTE}]`)] : [];
+      enabled && root != null
+        ? [...root.querySelectorAll<HTMLElement>(`[${FOLD_FLIP_ATTRIBUTE}][${FOLD_SPLIT_ATTRIBUTE}]`)].filter(
+            (element: HTMLElement): boolean => element.parentElement?.closest(FOLDED_SIDE_SELECTOR) == null,
+          )
+        : [];
     const live: Set<HTMLElement> = new Set(marked);
     for (const [element, pager] of pagers.current) {
       if (!live.has(element) || element.getAttribute(FOLD_FLIP_ATTRIBUTE) !== pager.token) {
