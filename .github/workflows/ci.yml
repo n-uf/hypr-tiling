@@ -31,6 +31,11 @@ jobs:
       - name: Content checks
         run: pnpm --filter hypr-tiling-web content:check
 
+      # ESLint over the package, the site and the scripts, no warnings allowed
+      # (it writes the content index first: the site's sources import it).
+      - name: Lint
+        run: pnpm lint
+
       # Build first so api:check has the emitted dist/index.d.ts to analyze,
       # and so the web prerender step runs.
       - name: Build (packages + web, incl. prerender)

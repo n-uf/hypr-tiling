@@ -1,0 +1,15 @@
+{
+  // For typed linting: the site's sources and its tests (the site's typecheck, tsconfig.json, leaves the tests out).
+  // The tests run on the package's jest, so `@jest/globals` resolves from there.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@n-uf/hypr-tiling": ["../../packages/hypr-tiling/index.ts"],
+      "@n-uf/hypr-tiling/engine": ["../../packages/hypr-tiling/engine.ts"],
+      "@n-uf/hypr-tiling/devtools": ["../../packages/hypr-tiling/devtools.ts"],
+      "@jest/globals": ["../../packages/hypr-tiling/node_modules/@jest/globals"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "tailwind.config.ts"],
+  "exclude": []
+}
