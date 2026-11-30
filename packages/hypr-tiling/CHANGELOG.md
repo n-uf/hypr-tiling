@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.11.14 — 2026-11-30
 
 Opening a folded pane and changing workspace are now one swipe,
 `@n-uf/motion`'s paged swipe, with one set of numbers. Breaking: the swipe's
