@@ -5,38 +5,78 @@ import type { ElementRef } from "../engine/element-ref";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldSwipeFollowPx } from "../engine/fold-swipe";
 import type { SchedulerPort } from "../engine/scheduler-port";
 import { pagedSwipeConfigOf, type TilingSwipeConfig } from "../engine/swipe-config";
+import { FOLD_INCOMING_ATTRIBUTE, readFoldIncoming, type FoldIncomingBox } from "./fold-lookup";
+import { isFoldTurnRunningOver, onFoldTurnsChange } from "./fold-section-hold";
+import { createFoldStrip, type FoldStrip, type FoldStripEnd } from "./fold-strip";
 import { useConfigByValue } from "./use-workspace-swipe";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 
 /** A fold's folded side (hidden; its subtree is drawn as it will be open). */
 const FOLDED_SIDE_SELECTOR: string = '[data-hpt-fold-side="folded"]';
 
-/** How long a swipe that doesn't turn the fold takes to slide back (ms). */
+/** How long a swipe that doesn't turn the fold takes to slide back (ms), where no strip draws it. */
 const FOLD_SWIPE_RETURN_MS: number = 180;
+
+/** The finger's speed at the lift is measured over this much of its last tracked path (ms). */
+const RELEASE_SPEED_WINDOW_MS: number = 50;
+
+/**
+ * A commit's last resort: a host that controls focus may not take the focus `onFlip` asked for. If the turn hasn't
+ * been handed to the flip this long after the lift, the strip settles back.
+ */
+const COMMIT_HANDOVER_TIMEOUT_MS: number = 500;
 
 interface FoldPager {
   readonly on: PagedSwipeOn;
   readonly token: string;
+  /** The strip of the swipe in progress, from its first tracked frame to its end. */
+  readonly strip: () => FoldStrip | null;
   readonly dispose: () => void;
+}
+
+/** One tracked frame: the swipe's clock time and the offset drawn. */
+interface TrackedFrame {
+  readonly t: number;
+  readonly d: number;
+}
+
+/**
+ * The finger's speed at the lift (px/s along x, signed like the offset) from the last tracked frames: over the last
+ * {@link RELEASE_SPEED_WINDOW_MS}, and 0 when the finger rested `flickRestMs` before it lifted. The paged swipe's
+ * settling state carries no release speed yet; until it does, the hook measures it here.
+ */
+export function releaseSpeedPxPerS(frames: ReadonlyArray<TrackedFrame>, liftedAt: number, flickRestMs: number): number {
+  const last: TrackedFrame | undefined = frames[frames.length - 1];
+  if (last == null || liftedAt - last.t > flickRestMs) return 0;
+  const recent: TrackedFrame[] = frames.filter((frame: TrackedFrame): boolean => last.t - frame.t <= RELEASE_SPEED_WINDOW_MS);
+  const first: TrackedFrame | undefined = recent[0];
+  if (first == null || last.t <= first.t) return 0;
+  return ((last.d - first.d) / (last.t - first.t)) * 1000;
 }
 
 /**
  * Swipe to open a folded pane (touch): every sideways fold's open side (marked by the renderer, see
- * `FOLD_FLIP_ATTRIBUTE`) runs a paged swipe whose one page is the side its rail lies on. A swipe towards the rail
- * follows the finger; one that commits calls `onFlip` with the fold's split id, which opens the folded pane. The
- * swipe's rules are the paged swipe's: the nearest thing that way takes the gesture, so content that can still scroll
- * that way goes first, the fold next (it is inside the workspace swipe's element), and any other way goes on to the
- * workspace swipe. Nothing arms while `blocked` (a pane lifted by a drag).
+ * `FOLD_FLIP_ATTRIBUTE`) runs a paged swipe whose one page is the side its rail lies on. The swipe's rules are the
+ * paged swipe's: the nearest thing that way takes the gesture, so content that can still scroll that way goes first,
+ * the fold next (it is inside the workspace swipe's element), and any other way goes on to the workspace swipe.
+ *
+ * From its first tracked frame a swipe towards the rail pulls the folded pane in beside the open side, as one strip
+ * (`fold-strip.ts`): the folded side is drawn as it will be open (the renderer marks where it stands, see
+ * `FOLD_INCOMING_ATTRIBUTE`). On the lift the strip settles from where the finger left it, at the finger's speed: to
+ * the end on a commit, which calls `onFlip` (it says whether the fold turns; one that doesn't settles back at once),
+ * or back to 0. The machine is told `settled` only when the strip has ended, and nothing arms while a fold turns in
+ * the section (`isFoldTurnRunningOver`), nor while `blocked` (a pane lifted by a drag).
  */
 export function useFoldSwipe(params: {
   rootRef: ElementRef<HTMLElement | null>;
   enabled: boolean;
   blocked: boolean;
   config: TilingSwipeConfig;
-  onFlip: (splitId: string) => void;
+  /** Turn the fold: returns whether it turns (false when nothing would open). */
+  onFlip: (splitId: string) => boolean;
   scheduler?: SchedulerPort;
 }): void {
-  const { rootRef, enabled, blocked } = params;
+  const { rootRef, enabled } = params;
   const config: TilingSwipeConfig = useConfigByValue(params.config);
   const latest = React.useRef(params);
   latest.current = params;
@@ -54,9 +94,17 @@ export function useFoldSwipe(params: {
     pagers.current.clear();
   }, []);
 
+  const sendBlocks = React.useCallback((): void => {
+    for (const [element, pager] of pagers.current) {
+      pager.on.swipe.send({ type: "block", on: latest.current.blocked || isFoldTurnRunningOver(element) });
+    }
+  }, []);
+
   // The numbers or the clock changed: every pager is rebuilt on the next pass.
   React.useEffect((): void => disposeAll(), [config, scheduler, disposeAll]);
   React.useEffect((): (() => void) => disposeAll, [disposeAll]);
+  // A turn starting or ending anywhere: each pager is blocked while one runs over it.
+  React.useEffect((): (() => void) => onFoldTurnsChange(sendBlocks), [sendBlocks]);
 
   // After every render: one pager per open side the renderer marked, kept as long as its element is. A folded side's
   // subtree is drawn as it will be open, its own folds marked too: none of those swipe until it opens.
@@ -73,6 +121,12 @@ export function useFoldSwipe(params: {
       if (!live.has(element) || element.getAttribute(FOLD_FLIP_ATTRIBUTE) !== pager.token) {
         pager.dispose();
         pagers.current.delete(element);
+        continue;
+      }
+      // A rerender that moved the pane coming in (a turned phone, another focus): the strip stops.
+      const strip: FoldStrip | null = pager.strip();
+      if (strip != null && strip.phase === "tracking" && foldedSideOf(element)?.getAttribute(FOLD_INCOMING_ATTRIBUTE) !== strip.incomingMark) {
+        strip.abort();
       }
     }
     for (const element of marked) {
@@ -83,9 +137,7 @@ export function useFoldSwipe(params: {
       // eslint-disable-next-line react-hooks/immutability -- a function declaration, hoisted; the effect runs after it exists
       pagers.current.set(element, createFoldPager(element, token));
     }
-    for (const pager of pagers.current.values()) {
-      pager.on.swipe.send({ type: "block", on: blocked });
-    }
+    sendBlocks();
   });
 
   function createFoldPager(element: HTMLElement, token: "x+" | "x-"): FoldPager {
@@ -99,6 +151,51 @@ export function useFoldSwipe(params: {
     });
     // The one page: the rail's side (`x+`: a finger moving left, towards `next`).
     on.swipe.send({ type: "context", hasPrev: direction === -1, hasNext: direction === 1, size: element.clientWidth });
+    let strip: FoldStrip | null = null;
+    let frames: TrackedFrame[] = [];
+    let disposed: boolean = false;
+    let handoverTimer: number | null = null;
+
+    const clearHandoverTimer = (): void => {
+      if (handoverTimer != null) scheduler.clearTimer(handoverTimer);
+      handoverTimer = null;
+    };
+
+    // The strip ended: the machine is told, whatever phase it is in, so it never stays settling.
+    const stripEnded = (how: FoldStripEnd): void => {
+      strip = null;
+      frames = [];
+      clearHandoverTimer();
+      if (disposed) return;
+      if (how === "abort") on.swipe.send({ type: "cancel" });
+      if (on.swipe.state.phase === "settling") on.swipe.send({ type: "settled" });
+    };
+
+    // The first tracked frame: the folded side, drawn as it will be open, comes in beside the open side.
+    const startStrip = (d: number): FoldStrip | null => {
+      const section: HTMLElement | null = element.parentElement;
+      const incoming: HTMLElement | null = foldedSideOf(element);
+      const box: FoldIncomingBox | null = readFoldIncoming(incoming?.getAttribute(FOLD_INCOMING_ATTRIBUTE) ?? null);
+      const splitId: string | null = element.getAttribute(FOLD_SPLIT_ATTRIBUTE);
+      if (section == null || incoming == null || box == null || splitId == null) return null;
+      // `x+`: the rail is on the right, the second side opens and comes in from the right.
+      const sign: 1 | -1 = direction === 1 ? 1 : -1;
+      return createFoldStrip(
+        {
+          splitId,
+          section,
+          outgoing: element,
+          incoming,
+          box,
+          sign,
+          opens: sign === 1 ? "second" : "first",
+          reducedMotion: readReducedMotion,
+          onEnd: stripEnded,
+        },
+        d,
+      );
+    };
+
     const slideBack = (from: string): void => {
       element.style.transform = "";
       if (from !== "" && !readReducedMotion() && typeof element.animate === "function") {
@@ -108,40 +205,73 @@ export function useFoldSwipe(params: {
         });
       }
     };
+
     const unsubscribe: () => void = on.swipe.subscribe((next: PagedSwipeState, previous: PagedSwipeState): void => {
       if (next.phase === "tracking") {
-        const followPx: number = foldSwipeFollowPx(next.travel, element.clientWidth, direction, config.commitFraction);
-        element.style.transform = followPx === 0 ? "" : `translateX(${followPx}px)`;
+        const width: number = element.clientWidth;
+        // The follow never passes the offset at which the turn ends: the incoming pane at its place.
+        const incomingWidth: number | undefined =
+          strip == null ? readFoldIncoming(foldedSideOf(element)?.getAttribute(FOLD_INCOMING_ATTRIBUTE) ?? null)?.width : Math.abs(strip.endPx);
+        const d: number = foldSwipeFollowPx(next.travel, width, direction, config.commitFraction, Math.min(width, incomingWidth ?? width));
+        if (previous.phase !== "tracking" && strip == null) {
+          strip = startStrip(d);
+        }
+        if (strip != null) {
+          frames.push({ t: next.last, d });
+          strip.track(d);
+        } else {
+          element.style.transform = d === 0 ? "" : `translateX(${d}px)`;
+        }
         return;
       }
       if (next.phase !== "settling" || previous.phase === "settling") {
         return;
       }
-      const followed: string = element.style.transform;
       const splitId: string | null = element.getAttribute(FOLD_SPLIT_ATTRIBUTE);
-      if (next.outcome === "commit" && splitId != null) {
-        // The follow stays on: the flip's slide captures the pane where the finger left it and clears it. Should the
-        // fold not turn, slide it back once the update had its chance.
-        latest.current.onFlip(splitId);
-        requestAnimationFrame((): void => {
-          requestAnimationFrame((): void => {
-            if (element.style.transform === followed) {
-              slideBack(followed);
-            }
-          });
-        });
-      } else {
-        slideBack(followed);
+      if (strip != null) {
+        const speed: number = releaseSpeedPxPerS(frames, next.ended, config.flickRestMs);
+        const active: FoldStrip = strip;
+        if (next.outcome === "commit" && splitId != null) {
+          active.release("commit", speed);
+          // Whether the fold turns is known now: a commit that turns nothing settles back at once.
+          if (!latest.current.onFlip(splitId)) {
+            active.revert();
+          } else if (active.phase === "committing") {
+            handoverTimer = scheduler.setTimer((): void => {
+              handoverTimer = null;
+              active.revert();
+            }, COMMIT_HANDOVER_TIMEOUT_MS);
+          }
+        } else {
+          active.release("cancel", speed);
+        }
+        return;
       }
+      // No pane drawn coming in (the renderer marked none): the open side alone followed.
+      const followed: string = element.style.transform;
+      if (next.outcome === "commit" && splitId != null) {
+        latest.current.onFlip(splitId);
+      }
+      slideBack(followed);
       on.swipe.send({ type: "settled" });
     });
     return {
       on,
       token,
+      strip: (): FoldStrip | null => strip,
       dispose: (): void => {
+        disposed = true;
+        clearHandoverTimer();
+        strip?.abort();
         unsubscribe();
         on.dispose();
       },
     };
   }
+}
+
+/** The folded side beside an open side, in the same section. */
+function foldedSideOf(openSide: HTMLElement): HTMLElement | null {
+  const section: HTMLElement | null = openSide.parentElement;
+  return section?.querySelector<HTMLElement>(`:scope > ${FOLDED_SIDE_SELECTOR}`) ?? null;
 }

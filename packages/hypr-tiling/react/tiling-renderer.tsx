@@ -10442,12 +10442,17 @@ const TilingRendererComponent = React.forwardRef<
     enabled: foldBySplitId != null,
     blocked: dragState.phase === "dragging" || dragState.phase === "settling",
     config: interactionCapabilities.swipe,
-    onFlip: (splitId: string): void => {
+    // Says at once whether the fold turns: the focus it asks for is the
+    // controller's synchronously. A host that controls focus decides itself
+    // (the swipe's hand-over timeout is the last resort there).
+    onFlip: (splitId: string): boolean => {
       const targetLeafId: string | null =
         foldBySplitIdRef.current?.get(splitId)?.targetLeafId ?? null;
-      if (targetLeafId != null) {
-        setFocusedLeaf(targetLeafId);
+      if (targetLeafId == null || !isFocusSelectionEnabled) {
+        return false;
       }
+      setFocusedLeaf(targetLeafId);
+      return focusedLeafId != null || controller.getState().focus === targetLeafId;
     },
   });
 
