@@ -353,7 +353,6 @@ export {
   TilingWorkspaceSwipeScope,
   useTilingWorkspaceSwipe,
   useWorkspaceSwipe,
-  type TilingSwipeOutcome,
   type TilingWorkspaceSwipeFrame,
   type TilingWorkspaceSwipeOptions,
 } from "./react/use-workspace-swipe";

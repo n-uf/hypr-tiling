@@ -536,9 +536,6 @@ export function resolveSpringLoadCapability(capability: TilingSpringLoadCapabili
 export function resolveSpringLoadConfig(config?: Partial<TilingSpringLoadConfig> | null): TilingSpringLoadConfig;
 
 // @public
-export function resolveSwipeConfig(config?: Partial<TilingSwipeConfig> | null): TilingSwipeConfig;
-
-// @public
 export function resolveTransitionMode(requested: TilingWorkspaceTransitionMode, flags: ResolveTransitionModeFlags): TilingWorkspaceTransitionMode;
 
 // @public

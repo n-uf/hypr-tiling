@@ -137,13 +137,11 @@ export interface TilingWorkspaceSwipeFrame {
   readonly progress: number;
   /**
    * How far to move the element (CSS px, along x): it follows the finger, and past the first or last workspace it
-   * gives a little (a rubber band). 0 at rest and while settling.
+   * gives a little (a rubber band). 0 at rest and while settling (slide from the last one drawn).
    */
   readonly offsetPx: number;
-  /** While settling: how the swipe ended (a commit has switched the workspace already). */
-  readonly outcome?: TilingSwipeOutcome;
-  /** While settling: where the element was drawn when the finger lifted (CSS px). */
-  readonly fromOffsetPx?: number;
+  /** While settling: how the swipe ended (a commit has switched the workspace already, towards `progress`'s sign). */
+  readonly outcome?: "commit" | "cancel";
 }
 
 /** The px to draw an element at for a machine state: the travel against the finger, rubber-banded where nothing lies. */
@@ -331,12 +329,8 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
 
 /** Options of {@link useTilingWorkspaceSwipe}. */
 export interface TilingWorkspaceSwipeOptions {
-  /** The swipe's numbers (fields not given keep `TILING_SWIPE_DEFAULTS`). */
+  /** The swipe's numbers: pass the renderer's `interaction.swipe` so both swipes feel the same (fields not given keep `TILING_SWIPE_DEFAULTS`). */
   config?: Partial<TilingSwipeConfig>;
-  /** A trackpad's wheel run swipes too. Default `false` (a finger only). */
-  wheel?: boolean;
-  /** Default `true`. */
-  enabled?: boolean;
   /**
    * Draw the swipe: called on every frame of it with where to put the element. While settling, a returned promise
    * holds the next swipe until it resolves (the element's slide in or back). Without it nothing is drawn.
@@ -377,7 +371,6 @@ export function useTilingWorkspaceSwipe(
   latest.current = { controller, options, index, count, config };
   const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
   const pendingDraw = React.useRef<Promise<void> | null>(null);
-  const lastOffset = React.useRef<number>(0);
 
   const onState = React.useCallback(
     (state: PagedSwipeState, sizePx: number): void => {
@@ -387,15 +380,10 @@ export function useTilingWorkspaceSwipe(
       if (draw == null) {
         return;
       }
-      let frame: TilingWorkspaceSwipeFrame;
-      if (state.phase === "settling") {
-        frame = { phase: state.phase, progress: state.progress, offsetPx: 0, outcome: state.outcome, fromOffsetPx: lastOffset.current };
-        lastOffset.current = 0;
-      } else {
-        const offsetPx: number = offsetOf(state, sizePx);
-        lastOffset.current = offsetPx;
-        frame = { phase: state.phase, progress: state.progress, offsetPx };
-      }
+      const frame: TilingWorkspaceSwipeFrame =
+        state.phase === "settling"
+          ? { phase: state.phase, progress: state.progress, offsetPx: 0, outcome: state.outcome }
+          : { phase: state.phase, progress: state.progress, offsetPx: offsetOf(state, sizePx) };
       const result: void | Promise<void> = draw(frame);
       pendingDraw.current = state.phase === "settling" && result instanceof Promise ? result : null;
     },
@@ -424,8 +412,9 @@ export function useTilingWorkspaceSwipe(
   }, []);
 
   usePagedSwipe({
-    element: options.enabled === false ? null : element,
-    wheel: options.wheel === true,
+    element,
+    // A finger: an element of a host's own (a page of panes) swipes by touch; the renderer's swipe takes the trackpad.
+    wheel: false,
     touch: true,
     band: true,
     config,
