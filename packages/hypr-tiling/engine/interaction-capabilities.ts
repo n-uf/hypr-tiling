@@ -2,11 +2,7 @@ import { DEFAULT_TOUCH_LONG_PRESS_MS } from "./drag-machine";
 import { DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS } from "./drag-recovery";
 import { TILING_DROP_INTENT_CONFIG } from "./drop-intent-resolver";
 import { TILING_KEYMAP_DEFAULTS, resolveKeymap } from "./pane-switching";
-import {
-  TILING_WORKSPACE_SWIPE_DEFAULTS,
-  resolveWorkspaceSwipeConfig,
-  type TilingWorkspaceSwipeConfig,
-} from "./workspace-navigation";
+import { TILING_SWIPE_DEFAULTS, resolveSwipeConfig } from "./swipe-config";
 import { resolveSpringLoadCapability } from "./workspace-spring-load";
 import type { TilingWorkspaceTransitionMode } from "./workspace-transition";
 import type {
@@ -154,13 +150,13 @@ export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCa
     switch: {
       wheelSwipe: false,
       touchSwipe: false,
-      swipe: TILING_WORKSPACE_SWIPE_DEFAULTS,
       transition: "none",
     },
     // Spring-loaded tab drop is opt-in too: a pane parked over a tab must not
     // move workspaces unless the host asked for it.
     springLoad: null,
   },
+  swipe: TILING_SWIPE_DEFAULTS,
 };
 
 /**
@@ -311,6 +307,7 @@ export function resolveInteractionCapabilities(
     masterLayout: capabilities?.masterLayout ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.masterLayout,
     grouping: resolveGroupingCapability(capabilities?.grouping),
     workspaces: resolveWorkspacesCapability(capabilities?.workspaces),
+    swipe: capabilities?.swipe == null ? TILING_SWIPE_DEFAULTS : resolveSwipeConfig(capabilities.swipe),
   };
 }
 
@@ -439,27 +436,18 @@ function resolveWorkspacesCapability(
 }
 
 /**
- * Resolve the `workspaces.switch` gesture capability. `wheelSwipe: true` runs
- * the FSM on {@link TILING_WORKSPACE_SWIPE_DEFAULTS}; an object form enables
- * wheel swipe AND overrides the named config fields (touch swipe shares that
- * config). Both inputs default to off. `transition` defaults to `"none"` (no
- * stage mounted).
+ * Resolve the `workspaces.switch` gesture capability: which inputs swipe (both off by default; their numbers are
+ * `interaction.swipe`), and the transition (`"none"` by default: no stage mounted).
  */
 export function resolveWorkspaceSwitchCapability(
   capability: TilingWorkspaceSwitchCapability | undefined,
 ): ResolvedTilingWorkspaceSwitchCapability {
   const defaults: ResolvedTilingWorkspaceSwitchCapability =
     TILING_INTERACTION_CAPABILITY_DEFAULTS.workspaces.switch;
-  const wheelSwipe: boolean | Partial<TilingWorkspaceSwipeConfig> | undefined = capability?.wheelSwipe;
-  const wheelEnabled: boolean =
-    typeof wheelSwipe === "boolean" ? wheelSwipe : wheelSwipe != null ? true : defaults.wheelSwipe;
+  const wheelSwipe: boolean = capability?.wheelSwipe ?? defaults.wheelSwipe;
   const touchSwipe: boolean = capability?.touchSwipe ?? defaults.touchSwipe;
-  const swipe: TilingWorkspaceSwipeConfig =
-    typeof wheelSwipe === "object" && wheelSwipe != null
-      ? resolveWorkspaceSwipeConfig(wheelSwipe)
-      : defaults.swipe;
   const transition: TilingWorkspaceTransitionMode = capability?.transition ?? defaults.transition;
-  return { wheelSwipe: wheelEnabled, touchSwipe, swipe, transition };
+  return { wheelSwipe, touchSwipe, transition };
 }
 
 /**

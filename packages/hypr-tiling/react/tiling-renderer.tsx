@@ -355,10 +355,10 @@ import {
   type TilingThemeId,
 } from "./theme";
 import { TilingPaneTitleBarContent } from "./tiling-pane-primitives";
-import type { TilingWorkspaceSwipeOutcome } from "../engine/workspace-navigation";
 import {
   useWorkspaceSwipeDriver,
   useWorkspaceSwipeStore,
+  type TilingSwipeOutcome as TilingWorkspaceSwipeOutcome,
   type TilingWorkspaceSwipeStore,
 } from "./use-workspace-swipe";
 import { fadeOutClaimedLayer } from "./claim-fade";
@@ -10412,17 +10412,17 @@ const TilingRendererComponent = React.forwardRef<
   );
 
   // Swipe to flip (touch): a sideways swipe toward a fold's spine opens it,
-  // as a tap on the spine does. Past the last fold the workspace swipe takes
-  // the swipe (the touch port sees the fold as scrollable until then). Only a
-  // pane actually lifted blocks it (a press on a title bar arms a drag first).
+  // as a tap on the spine does. Each open side is its own swipe, inside the
+  // workspace swipe's element, so it is the nearer one that way; any other
+  // way goes on to the workspace. Only a pane actually lifted blocks it (a
+  // press on a title bar arms a drag first).
   const foldBySplitIdRef = React.useRef(foldBySplitId);
   foldBySplitIdRef.current = foldBySplitId;
   useFoldSwipe({
     rootRef: viewportRef,
     enabled: foldBySplitId != null,
-    isBlocked: (): boolean =>
-      dragStateRef.current.phase === "dragging" ||
-      dragStateRef.current.phase === "settling",
+    blocked: dragState.phase === "dragging" || dragState.phase === "settling",
+    config: interactionCapabilities.swipe,
     onFlip: (splitId: string): void => {
       const targetLeafId: string | null =
         foldBySplitIdRef.current?.get(splitId)?.targetLeafId ?? null;
@@ -11598,7 +11598,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     element: swipeHostElement,
     wheel: wheelSwipe,
     touch: touchSwipe,
-    config: switchCapability.swipe,
+    config: interactionCapabilities.swipe,
     hasPrev: activeIndex > 0,
     hasNext: activeIndex >= 0 && activeIndex < workspaces.workspaces.length - 1,
     dragActive: dragGestureActive,

@@ -9,7 +9,7 @@ import type {
   TilingWorkspaceSet,
   TilingWorkspaceSetIssue,
 } from "./workspace-set";
-import type { TilingWorkspaceSwipeConfig } from "./workspace-navigation";
+import type { TilingSwipeConfig } from "./swipe-config";
 import type {
   TilingSpringLoadCapability,
   TilingSpringLoadConfig,
@@ -1086,6 +1086,13 @@ export interface TilingInteractionCapabilities {
    * `false`.
    */
   workspaces?: boolean | TilingWorkspacesCapability;
+  /**
+   * The swipe's numbers, for every swipe the renderer runs: a sideways swipe on a folded split's open side towards
+   * its rail opens the folded pane, and (with `workspaces.switch`'s `wheelSwipe` / `touchSwipe`) a swipe past the
+   * last fold that way changes workspace. The nearest thing that way takes a swipe: content that can still scroll
+   * that way, then the fold, then the workspace. Fields not given keep `TILING_SWIPE_DEFAULTS`.
+   */
+  swipe?: Partial<TilingSwipeConfig>;
 }
 
 /**
@@ -1136,14 +1143,9 @@ export interface TilingWorkspacesCapability {
  * also `touch-action: pan-y`.
  */
 export interface TilingWorkspaceSwitchCapability {
-  /**
-   * Trackpad / horizontal-wheel swipe. `true` uses
-   * `TILING_WORKSPACE_SWIPE_DEFAULTS`; an object overrides individual
-   * {@link TilingWorkspaceSwipeConfig} fields (shared with touch), including
-   * optional `modifier`. Default `false`.
-   */
-  wheelSwipe?: boolean | Partial<TilingWorkspaceSwipeConfig>;
-  /** One-finger horizontal pan on the viewport. Default `false`. */
+  /** Trackpad / horizontal-wheel swipe (its numbers, the `modifier` included, are `interaction.swipe`). Default `false`. */
+  wheelSwipe?: boolean;
+  /** One-finger horizontal swipe on the viewport. Default `false`. */
   touchSwipe?: boolean;
   /**
    * Visual transition played by the set-mode renderer on every `activeId`
@@ -1165,8 +1167,6 @@ export interface ResolvedTilingWorkspaceSwitchCapability {
   wheelSwipe: boolean;
   /** Touch swipe is on. */
   touchSwipe: boolean;
-  /** The swipe FSM config both inputs run with. */
-  swipe: TilingWorkspaceSwipeConfig;
   /** The requested switch transition (`"none"` mounts no stage). */
   transition: TilingWorkspaceTransitionMode;
 }
@@ -1426,6 +1426,8 @@ export interface ResolvedTilingInteractionCapabilities {
   grouping: ResolvedTilingGroupingCapability;
   /** Resolved workspace-set navigation capability. */
   workspaces: ResolvedTilingWorkspacesCapability;
+  /** The swipe's numbers, every field explicit. */
+  swipe: TilingSwipeConfig;
 }
 
 /** Fully-resolved key-binding registry (no optional fields). */

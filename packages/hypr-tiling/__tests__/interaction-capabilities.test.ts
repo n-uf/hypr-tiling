@@ -61,19 +61,20 @@ const RESOLVED_DEFAULTS: ResolvedTilingInteractionCapabilities = {
     switch: {
       wheelSwipe: false,
       touchSwipe: false,
-      swipe: {
-        thresholdPx: 24,
-        commitFraction: 0.35,
-        commitVelocityPxMs: 0.6,
-        wheelIdleMs: 120,
-        lockoutMs: 350,
-        wrap: false,
-        widthPx: 800,
-        modifier: null,
-      },
       transition: "none",
     },
     springLoad: null,
+  },
+  swipe: {
+    thresholdPx: 24,
+    commitFraction: 0.35,
+    commitVelocityPxMs: 0.6,
+    wheelIdleMs: 120,
+    lockoutMs: 350,
+    wrap: false,
+    modifier: null,
+    edgeZonePx: 24,
+    flickRestMs: 100,
   },
 };
 
@@ -683,7 +684,6 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
     expect(resolveInteractionCapabilities({}).workspaces.switch).toEqual({
       wheelSwipe: false,
       touchSwipe: false,
-      swipe: RESOLVED_DEFAULTS.workspaces.switch.swipe,
       transition: "none",
     });
   });
@@ -707,33 +707,25 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
     });
   });
 
-  it("resolves workspaces.switch: booleans, a partial swipe config, and touch independently", (): void => {
-    const swipeDefaults = RESOLVED_DEFAULTS.workspaces.switch.swipe;
+  it("resolves workspaces.switch's inputs independently, and the swipe's numbers from interaction.swipe", (): void => {
     expect(resolveInteractionCapabilities({ workspaces: { switch: { wheelSwipe: true } } }).workspaces.switch)
-      .toEqual({ wheelSwipe: true, touchSwipe: false, swipe: swipeDefaults, transition: "none" });
-    expect(
-      resolveInteractionCapabilities({
-        workspaces: { switch: { wheelSwipe: { commitFraction: 0.5, wrap: true }, touchSwipe: true } },
-      }).workspaces.switch,
-    ).toEqual({
-      wheelSwipe: true,
-      touchSwipe: true,
-      swipe: { ...swipeDefaults, commitFraction: 0.5, wrap: true },
-      transition: "none",
-    });
+      .toEqual({ wheelSwipe: true, touchSwipe: false, transition: "none" });
     expect(resolveInteractionCapabilities({ workspaces: { switch: { touchSwipe: true } } }).workspaces.switch)
-      .toEqual({ wheelSwipe: false, touchSwipe: true, swipe: swipeDefaults, transition: "none" });
+      .toEqual({ wheelSwipe: false, touchSwipe: true, transition: "none" });
     expect(resolveInteractionCapabilities({ workspaces: { switch: { wheelSwipe: false } } }).workspaces.switch)
       .toEqual(RESOLVED_DEFAULTS.workspaces.switch);
-    expect(
-      resolveInteractionCapabilities({
-        workspaces: { switch: { wheelSwipe: { modifier: "meta" } } },
-      }).workspaces.switch,
-    ).toEqual({
-      wheelSwipe: true,
-      touchSwipe: false,
-      swipe: { ...swipeDefaults, modifier: "meta" },
-      transition: "none",
+    expect(resolveInteractionCapabilities({}).swipe).toEqual(RESOLVED_DEFAULTS.swipe);
+    expect(resolveInteractionCapabilities({ swipe: { commitFraction: 0.5, wrap: true, modifier: "meta" } }).swipe).toEqual({
+      ...RESOLVED_DEFAULTS.swipe,
+      commitFraction: 0.5,
+      wrap: true,
+      modifier: "meta",
+    });
+    // Out-of-range numbers are clamped; a non-finite one keeps its default.
+    expect(resolveInteractionCapabilities({ swipe: { commitFraction: 3, thresholdPx: -5, lockoutMs: Number.NaN } }).swipe).toMatchObject({
+      commitFraction: 1,
+      thresholdPx: 0,
+      lockoutMs: 350,
     });
   });
 
