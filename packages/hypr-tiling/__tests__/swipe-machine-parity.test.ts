@@ -1,0 +1,86 @@
+/**
+ * The machine is one: generated wheel and touch paths, replayed through the workspace swipe's machine with the
+ * library's numbers, leave the same trace (phase, target, outcome after every input) as the one recorded in
+ * `fixtures/swipe-machine-paths.json`. `RECORD_SWIPE_PATHS=1` rewrites the fixture from the machine under test.
+ */
+import { describe, expect, it } from "@jest/globals";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import {
+  TILING_WORKSPACE_SWIPE_DEFAULTS,
+  TILING_WORKSPACE_SWIPE_INITIAL_STATE,
+  workspaceSwipeReducer,
+  type TilingWorkspaceSwipeEvent,
+  type TilingWorkspaceSwipeState,
+} from "../engine/workspace-navigation";
+import { generateSwipePath, replaySwipePath, SWIPE_PATH_COUNT, type SwipePathInput, type SwipePathMachine, type SwipeTraceStep } from "./swipe-paths";
+
+const FIXTURE: string = path.join(__dirname, "fixtures", "swipe-machine-paths.json");
+
+function machineUnderTest(): SwipePathMachine {
+  const config = TILING_WORKSPACE_SWIPE_DEFAULTS;
+  let state: TilingWorkspaceSwipeState = TILING_WORKSPACE_SWIPE_INITIAL_STATE;
+  const send = (event: TilingWorkspaceSwipeEvent): void => {
+    state = workspaceSwipeReducer(state, event, config);
+  };
+  const step = (): SwipeTraceStep =>
+    state.phase === "settling" ? { phase: state.phase, target: state.target, outcome: state.outcome } : { phase: state.phase, target: state.target };
+  const toEvent = (event: SwipePathInput): TilingWorkspaceSwipeEvent => {
+    switch (event.kind) {
+      case "context":
+        return { type: "SET_CONTEXT", hasPrev: event.hasPrev, hasNext: event.hasNext, widthPx: event.size };
+      case "wheel":
+        return { type: "WHEEL", dx: event.dx, dy: event.dy, ctrlKey: event.ctrl, metaKey: false, altKey: false, shiftKey: false, ts: event.t, canScrollFurther: event.canScrollFurther };
+      case "touch-start":
+        return { type: "TOUCH_START", x: event.x, y: event.y, ts: event.t };
+      case "touch-move":
+        return { type: "TOUCH_MOVE", x: event.x, y: event.y, ts: event.t, canScrollFurther: event.canScrollFurther };
+      case "touch-end":
+        return { type: "TOUCH_END", ts: event.t };
+    }
+  };
+  return {
+    input: (event: SwipePathInput): SwipeTraceStep => {
+      send(toEvent(event));
+      return step();
+    },
+    due: (): number | null => {
+      if ((state.phase === "armed" || state.phase === "tracking") && state.input === "wheel") return state.lastTs + config.wheelIdleMs;
+      if (state.phase === "lockout") return state.until;
+      return null;
+    },
+    tick: (t: number): SwipeTraceStep => {
+      send({ type: "IDLE_TICK", ts: t });
+      return step();
+    },
+    settling: (): boolean => state.phase === "settling",
+    settled: (): void => send({ type: "SETTLE_DONE" }),
+  };
+}
+
+/** A trace as one short string: per step the phase's initial, the target's (or `-`), and a settle's outcome's. */
+const encode = (trace: readonly SwipeTraceStep[]): string =>
+  trace.map((s) => `${s.phase[0]}${s.target === null ? "-" : s.target[0]}${s.outcome === undefined ? "" : s.outcome[0]}`).join(" ");
+
+describe("the workspace swipe's machine on generated paths", () => {
+  const traces: SwipeTraceStep[][] = [];
+  for (let seed = 1; seed <= SWIPE_PATH_COUNT; seed += 1) traces.push(replaySwipePath(generateSwipePath(seed), machineUnderTest()));
+
+  if (process.env.RECORD_SWIPE_PATHS === "1") {
+    fs.mkdirSync(path.dirname(FIXTURE), { recursive: true });
+    fs.writeFileSync(FIXTURE, `${JSON.stringify(traces.map(encode), null, 0).replace(/","/g, '",\n"')}\n`);
+  }
+
+  it("leaves the recorded trace on every path", () => {
+    const recorded = JSON.parse(fs.readFileSync(FIXTURE, "utf8")) as string[];
+    expect(recorded).toHaveLength(SWIPE_PATH_COUNT);
+    for (let index = 0; index < SWIPE_PATH_COUNT; index += 1) expect({ seed: index + 1, trace: encode(traces[index]) }).toEqual({ seed: index + 1, trace: recorded[index] });
+  });
+
+  it("the paths reach every phase, both targets and both outcomes", () => {
+    const steps = traces.flat();
+    for (const phase of ["idle", "armed", "tracking", "settling", "lockout"]) expect(steps.some((s) => s.phase === phase)).toBe(true);
+    for (const target of ["prev", "next"]) expect(steps.some((s) => s.target === target)).toBe(true);
+    for (const outcome of ["commit", "cancel"]) expect(steps.some((s) => s.outcome === outcome)).toBe(true);
+  });
+});
