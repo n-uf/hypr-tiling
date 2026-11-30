@@ -1644,10 +1644,12 @@ export function DocsPage({
                   <Code>TilingCommandHandle</Code> ref. Opt into trackpad swipe,
                   slide/fade transition, and spring-loaded tab drop via{" "}
                   <Code>interaction.workspaces</Code> (
-                  <Code>switch.wheelSwipe</Code>
-                  {" "}
-                  (optional <Code>modifier: &quot;meta&quot;</Code>; sequence-start
-                  gating + whole-window horizontal lock apply regardless),{" "}
+                  <Code>switch.wheelSwipe</Code> /{" "}
+                  <Code>switch.touchSwipe</Code>, with the numbers and an
+                  optional <Code>modifier: &quot;meta&quot;</Code> in{" "}
+                  <Code>interaction.swipe</Code>; a swipe goes to the nearest
+                  thing that way: content that can still scroll, then a folded
+                  pane, then the workspace),{" "}
                   <Code>switch.transition</Code>,{" "}
                   <Code>springLoad</Code>).{" "}
                   <Code>followMovedLeaf: true</Code> moves and switches in one{" "}
@@ -1667,6 +1669,7 @@ export function DocsPage({
                 "WORKSPACE_KEY_BINDINGS",
                 "useTilingWorkspaceSetController",
                 "useWorkspaceSwipe",
+                "useTilingWorkspaceSwipe",
                 "TilingCommandGates",
                 "TilingWorkspaceSwitchVia",
               ]}

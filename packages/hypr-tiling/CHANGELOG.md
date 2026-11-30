@@ -7,6 +7,41 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### One swipe (breaking)
+
+- **A swipe goes to the nearest thing that way**: content under the finger
+  that can still scroll that way, else the folded pane on that side, else
+  the neighbouring workspace, else nothing. Opening a folded pane and
+  changing workspace are one swipe, `@n-uf/motion`'s paged swipe, with one
+  set of numbers: the fold flip now commits as the workspace swipe does
+  (past 35 % of the pane, or a flick of 0.6 px/ms), and follows the finger
+  as before.
+- **A swipe that starts at the screen's left or right edge** (24 px,
+  `edgeZonePx`) no longer moves panes or workspaces: the system takes those
+  (browser back).
+- **After a scroll**: a swipe during which anything scrolled commits
+  nothing, and a finger that goes down right after a scroll ran to its end
+  doesn't swipe; a fresh swipe does. A finger that rested before lifting
+  isn't a flick.
+- **At the first or last workspace** a finger's swipe gives a little and
+  snaps back (a rubber band); the wheel doesn't move there.
+- **`useTilingWorkspaceSwipe(ref, controller, { draw?, config?, wheel? })`**
+  puts the workspace swipe on any element, over a workspace set controller;
+  **`TILING_KEEP_SWIPE_ATTRIBUTE`** (`data-swipe-keep`) marks content that
+  keeps its own gestures.
+
+| Before | Now |
+|---|---|
+| `switch.wheelSwipe: { …config }` | `switch.wheelSwipe: true` and `interaction.swipe: { …config }` |
+| `TilingWorkspaceSwipeConfig`, `TILING_WORKSPACE_SWIPE_DEFAULTS`, `resolveWorkspaceSwipeConfig` | `TilingSwipeConfig`, `TILING_SWIPE_DEFAULTS`, `resolveSwipeConfig` (gains `edgeZonePx`, `flickRestMs`; `widthPx` is gone) |
+| `TilingWorkspaceSwipeModifier` | `TilingSwipeModifier` |
+| `ResolvedTilingWorkspaceSwitchCapability.swipe` | `ResolvedTilingInteractionCapabilities.swipe` |
+| `workspaceSwipeReducer`, `workspaceSwipeSnapshot`, `resolveSwipeArming`, `shouldCommitSwipe`, `swipeProgressOfTravel`, `swipeTargetOfTravel`, `swipeCommitCommand`, `hasSwipeNeighbour`, `TILING_WORKSPACE_SWIPE_INITIAL_STATE` / `_EMPTY_CONTEXT` / `_IDLE_SNAPSHOT`, `TilingWorkspaceSwipeContext` / `Event` / `Input` / `Outcome` / `State` (`./engine`) | removed: the machine is `@n-uf/motion/gestures`' `pagedSwipeReducer` |
+| `createDomWheelTouchPort`, `DomWheelTouchPortOptions`, `normaliseWheelDelta`, `createDomScrollChainPort`, `canElementScrollFurther`, `ScrollChainAxis` / `Direction` / `Port`, `TouchInputSample`, `WheelInputSample`, `WheelTouchInputListener`, `WheelTouchInputPort` | removed: the driver is `@n-uf/motion/browser`'s `pagedSwipeOn` |
+| `captureViewClone`, `CapturedViewClone`, `VIEW_CAPTURE_CANVAS_PIXEL_BUDGET` | removed from the API (kept inside the transition) |
+
 ## 26.11.13 — 2026-11-27
 
 ### Folds on touch and keys

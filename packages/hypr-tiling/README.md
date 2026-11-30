@@ -717,8 +717,8 @@ emitted; a strip that dispatches `switch-workspace` is `"command"`).
 Opt in with `interaction.workspaces.switch.transition: "slide" | "fade"`
 (default `"none"`). The set-mode wrapper then mounts
 `<WorkspaceTransitionStage>` inside its viewport around the live tree and
-drives it: the outgoing viewport is frozen as a DOM clone
-(`captureViewClone`) **before** the tree swaps — for renderer-driven
+drives it: the outgoing viewport is frozen as a DOM clone **before** the
+tree swaps — for renderer-driven
 switches (command, key, tab, reveal, swipe) and for a host-driven
 `activeId` change alike — and slid or faded against the live incoming
 tree, then dropped. A tracking swipe scrubs the stage from its `progress`;
@@ -755,22 +755,36 @@ Opt in per input with `interaction.workspaces.switch` (both off by default):
 a horizontal trackpad / wheel burst or a one-finger touch swipe on the
 renderer cycles to the neighbouring workspace through the same command path
 as the keymap (`onWorkspacesChange` + `onWorkspaceSwitch({ via: "swipe" })`).
-The gesture never arms while a pane drag is in flight, while `Ctrl` is held
-(pinch-zoom), for a mostly vertical delta, or while an inner element under
-the pointer can still scroll horizontally; the first / last workspace has no
-neighbour on that side unless `wrap: true`. A wheel run is claimed at its
-**sequence start**: if the first sample(s) fail arming, later samples of
-that run (gaps `< wheelIdleMs`) cannot arm, even if they become horizontal —
-so a vertical scroll's horizontal tail, and trackpad momentum after a
-commit, stay with the page. While `armed`, the `|dx| > 2·|dy|` ratio must
-hold **cumulatively** across the window (a gradually diagonal path drops
-back to scroll); once `tracking`, vertical drift is tolerated. Optional
-`modifier: "meta" | "alt" | "shift"` requires that key on the arming
-samples only (release mid-track does not cancel); touch ignores it. When
-enabled the root gets `overscroll-behavior-x: contain` (and
-`touch-action: pan-y` for touch), including when a modifier is set —
-wheel without the modifier still scrolls normally (`preventDefault` only
-while `tracking`).
+The swipe is `@n-uf/motion`'s paged swipe; its rule in one line: **a swipe
+goes to the nearest thing that way** — content under the finger that can
+still scroll that way, else the folded pane on that side (a fold's open side
+swipes towards its rail, as a tap on the rail does), else the neighbouring
+workspace, else nothing (at the first or last workspace a finger gets a
+small rubber band; `wrap: true` wraps). The owner is chosen once, when the
+swipe starts, and never changes.
+
+- It never starts while a pane drag is in flight, with `Ctrl` held
+  (pinch-zoom), for a mostly vertical movement (`|dx| > 2·|dy|` decides),
+  or within `edgeZonePx` (24) of the screen's left or right edge, where the
+  system takes swipes (browser back).
+- A swipe during which anything scrolled commits nothing, and a finger that
+  goes down right after a scroll (within `wheelIdleMs`) doesn't swipe: a
+  flick that ran a pane to its end doesn't page on the next flick.
+- A wheel run is claimed at its start: a run that began as a scroll stays
+  one until the wheel rests, and a commit swallows the trackpad's momentum
+  for `lockoutMs`. `modifier` requires a key on a wheel run (touch ignores
+  it); without it the wheel scrolls normally.
+- Content that keeps its own gestures (a map, a carousel, a slider) carries
+  `TILING_KEEP_SWIPE_ATTRIBUTE` (`data-swipe-keep`; `"x"` or `"y"` for one
+  axis): a swipe that starts on it is its own.
+
+The numbers are one config for every swipe, `interaction.swipe`
+(`TilingSwipeConfig`, defaults `TILING_SWIPE_DEFAULTS`: `thresholdPx` 24,
+`commitFraction` 0.35, `commitVelocityPxMs` 0.6, `wheelIdleMs` 120,
+`lockoutMs` 350, `wrap` false, `modifier` null, `edgeZonePx` 24,
+`flickRestMs` 100: a finger resting that long before it lifts isn't
+flicking). When enabled the root gets `overscroll-behavior-x: contain` (and
+`touch-action: pan-y` for touch).
 
 ```tsx
 <TilingWorkspaceSwipeScope>
@@ -779,24 +793,32 @@ while `tracking`).
     workspaces={set}
     onWorkspacesChange={setSet}
     interaction={{
-      workspaces: {
-        switch: { wheelSwipe: { modifier: "meta" }, touchSwipe: true },
-      },
+      swipe: { modifier: "meta" },
+      workspaces: { switch: { wheelSwipe: true, touchSwipe: true } },
     }}
     /* … */
   />
 </TilingWorkspaceSwipeScope>
 ```
 
-`wheelSwipe` takes `true` or a partial `TilingWorkspaceSwipeConfig`
-(`thresholdPx` 24, `commitFraction` 0.35, `commitVelocityPxMs` 0.6,
-`wheelIdleMs` 120, `lockoutMs` 350, `wrap` false, `modifier` null). `useWorkspaceSwipe()` is
-headless — `progress` is `-1..1` (negative = towards the previous workspace)
-so a tab indicator can follow the finger; it reads the idle snapshot outside
-a `TilingWorkspaceSwipeScope`. With a switch transition on, `phase` stays
-`"settling"` until the stage has finished sliding (commit or cancel); with
-`"none"` the settle is immediate. The pure FSM (`workspaceSwipeReducer`) and
-the port contracts ship on `@n-uf/hypr-tiling/engine`.
+`useWorkspaceSwipe()` is headless — `progress` is `-1..1` (negative =
+towards the previous workspace) so a tab indicator can follow the finger; it
+reads the idle snapshot outside a `TilingWorkspaceSwipeScope`. With a switch
+transition on, `phase` stays `"settling"` until the stage has finished
+sliding (commit or cancel); with `"none"` the settle is immediate.
+
+The same swipe works on any element over a workspace set controller, for a
+view of your own (a page listing the active workspace's panes, say):
+
+```tsx
+const pageRef = React.useRef<HTMLDivElement>(null);
+useTilingWorkspaceSwipe(pageRef, controller, {
+  // Follow the finger; while settling, a promise holds the next swipe until the slide is done.
+  draw: (frame) => {
+    pageRef.current!.style.transform = frame.offsetPx === 0 ? "" : `translateX(${frame.offsetPx}px)`;
+  },
+});
+```
 
 ### Spring-loaded tab drop
 
