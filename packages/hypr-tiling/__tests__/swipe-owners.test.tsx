@@ -14,7 +14,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
+import { SWIPE_LIFT_WAIT_MS, SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
 import { findFoldToward, resolveFoldPlan, type TilingFoldPlan } from "../engine/fold-plan";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
@@ -176,9 +176,11 @@ describe("a sideways swipe in a folded layout", () => {
       const bySwipe = renderFocused(layout, focused);
       await act(async (): Promise<void> => undefined);
       const pane = bySwipe.container.querySelector(`[data-hpt-leaf="${focused}"]`) as Element;
-      // A finger moving left brings in a rail on the right.
+      // A finger moving left brings in a rail on the right; the lift is judged a little later.
       swipe(pane, direction === "right" ? 300 : 90, direction === "right" ? 90 : 300);
-      await act(async (): Promise<void> => undefined);
+      await act(async (): Promise<void> => {
+        await new Promise((resolve) => setTimeout(resolve, SWIPE_LIFT_WAIT_MS + 5));
+      });
       const swiped = bySwipe.focus();
       cleanup();
 
