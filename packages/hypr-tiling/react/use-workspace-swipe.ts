@@ -151,7 +151,14 @@ export interface TilingWorkspaceSwipeFrame {
   readonly pastEnd?: "first" | "last" | null;
 }
 
-/** The px to draw an element at for a machine state: the travel against the finger, rubber-banded where nothing lies. */
+/**
+ * The px to draw an element at for a machine state: the travel against the finger, rubber-banded where nothing lies.
+ * The set-mode renderer's stage draws its band from the same function as a `draw` host does (internal).
+ */
+export function workspaceSwipeOffsetPx(state: PagedSwipeState, sizePx: number): number {
+  return offsetOf(state, sizePx);
+}
+
 function offsetOf(state: PagedSwipeState, sizePx: number): number {
   if (state.phase !== "tracking") {
     return 0;

@@ -306,8 +306,8 @@ describe("N2 wiring — transition capability on the set-mode renderer", (): voi
     const frozen: HTMLElement | null = clone(result);
     expect(frozen).not.toBeNull();
     expect(frozen?.textContent).toContain("tile-b");
-    // Scrubbed: incoming sits at (1 − 0.2) × 100 % = 80 %.
-    expect(incomingLayer(result).style.transform).toBe("translateX(80%)");
+    // Scrubbed: incoming sits at (1 − 0.2) × (100 % + the default `label` cue's 44 px gap).
+    expect(incomingLayer(result).style.transform).toBe("translateX(calc(80% + 35.2px))");
     expect(liveTileIds(result)).toEqual(["a", "b"]);
 
     settleWheelIdle();
@@ -332,7 +332,7 @@ describe("N2 wiring — transition capability on the set-mode renderer", (): voi
     wheelBurst(host, 40, 12);
     const frozen: HTMLElement | null = clone(result);
     expect(frozen).not.toBeNull();
-    expect(incomingLayer(result).style.transform).toBe("translateX(40%)");
+    expect(incomingLayer(result).style.transform).toBe("translateX(calc(40% + 17.6px))");
 
     settleWheelIdle();
     expect(onWorkspaceSwitch).toHaveBeenCalledWith({ from: "main", to: "ops", via: "swipe" });
