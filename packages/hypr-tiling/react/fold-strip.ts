@@ -99,7 +99,8 @@ function settlePeakPx(a: number, v: number, omega: number): number {
  * The speed a settle from `d` to `target` starts at, from the finger's `velocity` (px/s). Towards the target it is
  * kept (the settle caps it at its launch speed). Away from it the settle carries it and turns around: it is cut so
  * that turn never passes `lo` or `hi` (0 and the turn's end), so the strip stays between its two ends whatever the
- * finger did.
+ * finger did. A bound on a settle is motion's to own (a settle that stays between two values); until it has one, the
+ * strip computes it here from the settle's closed form.
  */
 export function stripReleaseVelocity(d: number, target: number, velocity: number, lo: number, hi: number, omega: number): number {
   if (!Number.isFinite(velocity) || velocity === 0) return 0;
@@ -151,12 +152,7 @@ class InlineWrites {
       if (this.element.style[name] === written.wrote) this.element.style[name] = written.found;
       this.styles.delete(name);
     }
-    if (names != null) return;
-    for (const [name, found] of this.attributes) {
-      if (found == null) this.element.removeAttribute(name);
-      else this.element.setAttribute(name, found);
-    }
-    this.attributes.clear();
+    if (names == null) this.restoreAttributes();
   }
 
   restoreAttributes(): void {
@@ -256,8 +252,8 @@ export function createFoldStrip(options: FoldStripOptions, startPx: number): Fol
     },
     track(d: number): void {
       if (phase !== "tracking") return;
+      // The value's listener draws it.
       value.jump(d);
-      draw(d);
     },
     release(outcome: "commit" | "cancel", velocityPxPerS: number): void {
       if (phase !== "tracking") return;
