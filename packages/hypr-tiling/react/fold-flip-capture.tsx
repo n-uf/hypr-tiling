@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
 import type { TilingFold, TilingFoldPlan, TilingFoldSide } from "../engine/fold-plan";
 import { captureViewClone, FOLD_FLIP_CLONE_ATTR } from "./dom-view-capture";
 
@@ -23,8 +24,9 @@ export const FOLD_FLIP_SLIDE_EASING: string = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 const OPEN_SIDE_SELECTOR: string = ':scope > [data-hpt-fold-side="open"]';
 
-/** The fold attributes a clone must not carry (the swipe and focus code look them up). */
+/** The fold attributes a clone must not carry (the swipe and focus code look them up; the swipe's own pages too). */
 const FOLD_DATA_ATTRIBUTES: ReadonlyArray<string> = [
+  SWIPE_PAGES_ATTRIBUTE,
   "data-hpt-fold-side",
   "data-hpt-fold-flip",
   "data-hpt-fold-split",

@@ -10,8 +10,8 @@ import type {
  * pane over a workspace tab and the drag continues inside that workspace"
  * (`_agent/workspace-navigation-plan.md`, spring-loading; deferred in
  * `_agent/workspace-set-concept.md` §9 because the layout tree must never
- * change under a live drag). Modelled on `engine/workspace-navigation.ts` and
- * `engine/drag-machine.ts`: a reducer over a discriminated state union, no
+ * change under a live drag). Modelled on `engine/drag-machine.ts`: a reducer
+ * over a discriminated state union, no
  * timers, no DOM, no side effects.
  *
  * The rule that keeps the drag's invariants intact: the tree never changes under a live

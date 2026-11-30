@@ -444,7 +444,8 @@ export function resolveWorkspaceSwitchCapability(
 ): ResolvedTilingWorkspaceSwitchCapability {
   const defaults: ResolvedTilingWorkspaceSwitchCapability =
     TILING_INTERACTION_CAPABILITY_DEFAULTS.workspaces.switch;
-  const wheelSwipe: boolean = capability?.wheelSwipe ?? defaults.wheelSwipe;
+  // A config object (the shape before `interaction.swipe`) still turns it on; its numbers belong in `interaction.swipe`.
+  const wheelSwipe: boolean = capability?.wheelSwipe == null ? defaults.wheelSwipe : Boolean(capability.wheelSwipe);
   const touchSwipe: boolean = capability?.touchSwipe ?? defaults.touchSwipe;
   const transition: TilingWorkspaceTransitionMode = capability?.transition ?? defaults.transition;
   return { wheelSwipe, touchSwipe, transition };
