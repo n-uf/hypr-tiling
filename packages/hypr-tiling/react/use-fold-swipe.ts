@@ -123,9 +123,10 @@ export function useFoldSwipe(params: {
         pagers.current.delete(element);
         continue;
       }
-      // A rerender that moved the pane coming in (a turned phone, another focus): the strip stops.
+      // A rerender that moved the pane coming in (a turned phone, another focus) before the flip took the strip: it
+      // stops (a strip the flip has taken ignores this).
       const strip: FoldStrip | null = pager.strip();
-      if (strip != null && strip.phase === "tracking" && foldedSideOf(element)?.getAttribute(FOLD_INCOMING_ATTRIBUTE) !== strip.incomingMark) {
+      if (strip != null && foldedSideOf(element)?.getAttribute(FOLD_INCOMING_ATTRIBUTE) !== strip.incomingMark) {
         strip.abort();
       }
     }
@@ -218,6 +219,7 @@ export function useFoldSwipe(params: {
         }
         if (strip != null) {
           frames.push({ t: next.last, d });
+          if (frames.length > 1 && next.last - (frames[1]?.t ?? next.last) > RELEASE_SPEED_WINDOW_MS) frames.shift();
           strip.track(d);
         } else {
           element.style.transform = d === 0 ? "" : `translateX(${d}px)`;
@@ -247,12 +249,14 @@ export function useFoldSwipe(params: {
         }
         return;
       }
-      // No pane drawn coming in (the renderer marked none): the open side alone followed.
+      // No pane drawn coming in: the renderer marks every fold that can turn, so this one turns nothing and the open
+      // side, which followed alone, slides back.
       const followed: string = element.style.transform;
-      if (next.outcome === "commit" && splitId != null) {
-        latest.current.onFlip(splitId);
+      if (next.outcome === "commit" && splitId != null && latest.current.onFlip(splitId)) {
+        element.style.transform = "";
+      } else {
+        slideBack(followed);
       }
-      slideBack(followed);
       on.swipe.send({ type: "settled" });
     });
     return {

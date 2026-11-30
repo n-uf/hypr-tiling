@@ -129,7 +129,7 @@ export function flipSlideFrames(
 }
 
 /** The strip a commit of `fold` is handed to: the one turning it, committing, to the side it now opens. */
-function stripTaking(section: HTMLElement, fold: TilingFold): FoldStrip | null {
+export function stripTaking(section: HTMLElement, fold: TilingFold): FoldStrip | null {
   const strip: FoldStrip | undefined = foldStripOf(section);
   return strip != null && strip.splitId === fold.splitId && strip.phase === "committing" && strip.opens === fold.openSide
     ? strip
