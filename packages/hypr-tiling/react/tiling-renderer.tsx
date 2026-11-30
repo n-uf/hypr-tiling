@@ -433,11 +433,6 @@ interface TilingClientRectLike {
   readonly height: number;
 }
 
-interface TilingSplitPathEntry {
-  splitId: string;
-  axis: TilingSplitAxis;
-}
-
 export const TILING_OBSERVABILITY_COLOR_DEFAULTS: TilingObservabilityColorConfig =
   {
     dragSourceBorderColorHex: "#f0abfc",
@@ -1130,34 +1125,6 @@ const DROP_EDGE_ZONE_PAINT_ORDER: ReadonlyArray<TilingEdgeZone> = [
   "top",
   "bottom",
 ];
-
-function readSplitPathToLeaf(
-  node: TilingLayoutNode,
-  leafId: string,
-  currentPath: ReadonlyArray<TilingSplitPathEntry> = [],
-): ReadonlyArray<TilingSplitPathEntry> | null {
-  if (node.kind === "leaf") {
-    return node.id === leafId ? currentPath : null;
-  }
-
-  if (node.kind === "group") {
-    // A group is a terminal slot keyed by its active member — the split path ends
-    // here (a group has no internal split axis); inactive members are not rendered.
-    return node.activeMemberId === leafId ? currentPath : null;
-  }
-
-  const nextPath: ReadonlyArray<TilingSplitPathEntry> = [
-    ...currentPath,
-    {
-      splitId: node.id,
-      axis: node.axis,
-    },
-  ];
-  return (
-    readSplitPathToLeaf(node.first, leafId, nextPath) ??
-    readSplitPathToLeaf(node.second, leafId, nextPath)
-  );
-}
 
 export function resolveLeafDropPreview(
   leafId: string,

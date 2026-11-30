@@ -16,7 +16,6 @@ import {
 import {
   breakingChangeGroups,
   CHANGELOG_RELEASES,
-  changelogInlinesText,
   latestPublishedRelease,
   LIBRARY_NPM_URL,
   LIBRARY_PACKAGE_NAME,

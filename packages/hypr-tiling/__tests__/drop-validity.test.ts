@@ -24,8 +24,6 @@ function vsplit(ratio: number, first: TilingLayoutNode, second: TilingLayoutNode
 }
 
 const CONFIG: TilingLayoutConfig = { gapPx: 8, minPaneSizePx: 40, handleSizePx: 4 };
-const VIEWPORT_WIDTH: number = 1000;
-const VIEWPORT_HEIGHT: number = 800;
 
 describe("collectStaticGatedLeafIds — per-subtree drag gate", (): void => {
   it("gates nothing in an all-flexible tree", (): void => {

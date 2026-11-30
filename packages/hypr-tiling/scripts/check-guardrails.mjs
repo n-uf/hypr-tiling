@@ -22,7 +22,7 @@
 // `pnpm --filter @n-uf/hypr-tiling check:guardrails` (CI runs it after build so
 // the dist assertion has an artifact to inspect).
 
-import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, relative } from "node:path";
 import { Script } from "node:vm";

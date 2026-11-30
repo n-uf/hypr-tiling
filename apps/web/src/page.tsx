@@ -5,7 +5,6 @@ import {
   WORKSPACE_KEY_BINDINGS,
   queryTilingLayout,
   resetWorkspaceLayout,
-  switchWorkspace,
   useTilingWorkspaceSetController,
   useTilingWorkspaceTabs,
   workspaceSetEquals,
