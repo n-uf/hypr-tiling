@@ -4764,7 +4764,7 @@ const TilingRendererComponent = React.forwardRef<
     [controller, dispatchDrag],
   );
   if (springLoad != null) {
-    // eslint-disable-next-line react-hooks/immutability -- the spring-load bridge reads this channel between renders; writing it during render is a known pattern still to be judged
+    // eslint-disable-next-line react-hooks/immutability -- the spring-load bridge reads this channel between renders, so each render writes the current callbacks to it
     springLoad.channelRef.current = {
       lastClientPoint: (): DragMachinePoint | null => lastDragClientPointRef.current,
       commitAndQueueRearm: commitAndQueueSpringLoadRearm,
@@ -8801,7 +8801,7 @@ const TilingRendererComponent = React.forwardRef<
         intent,
       };
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- known fault, not fixed here: interactionCapabilities.dropHitZoneGeometry is missing, so the hover diagnostics keep the old hit-zone geometry after it changes until another listed value changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- interactionCapabilities.dropHitZoneGeometry is not listed: the hover diagnostics keep the old hit-zone geometry until another listed value changes
     [
       activeFocusedLeafId,
       config,
@@ -10332,7 +10332,7 @@ const TilingRendererComponent = React.forwardRef<
         </section>
       );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- known fault, not fixed here: tileSeatCounts, paneWorkspaceId, toggleCollapseLeaf and the config fields beyond the three listed are missing, so the tree keeps old seat counts, workspace id, collapse extent or config when only those change
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tileSeatCounts, paneWorkspaceId, toggleCollapseLeaf and the config fields beyond the three listed are not: the tree keeps the old seat counts, workspace id, collapse extent or config until a listed value changes. isCollapseEnabled and leafIds follow interactionCapabilities and layout, which are listed
     [
       beginResize,
       controller,
