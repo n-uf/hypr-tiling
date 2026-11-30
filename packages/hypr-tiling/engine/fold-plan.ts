@@ -1,3 +1,4 @@
+import { pushFocusHistory, type FocusHistory } from "./focus-history";
 import { collectMasterSlots, resolveLayoutGeometry, type TilingLayoutGeometry, type TilingRect, type TilingSplitGeometry } from "./leaf-geometry";
 import { isStaticAlongSplitAxis, splitAxisDimension } from "./pane-sizing";
 import {
@@ -461,6 +462,25 @@ export function resolveFoldPlan(
     return { leaves: base.leaves, splits: base.splits, folds, fittedRatios, leafFolds, foldedLeafIds };
   }
   return { leaves, splits, folds, fittedRatios, leafFolds, foldedLeafIds };
+}
+
+/**
+ * The plan once `fold` has turned: the plan focusing `fold.targetLeafId` (what a tap on its spine or a swipe does),
+ * with the focus history the way that focus leaves it (`pushFocusHistory`). The renderer draws a fold's folded side
+ * from it, so the pane coming in is already laid out as it will be open: its width, the folds inside it, a rail it no
+ * longer joins. `null` when the fold has no pane to open.
+ */
+export function previewFoldFlip(
+  layout: TilingLayoutNode,
+  container: TilingRect,
+  config: TilingLayoutConfig,
+  fold: TilingFold,
+  history: FocusHistory,
+): TilingFoldPlan | null {
+  const target: string | null = fold.targetLeafId;
+  if (target == null) return null;
+  const recent: ReadonlyArray<string> = [...pushFocusHistory(history, target).entries].reverse();
+  return resolveFoldPlan(layout, container, config, target, recent);
 }
 
 /**

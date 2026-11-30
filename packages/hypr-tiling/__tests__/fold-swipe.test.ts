@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { foldFlipToken, foldSwipeFollowPx } from "../engine/fold-swipe";
+import { foldFlipToken, foldStripEndPx, foldStripOffsets, foldSwipeFollowPx } from "../engine/fold-swipe";
 import { TILING_SWIPE_DEFAULTS } from "../engine/swipe-config";
 import { seeded } from "./golden/cases";
 
@@ -72,5 +72,41 @@ describe("foldSwipeFollowPx", () => {
         last = drawn;
       }
     }
+  });
+
+  it("property: with a cap (the turn's end), the follow never passes it and never turns back", () => {
+    const r = seeded(58_300);
+    for (let i = 0; i < 200; i += 1) {
+      const extent: number = 120 + r() * 1200;
+      const cap: number = extent * (0.6 + r() * 0.4);
+      const fraction: number = 0.05 + r() * 0.9;
+      const direction: 1 | -1 = r() < 0.5 ? 1 : -1;
+      let last: number = 0;
+      for (let travel = 0; travel <= extent * 3; travel += 9) {
+        const drawn: number = -direction * foldSwipeFollowPx(direction * travel, extent, direction, fraction, cap);
+        expect(drawn).toBeGreaterThanOrEqual(last);
+        expect(drawn).toBeLessThanOrEqual(cap + 1e-9);
+        if (travel <= Math.min(cap, extent * fraction)) expect(drawn).toBeCloseTo(travel, 9);
+        last = drawn;
+      }
+    }
+  });
+});
+
+describe("the fold strip", () => {
+  it("property: the incoming pane keeps its distance from the outgoing one at every offset, and lands at the end", () => {
+    const r = seeded(58_400);
+    for (let i = 0; i < 500; i += 1) {
+      const sign: 1 | -1 = r() < 0.5 ? 1 : -1;
+      const incoming: number = 100 + r() * 900;
+      const d: number = (r() * 2 - 1) * incoming;
+      const strip = foldStripOffsets(d, sign, incoming);
+      expect(strip.outgoingPx).toBe(d);
+      expect(strip.incomingPx - strip.outgoingPx).toBeCloseTo(sign * incoming, 9);
+    }
+    expect(foldStripOffsets(foldStripEndPx(1, 319), 1, 319).incomingPx).toBe(0);
+    expect(foldStripOffsets(foldStripEndPx(-1, 319), -1, 319).incomingPx).toBe(0);
+    // A tap's turn starts from d = 0: the incoming pane one pane-length past its place, on the side it comes from.
+    expect(foldStripOffsets(0, 1, 319)).toEqual({ outgoingPx: 0, incomingPx: 319 });
   });
 });
