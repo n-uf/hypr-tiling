@@ -11,11 +11,19 @@
  */
 
 import * as React from "react";
+import { settleValue, SETTLE_TEMPO, type MotionValue, type Settle } from "@n-uf/motion";
 
+import {
+  swipeBetweenFrame,
+  type ResolvedTilingSwipeCues,
+  type TilingSwipeBetweenFrame,
+  type TilingSwipeCuesBetween,
+} from "../engine/swipe-cues";
 import {
   captureViewClone,
   WORKSPACE_TRANSITION_LAYER_ATTR,
 } from "./dom-view-capture";
+import { leafMotionFrameLoop } from "./leaf-motion-dom";
 import { resolveWorkspaceTransition, useTilingTheme } from "./theme";
 import {
   DEFAULT_WORKSPACE_TRANSITION_DURATION_MS,
@@ -60,6 +68,25 @@ export interface UseWorkspaceTransitionOptions {
    * `matchMedia("(prefers-reduced-motion: reduce)")`.
    */
   readonly reducedMotion?: boolean;
+  /** The swipe cues to draw (`interaction.workspaces.switch.cues`). Default: none drawn but the band. */
+  readonly cues?: ResolvedTilingSwipeCues;
+  /** The words a `"wall"` shows at each end (the host's). */
+  readonly endLabels?: { readonly first: string | null; readonly last: string | null };
+  /** Every change of the unit progress, including the settle's (a swipe's position follows it). */
+  readonly onProgress?: (unitProgress: number) => void;
+}
+
+/**
+ * What the incoming slot shows while a swipe is held: the workspace's name and its panes' titles, drawn from the set,
+ * mounting no pane. A peek runs nothing.
+ */
+export interface TilingWorkspaceTransitionCard {
+  /** The workspace's name. */
+  readonly name: string;
+  /** Its panes' titles, the first few. */
+  readonly titles: ReadonlyArray<string>;
+  /** How many more panes it has than `titles` lists. */
+  readonly more: number;
 }
 
 /** Imperative handle returned by {@link useWorkspaceTransition}. */
@@ -67,12 +94,22 @@ export interface UseWorkspaceTransitionResult {
   /**
    * Capture the current viewport (outgoing) and arm the stage. Call
    * **before** the live tree switches to the incoming workspace. A second
-   * `begin` mid-flight replaces the clone with a fresh capture.
+   * `begin` mid-flight replaces the clone with a fresh capture. A swipe's
+   * `begin` passes `card`: the incoming slot shows it, the live tree hidden,
+   * until the commit hands over.
    */
   readonly begin: (input: {
     direction: TilingWorkspaceTransitionDirection;
     mode?: TilingWorkspaceTransitionMode;
+    card?: TilingWorkspaceTransitionCard;
   }) => void;
+  /**
+   * A finger held past the first or last workspace: draw the live tree `offsetPx` along x (the band) and the end cue
+   * in the space it uncovers. No-op with no stage to draw (`"none"`, reduced motion).
+   */
+  readonly pull?: (offsetPx: number, pastEnd: "first" | "last") => void;
+  /** The finger let go past an end: spring the band back, then clear it. */
+  readonly releasePull?: () => void;
   /**
    * Scrub with swipe progress (`−1..1`). No timer while progress is
    * being fed. No-op until `begin`.
@@ -97,6 +134,14 @@ export interface UseWorkspaceTransitionResult {
   readonly outgoingStyle: React.CSSProperties;
   /** Style for the live incoming wrapper (transform + opacity). */
   readonly incomingStyle: React.CSSProperties;
+  /** The card the incoming slot shows while a swipe is held, `null` when none. */
+  readonly card?: TilingWorkspaceTransitionCard | null;
+  /** The card's opacity: 1 while held, fading over the settle once the commit has handed the slot to the live tree. */
+  readonly cardOpacity?: number;
+  /** The live tree is hidden behind the card (held, before the commit). */
+  readonly treeHidden?: boolean;
+  /** The band in progress (a finger past an end, or springing back), `null` when none. */
+  readonly pulled?: { readonly offsetPx: number; readonly pastEnd: "first" | "last" } | null;
 }
 
 /**
@@ -127,6 +172,12 @@ export interface WorkspaceTransitionStageProps {
   readonly reducedMotion?: boolean;
   /** Optional class on the stage root. */
   readonly className?: string;
+  /** The swipe cues to draw (`interaction.workspaces.switch.cues`). */
+  readonly cues?: ResolvedTilingSwipeCues;
+  /** The words a `"wall"` shows at each end (the host's). */
+  readonly endLabels?: { readonly first: string | null; readonly last: string | null };
+  /** Every change of the unit progress, the settle's included. */
+  readonly onProgress?: (unitProgress: number) => void;
 }
 
 function layerToStyle(
@@ -257,6 +308,20 @@ export function useWorkspaceTransition(
   const durationMsRef = React.useRef<number>(durationMs);
   durationMsRef.current = durationMs;
   const rafRef = React.useRef<number | null>(null);
+  const onProgressRef = React.useRef(options.onProgress);
+  onProgressRef.current = options.onProgress;
+
+  // A swipe's stage: the card in the incoming slot, and the commit's hand-over (the unit progress it happened at).
+  const [card, setCard] = React.useState<TilingWorkspaceTransitionCard | null>(null);
+  const [handoverAt, setHandoverAt] = React.useState<number | null>(null);
+  // The band: a finger past an end, or the spring taking it back.
+  const [pulled, setPulled] = React.useState<{ offsetPx: number; pastEnd: "first" | "last" } | null>(null);
+  const pulledRef = React.useRef<{ offsetPx: number; pastEnd: "first" | "last" } | null>(null);
+  const bandSpringRef = React.useRef<{ readonly dispose: () => void } | null>(null);
+
+  const report = React.useCallback((unit: number): void => {
+    onProgressRef.current?.(unit);
+  }, []);
 
   const cancelRaf = React.useCallback((): void => {
     if (rafRef.current != null) {
@@ -283,6 +348,8 @@ export function useWorkspaceTransition(
       setActiveMode("none");
       setDirection(null);
       setUnitProgress(0);
+      setCard(null);
+      setHandoverAt(null);
       onSettledRef.current?.(kind);
     },
     [cancelRaf, releaseClone],
@@ -292,9 +359,12 @@ export function useWorkspaceTransition(
     (input: {
       direction: TilingWorkspaceTransitionDirection;
       mode?: TilingWorkspaceTransitionMode;
+      card?: TilingWorkspaceTransitionCard;
     }): void => {
       cancelRaf();
       releaseClone();
+      setCard(null);
+      setHandoverAt(null);
       const requested: TilingWorkspaceTransitionMode =
         input.mode ?? requestedModeRef.current;
       const viewport: HTMLElement | null = viewportRef.current;
@@ -343,6 +413,8 @@ export function useWorkspaceTransition(
       setActiveMode(resolved);
       setDirection(input.direction);
       setUnitProgress(0);
+      // The incoming slot shows the card, not the live tree (still the outgoing workspace until the commit).
+      setCard(input.card ?? null);
     },
     [cancelRaf, releaseClone, viewportRef],
   );
@@ -362,7 +434,8 @@ export function useWorkspaceTransition(
     phaseRef.current = "scrubbing";
     setUnitProgress(unit);
     setPhase("scrubbing");
-  }, [cancelRaf]);
+    report(unit);
+  }, [cancelRaf, report]);
 
   const finish = React.useCallback(
     (kind: WorkspaceTransitionSettleKind): void => {
@@ -380,14 +453,19 @@ export function useWorkspaceTransition(
       const from: number = unitProgressRef.current;
       const duration: number = durationMsRef.current;
       cancelRaf();
+      // The commit has put the incoming tree in the DOM: it shows under the card, which fades over the settle.
+      if (kind === "commit") setHandoverAt(from);
       if (duration <= 0 || from === target) {
         unitProgressRef.current = target;
         setUnitProgress(target);
+        report(target);
         settle(kind);
         return;
       }
       phaseRef.current = "settling";
       setPhase("settling");
+      // A swipe settles on the stage's own timed curve (the theme's `durationMs`), from where the finger left it; the
+      // cues, the card's fade and the swipe's position all follow its unit progress.
       const startedAt: number = performance.now();
       const tick = (now: number): void => {
         const t: number = Math.min(1, (now - startedAt) / duration);
@@ -395,6 +473,7 @@ export function useWorkspaceTransition(
         const next: number = from + (target - from) * eased;
         unitProgressRef.current = next;
         setUnitProgress(next);
+        report(next);
         if (t >= 1) {
           rafRef.current = null;
           settle(kind);
@@ -404,18 +483,74 @@ export function useWorkspaceTransition(
       };
       rafRef.current = requestAnimationFrame(tick);
     },
-    [cancelRaf, settle],
+    [cancelRaf, settle, report],
   );
+
+  const stopBandSpring = React.useCallback((): void => {
+    bandSpringRef.current?.dispose();
+    bandSpringRef.current = null;
+  }, []);
+
+  const pull = React.useCallback(
+    (offsetPx: number, pastEnd: "first" | "last"): void => {
+      if (requestedModeRef.current === "none" || reducedMotionRef.current || !Number.isFinite(offsetPx)) {
+        return;
+      }
+      stopBandSpring();
+      const next = { offsetPx, pastEnd };
+      pulledRef.current = next;
+      setPulled(next);
+    },
+    [stopBandSpring],
+  );
+
+  const releasePull = React.useCallback((): void => {
+    const from = pulledRef.current;
+    if (from == null || bandSpringRef.current != null) {
+      return;
+    }
+    // The band springs back with the stage's own settle.
+    const value: MotionValue<number, Settle<number>> = settleValue(leafMotionFrameLoop(), from.offsetPx, {
+      omega: SETTLE_TEMPO.default,
+      restDelta: BAND_REST_DELTA_PX,
+      reducedMotion: (): boolean => reducedMotionRef.current,
+    });
+    const stopDraw: () => void = value.subscribe((offsetPx: number): void => {
+      const next = { offsetPx, pastEnd: from.pastEnd };
+      pulledRef.current = next;
+      setPulled(next);
+    });
+    const stopRest: () => void = value.onSettle((): void => {
+      stopBandSpring();
+      pulledRef.current = null;
+      setPulled(null);
+    });
+    bandSpringRef.current = {
+      dispose: (): void => {
+        stopDraw();
+        stopRest();
+        value.dispose();
+      },
+    };
+    value.set(0);
+  }, [stopBandSpring]);
 
   React.useEffect((): (() => void) => {
     return (): void => {
       cancelRaf();
+      stopBandSpring();
       disposeClone(outgoingNodeRef.current);
       outgoingNodeRef.current = null;
     };
-  }, [cancelRaf]);
+  }, [cancelRaf, stopBandSpring]);
 
-  const painted = stylesFor(unitProgress, direction, activeMode);
+  const between: TilingSwipeCuesBetween | null = options.cues?.between ?? null;
+  const painted =
+    between != null && card != null && direction != null && activeMode === "slide"
+      ? slideStylesWithCues(unitProgress, direction, swipeBetweenFrame(unitProgress, between, activeMode))
+      : stylesFor(unitProgress, direction, activeMode);
+  const cardOpacity: number =
+    handoverAt == null ? 1 : handoverAt >= 1 ? 0 : Math.max(0, Math.min(1, (1 - unitProgress) / (1 - handoverAt)));
 
   return {
     begin,
@@ -428,6 +563,45 @@ export function useWorkspaceTransition(
     outgoingNode,
     outgoingStyle: painted.outgoing,
     incomingStyle: painted.incoming,
+    card,
+    cardOpacity,
+    treeHidden: card != null && handoverAt == null,
+    pulled,
+    pull,
+    releasePull,
+  };
+}
+
+/** The band's rest (px). */
+const BAND_REST_DELTA_PX: number = 0.5;
+
+/**
+ * The slide with the `between` cue: the two layers a gap apart (`gapPx`), both scaled by `scale` (`cards`), so the
+ * outgoing page leaves by one page plus the gap and the incoming one arrives from one page plus the gap away.
+ */
+function slideStylesWithCues(
+  unit: number,
+  direction: TilingWorkspaceTransitionDirection,
+  frame: TilingSwipeBetweenFrame,
+): { outgoing: React.CSSProperties; incoming: React.CSSProperties } {
+  const sign: number = direction === "next" ? 1 : -1;
+  const u: number = Math.min(1, Math.max(0, unit));
+  const scale: string = frame.scale === 1 ? "" : ` scale(${frame.scale})`;
+  const frameStyle: React.CSSProperties =
+    frame.frameOpacity > 0
+      ? { outline: `1.5px solid rgb(127 127 127 / ${frame.frameOpacity})`, outlineOffset: "-1px", borderRadius: 14 }
+      : {};
+  return {
+    outgoing: {
+      transform: `translateX(calc(${-sign * u * 100}% + ${-sign * u * frame.gapPx}px))${scale}`,
+      opacity: 1,
+      ...frameStyle,
+    },
+    incoming: {
+      transform: `translateX(calc(${sign * (1 - u) * 100}% + ${sign * (1 - u) * frame.gapPx}px))${scale}`,
+      opacity: 1,
+      ...frameStyle,
+    },
   };
 }
 
@@ -472,11 +646,15 @@ export const WorkspaceTransitionStage = React.forwardRef<
     easing: props.easing,
     onSettled: props.onSettled,
     reducedMotion: props.reducedMotion,
+    cues: props.cues,
+    endLabels: props.endLabels,
+    onProgress: props.onProgress,
   });
 
   React.useImperativeHandle(ref, (): UseWorkspaceTransitionResult => transition, [
     transition,
   ]);
+  const theme = useTilingTheme();
 
   const progress: number | null | undefined = props.progress;
   const scrub: UseWorkspaceTransitionResult["scrub"] = transition.scrub;
@@ -504,10 +682,22 @@ export const WorkspaceTransitionStage = React.forwardRef<
   }, [outgoingNode]);
 
   const showOverlay: boolean = outgoingNode != null;
+  const pulled = transition.pulled ?? null;
   const motionStyle: React.CSSProperties | undefined =
-    transition.phase === "idle"
+    transition.phase === "idle" && pulled == null
       ? undefined
       : { willChange: "transform, opacity" };
+  const card: TilingWorkspaceTransitionCard | null = transition.card ?? null;
+  const cues: ResolvedTilingSwipeCues | undefined = props.cues;
+  const between =
+    card != null && cues != null && transition.direction != null
+      ? swipeBetweenFrame(transition.unitProgress, cues.between, transition.activeMode)
+      : null;
+  // With `label` the gap's chip carries the name; the card's header then leaves it out (the name shows once).
+  const chipName: boolean = between != null && cues?.between === "label" && between.gapPx > 0;
+  // The band moves the live tree; nothing else is in flight while it does.
+  const pulledStyle: React.CSSProperties | null =
+    pulled != null && transition.phase === "idle" ? { transform: `translateX(${pulled.offsetPx}px)` } : null;
 
   return (
     <div
@@ -520,11 +710,33 @@ export const WorkspaceTransitionStage = React.forwardRef<
         style={{
           ...INCOMING_BASE_STYLE,
           ...transition.incomingStyle,
+          ...pulledStyle,
           ...motionStyle,
+          // Held, before the commit: the live tree is still the outgoing workspace. The card stands in for it.
+          ...(transition.treeHidden === true ? { visibility: "hidden" } : null),
         }}
       >
         {props.children}
+        {card != null ? (
+          <WorkspaceCard card={card} showName={!chipName} opacity={transition.cardOpacity ?? 1} theme={theme} />
+        ) : null}
       </div>
+      {chipName && card != null && between != null && transition.direction != null ? (
+        <BetweenLabel
+          name={card.name}
+          direction={transition.direction}
+          unitProgress={transition.unitProgress}
+          gapPx={between.gapPx}
+          opacity={between.labelOpacity}
+        />
+      ) : null}
+      {pulled != null && cues != null && cues.ends !== "band" && pulled.offsetPx !== 0 ? (
+        <EndArea
+          pastEnd={pulled.pastEnd}
+          widthPx={Math.abs(pulled.offsetPx)}
+          label={cues.ends === "wall" ? (props.endLabels?.[pulled.pastEnd] ?? null) : null}
+        />
+      ) : null}
       {showOverlay ? (
         <div
           ref={overlayRef}
@@ -542,3 +754,153 @@ export const WorkspaceTransitionStage = React.forwardRef<
     </div>
   );
 });
+
+/** The attribute on the incoming slot's card (what a held swipe shows instead of the workspace's panes). */
+export const WORKSPACE_TRANSITION_CARD_ATTR = "data-hpt-workspace-card" as const;
+
+/**
+ * The incoming slot's card: the workspace's name and its panes' titles, drawn from the set. It mounts no pane, takes
+ * no input and is hidden from assistive tech (the tabs say where the swipe leads). It moves with the incoming layer.
+ */
+function WorkspaceCard(props: {
+  readonly card: TilingWorkspaceTransitionCard;
+  readonly showName: boolean;
+  readonly opacity: number;
+  readonly theme: ReturnType<typeof useTilingTheme>;
+}): React.ReactElement {
+  const { card, theme } = props;
+  return (
+    <div
+      {...{ [WORKSPACE_TRANSITION_CARD_ATTR]: "" }}
+      aria-hidden="true"
+      inert
+      className={theme.paneShell.surface}
+      style={{
+        position: "absolute",
+        inset: 0,
+        zIndex: 2,
+        visibility: "visible",
+        opacity: props.opacity,
+        pointerEvents: "none",
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        padding: 16,
+        boxSizing: "border-box",
+        overflow: "hidden",
+      }}
+    >
+      {props.showName ? <div className={theme.paneHeader.titleText}>{card.name}</div> : null}
+      {card.titles.map((title: string, index: number) => (
+        <div key={index} className={theme.paneHeader.titleText} style={{ opacity: 0.7 }}>
+          {title}
+        </div>
+      ))}
+      {card.more > 0 ? (
+        <div className={theme.paneHeader.titleText} style={{ opacity: 0.5 }}>
+          +{card.more}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The attribute on the gap's label (`between: "label"`). */
+export const WORKSPACE_TRANSITION_LABEL_ATTR = "data-hpt-workspace-between" as const;
+
+/** The incoming workspace's name in the gap between the two pages (`between: "label"`), faded by the crossing. */
+function BetweenLabel(props: {
+  readonly name: string;
+  readonly direction: TilingWorkspaceTransitionDirection;
+  readonly unitProgress: number;
+  readonly gapPx: number;
+  readonly opacity: number;
+}): React.ReactElement {
+  const u: number = Math.min(1, Math.max(0, props.unitProgress));
+  // The gap runs beside the outgoing page's leading edge: its right edge going next, its left edge going back.
+  const left: string =
+    props.direction === "next"
+      ? `calc(${(1 - u) * 100}% - ${u * props.gapPx}px)`
+      : `calc(${u * 100}% + ${u * props.gapPx - props.gapPx}px)`;
+  return (
+    <div
+      {...{ [WORKSPACE_TRANSITION_LABEL_ATTR]: "" }}
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        top: 0,
+        bottom: 0,
+        left,
+        width: props.gapPx,
+        zIndex: 3,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        pointerEvents: "none",
+        opacity: props.opacity,
+      }}
+    >
+      <span
+        style={{
+          writingMode: "vertical-rl",
+          transform: "rotate(180deg)",
+          whiteSpace: "nowrap",
+          fontSize: 12,
+          padding: "8px 2px",
+          borderRadius: 999,
+          border: "1px solid currentColor",
+          opacity: 0.8,
+        }}
+      >
+        {props.name}
+      </span>
+    </div>
+  );
+}
+
+/** The attribute on the end cue's area (`ends: "hatch"` / `"wall"`). */
+export const WORKSPACE_TRANSITION_END_ATTR = "data-hpt-workspace-end" as const;
+
+/** The space a band uncovers past the first or last workspace: hatched, with the host's word for that end (`wall`). */
+function EndArea(props: {
+  readonly pastEnd: "first" | "last";
+  readonly widthPx: number;
+  readonly label: string | null;
+}): React.ReactElement {
+  return (
+    <div
+      {...{ [WORKSPACE_TRANSITION_END_ATTR]: props.pastEnd }}
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        top: 0,
+        bottom: 0,
+        ...(props.pastEnd === "first" ? { left: 0 } : { right: 0 }),
+        width: props.widthPx,
+        zIndex: 3,
+        pointerEvents: "none",
+        overflow: "hidden",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundImage: "repeating-linear-gradient(135deg, transparent 0 9px, rgb(127 127 127 / 0.25) 9px 12px)",
+      }}
+    >
+      {props.label != null ? (
+        <span
+          style={{
+            writingMode: "vertical-rl",
+            transform: "rotate(180deg)",
+            whiteSpace: "nowrap",
+            fontSize: 12,
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+            opacity: 0.7,
+          }}
+        >
+          {props.label}
+        </span>
+      ) : null}
+    </div>
+  );
+}

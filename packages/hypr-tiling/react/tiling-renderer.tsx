@@ -226,6 +226,7 @@ import {
   setSplitLayoutMode,
   setSplitMasterCount,
   setSplitMasterOrientation,
+  tileOrderByLeafId,
   toggleSplitAxis,
   ungroupNode,
   updateSplitRatio,
@@ -360,9 +361,12 @@ import { TilingPaneTitleBarContent } from "./tiling-pane-primitives";
 import {
   useWorkspaceSwipeDriver,
   useWorkspaceSwipeStore,
+  workspaceSwipeOffsetPx,
   type TilingSwipeOutcome as TilingWorkspaceSwipeOutcome,
   type TilingWorkspaceSwipeStore,
 } from "./use-workspace-swipe";
+import type { PagedSwipeState } from "@n-uf/motion/gestures";
+import type { TilingWorkspaceSwipeSnapshot } from "../engine/swipe-config";
 import { fadeOutClaimedLayer } from "./claim-fade";
 import {
   clientToViewportLength,
@@ -374,9 +378,12 @@ import {
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 import {
   WorkspaceTransitionStage,
+  type TilingWorkspaceTransitionCard,
   type UseWorkspaceTransitionResult,
   type WorkspaceTransitionSettleKind,
 } from "./workspace-transition";
+import type { ResolvedTilingSwipeCues } from "../engine/swipe-cues";
+import { swipePastEnd } from "../engine/swipe-cues";
 
 /** Same external target (kind / targetId / workspaceId) — the point may differ. */
 function isSameExternalDragTarget(
@@ -979,6 +986,23 @@ function resolveTile(
     return tiles.find((tile: TilingTile): boolean => tile.id === tileId);
   }
   return tiles.get(tileId);
+}
+
+/** How many pane titles a workspace's card lists before "+N". */
+const WORKSPACE_CARD_TITLES: number = 4;
+
+/** A workspace's card for the incoming slot: its name and its panes' titles, from the set (nothing is mounted). */
+function workspaceCardOf(
+  workspace: TilingWorkspace,
+  tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>,
+): TilingWorkspaceTransitionCard {
+  const tileIds: ReadonlyArray<string> = workspace.layout == null ? [] : tileOrderByLeafId(workspace.layout);
+  const titles: string[] = tileIds.map((tileId: string): string => resolveTile(tiles, tileId)?.title || tileId);
+  return {
+    name: workspace.name,
+    titles: titles.slice(0, WORKSPACE_CARD_TITLES),
+    more: Math.max(0, titles.length - WORKSPACE_CARD_TITLES),
+  };
 }
 
 // Per-accent class strings, the closed `TilingThemeId` registry, and the
@@ -4070,6 +4094,12 @@ interface TilingWorkspaceTransitionBridge {
    * wrapper releases a held swipe settle (`SETTLE_DONE`) on it.
    */
   readonly onSettled: (kind: WorkspaceTransitionSettleKind) => void;
+  /** The swipe cues the stage draws (`interaction.workspaces.switch.cues`). */
+  readonly cues?: ResolvedTilingSwipeCues;
+  /** The wall's words (the host's). */
+  readonly endLabels?: { readonly first: string | null; readonly last: string | null };
+  /** The stage's unit progress, its settle's included (a swipe's position follows it). */
+  readonly onProgress?: (unitProgress: number) => void;
 }
 
 type TilingSingleLayoutRendererProps = TilingRendererProps &
@@ -10812,6 +10842,9 @@ const TilingRendererComponent = React.forwardRef<
               viewportRef={viewportRef}
               mode={workspaceTransition.mode}
               onSettled={workspaceTransition.onSettled}
+              cues={workspaceTransition.cues}
+              endLabels={workspaceTransition.endLabels}
+              onProgress={workspaceTransition.onProgress}
             >
               {treeElement}
             </WorkspaceTransitionStage>
@@ -11245,8 +11278,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     swipeSettleHoldRef.current = null;
     done();
   }, []);
+  const tilesRef = React.useRef(rest.tiles);
+  tilesRef.current = rest.tiles;
   const beginSwitchTransition = React.useCallback(
-    (to: string, direction: TilingWorkspaceTransitionDirection): void => {
+    (to: string, direction: TilingWorkspaceTransitionDirection, swipe: boolean = false): void => {
       const stage: UseWorkspaceTransitionResult | null = transitionStageRef.current;
       if (stage == null || transitionArmedForRef.current === to) {
         return;
@@ -11255,7 +11290,17 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       // settle: a swipe settle held on that clone would never be released.
       releaseSwipeSettleHold();
       transitionArmedForRef.current = to;
-      stage.begin({ direction });
+      // A swipe held towards a workspace shows its card in the incoming slot:
+      // the live tree is still the workspace being left, and a peek mounts no
+      // pane of the one ahead.
+      const target: TilingWorkspace | undefined = swipe
+        ? workspacesRef.current.workspaces.find((workspace: TilingWorkspace): boolean => workspace.id === to)
+        : undefined;
+      stage.begin(
+        target == null
+          ? { direction }
+          : { direction, card: workspaceCardOf(target, tilesRef.current) },
+      );
     },
     [releaseSwipeSettleHold],
   );
@@ -11291,6 +11336,14 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   React.useEffect((): void => {
     emittedSwitchToRef.current = null;
   }, [activeId, workspaces]);
+  // The stage's progress, its settle's included: a swipe's position follows it
+  // through the commit (set below, once the swipe store is known).
+  const stageProgressRef = React.useRef<((unitProgress: number) => void) | null>(null);
+  const handleStageProgress = React.useCallback((unitProgress: number): void => {
+    stageProgressRef.current?.(unitProgress);
+  }, []);
+  const switchCues: ResolvedTilingSwipeCues | undefined = interactionCapabilities.workspaces.switch.cues;
+  const switchEndLabels = interactionCapabilities.workspaces.switch.endLabels;
   const workspaceTransition: TilingWorkspaceTransitionBridge | undefined = React.useMemo(
     (): TilingWorkspaceTransitionBridge | undefined =>
       transitionMode === "none"
@@ -11299,8 +11352,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
             mode: transitionMode,
             stageRef: transitionStageRef,
             onSettled: handleTransitionSettled,
+            cues: switchCues,
+            endLabels: switchEndLabels,
+            onProgress: handleStageProgress,
           },
-    [transitionMode, handleTransitionSettled],
+    [transitionMode, handleTransitionSettled, switchCues, switchEndLabels, handleStageProgress],
   );
   /**
    * The driver's `settleGate`. Immediate when nothing animates this swipe
@@ -11637,6 +11693,41 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     },
     [applyWorkspaceCommand],
   );
+  // A finger held past the first or last workspace: the stage draws the band
+  // (`rubberBand`, the same offset a `draw` host gets) and the end cue, and
+  // springs it back when the finger leaves that state. Per sample, without a
+  // snapshot (the snapshot changes only when `pastEnd` does).
+  const pullingRef = React.useRef<boolean>(false);
+  const drawSwipeBand = React.useCallback((state: PagedSwipeState, sizePx: number): void => {
+    const stage: UseWorkspaceTransitionResult | null = transitionStageRef.current;
+    const pastEnd: "first" | "last" | null = swipePastEnd(state);
+    if (pastEnd != null && stage?.pull != null) {
+      pullingRef.current = true;
+      stage.pull(workspaceSwipeOffsetPx(state, sizePx), pastEnd);
+      return;
+    }
+    if (pullingRef.current) {
+      pullingRef.current = false;
+      stage?.releasePull?.();
+    }
+  }, []);
+  // Through the commit and the settle the position follows the stage's own
+  // settle: the index the swipe started at plus how far the stage has gone.
+  const settleFrameRef = React.useRef<{ readonly start: number; readonly sign: number } | null>(null);
+  stageProgressRef.current = (unitProgress: number): void => {
+    const snapshot: TilingWorkspaceSwipeSnapshot = swipeStore.getSnapshot();
+    if (snapshot.phase !== "settling" || snapshot.target == null || snapshot.position == null) {
+      settleFrameRef.current = null;
+      return;
+    }
+    const sign: number = snapshot.target === "next" ? 1 : -1;
+    const frame = settleFrameRef.current ?? { start: snapshot.position - snapshot.progress, sign };
+    settleFrameRef.current = frame;
+    const position: number = frame.start + frame.sign * unitProgress;
+    if (position !== snapshot.position) {
+      swipeStore.publish({ ...snapshot, position });
+    }
+  };
   useWorkspaceSwipeDriver({
     store: swipeStore,
     element: swipeHostElement,
@@ -11648,6 +11739,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     dragActive: dragGestureActive,
     dispatch: dispatchSwipeCommand,
     settleGate: gateSwipeSettle,
+    activeIndex: Math.max(0, activeIndex),
+    onFrame: drawSwipeBand,
   });
   // N2 × N1: while a swipe TRACKS, the stage follows the finger. `begin` at
   // the first tracking sample (the outgoing tree is still live; idempotent
@@ -11677,7 +11770,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         if (to == null) {
           return;
         }
-        beginSwitchTransition(to, snapshot.target);
+        beginSwitchTransition(to, snapshot.target, true);
         transitionStageRef.current?.scrub(snapshot.progress);
         return;
       }
