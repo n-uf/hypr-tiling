@@ -305,6 +305,9 @@ export interface UseWorkspaceSwipeDriverParams {
   scheduler?: SchedulerPort;
   /** The active workspace's index (for the snapshot's `position`). */
   activeIndex?: number;
+  /** How many workspaces there are, and whether the swipe wraps (the position is then a point on the circle). */
+  count?: number;
+  wrap?: boolean;
   /** Every machine state with the element's width, before it is published (the stage draws the band from it). */
   onFrame?: (state: PagedSwipeState, sizePx: number) => void;
 }
@@ -354,8 +357,17 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
   const onState = React.useCallback(
     (state: PagedSwipeState, sizePx: number): void => {
       latest.current.onFrame?.(state, sizePx);
-      const facts = factsRef.current(state, latest.current.activeIndex ?? 0, Number.POSITIVE_INFINITY, false);
-      snapshotRef.current = workspaceSwipeSnapshotOf(state, snapshotRef.current, facts);
+      const { activeIndex = 0, count, wrap = false } = latest.current;
+      const total: number = count ?? Number.POSITIVE_INFINITY;
+      const facts = factsRef.current(state, activeIndex, total, wrap && total > 1);
+      // The stage publishes the position while it settles (it follows its own settle): a state arriving meanwhile (a
+      // trackpad's momentum) keeps it, and builds on what the store holds, not on the last snapshot this hook made.
+      const current: TilingWorkspaceSwipeSnapshot = store.getSnapshot();
+      const held =
+        facts != null && state.phase === "settling" && current.phase === "settling" && current.position != null
+          ? { ...facts, position: current.position }
+          : facts;
+      snapshotRef.current = workspaceSwipeSnapshotOf(state, current, held);
       store.publish(snapshotRef.current);
     },
     [store],

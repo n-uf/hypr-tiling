@@ -1713,6 +1713,13 @@ export interface TilingWorkspaceTabTarget {
 }
 
 // @public
+export interface TilingWorkspaceTransitionCard {
+    readonly more: number;
+    readonly name: string;
+    readonly titles: ReadonlyArray<string>;
+}
+
+// @public
 export interface TilingWorkspaceTransitionConfig {
     readonly durationMs: number;
     readonly easing: string;
@@ -1894,10 +1901,6 @@ export interface WorkspaceTransitionStageProps {
     readonly reducedMotion?: boolean;
     readonly viewportRef: React_2.RefObject<HTMLElement | null>;
 }
-
-// Warnings were encountered during analysis:
-//
-// dist/index.d.ts:1160:9 - (ae-forgotten-export) The symbol "TilingWorkspaceTransitionCard" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
