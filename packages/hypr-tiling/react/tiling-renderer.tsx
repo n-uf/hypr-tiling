@@ -4531,18 +4531,45 @@ const TilingRendererComponent = React.forwardRef<
         pruneFocusHistory(history, leafIds),
     );
   }, [controller, leafIds]);
+  // A controlled value is any prop that is not `undefined`; a controlled
+  // `null` means "nothing focused" / "nothing maximized" and is honoured.
   const activeFocusedLeafId: string | null =
-    focusedLeafId ?? internalFocusedLeafId;
+    focusedLeafId !== undefined ? focusedLeafId : internalFocusedLeafId;
   const controlledMaximizedLeafId: string | null =
     maximizedLeafId !== undefined ? maximizedLeafId : internalMaximizedLeafId;
-  // A maximized id that no longer maps to a live leaf (e.g. layout changed)
-  // collapses to restored — keeps maximize render-mode non-destructive + safe.
+  // A maximized id that no longer maps to a leaf of the tree (any group
+  // member: maximizing a hidden member shows it) is stale: drawn as restored,
+  // and reported once (see the stale-value effect below).
   const activeMaximizedLeafId: string | null =
     isMaximizeEnabled &&
     controlledMaximizedLeafId != null &&
     findLeafById(layout, controlledMaximizedLeafId) != null
       ? controlledMaximizedLeafId
       : null;
+  // The layout as drawn: a maximized group member is the group's shown member.
+  const layoutForPaneTabs: TilingLayoutNode = React.useMemo(
+    (): TilingLayoutNode =>
+      layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId),
+    [activeMaximizedLeafId, layout],
+  );
+  // The panes on screen, in reading order (a group gives its shown member).
+  const paneTabLeafIds: ReadonlyArray<string> = React.useMemo(
+    (): ReadonlyArray<string> => readLeafNodeIds(layoutForPaneTabs),
+    [layoutForPaneTabs],
+  );
+  // A focus is stale when it names no pane on screen. The replacement is what
+  // the renderer focuses for itself: the first pane in reading order. While a
+  // focus is stale (or, uncontrolled, not chosen yet) the fold plan reads the
+  // replacement, so the layout drawn before the report is applied is the
+  // layout drawn after it.
+  const focusReplacementLeafId: string | null = paneTabLeafIds[0] ?? null;
+  const isFocusLive: boolean =
+    activeFocusedLeafId != null && paneTabLeafIds.includes(activeFocusedLeafId);
+  const foldFocusLeafId: string | null = isFocusLive
+    ? activeFocusedLeafId
+    : focusedLeafId === null
+      ? null
+      : focusReplacementLeafId;
   // Folding (`config.fold`): where a split can't fit both floors it folds into
   // a spine. Derived from the measured viewport and focus every render, never
   // written into the layout. Off while a pane is maximized and before the
@@ -4564,13 +4591,14 @@ const TilingRendererComponent = React.forwardRef<
         tree,
         { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height },
         config,
-        activeFocusedLeafId,
+        foldFocusLeafId,
         recentLeafIds,
       );
     },
-    // `activeFocusedLeafId` also refreshes the focus history read above.
+    // `foldFocusLeafId` also refreshes the focus history read above (a focus
+    // change pushes it).
     [
-      activeFocusedLeafId,
+      foldFocusLeafId,
       activeMaximizedLeafId,
       config,
       controller,
@@ -4616,15 +4644,6 @@ const TilingRendererComponent = React.forwardRef<
             ),
       [config, layout, layoutFoldPlan, viewportSize.height, viewportSize.width],
     );
-  const layoutForPaneTabs: TilingLayoutNode = React.useMemo(
-    (): TilingLayoutNode =>
-      layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId),
-    [activeMaximizedLeafId, layout],
-  );
-  const paneTabLeafIds: ReadonlyArray<string> = React.useMemo(
-    (): ReadonlyArray<string> => readLeafNodeIds(layoutForPaneTabs),
-    [layoutForPaneTabs],
-  );
   const paneStripTabs: ReadonlyArray<TilingPaneTab> = React.useMemo(
     (): ReadonlyArray<TilingPaneTab> =>
       paneTabLeafIds.map((leafId: string, index: number): TilingPaneTab => {
@@ -5784,18 +5803,78 @@ const TilingRendererComponent = React.forwardRef<
     };
   }, [onLiveHitLogChange]);
 
-  React.useEffect((): void => {
-    if (activeFocusedLeafId != null && leafIds.includes(activeFocusedLeafId)) {
-      return;
+  // A stale focus or maximize (an id the renderer cannot draw) is reported
+  // once, from a layout effect, so an echo host's update re-renders before
+  // paint. An echo host then sees what an uncontrolled host sees.
+  //   • Controlled (the prop is not `undefined`): `null` is a value and is
+  //     never reported. A stale id is reported once per (kind, id, workspace):
+  //     a re-render with the same stale id (a host that ignored the report, a
+  //     new inline callback) reports nothing more; a remount reports again.
+  //   • Uncontrolled: the renderer repairs its own state and reports it, as it
+  //     always has for focus; that converges, since the state changes.
+  const reportedStaleRef = React.useRef<{
+    focus: string | null;
+    maximize: string | null;
+  }>({ focus: null, maximize: null });
+  React.useLayoutEffect((): void => {
+    const reported = reportedStaleRef.current;
+    const focusLive = (leafId: string | null): boolean =>
+      leafId != null && paneTabLeafIds.includes(leafId);
+    if (focusedLeafId === undefined) {
+      if (!focusLive(internalFocusedLeafId)) {
+        // Set mode never mounts the renderer on an empty workspace, so this
+        // branch only guards a single layout with no pane.
+        if (focusReplacementLeafId == null) {
+          controller.setFocus(null);
+        } else {
+          controller.setFocus(focusReplacementLeafId);
+          onFocusedLeafChange?.(focusReplacementLeafId);
+        }
+      }
+    } else if (focusedLeafId !== null && !focusLive(focusedLeafId)) {
+      const key: string = `${paneWorkspaceId}\u0000${focusedLeafId}`;
+      if (reported.focus !== key && focusReplacementLeafId != null) {
+        reported.focus = key;
+        // The internal state keyboard commands read points at a live pane.
+        controller.setFocus(focusReplacementLeafId);
+        onFocusedLeafChange?.(focusReplacementLeafId);
+      }
+    } else {
+      reported.focus = null;
     }
-    if (leafIds.length === 0) {
-      controller.setFocus(null);
-      return;
+    if (maximizedLeafId === undefined) {
+      if (
+        internalMaximizedLeafId != null &&
+        findLeafById(layout, internalMaximizedLeafId) == null
+      ) {
+        controller.setMaximize(null);
+        onMaximizedLeafChange?.(null);
+      }
+    } else if (
+      maximizedLeafId !== null &&
+      findLeafById(layout, maximizedLeafId) == null
+    ) {
+      const key: string = `${paneWorkspaceId}\u0000${maximizedLeafId}`;
+      if (reported.maximize !== key) {
+        reported.maximize = key;
+        onMaximizedLeafChange?.(null);
+      }
+    } else {
+      reported.maximize = null;
     }
-    const firstLeafId: string = leafIds[0];
-    controller.setFocus(firstLeafId);
-    onFocusedLeafChange?.(firstLeafId);
-  }, [activeFocusedLeafId, controller, leafIds, onFocusedLeafChange]);
+  }, [
+    controller,
+    focusReplacementLeafId,
+    focusedLeafId,
+    internalFocusedLeafId,
+    internalMaximizedLeafId,
+    layout,
+    maximizedLeafId,
+    onFocusedLeafChange,
+    onMaximizedLeafChange,
+    paneTabLeafIds,
+    paneWorkspaceId,
+  ]);
 
   React.useEffect((): (() => void) | void => {
     const viewportElement: HTMLDivElement | null = viewportRef.current;
@@ -10656,7 +10735,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // Per-workspace memory for the UNCONTROLLED focus / maximize case: the
   // inner renderer is driven controlled from here so a switch restores the
   // workspace's own pane and never inherits the previous one's maximize. A
-  // host that passes `focusedLeafId` / `maximizedLeafId` owns the scoping.
+  // host that passes `focusedLeafId` / `maximizedLeafId` owns the scoping: a
+  // value that is stale in the workspace switched to is reported once by the
+  // inner renderer (the first pane, or `null`); coming back, the host gets
+  // that workspace's first pane and no maximize, not what it had there.
   const [focusMemory, setFocusMemory] = React.useState<
     ReadonlyMap<string, string>
   >(() => new Map<string, string>());

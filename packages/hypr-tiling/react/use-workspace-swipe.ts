@@ -317,9 +317,11 @@ export interface UseWorkspaceSwipeDriverParams {
 /**
  * The facts a workspace swipe publishes beside its phase: where it is across the set and which end a finger is held
  * past. The index it started at is held from its first state to its last, so the commit (which moves the active index
- * mid-settle) never makes the position jump by a whole workspace.
+ * mid-settle) never makes the position jump by a whole workspace. Every swipe publisher reads its facts from it: the
+ * driver the renderer and the page stage run, and `useTilingWorkspaceSwipe`. Internal (no entry re-exports it);
+ * exported for its test.
  */
-function createSwipeFacts(): (
+export function createSwipeFacts(): (
   state: PagedSwipeState,
   activeIndex: number,
   count: number,

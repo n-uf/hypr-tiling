@@ -3053,9 +3053,26 @@ export interface TilingRendererCommonProps {
    * pane mounts twice at load. A change at run time remounts every pane once.
    */
   paneIdentity?: TilingPaneIdentityMode;
-  /** Controlled focused-leaf id. `undefined` → uncontrolled; `null` → nothing focused. */
+  /**
+   * Controlled focused-leaf id. `undefined` → uncontrolled; `null` → nothing
+   * focused (a value, never replaced).
+   *
+   * An id that names no pane on screen (no leaf of the drawn layout: a group
+   * gives its shown member, or the member a maximize shows) is stale. The
+   * renderer draws no focus for it, lays the panes out as it will once the
+   * report is applied, and reports once, before paint, through
+   * `onFocusedLeafChange` with the pane it would focus for itself: today the
+   * first pane in reading order. Once per stale id and workspace: a re-render
+   * with the same id reports nothing more, and a remount reports again. In set
+   * mode a host's id that is stale in the workspace switched to is reported
+   * there; on coming back the host gets that workspace's first pane, not the
+   * pane it had (the per-workspace memory is the uncontrolled renderer's).
+   */
   focusedLeafId?: string | null;
-  /** Notified whenever the focused leaf changes. */
+  /**
+   * Notified whenever the focused leaf changes, and once when a controlled
+   * `focusedLeafId` is stale (see there).
+   */
   onFocusedLeafChange?: (leafId: string) => void;
   /**
    * When provided, the top-bar tab strip surfaces an accent palette picker
@@ -3071,9 +3088,19 @@ export interface TilingRendererCommonProps {
    * Controlled maximized-pane id. `undefined` → uncontrolled (renderer-managed
    * internal state). `null` → controlled, nothing maximized. A leaf id →
    * controlled, that pane maximized. Reacts to prop changes without remount.
+   *
+   * An id that names no leaf of the tree is stale (any group member counts:
+   * maximizing a hidden member shows it). The renderer draws it as restored
+   * and reports once, before paint, `onMaximizedLeafChange(null)`: once per
+   * stale id and workspace, again after a remount. An uncontrolled renderer
+   * clears its own stale maximize the same way, so an id that comes back into
+   * the layout later is not maximized again.
    */
   maximizedLeafId?: string | null;
-  /** Notified whenever the maximized pane changes (`null` on restore). */
+  /**
+   * Notified whenever the maximized pane changes (`null` on restore), and with
+   * `null` once when the maximized id is stale (see `maximizedLeafId`).
+   */
   onMaximizedLeafChange?: (leafId: string | null) => void;
   /**
    * Notified whenever a pane's COLLAPSE state changes —
