@@ -21,6 +21,8 @@ import {
   type TilingPaneIdentityMode,
   type TilingRenderTileProps,
   type TilingStyleVariableValues,
+  type TilingTheme,
+  type TilingThemeId,
   type TilingTile,
   type TilingWorkspace,
   type TilingWorkspaceSet,
@@ -254,6 +256,11 @@ const CHIP_TAB_TYPE: TilingStyleVariableValues = {
   swipeChipTracking: "0.04em",
   swipeChipRadius: "4px",
 };
+/**
+ * The bundled theme both views draw with. Canvas passes its own full theme as
+ * well (`theme` wins over `themeId`); Mosaic and Editorial keep this one.
+ */
+const RENDERER_THEME_ID: TilingThemeId = "mosaic";
 const SKIN_SWIPE_STAGE: Record<HomeSkin, React.CSSProperties> = {
   // amber-300/10 fill, amber-300/55 border, amber-100 text.
   mosaic: tilingStyleVariables({
@@ -911,13 +918,19 @@ export function HomePage({
   // ("auto") until the visitor picks another in the top bar.
   const [heldLook, onHeldLookChange] = useHomeHeldLook(dragPreview);
   const isReadMode: boolean = isMobile && mobileMode === "read";
+  // The library theme both views draw with (Tiles' renderer and Read's page).
+  const rendererTheme: TilingTheme | undefined = skin === "canvas" ? CANVAS_THEME : undefined;
   // Tiles (and the desktop) fit the screen and never scroll the page: pin it,
   // so a drag on the page can't bounce it or pull to refresh (index.html).
-  // Read scrolls the page, so it stays free there.
+  // Read scrolls the page, so it stays free there, with its pinned bar's
+  // height as the document's scroll padding and no sideways overscroll (the
+  // browser's back gesture) (index.html, `home-read`).
   React.useEffect((): (() => void) => {
     document.documentElement.classList.toggle("hpt-viewport-locked", !isReadMode);
+    document.documentElement.classList.toggle("home-read", isReadMode);
     return (): void => {
       document.documentElement.classList.remove("hpt-viewport-locked");
+      document.documentElement.classList.remove("home-read");
     };
   }, [isReadMode]);
   // Read scrolls the document: a switch to another workspace starts it at the
@@ -1098,16 +1111,25 @@ export function HomePage({
           onHeldLookChange={onHeldLookChange}
         />
         <div
-          // Read: a swipe moves the page sideways; clip it so the document
-          // never scrolls sideways (clip, not hidden: no scroll container).
-          className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "overflow-x-clip" : ""}`}
+          // Read: a column, so the page fills the rest of the screen (its box
+          // is the swipe area and the bounds of the swipe's cues).
+          className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""}`}
           style={SKIN_SWIPE_STAGE[skin]}
           {...workspaceTabs.panelProps(workspaceController.set.activeId)}
         >
           {isReadMode ? (
             // Phone, Read: the active workspace's panes as one stacked page;
-            // the bar's tabs switch workspaces as in Tiles.
-            <ReadStackMobile tiles={tiles} controller={workspaceController} skin={skin} ends={swipeCues.ends} />
+            // the bar's tabs switch workspaces as in Tiles, and a swipe is
+            // drawn as Tiles draws it (the same interaction and theme).
+            <ReadStackMobile
+              tiles={tiles}
+              workspaces={workspaceController.set}
+              onWorkspacesChange={workspaceController.onWorkspacesChange}
+              interaction={interaction}
+              theme={rendererTheme}
+              themeId={RENDERER_THEME_ID}
+              skin={skin}
+            />
           ) : (
             // Every other viewport, phones in Tiles included: the one
             // workspace set and renderer. Where a split doesn't fit it folds
@@ -1130,8 +1152,8 @@ export function HomePage({
               // vocabulary too. Mosaic and Editorial keep the built-in `mosaic`
               // theme via `themeId` (Editorial's pane chrome is fully custom and
               // its renderer-owned surfaces stay transparent under `mosaic`).
-              theme={skin === "canvas" ? CANVAS_THEME : undefined}
-              themeId="mosaic"
+              theme={rendererTheme}
+              themeId={RENDERER_THEME_ID}
               focusedLeafId={focusedLeafId}
               onFocusedLeafChange={setFocusedLeafId}
               maximizedLeafId={shownMaximizedLeafId}
