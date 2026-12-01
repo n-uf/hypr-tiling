@@ -1,5 +1,5 @@
 import { createSettle, type FrameInfo, type FrameLoop, type Settle } from "@n-uf/motion";
-import type { TilingHeldLook } from "./types";
+import type { TilingDragPreview, TilingHeldLook } from "./types";
 
 /**
  * The held pane's look, DOM-free: which look a pane gets (`"auto"` and the
@@ -27,9 +27,22 @@ export const HELD_THUMBNAIL_SCALE: number = 0.4;
 export const HELD_FADE_OPACITY: number = 0.45;
 
 /**
+ * The look a held pane gets under a drop preview. `"fade"` is the indicator
+ * preview's alone: a see-through pane shows the drop indicator under it, and
+ * the snap preview draws no indicator (the pane itself is the landing mark),
+ * so under `"snap"` the fade falls back to `"auto"`. Every other look is
+ * returned as it is. A settings menu offers a look when this returns it
+ * unchanged.
+ */
+export function heldLookForPreview(look: TilingHeldLook, preview: TilingDragPreview): TilingHeldLook {
+  return preview === "snap" && look === "fade" ? "auto" : look;
+}
+
+/**
  * The look a held pane gets. The tile's own choice beats the renderer's when
- * it is set (`"auto"` included); with neither set it is `"auto"`. `"auto"` is
- * `"title-bar"` for a pane that draws a title bar, else `"thumbnail"`;
+ * it is set (`"auto"` included); with neither set it is `"auto"`. The choice
+ * then goes through {@link heldLookForPreview} (no fade under snap). `"auto"`
+ * is `"title-bar"` for a pane that draws a title bar, else `"thumbnail"`;
  * `"title-bar"` on a pane with no title bar is a thumbnail too (it has nothing
  * to fold to).
  */
@@ -37,8 +50,9 @@ export function resolveHeldLook(params: {
   readonly renderer: TilingHeldLook | undefined;
   readonly tile: TilingHeldLook | undefined;
   readonly hasTitleBar: boolean;
+  readonly preview: TilingDragPreview;
 }): ResolvedHeldLook {
-  const choice: TilingHeldLook = params.tile ?? params.renderer ?? "auto";
+  const choice: TilingHeldLook = heldLookForPreview(params.tile ?? params.renderer ?? "auto", params.preview);
   if (choice === "auto" || choice === "title-bar") {
     return params.hasTitleBar ? "title-bar" : "thumbnail";
   }

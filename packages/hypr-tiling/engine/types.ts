@@ -2816,9 +2816,9 @@ export type TilingRendererModeProps =
  * How a live drag previews where the held pane will land — see
  * {@link TilingRendererCommonProps.dragPreview}.
  *
- * - `"indicator"` — a drop indicator marks the exact landing rect.
- * - `"snap"` — the pane itself settles into the slot under the pointer and the
- *   others make room.
+ * `"snap"` (default): the pane itself settles into the slot under the pointer
+ * and the others make room. `"indicator"`: a drop indicator marks the exact
+ * landing rect.
  */
 export type TilingDragPreview = "indicator" | "snap";
 
@@ -2831,7 +2831,7 @@ export type TilingDragPreview = "indicator" | "snap";
  * - `"title-bar"` — the pane folds to its own title bar at the pointer.
  * - `"thumbnail"` — the pane scales down to about 40 % around the grab point.
  * - `"fade"` — the pane stays full size at about 45 % opacity, under the drop
- *   indicator.
+ *   indicator; under the snap preview it falls back to `"auto"`.
  * - `"none"` — the pane stays full size and solid.
  */
 export type TilingHeldLook = "auto" | "title-bar" | "thumbnail" | "fade" | "none";
@@ -3074,15 +3074,16 @@ export interface TilingRendererCommonProps {
    * The dragged pane itself is always the real pane, lifted out of the layout
    * and held under the pointer, while the others close the gap.
    *
-   * - `"indicator"` (default): a drop indicator (the theme's
-   *   `dragChrome.dropIndicator`) marks the exact rect the pane will land in,
-   *   jumping between targets. See also {@link TilingRendererCommonProps.dragPreviewMakesRoom}.
-   * - `"snap"`: once the pointer is well inside a landing slot (24 px, or a
-   *   quarter of the slot's smaller side when that is less), the pane settles
-   *   into the slot and the others make room; it stays there while the pointer
-   *   is in the slot and the drop under it is the same, then settles back under
-   *   the pointer at its lift size. The drop a release commits is the one
-   *   under the pointer, whatever slot the pane settled into first.
+   * `"snap"` (default): once the pointer is well inside a landing slot (24 px,
+   * or a quarter of the slot's smaller side when that is less), the pane
+   * settles into the slot and the others make room; it stays there while the
+   * pointer is in the slot and the drop under it is the same, then settles
+   * back under the pointer at its lift size. The drop a release commits is the
+   * one under the pointer, whatever slot the pane settled into first.
+   *
+   * `"indicator"`: a drop indicator (the theme's `dragChrome.dropIndicator`)
+   * marks the exact rect the pane will land in, jumping between targets. See
+   * also {@link TilingRendererCommonProps.dragPreviewMakesRoom}.
    *
    * Not drawing only: the drop zones are laid out once, at the lift, on the
    * layout the preview draws (the layout at the lift for `"indicator"`, the
@@ -3123,7 +3124,8 @@ export interface TilingRendererCommonProps {
    *   with no title bar shrinks to a thumbnail instead).
    * - `"thumbnail"`: the pane scales down to about 40 % around the grab point.
    * - `"fade"`: the pane stays full size at about 45 % opacity, and the drop
-   *   indicator draws above it.
+   *   indicator draws above it. Indicator preview only: under `"snap"`, which
+   *   draws no indicator, it falls back to `"auto"` (see `heldLookForPreview`).
    * - `"none"`: the pane stays full size and solid.
    *
    * A tile's own {@link TilingTile.heldLook} beats this prop for that pane. A

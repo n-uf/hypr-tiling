@@ -4,55 +4,89 @@ import {
   HELD_FADE_OPACITY,
   HELD_THUMBNAIL_SCALE,
   createHeldLookMotion,
+  heldLookForPreview,
   heldLookFrame,
   measureHeldTitleBar,
   resolveHeldLook,
   type HeldLookGeometry,
 } from "../engine/held-look";
-import type { TilingHeldLook } from "../engine/types";
+import type { TilingDragPreview, TilingHeldLook } from "../engine/types";
 
 const LOOKS: ReadonlyArray<TilingHeldLook> = ["auto", "title-bar", "thumbnail", "fade", "none"];
+const PREVIEWS: ReadonlyArray<TilingDragPreview> = ["snap", "indicator"];
+const preview: TilingDragPreview = "indicator";
 
 describe("resolveHeldLook — auto", (): void => {
   it("auto is the title bar for a pane that draws one, else a thumbnail", (): void => {
-    expect(resolveHeldLook({ renderer: "auto", tile: undefined, hasTitleBar: true })).toBe("title-bar");
-    expect(resolveHeldLook({ renderer: "auto", tile: undefined, hasTitleBar: false })).toBe("thumbnail");
+    expect(resolveHeldLook({ renderer: "auto", tile: undefined, hasTitleBar: true, preview })).toBe("title-bar");
+    expect(resolveHeldLook({ renderer: "auto", tile: undefined, hasTitleBar: false, preview })).toBe("thumbnail");
   });
 
   it("nothing set is auto", (): void => {
-    expect(resolveHeldLook({ renderer: undefined, tile: undefined, hasTitleBar: true })).toBe("title-bar");
-    expect(resolveHeldLook({ renderer: undefined, tile: undefined, hasTitleBar: false })).toBe("thumbnail");
+    expect(resolveHeldLook({ renderer: undefined, tile: undefined, hasTitleBar: true, preview })).toBe("title-bar");
+    expect(resolveHeldLook({ renderer: undefined, tile: undefined, hasTitleBar: false, preview })).toBe("thumbnail");
   });
 
   it("title-bar on a pane with no title bar is a thumbnail; the other looks ignore the title bar", (): void => {
-    expect(resolveHeldLook({ renderer: "title-bar", tile: undefined, hasTitleBar: false })).toBe("thumbnail");
+    expect(resolveHeldLook({ renderer: "title-bar", tile: undefined, hasTitleBar: false, preview })).toBe("thumbnail");
     for (const look of ["thumbnail", "fade", "none"] as const) {
-      expect(resolveHeldLook({ renderer: look, tile: undefined, hasTitleBar: true })).toBe(look);
-      expect(resolveHeldLook({ renderer: look, tile: undefined, hasTitleBar: false })).toBe(look);
+      expect(resolveHeldLook({ renderer: look, tile: undefined, hasTitleBar: true, preview })).toBe(look);
+      expect(resolveHeldLook({ renderer: look, tile: undefined, hasTitleBar: false, preview })).toBe(look);
     }
   });
 });
 
 describe("resolveHeldLook — the tile spec beats the renderer prop", (): void => {
   it("a tile's choice wins over every renderer choice, auto included", (): void => {
-    for (const renderer of [undefined, ...LOOKS]) {
-      for (const tile of LOOKS) {
-        for (const hasTitleBar of [true, false]) {
-          const own = resolveHeldLook({ renderer: tile, tile: undefined, hasTitleBar });
-          expect(resolveHeldLook({ renderer, tile, hasTitleBar })).toBe(own);
+    for (const p of PREVIEWS) {
+      for (const renderer of [undefined, ...LOOKS]) {
+        for (const tile of LOOKS) {
+          for (const hasTitleBar of [true, false]) {
+            const own = resolveHeldLook({ renderer: tile, tile: undefined, hasTitleBar, preview: p });
+            expect(resolveHeldLook({ renderer, tile, hasTitleBar, preview: p })).toBe(own);
+          }
         }
       }
     }
   });
 
   it("a tile's auto overrides a renderer's fixed look", (): void => {
-    expect(resolveHeldLook({ renderer: "fade", tile: "auto", hasTitleBar: true })).toBe("title-bar");
-    expect(resolveHeldLook({ renderer: "none", tile: "auto", hasTitleBar: false })).toBe("thumbnail");
+    expect(resolveHeldLook({ renderer: "fade", tile: "auto", hasTitleBar: true, preview })).toBe("title-bar");
+    expect(resolveHeldLook({ renderer: "none", tile: "auto", hasTitleBar: false, preview })).toBe("thumbnail");
   });
 
   it("a tile with no choice follows the renderer", (): void => {
-    expect(resolveHeldLook({ renderer: "fade", tile: undefined, hasTitleBar: true })).toBe("fade");
-    expect(resolveHeldLook({ renderer: "none", tile: undefined, hasTitleBar: true })).toBe("none");
+    expect(resolveHeldLook({ renderer: "fade", tile: undefined, hasTitleBar: true, preview })).toBe("fade");
+    expect(resolveHeldLook({ renderer: "none", tile: undefined, hasTitleBar: true, preview })).toBe("none");
+  });
+});
+
+describe("no fade under the snap preview", (): void => {
+  it("property: under snap the held look is never fade, whatever the renderer, the tile and the title bar", (): void => {
+    for (const renderer of [undefined, ...LOOKS]) {
+      for (const tile of [undefined, ...LOOKS]) {
+        for (const hasTitleBar of [true, false]) {
+          const look = resolveHeldLook({ renderer, tile, hasTitleBar, preview: "snap" });
+          expect(look).not.toBe("fade");
+          // Fade falls back to the default look; every other choice is unchanged by snap.
+          const choice: TilingHeldLook = tile ?? renderer ?? "auto";
+          const expected = resolveHeldLook({
+            renderer: choice === "fade" ? "auto" : choice,
+            tile: undefined,
+            hasTitleBar,
+            preview: "indicator",
+          });
+          expect(look).toBe(expected);
+        }
+      }
+    }
+  });
+
+  it("heldLookForPreview keeps every look under the indicator and only drops fade under snap", (): void => {
+    for (const look of LOOKS) {
+      expect(heldLookForPreview(look, "indicator")).toBe(look);
+      expect(heldLookForPreview(look, "snap")).toBe(look === "fade" ? "auto" : look);
+    }
   });
 });
 

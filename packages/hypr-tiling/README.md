@@ -320,8 +320,8 @@ A live drag shows where the held pane will land in one of two ways:
 
 | `dragPreview` | While a place is held |
 |---|---|
-| `"indicator"` (default) | the layout stays as it was at the lift (the pane's old place kept open) and a drop indicator marks the place: the target's half for a side, its outline for a swap or a join, and for a swap a wash where the other pane goes |
-| `"snap"` | the layout the release would commit is drawn: the others make room and the pane settles into its slot once the pointer is well inside it |
+| `"snap"` (default) | the layout the release would commit is drawn: the others make room and the pane settles into its slot once the pointer is well inside it |
+| `"indicator"` | the layout stays as it was at the lift (the pane's old place kept open) and a drop indicator marks the place: the target's half for a side, its outline for a swap or a join, and for a swap a wash where the other pane goes |
 
 The option is not drawing only. Where each place's zone lies is decided once,
 at the lift, on the layout the preview draws: the layout at the lift for the
@@ -342,17 +342,19 @@ look shows only until the pane settles into a slot (it is the landing mark
 there, at full size), and comes back when the pane leaves the slot. The
 changes glide on the pane motion's settle curve (they snap under
 `prefers-reduced-motion` or with `dragAnimationEnabled: false`), the pointer
-keeps its grab point on the pane in every look, and it works in both drop
-previews. It is drawing only: targets, validity and the committed layout are
-the same in every look.
+keeps its grab point on the pane in every look. It is drawing only: targets,
+validity and the committed layout are the same in every look.
 
 | `heldLook` | While dragged |
 |---|---|
 | `"auto"` (default) | `"title-bar"` if the pane draws a title bar, else `"thumbnail"` |
 | `"title-bar"` | folds to its own title bar at the pointer |
 | `"thumbnail"` | scales down to about 40 % around the grab point |
-| `"fade"` | stays full size at about 45 % opacity; the drop indicator draws above it |
+| `"fade"` | stays full size at about 45 % opacity; the drop indicator draws above it. Indicator preview only: under snap, which draws no indicator, it falls back to `"auto"` |
 | `"none"` | full size and solid (the look before this option) |
+
+`heldLookForPreview(look, preview)` gives the look a pane gets under a
+preview, so a settings menu can offer only the looks that apply.
 
 A pane draws a title bar when the element its drag was picked up by (the one
 wired to `onHandlePointerDown`: the built-in pane's header, a
@@ -368,11 +370,11 @@ that pane (its `"auto"` included):
 
 ```tsx
 const tiles: TilingTile[] = [
-  { id: "chart", title: "Chart", heldLook: "fade" }, // this pane fades
+  { id: "chart", title: "Chart", heldLook: "thumbnail" }, // this pane shrinks
   { id: "notes", title: "Notes" }, // follows the renderer
 ];
 
-<TilingRenderer tiles={tiles} heldLook="thumbnail" /* … */ />;
+<TilingRenderer tiles={tiles} heldLook="none" /* … */ />;
 ```
 
 A `dragMode: "preview"` drag holds no pane under the pointer (the source

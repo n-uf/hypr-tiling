@@ -858,7 +858,7 @@ function createDragHitSession(
     sourceLeafId,
     subject,
     basis: inputs.basis,
-    preview: inputs.preview ?? "indicator",
+    preview: inputs.preview ?? "snap",
     width: inputs.width,
     height: inputs.height,
     parts,
@@ -4137,7 +4137,7 @@ const TilingRendererComponent = React.forwardRef<
     observabilityColorEnables = TILING_OBSERVABILITY_COLOR_ENABLE_DEFAULTS,
     projectedOverlayBackgroundAlpha = 0.9,
     dragAnimationEnabled = true,
-    dragPreview = "indicator",
+    dragPreview = "snap",
     dragPreviewMakesRoom = false,
     heldLook = "auto",
     survivorReflowSpeedPercent = DEFAULT_DRAG_ANIMATION_SPEED_PERCENT,
@@ -5603,6 +5603,8 @@ const TilingRendererComponent = React.forwardRef<
           renderer: heldLook,
           tile: dragSourceTile?.heldLook,
           hasTitleBar: liftGeometry.titleBottom != null,
+          // The drag's own preview (fixed at the lift): no fade under snap.
+          preview: liveDragHit?.preview ?? dragPreview,
         });
   const resolvedHeldLookRef = React.useRef<ResolvedHeldLook | null>(resolvedHeldLook);
   resolvedHeldLookRef.current = resolvedHeldLook;
