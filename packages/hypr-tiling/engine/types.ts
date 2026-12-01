@@ -2596,7 +2596,10 @@ export type TilingChromeFocusOutline = "suppress" | "native";
  *   itself is left alone, except a scroller it scrolls to 0 in a layout effect
  *   in a commit that rearranges panes (it gets its earlier offset back; scroll
  *   in `useEffect` instead). The pane's own layout effects in that commit read
- *   0. Not kept: scrollers inside a shadow root or an iframe. An iframe in the
+ *   0. Not kept: scrollers inside a shadow root or an iframe; a scroller
+ *   scrolled by code in the same frame as the move (a scroller is known from
+ *   its `scroll` events); a scroller hidden by a `display: none` of its own
+ *   when the pane moves. An iframe in the
  *   pane reloads on a move (the browser restarts a moved iframe), and keyboard
  *   focus inside the pane is lost (it goes to the document body). Measured in
  *   Chromium. During a live drag the same node moves into the
