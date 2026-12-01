@@ -10648,6 +10648,11 @@ const TilingRendererComponent = React.forwardRef<
       const paneRoot: HTMLElement | null = findPaneRoot(rootElement, leafId);
       if (paneRoot != null && !isInHiddenPlace(paneRoot)) {
         paneRoot.focus({ preventScroll: true });
+        // A custom pane root that can't take focus (no `tabIndex`): the
+        // renderer's own root, rather than the page.
+        if (document.activeElement !== paneRoot) {
+          rootElement.focus({ preventScroll: true });
+        }
         return;
       }
       if (leafId === shownTabLeafId) {
