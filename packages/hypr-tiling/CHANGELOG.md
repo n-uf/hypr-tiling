@@ -9,6 +9,10 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+A dragged pane now snaps into its slot by default, and the fade held look
+is kept for the drop indicator it shows through. Apps that want the drop
+indicator pass `dragPreview="indicator"`.
+
 ### Snap is the default drop preview (breaking)
 
 - **`dragPreview` now defaults to `"snap"`** (it was `"indicator"`). Apps
