@@ -2807,11 +2807,21 @@ export type TilingInactiveWorkspacesMode = "unmount" | "keep-mounted";
  * Either prop shape {@link TilingRenderer} accepts: the single controlled
  * `layout` ({@link TilingRendererProps}) or a controlled workspace set
  * ({@link TilingRendererWorkspaceSetProps}). Discriminated by the presence of
- * `workspaces`.
+ * `workspaces`. {@link TilingRendererMode} names the two shapes: `layout`
+ * is `"single-layout"`, `workspaces` is `"workspace-set"`.
  */
 export type TilingRendererModeProps =
   | TilingRendererProps
   | TilingRendererWorkspaceSetProps;
+
+/**
+ * Which of the renderer's two prop shapes is mounted:
+ * `"single-layout"` for a controlled `layout`
+ * ({@link TilingRendererProps}), `"workspace-set"` for a controlled
+ * `workspaces` set ({@link TilingRendererWorkspaceSetProps}). Workspace
+ * commands run only in `"workspace-set"`.
+ */
+export type TilingRendererMode = "single-layout" | "workspace-set";
 
 /**
  * How a live drag previews where the held pane will land — see

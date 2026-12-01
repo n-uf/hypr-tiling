@@ -86,8 +86,14 @@ export {
 
 // ── Consumer-grade helpers ───────────────────────────────────────────────────
 // Small pure helpers an app needs to drive layout-aware UI on top of the
-// renderer (shortcut chips, pane counters, directional focus, multi-select).
-export { isCommandEnabled, type TilingCommandGates } from "./engine/commands";
+// renderer (a host's command bar or shortcut chips, pane counters,
+// directional focus, multi-select).
+export {
+  isCommandEnabled,
+  resolveCommandGates,
+  type TilingCommandGates,
+} from "./engine/commands";
+export type { TilingRendererMode } from "./engine/types";
 export { resolveJumpedPaneId } from "./engine/pane-switching";
 export {
   isMultiSelectModifierActive,

@@ -14,13 +14,19 @@
  * `TilingKeyboardAction`).
  */
 
-import type { TilingCommand, TilingKeyboardAction } from "./types";
+import type {
+  ResolvedTilingInteractionCapabilities,
+  TilingCommand,
+  TilingKeyboardAction,
+  TilingRendererMode,
+} from "./types";
 
 /**
  * The capability enable-flags a command may require. Superset of
  * `TilingKeymapActionGuards` (which only covers the keyboard-reachable actions)
  * with the sizing / acquire-space / resize gates the programmatic command set
- * also touches. The renderer builds this from its resolved capabilities.
+ * also touches. Build it with {@link resolveCommandGates}, the function the
+ * renderer itself uses.
  */
 export interface TilingCommandGates {
   /** Maximize / restore commands. */
@@ -46,13 +52,72 @@ export interface TilingCommandGates {
   /**
    * Workspace-set navigation and reset commands (`switch-workspace`,
    * `cycle-workspace`, `move-leaf-to-workspace`, `reveal-tile`,
-   * `reset-workspace`, `reset-workspaces`). The renderer sets this `false`
-   * in single-layout mode (no `workspaces` prop) so a dispatch there is a
-   * no-op, and `false` when `interaction.workspaces.enable` is `false`.
-   * Reset commands additionally no-op when the renderer has no
-   * `workspaceDefaults` seed.
+   * `reset-workspace`, `reset-workspaces`). `false` in single-layout mode
+   * (no `workspaces` prop), so a dispatch there is a no-op, and `false` when
+   * `interaction.workspaces.enable` is `false`. Reset commands additionally
+   * no-op when the renderer has no `workspaceDefaults` seed.
    */
   workspacesEnabled: boolean;
+}
+
+/**
+ * The command gates the renderer uses, from resolved capabilities and the
+ * renderer's mode. Pass the result to {@link isCommandEnabled} to decide
+ * whether a command bar shows a control or a key binding takes a key.
+ *
+ * Each gate is its capability's switch: `resizeEnabled` is
+ * `resize !== "none"`, and `workspacesEnabled` is on only in
+ * `"workspace-set"` mode with `workspaces.enable` on.
+ *
+ * Gates are necessary, not sufficient. A command whose gate is on can still
+ * do nothing because of the layout's state: the renderer refuses a move
+ * command while the layout is folded, a reset without `workspaceDefaults`,
+ * a directional focus with no neighbour, a move-mode step outside move mode.
+ *
+ * @example
+ * ```tsx
+ * import {
+ *   resolveCommandGates,
+ *   resolveInteractionCapabilities,
+ *   isCommandEnabled,
+ *   type TilingCommand,
+ *   type TilingCommandHandle,
+ *   type TilingInteractionCapabilities,
+ * } from "@n-uf/hypr-tiling";
+ *
+ * function MaximizeButton(props: {
+ *   handle: React.RefObject<TilingCommandHandle | null>;
+ *   interaction?: TilingInteractionCapabilities;
+ * }) {
+ *   const command: TilingCommand = { kind: "toggle-maximize" };
+ *   const gates = resolveCommandGates(
+ *     resolveInteractionCapabilities(props.interaction),
+ *     "single-layout",
+ *   );
+ *   if (!isCommandEnabled(command, gates)) {
+ *     return null; // maximize is off: no dead control
+ *   }
+ *   return <button onClick={() => props.handle.current?.dispatch(command)}>Maximize</button>;
+ * }
+ * ```
+ */
+export function resolveCommandGates(
+  capabilities: ResolvedTilingInteractionCapabilities,
+  mode: TilingRendererMode,
+): TilingCommandGates {
+  return {
+    maximizeEnabled: capabilities.maximize.enable,
+    paneSwitchingEnabled: capabilities.paneSwitching.enable,
+    focusEnabled: capabilities.focus,
+    rearrangeEnabled: capabilities.rearrange,
+    sizingEnabled: capabilities.paneTitleBarControls.sizing,
+    acquireSpaceEnabled: capabilities.paneTitleBarControls.acquireSpace,
+    collapseEnabled: capabilities.paneTitleBarControls.collapse,
+    resizeEnabled: capabilities.resize !== "none",
+    layoutEnabled: capabilities.masterLayout,
+    groupingEnabled: capabilities.grouping.enable,
+    workspacesEnabled: mode === "workspace-set" && capabilities.workspaces.enable,
+  };
 }
 
 /**
@@ -126,54 +191,15 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
 }
 
 /**
- * Whether `command` would do anything given the current capability gates: `true`
- * when the command's required capability is enabled (or it requires none). A
- * keyboard binding to a disabled-capability command stays browser-graceful (the
- * caller does not `preventDefault`); an imperative `dispatch` of one is a no-op.
+ * Whether the capabilities allow `command`: `true` when the command's required
+ * gate is on (or it requires none). This is the check the renderer runs before
+ * every dispatch, keyboard or imperative: a command it refuses here is a no-op,
+ * and its key binding stays browser-graceful (no `preventDefault`).
  *
- * @example
- * Build your own command bar / keyboard shortcut that only fires (and only
- * renders its button) when the target command is actually enabled — the gate the
- * renderer itself uses for its shortcut chips:
- *
- * ```tsx
- * import {
- *   resolveInteractionCapabilities,
- *   isCommandEnabled,
- *   type TilingCommand,
- *   type TilingCommandGates,
- *   type TilingCommandHandle,
- *   type TilingInteractionCapabilities,
- * } from "@n-uf/hypr-tiling";
- *
- * function gatesFor(interaction?: TilingInteractionCapabilities): TilingCommandGates {
- *   const caps = resolveInteractionCapabilities(interaction);
- *   return {
- *     maximizeEnabled: caps.maximize.enable,
- *     paneSwitchingEnabled: caps.paneSwitching.enable,
- *     focusEnabled: caps.focus,
- *     rearrangeEnabled: caps.rearrange,
- *     sizingEnabled: caps.paneTitleBarControls.sizing,
- *     acquireSpaceEnabled: caps.paneTitleBarControls.acquireSpace,
- *     collapseEnabled: caps.paneTitleBarControls.collapse,
- *     resizeEnabled: caps.resize !== "none",
- *     layoutEnabled: caps.masterLayout,
- *     groupingEnabled: caps.grouping.enable,
- *     workspacesEnabled: caps.workspaces.enable,
- *   };
- * }
- *
- * function MaximizeButton(props: {
- *   handle: React.RefObject<TilingCommandHandle | null>;
- *   interaction?: TilingInteractionCapabilities;
- * }) {
- *   const command: TilingCommand = { kind: "toggle-maximize" };
- *   if (!isCommandEnabled(command, gatesFor(props.interaction))) {
- *     return null; // maximize is disabled — don't render a dead control
- *   }
- *   return <button onClick={() => props.handle.current?.dispatch(command)}>Maximize</button>;
- * }
- * ```
+ * Gates are necessary, not sufficient. With its gate on, a command can still do
+ * nothing because of the layout's state (a folded layout for move commands, no
+ * `workspaceDefaults` for resets, no neighbour, no move mode). Build `gates`
+ * with {@link resolveCommandGates}; its example shows a command-bar button.
  */
 export function isCommandEnabled(command: TilingCommand, gates: TilingCommandGates): boolean {
   // Moving between the tabs of a group that exists is both grouping and pane
