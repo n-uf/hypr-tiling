@@ -140,6 +140,7 @@ import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
 import { PaneScrollKeeper } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
+import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
@@ -1606,6 +1607,7 @@ export function restingRetainedPaneEntry(
     tile: tile ?? last.tileArgs.tile,
     workspaceId: retained.workspaceId,
     seatCount,
+    isHidden: true,
     isDragSource: false,
     isDropTarget: false,
     isDropEligible: false,
@@ -3977,6 +3979,10 @@ const TilingRendererComponent = React.forwardRef<
   // exists). When the pool places that tile's new pane and the switch removed
   // the old element, the new pane root takes the focus (`onStablePanePlaced`).
   const switchFocusRef = React.useRef<{ tileId: string; element: Element } | null>(null);
+  // A tab shown for the first time while focus was in the tab it hid: its pane
+  // mounts in the pool's next commit, and takes the focus then (see
+  // `commitFocus`, `onStablePanePlaced`).
+  const pendingFocusLeafIdRef = React.useRef<string | null>(null);
   React.useLayoutEffect((): void => {
     if (!clientSnapshot) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the switch to stable identity must land inside the hydration commit (see above)
@@ -3986,6 +3992,14 @@ const TilingRendererComponent = React.forwardRef<
   }, []);
   const onStablePanePlaced = React.useCallback(
     (tileId: string, leafId: string, wrapper: HTMLElement): void => {
+      if (pendingFocusLeafIdRef.current === leafId) {
+        pendingFocusLeafIdRef.current = null;
+        const active: Element | null = document.activeElement;
+        // Only while focus is still where the hide left it.
+        if (active == null || active === document.body || active.closest(HIDDEN_PANE_PLACE_SELECTOR) != null) {
+          paneRootIn(wrapper, leafId)?.focus({ preventScroll: true });
+        }
+      }
       const pending = switchFocusRef.current;
       if (pending == null || pending.tileId !== tileId) {
         return;
@@ -9303,6 +9317,7 @@ const TilingRendererComponent = React.forwardRef<
           paneWidthPx: containerWidthPx,
           isPaneContentVisible,
           paneBodyRenderMode,
+          isHidden: !isShownMode(hidden),
           isDragSource: isDragSourceSlot,
           isDropTarget: isDropTargetLeaf,
           isDropEligible:
@@ -10486,12 +10501,16 @@ const TilingRendererComponent = React.forwardRef<
     },
   });
 
-  // After a fold turns (focus moved across it): the slide itself is
-  // `FoldFlipCapture`'s (around the tree); here only DOM focus follows.
+  // Keyboard focus is never left inside a pane a commit hid, and after a fold
+  // turns (focus moved across it) DOM focus follows to the focused pane; the
+  // slide itself is `FoldFlipCapture`'s. Run by `HiddenFocusKeeper` after each
+  // commit, with where focus was before the commit's DOM work.
   const previousFoldOpenSidesRef = React.useRef<Map<string, TilingFoldSide>>(
     new Map<string, TilingFoldSide>(),
   );
-  React.useLayoutEffect((): void => {
+  const commitFocus = (focusedBefore: Element | null): void => {
+    // A focus owed to a tab that was never placed is not owed any longer.
+    pendingFocusLeafIdRef.current = null;
     const previous: Map<string, TilingFoldSide> =
       previousFoldOpenSidesRef.current;
     const next: Map<string, TilingFoldSide> = new Map<string, TilingFoldSide>();
@@ -10504,26 +10523,63 @@ const TilingRendererComponent = React.forwardRef<
       }
     }
     previousFoldOpenSidesRef.current = next;
-    // A focus command moves DOM focus at once, before the fold has opened, so
-    // it can land on a hidden pane (the browser ignores it) and the old pane
-    // then hides: focus falls to the body. A tapped spine keeps DOM focus too.
-    // Once a fold has turned, DOM focus goes to the focused pane.
-    if (!flipped || activeFocusedLeafId == null) {
+    const rootElement: HTMLDivElement | null = rootRef.current;
+    if (rootElement == null) {
       return;
     }
     const active: Element | null = document.activeElement;
-    const rootElement: HTMLDivElement | null = rootRef.current;
-    const lost: boolean =
-      active == null ||
-      active === document.body ||
-      (rootElement != null &&
-        rootElement.contains(active) &&
-        (active.closest('[data-hpt-fold-side="folded"]') != null ||
-          active.hasAttribute("data-hpt-fold-spine")));
-    if (lost) {
-      focusLeafElement(activeFocusedLeafId);
+    const isInHiddenPlace = (element: Element): boolean =>
+      element.closest(HIDDEN_PANE_PLACE_SELECTOR) != null;
+    // The element that had focus is still here, and this commit hid it; focus
+    // stayed on it, or the browser already dropped it to the body.
+    const hidden: boolean =
+      focusedBefore != null &&
+      focusedBefore.isConnected &&
+      rootElement.contains(focusedBefore) &&
+      isInHiddenPlace(focusedBefore) &&
+      (active == null || active === focusedBefore || active === document.body);
+    // A focus command moves DOM focus at once, before the fold has opened, so
+    // it can land on a hidden pane (the browser ignores it) and the old pane
+    // then hides: focus falls to the body. A tapped spine keeps DOM focus too.
+    const lostAcrossFold: boolean =
+      flipped &&
+      activeFocusedLeafId != null &&
+      (active == null ||
+        active === document.body ||
+        (rootElement.contains(active) &&
+          (active.closest('[data-hpt-fold-side="folded"]') != null ||
+            active.hasAttribute("data-hpt-fold-spine"))));
+    if (!hidden && !lostAcrossFold) {
+      return;
     }
-  }, [activeFocusedLeafId, displayFoldPlan, focusLeafElement]);
+    // The pane shown in its place. A hidden pane: the tab now shown in its
+    // group, else the maximized pane, else the focused pane. Across a fold:
+    // the focused pane. Else the renderer itself.
+    const shownTabLeafId: string | null = hidden
+      ? (focusedBefore
+          ?.closest("[data-group-id]")
+          ?.querySelector(":scope > [data-hpt-group-content-box] > [data-hpt-group-member]:not([data-hpt-undrawn])")
+          ?.getAttribute("data-hpt-group-member") ?? null)
+      : null;
+    const candidateLeafIds: Array<string | null> = hidden
+      ? [shownTabLeafId, activeMaximizedLeafId, activeFocusedLeafId]
+      : [activeFocusedLeafId];
+    for (const leafId of candidateLeafIds) {
+      if (leafId == null) continue;
+      const paneRoot: HTMLElement | null = findPaneRoot(rootElement, leafId);
+      if (paneRoot != null && !isInHiddenPlace(paneRoot)) {
+        paneRoot.focus({ preventScroll: true });
+        return;
+      }
+      if (leafId === shownTabLeafId) {
+        // A tab shown for the first time mounts its pane in the next commit
+        // (before paint): focus goes there then.
+        pendingFocusLeafIdRef.current = leafId;
+        return;
+      }
+    }
+    rootElement.focus({ preventScroll: true });
+  };
 
   const maximizedLeaf: TilingLeafNode | null =
     activeMaximizedLeafId != null
@@ -10968,6 +11024,8 @@ const TilingRendererComponent = React.forwardRef<
             ]}
           />
         ) : null}
+        {/* Last: after every placement of the commit, focus is never left in a hidden pane. */}
+        <HiddenFocusKeeper rootRef={rootRef} onCommit={commitFocus} />
       </div>
     </TilingThemeProvider>
     </OverlayPortalContainerContext.Provider>

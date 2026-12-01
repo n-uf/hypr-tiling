@@ -122,6 +122,8 @@ interface Probe {
   token: object | null;
   counter: number;
   setCounter: ((next: number) => void) | null;
+  /** `isHidden` as the pane's last render received it. */
+  isHidden?: boolean;
 }
 
 function createProbes(ids: ReadonlyArray<string> = TILE_IDS): Map<string, Probe> {
@@ -148,6 +150,8 @@ function ObservedPane({ args, probes }: { args: TilingRenderTileProps; probes: M
     probe.counter = counter;
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation
     probe.setCounter = setCounter;
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation
+    probe.isHidden = args.isHidden;
   }
   return (
     <article data-leaf-id={args.leafId} data-tile-id={args.tile.id} data-surface="pane" tabIndex={0}>
@@ -384,6 +388,41 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     expect(probes.get("b")).toMatchObject({ mounts: before.mounts, unmounts: before.unmounts, counter: 4 });
   });
 
+  it("isHidden is false for a shown pane and true for one hidden by a maximize or a tab, and it is optional in the props", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const result: RenderResult = render(view(baseLayout(), null, probes));
+    result.rerender(view(withActiveMember(baseLayout(), "g", "leaf-d"), null, probes));
+    expect(probes.get("c")?.isHidden).toBe(true);
+    expect(probes.get("d")?.isHidden).toBe(false);
+    result.rerender(view(withActiveMember(baseLayout(), "g", "leaf-d"), "leaf-a", probes));
+    expect(probes.get("a")?.isHidden).toBe(false);
+    for (const id of ["b", "c", "d", "f"]) {
+      expect(probes.get(id)?.isHidden).toBe(true);
+    }
+    // A host that builds the props itself may leave the field out.
+    const built: Omit<TilingRenderTileProps, "isHidden"> = {} as TilingRenderTileProps;
+    const accepted: TilingRenderTileProps = built as TilingRenderTileProps;
+    expect(accepted.isHidden).toBeUndefined();
+  });
+
+  it("focus is never left in a hidden pane: a maximize moves it to the maximized pane", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+    const result: RenderResult = render(view(layout, null, probes));
+    act((): void => article(result.container, "b")!.focus());
+    expect(document.activeElement).toBe(article(result.container, "b"));
+    result.rerender(view(layout, "leaf-a", probes));
+    expect(document.activeElement).toBe(article(result.container, "a"));
+  });
+
+  it("focus is never left in a hidden pane: a tab switch moves it to the tab shown in its place", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const result: RenderResult = render(view(baseLayout(), null, probes));
+    act((): void => article(result.container, "c")!.focus());
+    result.rerender(view(withActiveMember(baseLayout(), "g", "leaf-d"), null, probes));
+    expect(document.activeElement).toBe(article(result.container, "d"));
+  });
+
   it("property: one instance while in the layout, and hiding moves nothing (200 seeded runs × 12 steps)", (): void => {
     for (let run: number = 0; run < 200; run += 1) {
       const random: () => number = mulberry32(0x5eed + run);
@@ -472,6 +511,9 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
             expect({ where, tileId, moved: wrapperOf(result.container, tileId)?.parentNode !== parents.get(tileId) })
               .toEqual({ where, tileId, moved: false });
           }
+          // The prop is the fact, in every committed frame.
+          expect({ where, tileId, isHidden: probe?.isHidden === true })
+            .toEqual({ where, tileId, isHidden: !isDisplayed(before.node) });
         }
         for (const tileId of removed) {
           const probe: Probe | undefined = probes.get(tileId);
