@@ -9,6 +9,7 @@ module.exports = {
   testMatch: [
     "**/__tests__/engine-entry-react-free.test.ts",
     "**/__tests__/dist-cjs-require.test.ts",
+    "**/__tests__/dist-hydration.test.tsx",
   ],
   testPathIgnorePatterns: ["/node_modules/"],
 };

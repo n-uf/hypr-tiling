@@ -10,6 +10,7 @@ module.exports = {
     "/node_modules/",
     "/__tests__/engine-entry-react-free\\.test\\.ts$",
     "/__tests__/dist-cjs-require\\.test\\.ts$",
+    "/__tests__/dist-hydration\\.test\\.tsx$",
   ],
   // @n-uf/motion and @n-uf/placement ship ESM only; jest runs CommonJS, so
   // their dist is transformed like our own sources (everything else in

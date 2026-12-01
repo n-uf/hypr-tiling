@@ -2590,10 +2590,25 @@ export type TilingChromeFocusOutline = "suppress" | "native";
  *   same object through drag → drop → settle and every other tree edit; only
  *   the DOM parent changes. During a live drag the same node moves into the
  *   lifted wrapper the pointer holds and back into the tree on the drop.
- *   Server render emits EMPTY slots (content is placed on the client),
- *   so hydration-time flash is the cost.
- * - `"auto"` (default) — `"stable"` on a client-only mount, `"slot"` when the
- *   first render is a hydration of server markup.
+ *   Passed explicitly to a server-rendered renderer, its server HTML carries
+ *   EMPTY slots (content is placed on the client).
+ * - `"auto"` (default) — `"stable"` on a client-only mount (and for a
+ *   renderer mounted later on a hydrated page). On a server-rendered page it
+ *   is `"slot"` on the server and in the hydration render, so the HTML carries
+ *   every pane's body and hydration matches it, and switches to `"stable"`
+ *   inside the hydration commit, before paint and before any input event.
+ *   The cost: each pane mounts twice at load. Its effects run twice (a fetch
+ *   on mount is sent twice, an iframe loads twice), and what the visitor did
+ *   inside a pane before the script loaded (a scroll offset, typed text in an
+ *   uncontrolled input, a selection) is lost at the switch. Keyboard focus
+ *   inside a pane moves to the new pane's root when that root can take focus
+ *   (it has a `tabIndex`, as `TilingPaneRoot`'s does). A pane can tell the two
+ *   mounts apart: `useSyncExternalStore(subscribe, () => true, () => false)`
+ *   reads `false` in the server-rendered mount and `true` in the one that
+ *   stays. A pane that suspends during the switch render shows its nearest
+ *   Suspense fallback for that render.
+ *
+ * A change of the mode at run time is honoured and remounts every pane once.
  */
 export type TilingPaneIdentityMode = "auto" | "stable" | "slot";
 
@@ -2777,8 +2792,9 @@ export interface TilingRendererWorkspaceSetProps extends TilingRendererCommonPro
    * hooks, subscriptions and scroll positions survive a round trip. Cost:
    * hidden panes keep rendering and running effects; a tile is mounted lazily
    * the first time its workspace is shown (never-shown tiles are not
-   * pre-mounted). Requires `paneIdentity: "stable"` (the `"auto"` default on a
-   * client mount); a `"slot"` renderer ignores it. Switching to an EMPTY
+   * pre-mounted). Requires stable pane identity: `paneIdentity: "stable"`, or
+   * the `"auto"` default (on a server-rendered page, from the switch right
+   * after hydration on); a `"slot"` renderer ignores it. Switching to an EMPTY
    * workspace (`layout: null`) unmounts the tree — and with it the pool.
    */
   inactiveWorkspaces?: TilingInactiveWorkspacesMode;
@@ -3030,10 +3046,11 @@ export interface TilingRendererCommonProps {
   renderTile?: (args: TilingRenderTileProps) => React.ReactNode;
   /**
    * How a pane's React instance is bound to its slot in the split tree — see
-   * {@link TilingPaneIdentityMode}. Default `"auto"`: `"stable"` on a
-   * client-only mount (host content survives drag → drop → settle and every
-   * other tree edit without remounting), `"slot"` when the renderer hydrates
-   * server-rendered markup (the SSR-faithful legacy behavior).
+   * {@link TilingPaneIdentityMode}. Default `"auto"`: `"stable"` (host content
+   * survives drag → drop → settle and every other tree edit without
+   * remounting); on a server-rendered page `"slot"` on the server and in the
+   * hydration render, then `"stable"` from inside the hydration commit, so each
+   * pane mounts twice at load. A change at run time remounts every pane once.
    */
   paneIdentity?: TilingPaneIdentityMode;
   /** Controlled focused-leaf id. `undefined` → uncontrolled; `null` → nothing focused. */
