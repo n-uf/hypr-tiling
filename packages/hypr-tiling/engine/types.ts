@@ -1805,14 +1805,19 @@ export interface TilingLayoutConfig {
    */
   collapseBodyMode?: TilingCollapseBodyMode;
   /**
-   * Folding: what a split does when it can't give both children their
+   * Folding: what a split does when its panes can't all have their
    * minimum along its axis (a phone, a narrow side panel). Undefined or
    * `false` → off: the split lays out as it always has. With a
-   * {@link TilingFoldConfig} such a split folds instead: the side holding
-   * focus stays open, the other becomes a spine on the edge where it sits.
-   * A split where both floors fit is laid out exactly as with folding off.
-   * Folds are derived from the container size and focus only and are never
-   * written into the layout. See `resolveFoldPlan` (`./engine`).
+   * {@link TilingFoldConfig} the layout keeps open the most panes it can
+   * guarantee, whichever pane is focused: a split folds only when that
+   * shows more panes than keeping it (counting what the splits inside it
+   * can fold), and on a tie it stays open. A folded split keeps the side
+   * holding focus open; the other becomes a spine on the edge where it
+   * sits. A layout whose panes can all be given their fold floors is laid
+   * out with nothing folded, its dividers drawn moved as far as that needs.
+   * What folds depends on the layout and the container only; focus chooses
+   * which side of a fold shows. Folds are never written into the layout.
+   * See `resolveFoldPlan` (`./engine`).
    */
   fold?: false | TilingFoldConfig;
 }
@@ -1833,16 +1838,19 @@ export interface TilingFoldMinPanePx {
  */
 export interface TilingFoldConfig {
   /**
-   * The floor each child of a split needs along the split's axis, as one
-   * value for both axes or per axis. A split folds when its two children's
-   * floors plus its gutter don't fit its extent. Each child's floor, most
-   * specific first: a static child's px pin along the axis (a collapsed
-   * leaf's title bar), a leaf's own {@link TilingLeafNode.minBBoxPx}, the
-   * split's {@link TilingSplitNode.minPaneSizePx}, this value, then
-   * {@link TilingLayoutConfig.minPaneSizePx}. The fold floor is its own:
-   * `resizeFloor` and `collapsedExtentPx`, which bound a resize, don't enter
-   * it. A split that fits but whose ratio leaves a pane under its floor is
-   * laid out with its boundary moved to the floor.
+   * The floor each pane needs along a split's axis while folding is on, as
+   * one value for both axes or per axis. A split folds only when folding
+   * keeps more panes on their floors than keeping it, with the splits inside
+   * it folded as far as they go. Each pane's floor, most specific first: a
+   * static child's px pin along the axis (a collapsed leaf's title bar), a
+   * leaf's own {@link TilingLeafNode.minBBoxPx}, the split's
+   * {@link TilingSplitNode.minPaneSizePx}, this value, then
+   * {@link TilingLayoutConfig.minPaneSizePx}; a group with no active member
+   * keeps its floor too. The fold floor is its own: `resizeFloor` and
+   * `collapsedExtentPx`, which bound a resize, don't enter it (resize floors
+   * larger than these can still hold a divider back). A split that stays
+   * open but whose drawn ratio leaves a side short is laid out with its
+   * boundary moved from where it is drawn just far enough.
    */
   minPanePx?: number | TilingFoldMinPanePx;
   /**

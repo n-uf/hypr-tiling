@@ -91,7 +91,8 @@ export function clampByMinSize(
 /**
  * {@link clampByMinSize}, reporting `"fold"` instead of the silent `0.5` when
  * the two minimums cannot both be satisfied (after the safety bounds): the
- * split can't give both children their floor, so the fold plan folds it.
+ * split can't give both children their floor, where placement would fall back
+ * to 0.5. Whether such a split folds is the fold plan's to decide.
  */
 export function clampByMinSizeOrFold(
   ratio: number,
