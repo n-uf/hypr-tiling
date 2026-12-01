@@ -12,6 +12,8 @@ the version number alone does not flag them.
 A dragged pane now snaps into its slot by default. A saved workspace set comes
 back through one call, `createPersistedTilingWorkspaceSet`, and a host's own
 command bar gets the renderer's command gates from `resolveCommandGates`.
+The CSS custom properties a host sets are typed by `tilingStyleVariables`
+and listed in the README's Styling contract.
 
 ### Snap is the default drop preview (breaking)
 
@@ -90,6 +92,23 @@ command bar gets the renderer's command gates from `resolveCommandGates`.
   (a folded layout for move commands, no `workspaceDefaults` for resets, no
   neighbour) are unchanged. The docs now say that gates are necessary, not
   sufficient.
+
+### Styling contract
+
+- **A mistyped custom property is now a compile error.**
+  `tilingStyleVariables(vars)` (with the type `TilingStyleVariableValues`)
+  returns the style that sets the library's CSS custom properties from typed
+  fields, for the renderer or any ancestor: the swap mark (`swapColor`) and
+  the workspace swipe's band, name pill and card. Unset and empty fields are
+  left out, so a value set higher up still applies. The properties and their
+  defaults are unchanged.
+- **The README's new "Styling contract" section** lists every custom
+  property a host sets, with its field, what draws with it, when it shows
+  and its default, and the ones the library writes itself
+  (`--hpt-group-tab-*`, `--hpt-tab-strip-nested`, `--hpt-divider-hit-extend`),
+  which a host changes through the strip theme.
+- **Docs:** compiled examples for phone folding, the drag look, server
+  rendering and a custom theme.
 
 ## 26.11.15 — 2026-11-30
 
