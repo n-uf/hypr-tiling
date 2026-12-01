@@ -120,7 +120,7 @@ export function removeTransitionLayers(root: HTMLElement): void {
 
 /** The attribute on the incoming slot's card (what a held swipe shows instead of the workspace's panes). */
 export const WORKSPACE_TRANSITION_CARD_ATTR = "data-hpt-workspace-card" as const;
-/** The attribute on the gap's label (`between: "label"`). */
+/** The attribute on the shaded band between the two pages (`between: "gap"` / `"label"`), with the name pill. */
 export const WORKSPACE_TRANSITION_LABEL_ATTR = "data-hpt-workspace-between" as const;
 /** The attribute on the end cue's area (`ends: "hatch"` / `"wall"`). */
 export const WORKSPACE_TRANSITION_END_ATTR = "data-hpt-workspace-end" as const;

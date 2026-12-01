@@ -966,7 +966,7 @@ function BetweenBand(props: {
             fontSize: 12,
             padding: "10px 4px",
             ...SWIPE_CHIP_STYLE,
-            // The whole pill fades with the crossing; its text keeps full colour.
+            // The whole pill, text included, fades with the crossing; the text is not dimmed further.
             opacity: props.chipOpacity,
           }}
         >
