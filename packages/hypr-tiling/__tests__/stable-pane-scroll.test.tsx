@@ -510,7 +510,8 @@ describe("a parked pane keeps its scroll offsets (keep-mounted workspaces)", ():
     }
     const shownTiles = (container: HTMLElement): string[] =>
       [...container.querySelectorAll<HTMLElement>("[data-hpt-leaf]")]
-        .filter((wrapper: HTMLElement): boolean => wrapper.closest("[data-hpt-pane-pool]") == null)
+        // Shown: not in the pool, and not in a place the frame doesn't draw (behind the maximized pane).
+        .filter((wrapper: HTMLElement): boolean => wrapper.closest("[data-hpt-pane-pool], [data-hpt-undrawn]") == null)
         .map((wrapper: HTMLElement): string => wrapper.getAttribute("data-hpt-leaf") ?? "");
     const view = render(<EchoHost activeId="main" />);
     expect(shownTiles(view.container)).toEqual(["b"]);
