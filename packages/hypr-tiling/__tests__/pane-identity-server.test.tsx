@@ -51,6 +51,31 @@ describe("paneIdentity \"auto\" on the server", (): void => {
     }
   });
 
+  it("with a pane maximized, the HTML carries only the maximized pane: no hidden tree", (): void => {
+    for (const paneIdentity of ["auto", "slot"] as const) {
+      const html: string = renderToString(
+        React.createElement(hypr.TilingRenderer, {
+          layout: defaultLayout(),
+          tiles: ["a", "b", "c", "d"].map((id: string) => ({ id, title: `title ${id}` })),
+          config: { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 },
+          onLayoutChange: (): void => {},
+          maximizedLeafId: "a",
+          onMaximizedLeafChange: (): void => {},
+          paneIdentity,
+          renderTile: (args: { tile: { id: string }; leafId: string }) =>
+            React.createElement("p", { key: args.tile.id, "data-leaf-id": args.leafId }, `body of ${args.tile.id}`),
+        }),
+      );
+      expect(html).toContain("body of a");
+      for (const tileId of ["b", "c", "d"]) {
+        expect(html).not.toContain(`body of ${tileId}`);
+      }
+      // The tree's own element is there, empty: none of the tree under it (the group, its tabs).
+      expect(html).not.toContain('data-group-id="g"');
+      expect(html).not.toContain("data-hpt-group-member");
+    }
+  });
+
   it("renders the HTML \"slot\" renders, byte for byte", (): void => {
     for (const layout of layouts()) {
       expect(renderToString(scene(React, hypr, { layout }))).toBe(
