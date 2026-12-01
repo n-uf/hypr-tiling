@@ -1100,7 +1100,8 @@ export function workspaceSetIssues(
  *   `orphanTiles: "seat-in-active"`).
  * - `geometry-repaired` — a tree's sizes were fitted to
  *   {@link RepairWorkspaceSetOptions.geometry}: split ratios, fill slack,
- *   static sizes that cannot fit. The tiles it shows do not change.
+ *   static sizes that cannot fit. The tiles it shows do not change, and the
+ *   replaced tree passes `assertLayoutIntegrity` at that size.
  * - `active-reset` — a dangling `activeId` now names the first workspace.
  */
 export type TilingWorkspaceSetRepairReason =
@@ -1138,10 +1139,12 @@ export interface RepairWorkspaceSetOptions extends WorkspaceSetIntegrityOptions 
    * Also fit every tree's sizes to this container. For each workspace with a
    * tree, in order: when `assertLayoutIntegrity(tree, { config, size })` is not
    * `ok` (a collapsed ratio, fill slack, a zero-area or overlapping pane), the
-   * tree is replaced by `repairLayout(tree, { config, size, fallbackLayout: tree })`,
-   * unless that equals the tree. Neither call gets `expectedTileIds`, so the
-   * tiles a tree shows never change. Skipped when either side is 1 px or less.
-   * Omit it to repair structure and tiles only.
+   * tree is replaced by `repairLayout(tree, { config, size, fallbackLayout: tree })`
+   * when that result differs and passes the same check. A tree the repair can
+   * only improve, not fix (most often in a container smaller than the tree
+   * needs), stays as saved, and nothing is reported for it. Neither call gets
+   * `expectedTileIds`, so the tiles a tree shows never change. Skipped when
+   * either side is 1 px or less. Omit it to repair structure and tiles only.
    */
   readonly geometry?: TilingWorkspaceSetGeometry;
 }
@@ -1492,7 +1495,10 @@ export function repairWorkspaceSet(
         continue;
       }
       const fitted: TilingLayoutNode = repairLayout(tree, { ...size, fallbackLayout: tree });
-      if (layoutsEqual(fitted, tree)) {
+      // Replace only with a tree that passes the check: one the repair can
+      // only improve, not fix, stays as saved (so a second repair finds the
+      // same trees and changes nothing).
+      if (layoutsEqual(fitted, tree) || !assertLayoutIntegrity(fitted, size).ok) {
         continue;
       }
       working = replaceLayoutAt(working, workspace.id, fitted);

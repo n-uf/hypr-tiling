@@ -741,7 +741,10 @@ const ctl = useTilingWorkspaceSetController({
   wins. The controller saves only when edits are pending, so an idle tab does
   not overwrite a busy one.
 - `geometry` fits each saved tree's split sizes to a container size
-  (default: the window's). A layout made on a desktop and loaded on a phone
+  (default: the window's). A tree is replaced only by one that passes
+  `assertLayoutIntegrity` at that size; a tree the repair can only improve,
+  not fix (most often in a container smaller than the tree needs), stays as
+  saved. A layout made on a desktop and loaded on a phone
   would be fitted to the phone's width and saved that way at the next commit;
   pass a fixed `resolveContainerSize` if that is not what you want.
 - The storage is looked up on every call, so a helper made during server

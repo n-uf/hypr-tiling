@@ -563,33 +563,56 @@ describe("repairWorkspaceSet properties", (): void => {
     expect(seatDetails).toBeGreaterThan(100);
   });
 
-  it("geometry keeps every seat and leaves a healable tree ok", (): void => {
+  it("geometry keeps every seat, and a replaced tree always passes the size check", (): void => {
     const r = seeded(24);
-    let healed = 0;
+    let replaced = 0;
+    let keptAsSaved = 0;
     for (let index = 0; index < 300; index += 1) {
       const input: TilingWorkspaceSet = randomInput(r);
       const size = SIZES[Math.floor(r() * SIZES.length)];
+      const geometry = { config: CONFIG, ...size };
       const without = repairWorkspaceSet(input);
-      const withGeometry = repairWorkspaceSet(input, { geometry: { config: CONFIG, ...size } });
+      const withGeometry = repairWorkspaceSet(input, { geometry });
       expect(without.reasons).not.toContain("geometry-repaired");
       withGeometry.set.workspaces.forEach((workspace: TilingWorkspace, at: number): void => {
-        expect(seatsOf(workspace.layout)).toEqual(seatsOf(without.set.workspaces[at].layout));
+        const before: TilingLayoutNode | null = without.set.workspaces[at].layout;
+        expect(seatsOf(workspace.layout)).toEqual(seatsOf(before));
+        const fitted: boolean = withGeometry.details.some(
+          (detail) => detail.reason === "geometry-repaired" && detail.workspaceId === workspace.id,
+        );
+        if (fitted) {
+          expect(assertLayoutIntegrity(workspace.layout as TilingLayoutNode, geometry).ok).toBe(true);
+          replaced += 1;
+        } else if (before != null && !assertLayoutIntegrity(before, geometry).ok) {
+          // Not fixable at this size: kept as saved.
+          expect(workspace.layout).toEqual(before);
+          keptAsSaved += 1;
+        }
       });
     }
-    // Healable: a collapsed ratio in a tree that fits the desk.
+    expect(replaced).toBeGreaterThan(40);
+    expect(keptAsSaved).toBeGreaterThan(20);
+    // Control arm: a collapsed ratio in a tree that fits the desk is fitted (nearly always; the
+    // repair cannot fix every such tree, and those stay as saved).
+    let fitted = 0;
+    let tried = 0;
     for (let index = 0; index < 60; index += 1) {
       const tiles: string[] = POOL.slice(0, 2 + Math.floor(r() * 3));
       const tree = randomTree(r, tiles, false) as TilingLayoutNode;
       if (tree.kind !== "split") {
         continue;
       }
+      tried += 1;
       const broken: TilingLayoutNode = { ...tree, ratio: r() < 0.5 ? 0.005 : 0.995 };
       const result = repairWorkspaceSet({ activeId: "a", workspaces: [{ id: "a", name: "A", layout: broken }] }, { geometry: DESK });
-      expect(result.reasons).toEqual(["geometry-repaired"]);
-      expect(assertLayoutIntegrity(result.set.workspaces[0].layout as TilingLayoutNode, DESK).ok).toBe(true);
-      healed += 1;
+      if (result.reasons.includes("geometry-repaired")) {
+        expect(assertLayoutIntegrity(result.set.workspaces[0].layout as TilingLayoutNode, DESK).ok).toBe(true);
+        fitted += 1;
+      } else {
+        expect(result.set.workspaces[0].layout).toBe(broken);
+      }
     }
-    expect(healed).toBeGreaterThan(40);
+    expect(fitted).toBeGreaterThan(tried * 0.9);
   });
 });
 

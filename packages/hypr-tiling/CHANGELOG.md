@@ -48,7 +48,9 @@ command bar gets the renderer's command gates from `resolveCommandGates`.
   default, `"seat-in-active"`, is today's behaviour.
 - **`repairWorkspaceSet` `geometry`**: also fits each tree's split sizes to a
   container size (`config`, `containerWidthPx`, `containerHeightPx`). Which
-  tiles a tree shows does not change.
+  tiles a tree shows does not change. A tree is replaced only by one that
+  passes `assertLayoutIntegrity` at that size; one the repair can only
+  improve, not fix, stays as saved.
 - **`repairWorkspaceSet` `details`**: one entry per reason, naming the
   workspace and, for a seat, its leaf and tile, so a host can say what changed
   in its own words.
