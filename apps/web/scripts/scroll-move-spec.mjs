@@ -509,9 +509,10 @@ try {
   const hasKeepingMove = await probe.evaluate(() => typeof Element.prototype.moveBefore === "function");
   await probe.close();
   const major = Number(version.split(".")[0]);
+  // A version that doesn't parse can't excuse a missing keeping move.
   check(
     `this Chromium has Element.moveBefore (shipped in 133)`,
-    hasKeepingMove || !(major >= 133),
+    hasKeepingMove || (Number.isFinite(major) && major < 133),
     `Chromium ${version}: moveBefore ${hasKeepingMove ? "present" : "missing"}`,
   );
   await dragCase(browser);
