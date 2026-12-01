@@ -25,6 +25,10 @@ import commandBarSource from "./command-bar.tsx?raw";
 import groupSplitMaximizeSource from "./group-split-maximize.tsx?raw";
 import dashboardAppSource from "./dashboard-app.tsx?raw";
 import terminalGridSource from "./terminal-grid.tsx?raw";
+import customThemeSource from "./custom-theme.tsx?raw";
+import phoneFoldSource from "./phone-fold.tsx?raw";
+import dragLookSource from "./drag-look.tsx?raw";
+import serverRenderSource from "./server-render.tsx?raw";
 
 // The set of compiled examples, keyed by a stable id. `as const` keeps the key
 // union exact so a docs page cannot reference a missing example.
@@ -43,6 +47,10 @@ export const EXAMPLE_SOURCES = {
   "group-split-maximize": groupSplitMaximizeSource,
   "dashboard-app": dashboardAppSource,
   "terminal-grid": terminalGridSource,
+  "custom-theme": customThemeSource,
+  "phone-fold": phoneFoldSource,
+  "drag-look": dragLookSource,
+  "server-render": serverRenderSource,
 } as const;
 
 export type ExampleId = keyof typeof EXAMPLE_SOURCES;
