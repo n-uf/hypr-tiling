@@ -1568,10 +1568,14 @@ export function DocsPage({
               demo={<RenderTileExample />}
               knobs={
                 <>
-                  Root the pane on <Code>article[data-leaf-id]</Code> and forward{" "}
-                  <Code>onFocus</Code>, <Code>onPointerMove</Code>, and{" "}
-                  <Code>onPointerLeave</Code>; put <Code>onHandlePointerDown</Code>{" "}
-                  on your drag handle (the header). Everything else on{" "}
+                  Root the pane on <Code>TilingPaneRoot</Code>, which carries{" "}
+                  <Code>data-leaf-id</Code> (the renderer finds the pane by it
+                  for the drag, the focus and the measure, and warns once in
+                  development for a pane without it) and the focus and hover
+                  handlers; make the header a <Code>TilingDragHandle</Code> and
+                  the body a <Code>TilingPaneBody</Code>. By hand, any element
+                  with <Code>data-leaf-id</Code> and the handlers is a root, as
+                  the example&apos;s second pane shows. Everything else on{" "}
                   <Code>TilingRenderTileProps</Code> (<Code>isFocused</Code>,{" "}
                   <Code>isMaximized</Code>, the <Code>tile</Code> payload) is
                   presentation state you style from. <Code>renderTile</Code> is a{" "}
@@ -1614,8 +1618,8 @@ export function DocsPage({
                   <Code>"render-content"</Code> mode. They encode the wiring rules
                   so a custom pane can&rsquo;t get them wrong; the raw{" "}
                   <Code>renderTile</Code> args remain the full escape hatch. By
-                  hand: root on <Code>article[data-leaf-id]</Code> (the renderer
-                  resolves the drag source from it) and forward{" "}
+                  hand: root on any element with <Code>data-leaf-id</Code> (the
+                  renderer finds the pane by it) and forward{" "}
                   <Code>onFocus</Code>, <Code>onPointerMove</Code>,{" "}
                   <Code>onPointerLeave</Code>. Put <Code>onHandlePointerDown</Code>{" "}
                   on your header, expose <Code>onToggleMaximize</Code>, and add

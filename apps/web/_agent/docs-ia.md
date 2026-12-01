@@ -129,9 +129,10 @@ need custom chrome passes **no `renderTile`**, so the renderer supplies its
 default pane frame + header — fully wired for drag / resize / group / maximize out
 of the box (the Examples-gallery apps and the quickstart do this). A `renderTile`
 callback is reached for ONLY to own the pane frame yourself, in which case the
-custom pane must re-wire the handles it wants (`article[data-leaf-id]` root +
-`onHandlePointerDown` etc.) — see the two `renderTile` recipes. Returning bare
-`tile.content` from `renderTile` (no `article[data-leaf-id]`, no handlers) is the
+custom pane must re-wire the handles it wants (a `data-leaf-id` root, which
+`TilingPaneRoot` renders, + `onHandlePointerDown` etc.) — see the two `renderTile`
+recipes. Returning bare `tile.content` from `renderTile` (no `data-leaf-id`, no
+handlers; the renderer warns once in development) is the
 footgun that silently strips drag/focus/group; the docs never model it.
 
 The tab strip's "show pane body" checkbox (`paneSwitching.showContentToggle`) is a
