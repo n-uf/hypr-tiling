@@ -135,6 +135,63 @@ renders **host-only** Tailwind utilities (classes declared only in the
 host app), those still need the host's own `content` / `@source` globs —
 the portal mount does not pull them into the library scan.
 
+## Styling contract
+
+The renderer takes its look through three channels:
+
+- **A theme** (`theme` or `themeId` on the renderer, a `TilingTheme`):
+  Tailwind class strings for the pane shell, header, dividers, focus frame,
+  drag chrome and workspace tabs.
+- **A strip theme** (`interaction.grouping.groupTabStrip.theme` and
+  `interaction.paneSwitching.tabStrip.theme`, a `TilingGroupTabStripTheme`):
+  CSS values for the group and pane tab strips.
+- **CSS custom properties** for the parts the library draws with no pane
+  or tab of yours to borrow from: the swap mark and the workspace swipe's
+  band, name pill and card. They are listed below.
+
+Set the custom properties on the renderer or any ancestor. Write them
+through `tilingStyleVariables`, which takes typed fields, so a mistyped name
+is a type error. It leaves unset and empty fields out, so a value set
+higher up still applies.
+
+```tsx
+import { TilingRenderer, tilingStyleVariables } from "@n-uf/hypr-tiling";
+
+<div style={tilingStyleVariables({ swipeChipColor: "#ecfeff", swipeChipText: "#0e7490" })}>
+  <TilingRenderer /* … */ />
+</div>
+```
+
+| Field | Custom property | What draws with it | When it shows | Default |
+|---|---|---|---|---|
+| `swapColor` | `--hpt-swap-color` | the tint and the ⇄ label over the pane a held pane would swap with | a drag with `dragPreview="indicator"` (not with `"snap"`) | `rgb(251 146 60)` |
+| `swipeGapColor` | `--hpt-swipe-gap-color` | the band between two workspaces | a workspace swipe under `transition: "slide"`, with `cues.between` `"gap"` or `"label"` | `rgb(127 127 127 / 0.18)` |
+| `swipeChipColor` | `--hpt-swipe-chip-color` | the fill of the pill in the band that names the incoming workspace | as the band, with `cues.between: "label"` | `rgb(127 127 127 / 0.36)` |
+| `swipeChipText` | `--hpt-swipe-chip-text` | the pill's text | as the pill | `currentColor` |
+| `swipeChipBorder` | `--hpt-swipe-chip-border` | the pill's border (a CSS `border` value) | as the pill | `none` |
+| `swipeChipRadius` | `--hpt-swipe-chip-radius` | the pill's corners | as the pill | `999px` |
+| `swipeChipFont` | `--hpt-swipe-chip-font` | the pill's font family | as the pill | `inherit` |
+| `swipeChipTransform` | `--hpt-swipe-chip-transform` | the pill's `text-transform` | as the pill | `none` |
+| `swipeChipTracking` | `--hpt-swipe-chip-tracking` | the pill's `letter-spacing` | as the pill | `normal` |
+| `swipeCardSurface` | `--hpt-swipe-card-surface` | the background of the card that stands in for the incoming workspace | while a swipe is held, under `transition: "slide"` or `"fade"` | the theme's pane surface |
+| `swipeCardText` | `--hpt-swipe-card-text` | the card's text | as the card | the theme's pane title colour |
+
+Under reduced motion, or with `transition: "none"` (the default), no swipe
+cue is drawn. Set the pill's fields to your active workspace tab's look:
+the pill names the tab the swipe leads to. Set the card's fields when your
+panes paint their own colours in `renderTile`; the card reads them when it
+appears, so set them before the swipe starts.
+
+The library also writes custom properties of its own, inline on the
+element that draws with them: 21 `--hpt-group-tab-*` names on each tab
+strip (one per strip-theme field, and the strip's height),
+`--hpt-tab-strip-nested` and `--hpt-divider-hit-extend`. Set the strip
+theme's fields instead. CSS inside a strip, such as
+a `renderTabLabel` of yours, may read them.
+
+The compiled `custom-theme` example on the docs page uses all three
+channels together.
+
 ## Quick start
 
 The renderer is a **controlled component**: you own the layout tree in state and
@@ -888,12 +945,10 @@ interaction={{
 ```
 
 The cues take their colours from CSS custom properties on any ancestor:
-
-| Property | What it colours | Without it |
-|---|---|---|
-| `--hpt-swipe-gap-color` | the band | `rgb(127 127 127 / 0.18)` |
-| `--hpt-swipe-chip-color`, `-text`, `-border`, `-radius`, `-font`, `-transform`, `-tracking` | the name pill: set them to your active workspace tab's look | the band's grey one step stronger, with the page's text |
-| `--hpt-swipe-card-surface`, `--hpt-swipe-card-text` | the card: set them when your panes paint their own colours in `renderTile` | the theme's pane surface |
+the band from `--hpt-swipe-gap-color`, the name pill from
+`--hpt-swipe-chip-*` and the card from `--hpt-swipe-card-*`. Set them with
+`tilingStyleVariables`. The [Styling contract](#styling-contract) lists
+each one with its default.
 
 ### Swipe between workspaces
 

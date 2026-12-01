@@ -955,6 +955,20 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
       "Pick a built-in theme with the themeId prop (live switching, no remount), give a pane its own accent via tile.accent, or wrap a subtree in TilingThemeProvider and read the active TilingTheme with useTilingTheme. resolveTilingTheme maps an id to its token object. Host CSS variables / scoped dark must pass overlayPortalContainer (default document.body) so the drag cursor inherits them.",
   },
   {
+    id: "howto-custom-theme",
+    title: "Give the renderer your own look",
+    section: "howto",
+    summary:
+      "Your own look through the renderer's three styling channels: a TilingTheme made by spreading a built-in one (resolveTilingTheme) and replacing its Tailwind class strings for panes, headers, dividers and focus; a TilingGroupTabStripTheme with CSS values for the group and pane tab strips; and tilingStyleVariables for the CSS custom properties of the swap mark and the workspace swipe's band, name pill and card.",
+  },
+  {
+    id: "howto-styling-contract",
+    title: "Colour what the library draws on its own",
+    section: "howto",
+    summary:
+      "The swap mark and the workspace swipe's band, name pill and card take their look from CSS custom properties, written with tilingStyleVariables: --hpt-swap-color, --hpt-swipe-gap-color, seven --hpt-swipe-chip-* properties for the pill and two --hpt-swipe-card-* properties for the card. The table gives each one's field, what draws with it, when it shows and its default. The library writes --hpt-group-tab-*, --hpt-tab-strip-nested and --hpt-divider-hit-extend itself; set the strip theme instead.",
+  },
+  {
     id: "howto-capabilities",
     title: "Choose which interactions are allowed",
     section: "howto",
@@ -1002,6 +1016,27 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
     section: "howto",
     summary:
       "Grouping (title-bar group icon, Alt/Opt+click, Alt/Opt+G, or drag a header onto a title bar), splitting (drag a header), and maximizing (Alt+Enter) are built-in, and you can also drive them from code: dispatch group-leaves to fold leaves into a tabbed group, insert-adjacent to split, and toggle-maximize to maximize/restore a leaf. isMultiSelectModifierActive detects the platform multi-select modifier for your own affordances.",
+  },
+  {
+    id: "howto-drag-look",
+    title: "Choose how a drag looks",
+    section: "howto",
+    summary:
+      "dragPreview picks where the layout shows a drop: snap moves the other panes aside as you drag, indicator draws a box where the pane will land. heldLook picks how the pane under the pointer looks (auto, title-bar, thumbnail, fade or none). heldLookForPreview gives the look a preview can show: fade falls back to auto under snap.",
+  },
+  {
+    id: "howto-phone",
+    title: "Fit a phone screen",
+    section: "howto",
+    summary:
+      "config.fold makes one layout work at every width: a split that can't give both sides minPanePx folds, the focused side stays open and the other becomes a spine of spineSizePx on its edge, which a tap or a swipe opens. Folds come from the container size and focus only and are never stored. The recipe for a phone: a media-query breakpoint of your own, thin gutters (a finger gets a wider hit area than the painted handle), a wider floor side by side, and grouping off.",
+  },
+  {
+    id: "howto-server-render",
+    title: "Render on the server",
+    section: "howto",
+    summary:
+      "Under server rendering, start at paneIdentity=\"auto\" (the default, which renders each pane's body in its slot while hydrating, so the HTML carries it and hydration matches), then pass \"stable\" from the render after hydration (useSyncExternalStore tells the two apart), so a drag keeps a pane's state from then on. Every pane mounts once more at the switch, before the first input. The fold layout can't be measured on the server: the page folds once it hydrates.",
   },
   {
     id: "concepts",

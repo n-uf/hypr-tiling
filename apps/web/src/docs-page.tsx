@@ -40,6 +40,7 @@ import {
   type ContentSection,
 } from "./content/constants";
 import { EXAMPLE_SOURCES, type ExampleId } from "./docs-examples/sources";
+import { STYLING_VARIABLE_ROWS, type StylingVariableRow } from "./styling-contract-rows";
 import { Quickstart } from "./docs-examples/quickstart";
 import { RenderTileExample } from "./docs-examples/render-tile";
 import { CustomChromeExample } from "./docs-examples/custom-chrome";
@@ -265,6 +266,75 @@ function HowTo({
   );
 }
 
+const STYLING_TABLE_LABELS: ReadonlyArray<string> = [
+  "Field",
+  "Custom property",
+  "What draws with it",
+  "When it shows",
+  "Default",
+];
+
+// Every CSS custom property a host sets, as a table (the API reference's table
+// look). The rows are the README's "Styling contract" (styling-contract-rows.ts).
+function StylingContract(): React.ReactElement {
+  return (
+    <div className="flex flex-col gap-4 scroll-mt-24" id="howto-styling-contract">
+      <h3 className="font-display text-[19px] font-medium leading-snug tracking-[-0.01em] text-stone-100">
+        Colour what the library draws on its own
+      </h3>
+      <SectionLead>
+        The swap mark and the workspace swipe&apos;s band, name pill and card
+        have no pane or tab of yours to borrow a look from. They take it from
+        CSS custom properties on the renderer or any ancestor. Write them with{" "}
+        <Code>tilingStyleVariables</Code>: its fields are typed, so a mistyped
+        name is a type error, and it leaves unset and empty fields out, so a
+        value set higher up still applies.
+      </SectionLead>
+      <div className="ht-api">
+        <div className="ht-api-table" tabIndex={0} role="region" aria-label="Styling contract">
+          <table>
+            <thead>
+              <tr>
+                {STYLING_TABLE_LABELS.map(
+                  (label: string): React.ReactElement => (
+                    <th key={label} scope="col">{label}</th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {STYLING_VARIABLE_ROWS.map(
+                (row: StylingVariableRow): React.ReactElement => (
+                  <tr key={row.name}>
+                    <td data-label={STYLING_TABLE_LABELS[0]}><code>{row.field}</code></td>
+                    <td data-label={STYLING_TABLE_LABELS[1]}><code>{row.name}</code></td>
+                    <td data-label={STYLING_TABLE_LABELS[2]}>{row.draws}</td>
+                    <td data-label={STYLING_TABLE_LABELS[3]}>{row.when}</td>
+                    <td data-label={STYLING_TABLE_LABELS[4]}>{row.fallback}</td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p className="max-w-[62ch] text-[12px] leading-[1.7] text-stone-400">
+        Under reduced motion, or with <Code>transition: &quot;none&quot;</Code>{" "}
+        (the default), no swipe cue is drawn. The card reads its two
+        properties when it appears, so set them before the swipe starts. The
+        library also writes custom properties of its own, inline on the
+        element that draws with them: 21 <Code>--hpt-group-tab-*</Code> names
+        on each tab strip (one per strip-theme field, and the strip&apos;s
+        height), <Code>--hpt-tab-strip-nested</Code> and{" "}
+        <Code>--hpt-divider-hit-extend</Code>. Set the strip theme&apos;s
+        fields instead. CSS inside a strip, such as a{" "}
+        <Code>renderTabLabel</Code> of yours, may read them.
+      </p>
+      <ReferenceLinks symbols={["tilingStyleVariables", "TilingStyleVariableValues", "TilingGroupTabStripTheme"]} />
+    </div>
+  );
+}
+
 // --- Nav model ------------------------------------------------------------
 // A single tree that BOTH the sidebar spine and the "on this page" rail read
 // from, and whose flattened anchor ids drive the scroll-spy. Content sections
@@ -334,6 +404,8 @@ const REFERENCE_CORE_CATEGORIES: ReadonlyArray<{
       "TILING_THEMES",
       "DEFAULT_TILING_THEME_ID",
       "resolveTilingTheme()",
+      "tilingStyleVariables()",
+      "TilingStyleVariableValues",
     ]),
   },
   {
@@ -1621,6 +1693,47 @@ export function DocsPage({
             />
 
             <HowTo
+              id="howto-custom-theme"
+              title="Give the renderer your own look"
+              goal={
+                <>
+                  Restyle panes, headers, dividers and tab strips, and set the
+                  colours of the swap mark and, once you use workspaces, of a
+                  workspace swipe.
+                </>
+              }
+              exampleId="custom-theme"
+              knobs={
+                <>
+                  The renderer takes its look through three channels. A{" "}
+                  <Code>TilingTheme</Code> passed as <Code>theme</Code> holds
+                  Tailwind class strings; make one by spreading a built-in
+                  theme from <Code>resolveTilingTheme</Code> and replacing
+                  fields. Your
+                  Tailwind build must scan your own source for them, and this
+                  package&apos;s <Code>dist</Code> for the built-in ones. A{" "}
+                  <Code>TilingGroupTabStripTheme</Code> holds CSS values for
+                  the group strip (<Code>interaction.grouping.groupTabStrip</Code>)
+                  and the pane strip (<Code>interaction.paneSwitching.tabStrip</Code>).{" "}
+                  <Code>tilingStyleVariables</Code> sets the CSS custom
+                  properties listed in the next guide. The theme
+                  styles the default pane chrome; a <Code>renderTile</Code> of
+                  your own draws its pane itself and reads the theme with{" "}
+                  <Code>useTilingTheme</Code>.
+                </>
+              }
+              symbols={[
+                "TilingTheme",
+                "resolveTilingTheme",
+                "TilingGroupTabStripTheme",
+                "tilingStyleVariables",
+                "TilingStyleVariableValues",
+              ]}
+            />
+
+            <StylingContract />
+
+            <HowTo
               id="howto-capabilities"
               title="Choose which interactions are allowed"
               goal={
@@ -1796,17 +1909,11 @@ export function DocsPage({
                   rubber band, a hatched strip and the word from{" "}
                   <Code>switch.endLabels</Code> (none by default);{" "}
                   <Code>&quot;hatch&quot;</Code>, without the word;{" "}
-                  <Code>&quot;band&quot;</Code>, the rubber band alone. Colours
-                  are CSS custom properties: <Code>--hpt-swipe-gap-color</Code>{" "}
-                  for the band (default{" "}
-                  <Code>rgb(127 127 127 / 0.18)</Code>);{" "}
-                  <Code>--hpt-swipe-chip-color</Code>, <Code>-text</Code>,{" "}
-                  <Code>-border</Code>, <Code>-radius</Code>,{" "}
-                  <Code>-font</Code>, <Code>-transform</Code> and{" "}
-                  <Code>-tracking</Code> for the name pill, set to your active
-                  workspace tab; <Code>--hpt-swipe-card-surface</Code> and{" "}
-                  <Code>--hpt-swipe-card-text</Code> for the card that stands in
-                  for the workspace ahead.{" "}
+                  <Code>&quot;band&quot;</Code>, the rubber band alone. The
+                  band, the pill and the card that stands in for the workspace
+                  ahead take their colours from{" "}
+                  <Code>tilingStyleVariables</Code> (see &ldquo;Colour what the
+                  library draws on its own&rdquo;).{" "}
                   <Code>followMovedLeaf: true</Code> moves and switches in one{" "}
                   <Code>onWorkspacesChange</Code> (
                   <Code>onWorkspaceSwitch</Code>{" "}
@@ -1925,6 +2032,100 @@ export function DocsPage({
                 "isMultiSelectModifierActive",
                 "MultiSelectModifierState",
               ]}
+            />
+
+            <HowTo
+              id="howto-drag-look"
+              title="Choose how a drag looks"
+              goal={
+                <>
+                  Pick how the layout shows where a dragged pane will land, and
+                  how the pane looks under the pointer.
+                </>
+              }
+              exampleId="drag-look"
+              knobs={
+                <>
+                  <Code>dragPreview</Code>: <Code>&quot;snap&quot;</Code> (the
+                  default) draws the layout the release would commit, with the
+                  other panes moved aside; <Code>&quot;indicator&quot;</Code>{" "}
+                  keeps the layout as it was at the lift and marks the place
+                  with a drop indicator. <Code>heldLook</Code>:{" "}
+                  <Code>&quot;auto&quot;</Code> (the default) is the title bar
+                  when the pane was picked up by a strip across its top, else a
+                  thumbnail; <Code>&quot;title-bar&quot;</Code>,{" "}
+                  <Code>&quot;thumbnail&quot;</Code>, <Code>&quot;fade&quot;</Code>{" "}
+                  and <Code>&quot;none&quot;</Code> fix one look. A faded pane
+                  shows the drop indicator through it, and{" "}
+                  <Code>&quot;snap&quot;</Code> draws none, so{" "}
+                  <Code>heldLookForPreview</Code> turns{" "}
+                  <Code>&quot;fade&quot;</Code> into <Code>&quot;auto&quot;</Code>{" "}
+                  under <Code>&quot;snap&quot;</Code>. Offer a look in a menu
+                  when it returns the look unchanged.
+                </>
+              }
+              symbols={["TilingDragPreview", "TilingHeldLook", "heldLookForPreview"]}
+            />
+
+            <HowTo
+              id="howto-phone"
+              title="Fit a phone screen"
+              goal={
+                <>
+                  Keep one layout at every width: on a narrow screen the panes
+                  that don&apos;t fit fold to thin spines instead of shrinking.
+                </>
+              }
+              exampleId="phone-fold"
+              knobs={
+                <>
+                  With <Code>config.fold</Code>, a split that can&apos;t give
+                  both sides <Code>minPanePx</Code> (one number, or a width and
+                  a height) folds: the side with focus stays open and the other
+                  becomes a spine <Code>spineSizePx</Code> thick on its edge. A
+                  tap on the spine, or a swipe towards it, opens that pane.
+                  Folds come from the container&apos;s size and focus only;
+                  the layout you store never changes. The phone recipe is
+                  yours to tune: a breakpoint (a media query), thin gutters, a
+                  wider floor side by side so an open pane stays readable, and
+                  grouping off. On a coarse pointer (a finger), a divider
+                  thinner than 32 px gets an invisible hit area 32 px wide, so
+                  a 2 px handle can still be grabbed; a mouse hits only what is
+                  painted.
+                </>
+              }
+              symbols={["TilingLayoutConfig", "TilingFoldConfig", "TilingFoldMinPanePx"]}
+            />
+
+            <HowTo
+              id="howto-server-render"
+              title="Render on the server"
+              goal={
+                <>
+                  Send pane content in the server&apos;s HTML, then keep each
+                  pane&apos;s state through drags once the page has hydrated.
+                </>
+              }
+              exampleId="server-render"
+              knobs={
+                <>
+                  <Code>paneIdentity</Code>: <Code>&quot;slot&quot;</Code>{" "}
+                  renders each pane&apos;s body in its slot, so the HTML carries
+                  it; <Code>&quot;stable&quot;</Code> keeps one instance per
+                  tile through every layout change, but its HTML carries empty
+                  slots; <Code>&quot;auto&quot;</Code> (the default) is{" "}
+                  <Code>&quot;slot&quot;</Code> for the life of a page that
+                  hydrated server markup and <Code>&quot;stable&quot;</Code>{" "}
+                  otherwise. Pass <Code>&quot;auto&quot;</Code> on the server
+                  and while hydrating, and <Code>&quot;stable&quot;</Code> from
+                  the render after (the example reads that from{" "}
+                  <Code>useSyncExternalStore</Code>): every pane
+                  mounts once more at the switch, before the first input. A
+                  server can&apos;t measure the screen, so a folding layout
+                  renders unfolded and folds once the page hydrates.
+                </>
+              }
+              symbols={["TilingPaneIdentityMode", "TilingRendererProps"]}
             />
           </GuideSection>
 
