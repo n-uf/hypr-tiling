@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.0 — 2026-12-01
 
 A dragged pane now snaps into its slot by default. A saved workspace set comes
 back through one call, `createPersistedTilingWorkspaceSet`, and a host's own
