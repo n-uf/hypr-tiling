@@ -2109,20 +2109,21 @@ export function DocsPage({
               exampleId="server-render"
               knobs={
                 <>
-                  <Code>paneIdentity</Code>: <Code>&quot;slot&quot;</Code>{" "}
-                  renders each pane&apos;s body in its slot, so the HTML carries
-                  it; <Code>&quot;stable&quot;</Code> keeps one instance per
-                  tile through every layout change, but its HTML carries empty
-                  slots; <Code>&quot;auto&quot;</Code> (the default) is{" "}
-                  <Code>&quot;slot&quot;</Code> for the life of a page that
-                  hydrated server markup and <Code>&quot;stable&quot;</Code>{" "}
-                  otherwise. Pass <Code>&quot;auto&quot;</Code> on the server
-                  and while hydrating, and <Code>&quot;stable&quot;</Code> from
-                  the render after (the example reads that from{" "}
-                  <Code>useSyncExternalStore</Code>): every pane
-                  mounts once more at the switch, before the first input. A
-                  server can&apos;t measure the screen, so a folding layout
-                  renders unfolded and folds once the page hydrates.
+                  Nothing to pass: <Code>paneIdentity</Code>&apos;s default,{" "}
+                  <Code>&quot;auto&quot;</Code>, renders each pane&apos;s body
+                  in its slot on the server and while hydrating, so the HTML
+                  carries it, and switches to one instance per tile inside the
+                  hydration commit, before paint and before any input. The
+                  cost: each pane mounts twice at load, so its effects run
+                  twice, and a scroll offset, typed text or a selection inside
+                  a pane from before the script loaded is lost. Keyboard focus
+                  inside a pane is kept. A pane that must not load twice waits
+                  for the mount that stays (the example reads it from{" "}
+                  <Code>useSyncExternalStore</Code>).{" "}
+                  <Code>&quot;slot&quot;</Code> keeps panes in place for the
+                  life of the page. A server can&apos;t measure the screen, so
+                  a folding layout renders unfolded and folds once the page
+                  hydrates.
                 </>
               }
               symbols={["TilingPaneIdentityMode", "TilingRendererProps"]}

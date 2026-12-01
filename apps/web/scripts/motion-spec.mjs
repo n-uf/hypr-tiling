@@ -1578,8 +1578,8 @@ await page.evaluate(() => {
   window.__motionLab.setTitleBars(true);
 });
 
-// paneIdentity "slot" (the server-rendered default): the lifted pane is a
-// fresh mount, held and dropped the same way.
+// paneIdentity "slot" (in-place panes): the lifted pane is a fresh mount, held
+// and dropped the same way.
 await page.goto(`${baseUrl}/motion-spec.html?identity=slot${tilesMode === "custom" ? "&tiles=custom" : ""}`);
 await page.waitForFunction(() => window.__motionLab?.ready === true && document.querySelectorAll("[data-hpt-leaf]").length === 3);
 await waitIdle();

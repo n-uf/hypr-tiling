@@ -1019,4 +1019,4 @@ leaf is rendered, so only its entry is collected) — parity with slot mode.
 |---|---|---|---|
 | I10 | Stable mode: a pane's React instance + DOM node survive an insert drop, a swap drop, and any tree edit that keeps its tile | pool + relocation seam | yes (`stable-pane-identity.test.ts`: mount counter, `useRef` token, `useState` value, DOM node identity across `insertLeafAdjacent` + `swapLeafTiles`; StrictMode; CONTRAST case pins the `"slot"` remount) |
 | I11 | Pool order is append-only (no reconciler `insertBefore` against a relocated sibling) | `resolveStablePanePoolOrder` | yes (same file) |
-| I12 | `"auto"` → `"stable"` on client-only mount, `"slot"` when hydrating | `resolvePaneIdentityMode` + first-render lock | yes (pure resolver + jsdom mount) |
+| I12 | `"auto"` → `"stable"` on the client; `"slot"` on the server and in the hydration render, then `"stable"` from inside the hydration commit | `resolvePaneIdentityMode` + a layout-effect switch in the hydration commit | yes (pure resolver, `pane-identity-hydration.test.tsx`, `pane-identity-server.test.tsx`, `dist-hydration.test.tsx`) |

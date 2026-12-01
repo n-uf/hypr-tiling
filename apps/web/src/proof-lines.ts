@@ -45,7 +45,7 @@ export function proofParagraphs(): ReadonlyArray<DocParagraph> {
       " on every release.",
     ],
     [
-      'This page prerenders with paneIdentity "slot"; after mount it is "stable".',
+      'This page prerenders in "slot" mode and turns "stable" as it hydrates.',
     ],
     [
       "Persisted layouts load through ",

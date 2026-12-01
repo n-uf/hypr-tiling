@@ -155,7 +155,7 @@ export function DashboardApp(): ReactElement {
 
 That's a working drag-and-drop dashboard in React, trimmed from the metrics dashboard example in the docs. It passes no `renderTile`, so the renderer draws its default pane frame and header, and dragging, resizing and grouping work as they are.
 
-`TilingRenderer` is a controlled component. It never changes the layout behind your back: every drag, resize or grouping comes out through `onLayoutChange`, and you pass the new tree back in. On a client-rendered page a pane's React state also survives a move, so a chart doesn't remount when a user drags it. When the page hydrates server markup, the default switches to remounting moved panes; `paneIdentity="stable"` keeps them mounted there too, at the cost of empty pane slots in the server HTML.
+`TilingRenderer` is a controlled component. It never changes the layout behind your back: every drag, resize or grouping comes out through `onLayoutChange`, and you pass the new tree back in. A pane's React state also survives a move, so a chart doesn't remount when a user drags it. On a server-rendered page the HTML carries each pane's content, and the panes mount a second time as the page hydrates; from then on a move keeps them mounted.
 
 ## Save each user's layout
 

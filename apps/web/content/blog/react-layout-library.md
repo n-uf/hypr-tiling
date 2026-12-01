@@ -24,7 +24,7 @@ faq:
   - q: "Which React layout libraries support React 19?"
     a: "On their npm pages today, react-resizable-panels, Allotment, dockview-react, FlexLayout, rc-dock and react-mosaic-component accept React 19 in their peer ranges, and react-grid-layout's README says version 2 targets React 18 and up. hypr-tiling accepts only React 19. Golden Layout version 2 dropped React support."
   - q: "Do React layout libraries work with server rendering?"
-    a: "It varies, and only some pages say. react-grid-layout lists server-rendered app compatibility, and react-resizable-panels documents a layout shift with percentage sizes and a server-render option for Workspace tabs. hypr-tiling hydrates server markup, and a server-rendered host opts into stable pane identity through the paneIdentity prop. Check the page of each library you shortlist."
+    a: "It varies, and only some pages say. react-grid-layout lists server-rendered app compatibility, and react-resizable-panels documents a layout shift with percentage sizes and a server-render option for Workspace tabs. hypr-tiling hydrates server markup with each pane's content in the HTML, and from hydration on a dragged pane keeps its state; each pane mounts twice at load. Check the page of each library you shortlist."
 sources:
   - title: "react-grid-layout README (GitHub)"
     url: "https://github.com/react-grid-layout/react-grid-layout"
