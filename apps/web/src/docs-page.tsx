@@ -1737,21 +1737,21 @@ export function DocsPage({
                   <Code>reveal-tile</Code> through a{" "}
                   <Code>TilingCommandHandle</Code> ref. Opt into trackpad swipe,
                   slide/fade transition, and spring-loaded tab drop via{" "}
-                  <Code>interaction.workspaces</Code> (
+                  <Code>interaction.workspaces</Code>:{" "}
                   <Code>switch.wheelSwipe</Code> /{" "}
-                  <Code>switch.touchSwipe</Code>, with the numbers and an
-                  optional <Code>modifier: &quot;meta&quot;</Code> in{" "}
-                  <Code>interaction.swipe</Code>; a swipe goes to the nearest
+                  <Code>switch.touchSwipe</Code> (a swipe goes to the nearest
                   thing that way: content that can still scroll, then a folded
-                  pane, then the workspace),{" "}
+                  pane, then the workspace; its numbers and an optional{" "}
+                  <Code>modifier: &quot;meta&quot;</Code> are in{" "}
+                  <Code>interaction.swipe</Code>),{" "}
                   <Code>switch.transition</Code> (default{" "}
-                  <Code>&quot;none&quot;</Code>), <Code>switch.cues</Code>,{" "}
-                  <Code>springLoad</Code>).{" "}
+                  <Code>&quot;none&quot;</Code>), <Code>switch.cues</Code> and{" "}
+                  <Code>springLoad</Code>.{" "}
                   <Code>switch.cues</Code> sets what a swipe draws:{" "}
                   <Code>between</Code> under <Code>slide</Code>,{" "}
                   <Code>ends</Code> under <Code>slide</Code> and{" "}
                   <Code>fade</Code>; with <Code>transition: &quot;none&quot;</Code>{" "}
-                  nothing is drawn. <Code>between</Code>:{" "}
+                  or under reduced motion nothing is drawn. <Code>between</Code>:{" "}
                   <Code>&quot;label&quot;</Code> (default), a 44 px shaded band
                   with the incoming workspace&apos;s name in a pill;{" "}
                   <Code>&quot;gap&quot;</Code>, a 32 px shaded band;{" "}

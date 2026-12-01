@@ -102,7 +102,7 @@ export function WorkspacesExample(): ReactElement {
               wheelSwipe: true,
               touchSwipe: true,
               cues: { between: "label", ends: "wall" },
-              endLabels: { first: "First", last: "Last" },
+              endLabels: { first: "Start", last: "End" },
             },
             springLoad: { dwellMs: 500 },
           },

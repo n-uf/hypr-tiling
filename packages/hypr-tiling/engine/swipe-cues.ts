@@ -13,8 +13,8 @@ export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
 
 /**
  * The swipe cues (`interaction.workspaces.switch.cues`): `between` under `"slide"`, `ends` under `"slide"` and
- * `"fade"`. With `transition: "none"`, the default, nothing is drawn. While a swipe is held, the incoming side shows a
- * card with the workspace's name and up to four pane titles (then "+N").
+ * `"fade"`. With `transition: "none"`, the default, or under reduced motion, nothing is drawn. While a swipe is held,
+ * the incoming side shows a card with the workspace's name and up to four pane titles (then "+N").
  *
  * `between`: `"label"` (default), a 44 px shaded band with the incoming workspace's name in a pill; `"gap"`, a 32 px
  * shaded band; `"cards"`, both pages shrink a little, framed, 28 px apart; `"none"`, the two pages flush.
