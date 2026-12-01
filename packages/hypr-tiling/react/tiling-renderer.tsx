@@ -140,6 +140,7 @@ import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
+import { styleVariableRef } from "../engine/style-variables";
 import type { MeasurementPort } from "../engine/measurement-port";
 import {
   canGroupMultiSelection,
@@ -600,9 +601,10 @@ const DROP_INDICATOR_OVER_FADED_PANE_Z_INDEX: number = RAISED_PANE_Z_INDEX + 1;
 const SWAP_WASH_Z_INDEX: number = RAISED_PANE_Z_INDEX + 2;
 /**
  * The swap's colour: the default drop indicator's orange. A host sets
- * `--hpt-swap-color` on the renderer (or an ancestor) to change it.
+ * the swap colour (`swapColor` in `tilingStyleVariables`) on the renderer or
+ * an ancestor to change it.
  */
-const SWAP_COLOR: string = "var(--hpt-swap-color, rgb(251 146 60))";
+const SWAP_COLOR: string = styleVariableRef("swapColor");
 
 /** What the held look reads of a lift: the frame, the pane in it, the grab point, the title bar. */
 function heldLookGeometryOf(lift: {

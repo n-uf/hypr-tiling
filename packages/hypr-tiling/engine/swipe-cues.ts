@@ -22,11 +22,8 @@ export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
  * `ends`: `"wall"` (default), a rubber band, a hatched strip and the word from `endLabels`; `"hatch"`, a rubber band
  * and a hatched strip; `"band"`, a rubber band alone.
  *
- * Colours, as CSS custom properties on any ancestor: `--hpt-swipe-gap-color` for the band (default
- * `rgb(127 127 127 / 0.18)`); `--hpt-swipe-chip-color`, `-text`, `-border`, `-radius`, `-font`, `-transform` and
- * `-tracking` for the name pill, set to the host's active workspace tab (without them the band's grey one step
- * stronger, with the page's text); `--hpt-swipe-card-surface` and `--hpt-swipe-card-text` for the card (without them
- * the theme's pane surface).
+ * The band, the name pill and the card take their colours from CSS custom properties: set them with
+ * `tilingStyleVariables`, whose fields (and the README's "Styling contract") give each one's default.
  */
 export interface TilingSwipeCues {
   /** What separates the two workspaces while a swipe crosses (under `"slide"`). Default `"label"`. */

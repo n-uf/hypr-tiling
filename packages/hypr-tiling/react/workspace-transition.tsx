@@ -19,6 +19,7 @@ import {
   type TilingSwipeBetweenFrame,
   type TilingSwipeCuesBetween,
 } from "../engine/swipe-cues";
+import { styleVariableRef, TILING_STYLE_VARIABLES } from "../engine/style-variables";
 import {
   captureViewClone,
   WORKSPACE_TRANSITION_CARD_ATTR,
@@ -822,7 +823,7 @@ function WorkspaceCard(props: {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const host: CardHostColors = useCardHostColors(ref);
   // The host's pane colours, where it set them; else the theme's pane surface and the inherited text colour.
-  const textStyle: React.CSSProperties | null = host.text ? { color: `var(${SWIPE_CARD_TEXT_VAR})` } : null;
+  const textStyle: React.CSSProperties | null = host.text ? { color: styleVariableRef("swipeCardText") } : null;
   return (
     <div
       ref={ref}
@@ -845,7 +846,7 @@ function WorkspaceCard(props: {
         padding: 16,
         boxSizing: "border-box",
         overflow: "hidden",
-        ...(host.surface ? { background: `var(${SWIPE_CARD_SURFACE_VAR})` } : null),
+        ...(host.surface ? { background: styleVariableRef("swipeCardSurface") } : null),
         ...textStyle,
         ...props.frame,
       }}
@@ -869,11 +870,6 @@ function WorkspaceCard(props: {
 /** The titles' and "+N"'s opacity under the card's name. */
 const CARD_TITLE_OPACITY: number = 0.85;
 
-/** The CSS custom property a host sets to the background its panes paint (the card takes it). */
-const SWIPE_CARD_SURFACE_VAR: string = "--hpt-swipe-card-surface";
-/** The CSS custom property a host sets to its panes' text colour (the card takes it). */
-const SWIPE_CARD_TEXT_VAR: string = "--hpt-swipe-card-text";
-
 /** Which of the card's custom properties the host set where the card is. */
 interface CardHostColors {
   readonly surface: boolean;
@@ -892,33 +888,28 @@ function useCardHostColors(ref: React.RefObject<HTMLElement | null>): CardHostCo
     const element: HTMLElement | null = ref.current;
     if (element == null) return;
     const computed: CSSStyleDeclaration = getComputedStyle(element);
-    const surface: boolean = computed.getPropertyValue(SWIPE_CARD_SURFACE_VAR).trim() !== "";
-    const text: boolean = computed.getPropertyValue(SWIPE_CARD_TEXT_VAR).trim() !== "";
+    const surface: boolean = computed.getPropertyValue(TILING_STYLE_VARIABLES.swipeCardSurface.name).trim() !== "";
+    const text: boolean = computed.getPropertyValue(TILING_STYLE_VARIABLES.swipeCardText.name).trim() !== "";
     if (surface || text) setColors({ surface, text });
   }, [ref]);
   return colors;
 }
 
 
-/** The CSS custom property a host sets to colour the strip between two workspaces. */
-const SWIPE_GAP_COLOR_VAR: string = "--hpt-swipe-gap-color";
-/** One translucent grey: a step darker than a light page, a step lighter than a dark one. */
-const SWIPE_GAP_COLOR_DEFAULT: string = "rgb(127 127 127 / 0.18)";
-
 /**
  * The name pill's look (`label`): CSS custom properties a host sets so the pill looks like its active workspace tab,
- * the tab the swipe leads to. Each falls back to a plain pill: the strip's grey one step stronger, the page's text.
- * A fallback of `inherit` on an inherited property inherits either way.
+ * the tab the swipe leads to. Each falls back to a plain pill: the band's grey one step stronger, the page's text
+ * (`currentColor` on `color` is the inherited colour). A fallback of `inherit` on an inherited property inherits
+ * either way.
  */
 const SWIPE_CHIP_STYLE: Readonly<Record<string, string>> = {
-  background: "var(--hpt-swipe-chip-color, rgb(127 127 127 / 0.36))",
-  // `currentColor` on `color` is the inherited colour: the page's.
-  color: "var(--hpt-swipe-chip-text, currentColor)",
-  border: "var(--hpt-swipe-chip-border, none)",
-  borderRadius: "var(--hpt-swipe-chip-radius, 999px)",
-  fontFamily: "var(--hpt-swipe-chip-font, inherit)",
-  textTransform: "var(--hpt-swipe-chip-transform, none)",
-  letterSpacing: "var(--hpt-swipe-chip-tracking, normal)",
+  background: styleVariableRef("swipeChipColor"),
+  color: styleVariableRef("swipeChipText"),
+  border: styleVariableRef("swipeChipBorder"),
+  borderRadius: styleVariableRef("swipeChipRadius"),
+  fontFamily: styleVariableRef("swipeChipFont"),
+  textTransform: styleVariableRef("swipeChipTransform"),
+  letterSpacing: styleVariableRef("swipeChipTracking"),
 };
 
 /**
@@ -954,7 +945,7 @@ function BetweenBand(props: {
         alignItems: "center",
         justifyContent: "center",
         pointerEvents: "none",
-        background: `var(${SWIPE_GAP_COLOR_VAR}, ${SWIPE_GAP_COLOR_DEFAULT})`,
+        background: styleVariableRef("swipeGapColor"),
       }}
     >
       {props.name != null ? (
