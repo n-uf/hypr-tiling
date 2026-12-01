@@ -50,6 +50,14 @@ wherever a switch transition is (`slide` or `fade`).
   their signatures (`begin` takes an optional `card`, and the stage gains
   `pull` and `releasePull`).
 
+### Fixes
+
+- **No diagnostic caption on a drag**: a plain `TilingRenderer` drew the
+  "drop intent | action | axis path" caption over the target pane on every
+  drag, because `showDropIntentDebug` defaulted to `true`. It now defaults to
+  `false`. To see it again, pass `showDropIntentDebug` to the
+  `TilingRenderer` from `@n-uf/hypr-tiling/devtools`.
+
 ## 26.11.14 — 2026-11-30
 
 Opening a folded pane and changing workspace are now one swipe,
