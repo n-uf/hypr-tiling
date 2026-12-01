@@ -213,6 +213,7 @@ export function TilingWorkspacePageStage(props: TilingWorkspacePageStageProps): 
 
 /** One section of a {@link TilingLinearView}. */
 export interface TilingLinearViewSection {
+  /** The tile this section shows. */
   readonly tile: TilingTile;
   /** Its place in the reading order, from 0. */
   readonly index: number;
