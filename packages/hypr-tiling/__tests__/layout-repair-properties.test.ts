@@ -36,7 +36,7 @@ import {
   subtreeNeedPx,
   zeroFreeRules,
 } from "../engine/split-fit";
-import { growLeafToward, setLeafCollapsed, updateSplitRatio } from "../engine/state";
+import { growLeafToward, setLeafCollapsed, swapLeafTiles, updateSplitRatio } from "../engine/state";
 import { repairWorkspaceSet } from "../engine/workspace-set";
 import type {
   TilingDimension,
@@ -321,7 +321,31 @@ function starvingFamily(): Case[] {
   return out;
 }
 
-const P1_CASES: Case[] = [...randomCases(31, 240, 6, true, SMALL), ...randomCases(37, 60, 6, true), ...unsettlingFamily()];
+/** A pin across its split a few px larger than its box: it reaches into the gutter and harms nothing, so it stays. */
+function harmlessCrossPinFamily(): Case[] {
+  return [3, 5, 8].map((over): Case => {
+    const box = 900 * 0.5 - 11;
+    const tree = S("s0", "vertical", 0.5, S("s1", "horizontal", 0.5, L("A", { sizing: { height: "static", heightPx: box + over } }), L("B")), L("C"));
+    return { name: `harmless cross pin +${over}`, tree, size: sizeOf(SITE, [1440, 900]) };
+  });
+}
+
+/**
+ * A rebuild for geometry alone: a row of four that doesn't fit a narrow window, with a stacked fallback that does
+ * (the repair's own rebuild; a loader never swaps a tree for its size, see L1).
+ */
+function geometryRebuildFamily(): Case[] {
+  const tree: TilingLayoutNode = S("s0", "horizontal", 0.995, S("s1", "horizontal", 0.5, L("A"), S("s2", "horizontal", 0.5, L("B"), L("C"))), L("D"));
+  const fallbackLayout: TilingLayoutNode = S("fb0", "vertical", 0.5, S("fb1", "vertical", 0.5, L("A"), L("B")), S("fb2", "vertical", 0.5, L("C"), L("D")));
+  return [120, 140, 160].map((w): Case => ({ name: `geometry rebuild @${w}`, tree, size: sizeOf(SITE, [w, 900]), extra: { fallbackLayout } }));
+}
+
+const P1_CASES: Case[] = [
+  ...randomCases(31, 240, 6, true, SMALL),
+  ...randomCases(37, 60, 6, true),
+  ...unsettlingFamily(),
+  ...geometryRebuildFamily(),
+];
 const WITNESS_CASES: Case[] = randomCases(32, 24, 4, false);
 
 // ── the properties ────────────────────────────────────────────────────────────
@@ -338,14 +362,20 @@ const fail = (t: Tally, c: Case, detail = ""): void => {
   t.sample ??= `${c.name} ${JSON.stringify(c.tree)} ${detail}`;
 };
 
-/** P1: repairing a repaired tree changes nothing; inputs reach every rebuild branch. */
-function p1Settles(repair: Repair, cases: ReadonlyArray<Case> = P1_CASES): Tally {
-  const t = tally();
+/**
+ * P1: repairing a repaired tree changes nothing. `fired` counts the rebuild branches reached: a tile rebuild (a
+ * broken tile, an expected list, a fallback), and `geometryRebuilds` a rebuild for geometry alone (tiles sound, the
+ * result rooted at the fallback, whose splits are named `fb…`, or the default dwindle's `split-…`).
+ */
+function p1Settles(repair: Repair, cases: ReadonlyArray<Case> = P1_CASES): Tally & { geometryRebuilds: number } {
+  const t = { ...tally(), geometryRebuilds: 0 };
   for (const c of cases) {
     t.judged += 1;
     const once = repair(clone(c.tree), c.size, c.extra);
     const twice = repair(clone(once), c.size, c.extra);
-    if (c.extra != null || tileIdsOf(c.tree).some((id) => id === "")) t.fired += 1;
+    const tileBroken: boolean = c.extra?.expectedTileIds != null || tileIdsOf(c.tree).some((id, i, all) => id === "" || all.indexOf(id) !== i);
+    if (tileBroken || c.extra != null) t.fired += 1;
+    if (!tileBroken && once.kind === "split" && (once.id.startsWith("fb") || once.id.startsWith("split-"))) t.geometryRebuilds += 1;
     if (!deepEqual(once, twice)) fail(t, c);
   }
   return t;
@@ -536,20 +566,49 @@ function p5HealthyUntouched(repair: Repair, cases: ReadonlyArray<Case>): Tally {
   return t;
 }
 
-/** P6: state that fits survives. No collapse is ever lost; a pin is lost only where, as drawn, it starves or overlaps. */
+/** The split whose child is the leaf `leafId`, and that child's sibling, or null. */
+function parentOf(node: TilingLayoutNode, leafId: string): { split: TilingSplitNode; sibling: TilingLayoutNode } | null {
+  if (node.kind !== "split") return null;
+  if (node.first.kind === "leaf" && node.first.id === leafId) return { split: node, sibling: node.second };
+  if (node.second.kind === "leaf" && node.second.id === leafId) return { split: node, sibling: node.first };
+  return parentOf(node.first, leafId) ?? parentOf(node.second, leafId);
+}
+
+/**
+ * Why a pin may go, judged from the tree as drawn (the geometry), not from the repair: its sibling spans less than
+ * its need along their split (rule 2), panes overlap or leave the container (rule 3), or the sibling is pinned along
+ * the split too (the size-free rule for two pinned siblings).
+ */
+function pinMayGo(tree: TilingLayoutNode, leaf: TilingLeafNode, size: Size): boolean {
+  const rects = footprints(tree, size);
+  if (overlaps(rects) || rects.some((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.width > size.containerWidthPx + 0.5 || r.y + r.height > size.containerHeightPx + 0.5)) {
+    return true;
+  }
+  const parent = parentOf(tree, leaf.id);
+  if (parent == null || parent.split.layoutMode === "master") return false;
+  const d: TilingDimension = splitAxisDimension(parent.split.axis);
+  if (parent.sibling.sizing?.[d] === "static") return true;
+  const drawn = collectLeafFootprints(tree, 0, 0, size.containerWidthPx, size.containerHeightPx, size.config);
+  const ids = new Set(leaves(parent.sibling).map((l) => l.id));
+  const spans = drawn.filter((f) => ids.has(f.leafId)).map((f) => (d === "width" ? [f.left, f.left + f.width] : [f.top, f.top + f.height]));
+  if (spans.length === 0) return false;
+  const extent = Math.max(...spans.map((s) => s[1]!)) - Math.min(...spans.map((s) => s[0]!));
+  return extent < subtreeNeedPx(parent.sibling, d, parent.split, resizeRules(size.config)) - 1e-6;
+}
+
+/** P6: state that fits survives. No collapse is ever lost; a pin only where, as drawn, it may go (`pinMayGo`). */
 function p6StateSurvives(repair: Repair, cases: ReadonlyArray<Case>): Tally {
   const t = tally();
   for (const c of cases) {
     t.judged += 1;
     const out = repair(clone(c.tree), c.size);
     if (collapsedCount(out) < collapsedCount(c.tree)) fail(t, c, "collapse lost");
-    if (pinCount(out) < pinCount(c.tree)) {
+    const kept = new Set(leaves(out).filter((l) => staticPinPx(l, "width") != null || staticPinPx(l, "height") != null).map((l) => l.id));
+    for (const leaf of leaves(c.tree)) {
+      const pinned = leaf.collapsed !== true && (staticPinPx(leaf, "width") != null || staticPinPx(leaf, "height") != null);
+      if (!pinned || kept.has(leaf.id) || !leaves(out).some((l) => l.id === leaf.id)) continue;
       t.fired += 1;
-      // As drawn, the tree must have had a pane under 1 px... under its need, or panes out of place: else a pin was lost for nothing.
-      const rects = footprints(c.tree, c.size);
-      const harmed = overlaps(rects) || rects.some((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.width > c.size.containerWidthPx + 0.5 || r.y + r.height > c.size.containerHeightPx + 0.5);
-      const starved = !needFits(realNeed, c.tree, c.size) || zeroArea(c.tree, c.size) || !assertLayoutIntegrity(c.tree, c.size).ok;
-      if (!harmed && !starved) fail(t, c, "pin lost though the tree fits as drawn");
+      if (!pinMayGo(c.tree, leaf, c.size)) fail(t, c, `${leaf.id}: pin lost though, as drawn, nothing asks for it`);
     }
   }
   return t;
@@ -661,6 +720,26 @@ const STAND_INS: Record<string, Repair> = {
   },
   "no lift": freshly((tree, size, extra) => withShortfall({ leastLandedPanePx: -1e9 }, () => repairLayout(tree, { ...size, ...extra }))),
   "no nested half gutter": freshly((tree, size, extra) => withShortfall({ nestedHalfGutter: false }, () => repairLayout(tree, { ...size, ...extra }))),
+  "rule 3 unguarded": (tree, size, extra) => {
+    // The real repair, then every pin across a split larger than that split's box dropped, harmful or not.
+    const out = repairLayout(tree, { ...size, ...extra });
+    const splits = resolveLayoutGeometry(out, { x: 0, y: 0, width: size.containerWidthPx, height: size.containerHeightPx }, size.config).splits;
+    const visit = (node: TilingLayoutNode): TilingLayoutNode => {
+      if (node.kind !== "split" || node.layoutMode === "master") return node;
+      const box = splits.get(node.id)?.rect;
+      const across: TilingDimension = node.axis === "horizontal" ? "height" : "width";
+      const crossPx = box == null ? Infinity : across === "height" ? box.height : box.width;
+      const fit = (child: TilingLayoutNode): TilingLayoutNode => {
+        if (child.kind !== "leaf" || child.collapsed === true) return child;
+        const pin = staticPinPx(child, across);
+        if (pin == null || pin <= crossPx + 0.5) return child;
+        const { sizing: _sizing, ...rest } = child;
+        return rest;
+      };
+      return { ...node, first: visit(fit(node.first)), second: visit(fit(node.second)) };
+    };
+    return visit(out);
+  },
 };
 
 const NEED_STAND_INS: Record<string, Need> = {
@@ -683,16 +762,23 @@ const NEED_STAND_INS: Record<string, Need> = {
 // ── the suite ─────────────────────────────────────────────────────────────────
 
 /**
- * The repair before the split model (06f72c5), on the P2c sample: these same functions run against that commit's
- * engine. 537 trees judged; the split model's repair has 3 under their landing and 0 at zero area.
+ * P2c's counts on its sample (537 trees judged). `MAIN` is the repair before the split model, for information: run
+ * `p2cUndershoot(realRepair, WITNESS_CASES)` with `packages/hypr-tiling/engine` and `react` checked out at 06f72c5
+ * (`git checkout 06f72c5 -- packages/hypr-tiling/engine packages/hypr-tiling/react`, then back to the branch head).
+ * `BOUND` is the split model's measured count (3 under their landing, 0 at zero area) with a margin of one.
  */
-const MAIN_P2C = { underLanding: 48, zero: 0 } as const;
+const P2C = { MAIN: { underLanding: 48, zero: 0 }, BOUND: { underLanding: 4, zero: 0 } } as const;
+const p2cBreaks = (repair: Repair, cases: ReadonlyArray<Case>): number => {
+  const counts = p2cUndershoot(repair, cases);
+  return Math.max(0, counts.underLanding - P2C.BOUND.underLanding) + Math.max(0, counts.zero - P2C.BOUND.zero);
+};
 
 describe("the layout repair (properties)", () => {
   it("P1: repairing a repaired tree changes nothing, rebuild branches included", () => {
     const t = p1Settles(realRepair);
     expect(t.sample).toBeUndefined();
     expect(t.fired).toBeGreaterThan(200);
+    expect(t.geometryRebuilds).toBeGreaterThanOrEqual(geometryRebuildFamily().length);
     // The family built to un-settle main's repair settles.
     expect(p1Settles(realRepair, unsettlingFamily()).failed).toBe(0);
   });
@@ -709,11 +795,12 @@ describe("the layout repair (properties)", () => {
     expect(t.judged).toBeGreaterThanOrEqual(5);
   });
 
-  it("P2c: where the witness fits, no more panes under their landing or under 1 px than main", () => {
+  it("P2c: where the witness fits, panes under their landing stay at the measured count (main: 48), none under 1 px", () => {
     const counts = p2cUndershoot(realRepair, WITNESS_CASES);
     expect(counts.judged).toBeGreaterThan(400);
-    expect(counts.underLanding).toBeLessThanOrEqual(MAIN_P2C.underLanding);
-    expect(counts.zero).toBeLessThanOrEqual(MAIN_P2C.zero);
+    expect(counts.underLanding).toBeLessThanOrEqual(P2C.BOUND.underLanding);
+    expect(counts.zero).toBeLessThanOrEqual(P2C.BOUND.zero);
+    expect(P2C.BOUND.underLanding).toBeLessThan(P2C.MAIN.underLanding);
   });
 
   it("P3: requiresRepair is the repair's own answer, and a repaired tree that fits is ok", () => {
@@ -738,7 +825,12 @@ describe("the layout repair (properties)", () => {
   });
 
   it("P6: no collapse is lost; a pin only where, as drawn, it starves its sibling or puts panes out of place", () => {
-    const t = p6StateSurvives(realRepair, [...WITNESS_CASES, ...starvingFamily()]);
+    const t = p6StateSurvives(realRepair, [...WITNESS_CASES, ...starvingFamily(), ...harmlessCrossPinFamily()]);
+    // The harmless cross pins are kept, by reference.
+    for (const c of harmlessCrossPinFamily()) {
+      const tree = clone(c.tree);
+      expect(repairLayout(tree, c.size)).toBe(tree);
+    }
     expect(t.sample).toBeUndefined();
     expect(t.fired).toBeGreaterThanOrEqual(5);
   });
@@ -789,14 +881,17 @@ describe("the split model (properties)", () => {
 });
 
 describe("edits and loaders land on a settled tree", () => {
-  it("E1: a divider at either end, a collapse toggle and a grow, then the repair: ok where the tree fits", () => {
+  it("E1: a divider at either end or nudged, a collapse toggle, a grow, a swap, then the repair: ok where the tree fits", () => {
     let judged = 0;
     for (const c of randomCases(34, 40, 4, false)) {
       if (hasMaster(c.tree) || !needFits(realNeed, c.tree, c.size)) continue;
       const edits: TilingLayoutNode[] = [];
       for (const split of binarySplits(c.tree)) {
         edits.push(updateSplitRatio(c.tree, split.id, 0), updateSplitRatio(c.tree, split.id, 1));
+        edits.push(updateSplitRatio(c.tree, split.id, split.ratio - 0.02), updateSplitRatio(c.tree, split.id, split.ratio + 0.02));
       }
+      const ids = leaves(c.tree).map((leaf) => leaf.id);
+      if (ids.length >= 2) edits.push(swapLeafTiles(c.tree, ids[0]!, ids[ids.length - 1]!));
       for (const leaf of leaves(c.tree)) {
         edits.push(setLeafCollapsed(c.tree, leaf.id, leaf.collapsed !== true, c.size.config.collapsedExtentPx ?? 40));
         edits.push(growLeafToward(c.tree, leaf.id, "right", { containerSizePx: c.size.containerWidthPx, gapPx: c.size.config.gapPx, minPaneSizePx: c.size.config.minPaneSizePx }));
@@ -823,19 +918,27 @@ describe("edits and loaders land on a settled tree", () => {
         expect(assertLayoutIntegrity(once, c.size).ok).toBe(true);
       }
       expect(fitSavedLayout(once, c.size)).toBe(once);
-      // The set helper and the single-tree helper give the same tree.
+      // The set helper and the single-tree helper give the same tree, with a host fallback that is another tree
+      // (a stacked dwindle under a sentinel id): it never comes back for the size alone, on load or on commit.
       const set = repairWorkspaceSet({ activeId: "a", workspaces: [{ id: "a", name: "A", layout: clone(c.tree) }] }, { geometry: c.size });
       const storage = createMemoryStorage();
       storage.setItem("k", JSON.stringify(c.tree));
-      const single = createPersistedTilingLayout({
+      const dwindle = buildDefaultDwindleLayout(tileIdsOf(c.tree), "vertical");
+      const fallbackLayout: TilingLayoutNode = dwindle.kind === "split" ? { ...dwindle, id: SENTINEL_ID } : dwindle;
+      const persisted = createPersistedTilingLayout({
         storageKey: "k",
         expectedTileIds: tileIdsOf(c.tree),
-        fallbackLayout: c.tree,
+        fallbackLayout,
         config: c.size.config,
         storage,
         resolveContainerSize: () => c.size,
-      }).load();
+      });
+      const single = persisted.load();
       expect(set.set.workspaces[0]!.layout).toEqual(single);
+      expect(single.kind === "split" && single.id === SENTINEL_ID && !(c.tree.kind === "split" && c.tree.id === SENTINEL_ID)).toBe(false);
+      const committed = persisted.commit(clone(c.tree));
+      expect(committed).toEqual(single);
+      expect(JSON.parse(storage.getItem("k") as string)).toEqual(single);
     }
     expect(replaced).toBeGreaterThan(50);
     expect(kept).toBeGreaterThan(50);
@@ -859,26 +962,41 @@ describe("edits and loaders land on a settled tree", () => {
 });
 
 describe("the mutant arm: every stand-in fails at least one property", () => {
-  const PROPERTY_SAMPLE: Case[] = [...WITNESS_CASES.filter((_, i) => i % 3 === 0), ...squeezedFamily(), ...starvingFamily()];
+  const PROPERTY_SAMPLE: Case[] = [
+    ...WITNESS_CASES.filter((_, i) => i % 3 === 0),
+    ...squeezedFamily(),
+    ...starvingFamily(),
+    ...harmlessCrossPinFamily(),
+  ];
   const failures = (repair: Repair): Record<string, number> => ({
     P1: p1Settles(repair, P1_CASES.filter((_, i) => i % 5 === 0)).failed,
     P2: p2NoZeroWhereFits(repair, PROPERTY_SAMPLE).failed,
     P2b: p2bPinsYield(repair, starvingFamily()).failed,
     P3: p3CheckIsRepair(repair, PROPERTY_SAMPLE).failed,
+    P2c: p2cBreaks(repair, WITNESS_CASES),
     P5: p5HealthyUntouched(repair, PROPERTY_SAMPLE).failed,
     P6: p6StateSurvives(repair, PROPERTY_SAMPLE).failed,
     P7: p7NeverRebuilt(repair, PROPERTY_SAMPLE).failed,
   });
 
+  // Each near miss is caught by the property that owns its rule, not only by P3 (the real repair's fixed point).
+  const OWNED_BY: Record<string, string> = {
+    "no pin drops": "P2b",
+    "no nested half gutter": "P2c",
+    "no lift": "P5",
+    "rule 3 unguarded": "P6",
+  };
   for (const [name, repair] of Object.entries(STAND_INS)) {
-    it(`the repair stand-in "${name}" fails`, () => {
+    it(`the repair stand-in "${name}" fails${OWNED_BY[name] != null ? ` ${OWNED_BY[name]}` : ""}`, () => {
       const failed = failures(repair);
       expect(Object.values(failed).some((n) => n > 0)).toBe(true);
+      const owner = OWNED_BY[name];
+      if (owner != null) expect(failed[owner]).toBeGreaterThan(0);
     });
   }
 
   it("the real repair fails none", () => {
-    expect(failures(realRepair)).toEqual({ P1: 0, P2: 0, P2b: 0, P3: 0, P5: 0, P6: 0, P7: 0 });
+    expect(failures(realRepair)).toEqual({ P1: 0, P2: 0, P2b: 0, P2c: 0, P3: 0, P5: 0, P6: 0, P7: 0 });
   });
 
   for (const [name, need] of Object.entries(NEED_STAND_INS)) {
