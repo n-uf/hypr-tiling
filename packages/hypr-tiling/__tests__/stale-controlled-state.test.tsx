@@ -491,7 +491,7 @@ describe("set mode", (): void => {
     expect(reports).toEqual({ focus: ["b1", "c1"], maximize: [null, null] });
   });
 
-  it("coming back to a workspace, a controlled host gets its first pane and no maximize (the stated limit)", async () => {
+  it("coming back to a workspace, a controlled host gets back what it drew there (see workspace-memory.test.tsx)", async () => {
     const reports: Reports = { focus: [], maximize: [] };
     const log: Map<string, TilingRenderTileProps> = new Map();
     const view = render(<SetHost activeId="A" echo reports={reports} log={log} start="a1" />);
@@ -501,8 +501,8 @@ describe("set mode", (): void => {
     await act(async (): Promise<void> => undefined);
     view.rerender(<SetHost activeId="A" echo reports={reports} log={log} start="a1" />);
     await act(async (): Promise<void> => undefined);
-    // A's own focus ("a1") and maximize are not restored: the per-workspace memory is the uncontrolled renderer's.
-    expect(drawnFrom(view.container)).toEqual({ focused: ["x"], maximized: [] });
+    // A comes back as it was left: a1 focused and maximized (not A's first pane, x).
+    expect(drawnFrom(view.container)).toEqual({ focused: ["a1"], maximized: ["a1"] });
   });
 });
 

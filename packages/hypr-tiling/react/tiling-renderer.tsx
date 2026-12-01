@@ -3593,15 +3593,39 @@ interface TilingWorkspaceCommandBridge {
   /**
    * Set mode: present only in a render that draws a workspace other than the
    * one the wrapper last committed (a new object each such render). Opens the
-   * unpainted window (`./unpainted-arrival`).
+   * unpainted window (`./unpainted-arrival`), and the arrival rule of the
+   * stale-value effect: an inherited value is replaced by what the workspace
+   * remembers.
    */
   workspaceArrival?: TilingWorkspaceArrival;
+  /**
+   * Set mode: after each commit, what this workspace now draws (the focused
+   * pane if on screen, else `null`; the maximized pane or `null`). The
+   * wrapper's memory: what a workspace last drew is what it comes back with.
+   */
+  onWorkspaceDrawn?: (workspaceId: string, focus: string | null, maximize: string | null) => void;
+}
+
+/**
+ * What a workspace last drew (set mode): the focused pane, if any, and the
+ * maximized pane. `maximize` is absent when the workspace was never drawn and
+ * `null` when it was left with nothing maximized; the focus has no "none".
+ */
+interface TilingWorkspaceMemoryEntry {
+  readonly focus?: string;
+  readonly maximize?: string | null;
 }
 
 /** The set-mode wrapper's note that this render arrives at a workspace. */
 interface TilingWorkspaceArrival {
   /** The workspace the wrapper last committed. */
   readonly from: string;
+  /** What the workspace arrived at last drew (absent: never drawn, no route set it). */
+  readonly remembered: TilingWorkspaceMemoryEntry | undefined;
+  /** The held focus is the one held in the wrapper's last commit (not chosen for this workspace). */
+  readonly focusInherited: boolean;
+  /** The held maximize is the one held in the wrapper's last commit. */
+  readonly maximizeInherited: boolean;
 }
 
 /**
@@ -3765,6 +3789,7 @@ const TilingRendererComponent = React.forwardRef<
     workspaceTransition,
     springLoad,
     workspaceArrival,
+    onWorkspaceDrawn,
   }: TilingSingleLayoutRendererProps,
   ref: React.ForwardedRef<TilingCommandHandle>,
 ): React.ReactElement {
@@ -4704,12 +4729,73 @@ const TilingRendererComponent = React.forwardRef<
       disposePaneRootCheck(state);
     };
   }, []);
+  // Set mode, arriving at a workspace: a controlled value the host did not
+  // change in this render (inherited) is replaced by what the workspace last
+  // drew, where that can still be drawn. Where it remembers no focus, a focus
+  // on screen there is kept (`null` included) and a stale one gets the first
+  // pane. A maximize is never carried into a workspace: where it remembers
+  // none (or the pane left its tree), nothing is maximized. `undefined`: no
+  // arrival rule.
+  const arrivalMaximizedLeafId: string | null | undefined = React.useMemo(
+    (): string | null | undefined => {
+      if (workspaceArrival == null || !workspaceArrival.maximizeInherited || maximizedLeafId === undefined) {
+        return undefined;
+      }
+      const remembered: string | null | undefined = workspaceArrival.remembered?.maximize;
+      return remembered != null && findLeafById(layout, remembered) != null ? remembered : null;
+    },
+    [layout, maximizedLeafId, workspaceArrival],
+  );
+  const arrivalFocusedLeafId: string | null | undefined = React.useMemo(
+    (): string | null | undefined => {
+      if (workspaceArrival == null || !workspaceArrival.focusInherited || focusedLeafId === undefined) {
+        return undefined;
+      }
+      // The panes on screen once the arrival maximize is drawn (it can show a hidden group member).
+      const shownMaximize: string | null =
+        arrivalMaximizedLeafId === undefined
+          ? activeMaximizedLeafId
+          : isMaximizeEnabled
+            ? arrivalMaximizedLeafId
+            : null;
+      const shown: ReadonlyArray<string> = readLeafNodeIds(layoutWithMaximizedGroupMember(layout, shownMaximize));
+      const remembered: string | undefined = workspaceArrival.remembered?.focus;
+      if (remembered !== undefined && shown.includes(remembered)) {
+        return remembered;
+      }
+      if (focusedLeafId === null || shown.includes(focusedLeafId)) {
+        return focusedLeafId;
+      }
+      return shown[0] ?? null;
+    },
+    [activeMaximizedLeafId, arrivalMaximizedLeafId, focusedLeafId, isMaximizeEnabled, layout, workspaceArrival],
+  );
+  // A stale value (an id the renderer cannot draw) is reported once per (kind,
+  // id, workspace) by the effect below; the focus report keeps the pane it
+  // named, so a host that does not apply it sees the same layout afterwards.
+  const reportedStaleRef = React.useRef<{
+    focus: { key: string; replacement: string | null } | null;
+    maximize: string | null;
+  }>({ focus: null, maximize: null });
+  const staleFocusKey: string | null =
+    focusedLeafId != null ? `${paneWorkspaceId}\u0000${focusedLeafId}` : null;
+  const keptFocusReplacement: string | null =
+    reportedStaleRef.current.focus != null && reportedStaleRef.current.focus.key === staleFocusKey
+      ? reportedStaleRef.current.focus.replacement
+      : null;
+  const onScreen = (leafId: string | null | undefined): leafId is string =>
+    leafId != null && paneTabLeafIds.includes(leafId);
   // A focus is stale when it names no pane on screen. The replacement is what
-  // the renderer focuses for itself: the first pane in reading order. While a
-  // focus is stale (or, uncontrolled, not chosen yet) the fold plan reads the
-  // replacement, so the layout drawn before the report is applied is the
-  // layout drawn after it.
-  const focusReplacementLeafId: string | null = paneTabLeafIds[0] ?? null;
+  // the renderer focuses for itself: on arriving at a workspace, the pane the
+  // arrival rule names; while the same stale id is held, the pane already
+  // reported; else the first pane in reading order. While a focus is stale
+  // (or, uncontrolled, not chosen yet) the fold plan reads the replacement, so
+  // an echo host never paints a frame it will change.
+  const focusReplacementLeafId: string | null = onScreen(arrivalFocusedLeafId)
+    ? arrivalFocusedLeafId
+    : onScreen(keptFocusReplacement)
+      ? keptFocusReplacement
+      : (paneTabLeafIds[0] ?? null);
   const isFocusLive: boolean =
     activeFocusedLeafId != null && paneTabLeafIds.includes(activeFocusedLeafId);
   const foldFocusLeafId: string | null = isFocusLive
@@ -5963,24 +6049,40 @@ const TilingRendererComponent = React.forwardRef<
     };
   }, [onLiveHitLogChange]);
 
-  // A stale focus or maximize (an id the renderer cannot draw) is reported
-  // once, from a layout effect, so an echo host's update re-renders before
-  // paint. An echo host then sees what an uncontrolled host sees.
+  // A stale focus or maximize (an id the renderer cannot draw), and a value a
+  // workspace switch replaces, are reported from a layout effect, so an echo
+  // host's update re-renders before paint: an echo host never paints a frame
+  // it will change, and sees what an uncontrolled host sees.
   //   • Controlled (the prop is not `undefined`): `null` is a value and is
-  //     never reported. A stale id is reported once per (kind, id, workspace):
+  //     never stale. A stale id is reported once per (kind, id, workspace):
   //     a re-render with the same stale id (a host that ignored the report, a
   //     new inline callback) reports nothing more; a remount reports again.
+  //   • Set mode, on arrival: an inherited value the arrival rule replaces is
+  //     reported once, with reason "switch" (stale or not).
   //   • Uncontrolled: the renderer repairs its own state and reports it, as it
   //     always has for focus; that converges, since the state changes.
-  const reportedStaleRef = React.useRef<{
-    focus: string | null;
-    maximize: string | null;
-  }>({ focus: null, maximize: null });
+  const handledArrivalRef = React.useRef<TilingWorkspaceArrival | undefined>(undefined);
   React.useLayoutEffect((): void => {
     const reported = reportedStaleRef.current;
+    // Once per arrival (a StrictMode re-run of the mount effect sees it handled).
+    const arriving: boolean = workspaceArrival != null && workspaceArrival !== handledArrivalRef.current;
+    if (arriving) {
+      handledArrivalRef.current = workspaceArrival;
+    }
     const focusLive = (leafId: string | null): boolean =>
       leafId != null && paneTabLeafIds.includes(leafId);
-    if (focusedLeafId === undefined) {
+    if (focusedLeafId !== undefined && arriving && arrivalFocusedLeafId !== undefined) {
+      if (arrivalFocusedLeafId !== null && arrivalFocusedLeafId !== focusedLeafId) {
+        controller.setFocus(arrivalFocusedLeafId);
+        onFocusedLeafChange?.(arrivalFocusedLeafId, "switch");
+      }
+      // A stale held id counts as reported: a host that ignores the report
+      // keeps this replacement, and gets no second report for it.
+      reported.focus =
+        focusedLeafId !== null && !focusLive(focusedLeafId) && arrivalFocusedLeafId !== null
+          ? { key: `${paneWorkspaceId}\u0000${focusedLeafId}`, replacement: arrivalFocusedLeafId }
+          : null;
+    } else if (focusedLeafId === undefined) {
       if (!focusLive(internalFocusedLeafId)) {
         // Set mode never mounts the renderer on an empty workspace, so this
         // branch only guards a single layout with no pane.
@@ -5993,8 +6095,8 @@ const TilingRendererComponent = React.forwardRef<
       }
     } else if (focusedLeafId !== null && !focusLive(focusedLeafId)) {
       const key: string = `${paneWorkspaceId}\u0000${focusedLeafId}`;
-      if (reported.focus !== key && focusReplacementLeafId != null) {
-        reported.focus = key;
+      if (reported.focus?.key !== key && focusReplacementLeafId != null) {
+        reported.focus = { key, replacement: focusReplacementLeafId };
         // The internal state keyboard commands read points at a live pane.
         controller.setFocus(focusReplacementLeafId);
         onFocusedLeafChange?.(focusReplacementLeafId, "stale");
@@ -6002,7 +6104,15 @@ const TilingRendererComponent = React.forwardRef<
     } else {
       reported.focus = null;
     }
-    if (maximizedLeafId === undefined) {
+    if (maximizedLeafId !== undefined && arriving && arrivalMaximizedLeafId !== undefined) {
+      if (arrivalMaximizedLeafId !== maximizedLeafId) {
+        onMaximizedLeafChange?.(arrivalMaximizedLeafId, "switch");
+      }
+      reported.maximize =
+        maximizedLeafId !== null && findLeafById(layout, maximizedLeafId) == null
+          ? `${paneWorkspaceId}\u0000${maximizedLeafId}`
+          : null;
+    } else if (maximizedLeafId === undefined) {
       if (
         internalMaximizedLeafId != null &&
         findLeafById(layout, internalMaximizedLeafId) == null
@@ -6023,6 +6133,8 @@ const TilingRendererComponent = React.forwardRef<
       reported.maximize = null;
     }
   }, [
+    arrivalFocusedLeafId,
+    arrivalMaximizedLeafId,
     controller,
     focusReplacementLeafId,
     focusedLeafId,
@@ -6034,7 +6146,13 @@ const TilingRendererComponent = React.forwardRef<
     onMaximizedLeafChange,
     paneTabLeafIds,
     paneWorkspaceId,
+    workspaceArrival,
   ]);
+  // Set mode: what this workspace draws now, for the wrapper's memory.
+  const drawnFocusedLeafId: string | null = isFocusLive ? activeFocusedLeafId : null;
+  React.useLayoutEffect((): void => {
+    onWorkspaceDrawn?.(paneWorkspaceId, drawnFocusedLeafId, activeMaximizedLeafId);
+  }, [activeMaximizedLeafId, drawnFocusedLeafId, onWorkspaceDrawn, paneWorkspaceId]);
 
   React.useEffect((): (() => void) | void => {
     const viewportElement: HTMLDivElement | null = viewportRef.current;
@@ -6524,9 +6642,13 @@ const TilingRendererComponent = React.forwardRef<
           pushFocusHistory(history, leafId),
       );
       controller.setFocus(leafId);
-      onFocusedLeafChange?.(leafId, "input");
+      // The pane already focused (DOM focus returning to it, a maximize moving
+      // DOM focus there) is no other pane: nothing to report.
+      if (leafId !== activeFocusedLeafId) {
+        onFocusedLeafChange?.(leafId, "input");
+      }
     },
-    [controller, isFocusSelectionEnabled, onFocusedLeafChange],
+    [activeFocusedLeafId, controller, isFocusSelectionEnabled, onFocusedLeafChange],
   );
 
   // Empty the multi-selection. A no-op (same reference) when already empty so a
@@ -10701,34 +10823,9 @@ const TilingSingleLayoutRenderer =
     TilingSingleLayoutRendererProps & React.RefAttributes<TilingCommandHandle>
   >;
 
-/** A leaf id remembered per workspace, dropped once the leaf leaves that tree. */
-function rememberedLeafInTree(
-  memory: ReadonlyMap<string, string>,
-  workspaceId: string,
-  layout: TilingLayoutNode | null,
-): string | undefined {
-  const remembered: string | undefined = memory.get(workspaceId);
-  if (remembered == null || layout == null) {
-    return undefined;
-  }
-  return findLeafById(layout, remembered) != null ? remembered : undefined;
-}
-
-function withRemembered(
-  memory: ReadonlyMap<string, string>,
-  workspaceId: string,
-  leafId: string | null,
-): ReadonlyMap<string, string> {
-  if ((memory.get(workspaceId) ?? null) === leafId) {
-    return memory;
-  }
-  const next: Map<string, string> = new Map<string, string>(memory);
-  if (leafId == null) {
-    next.delete(workspaceId);
-  } else {
-    next.set(workspaceId, leafId);
-  }
-  return next;
+/** The memory entry of a workspace that last drew `focus` and `maximize`. */
+function drawnMemoryEntry(focus: string | null, maximize: string | null): TilingWorkspaceMemoryEntry {
+  return focus == null ? { maximize } : { focus, maximize };
 }
 
 /**
@@ -10901,40 +10998,81 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const retainedPanes: ReadonlyArray<TilingRetainedPane> | undefined =
     inactiveWorkspaces === "keep-mounted" ? census.retainedPanes : undefined;
 
-  // Per-workspace memory for the UNCONTROLLED focus / maximize case: the
-  // inner renderer is driven controlled from here so a switch restores the
-  // workspace's own pane and never inherits the previous one's maximize. A
-  // host that passes `focusedLeafId` / `maximizedLeafId` owns the scoping: a
-  // value that is stale in the workspace switched to is reported once by the
-  // inner renderer (the first pane, or `null`); coming back, the host gets
-  // that workspace's first pane and no maximize, not what it had there.
-  const [focusMemory, setFocusMemory] = React.useState<
-    ReadonlyMap<string, string>
-  >(() => new Map<string, string>());
-  const [maximizeMemory, setMaximizeMemory] = React.useState<
-    ReadonlyMap<string, string>
-  >(() => new Map<string, string>());
+  // A workspace comes back as you left it. The memory holds, per workspace,
+  // what it last drew (the inner renderer says so after every commit), and
+  // the switch routes write the focus a destination should show (a pane moved
+  // or revealed there). Both kinds of host get the same memory: for a kind
+  // the host does not control, the wrapper holds the value itself and applies
+  // every report, as an echo host does. On arrival the inner renderer replaces
+  // an inherited value with the remembered one (its arrival rule).
+  const memoryRef = React.useRef<Map<string, TilingWorkspaceMemoryEntry>>(
+    new Map<string, TilingWorkspaceMemoryEntry>(),
+  );
+  const [ownFocusedLeafId, setOwnFocusedLeafId] = React.useState<string | undefined>(undefined);
+  const [ownMaximizedLeafId, setOwnMaximizedLeafId] = React.useState<string | null>(null);
   const focusControlledByHost: boolean = focusedLeafId !== undefined;
   const maximizeControlledByHost: boolean = maximizedLeafId !== undefined;
+  // `undefined` only before the inner renderer first reports a focus of its own.
   const effectiveFocusedLeafId: string | null | undefined = focusControlledByHost
     ? focusedLeafId
-    : rememberedLeafInTree(focusMemory, activeId, layout);
-  const effectiveMaximizedLeafId: string | null | undefined =
-    maximizeControlledByHost
-      ? maximizedLeafId
-      : (rememberedLeafInTree(maximizeMemory, activeId, layout) ?? null);
+    : ownFocusedLeafId;
+  const effectiveMaximizedLeafId: string | null = maximizeControlledByHost
+    ? (maximizedLeafId ?? null)
+    : ownMaximizedLeafId;
 
   // An arrival: a render that draws a workspace other than the one last
   // committed (the wrapper stays mounted across an empty workspace, so a visit
-  // to one counts). The inner renderer reads it once, in its commit.
-  const committedActiveIdRef = React.useRef<string | null>(null);
+  // to one counts). A held value equal to the one in that commit is
+  // inherited; one the host changed in this render is its choice for the
+  // workspace. The inner renderer reads it once, in its commit.
+  const committedRef = React.useRef<{
+    activeId: string;
+    focus: string | null | undefined;
+    maximize: string | null;
+  } | null>(null);
+  const committed = committedRef.current;
   const workspaceArrival: TilingWorkspaceArrival | undefined =
-    committedActiveIdRef.current != null && committedActiveIdRef.current !== activeId
-      ? { from: committedActiveIdRef.current }
+    committed != null && committed.activeId !== activeId
+      ? {
+          from: committed.activeId,
+          remembered: memoryRef.current.get(activeId),
+          focusInherited: effectiveFocusedLeafId === committed.focus,
+          maximizeInherited: effectiveMaximizedLeafId === committed.maximize,
+        }
       : undefined;
   React.useLayoutEffect((): void => {
-    committedActiveIdRef.current = activeId;
-  }, [activeId]);
+    committedRef.current = {
+      activeId,
+      focus: effectiveFocusedLeafId,
+      maximize: effectiveMaximizedLeafId,
+    };
+  });
+  // A removed workspace's memory goes with it.
+  React.useLayoutEffect((): void => {
+    const memory: Map<string, TilingWorkspaceMemoryEntry> = memoryRef.current;
+    if (memory.size === 0) {
+      return;
+    }
+    const ids: Set<string> = new Set<string>(
+      workspaces.workspaces.map((workspace: TilingWorkspace): string => workspace.id),
+    );
+    for (const workspaceId of [...memory.keys()]) {
+      if (!ids.has(workspaceId)) {
+        memory.delete(workspaceId);
+      }
+    }
+  }, [workspaces]);
+  const handleWorkspaceDrawn = React.useCallback(
+    (workspaceId: string, focus: string | null, maximize: string | null): void => {
+      memoryRef.current.set(workspaceId, drawnMemoryEntry(focus, maximize));
+    },
+    [],
+  );
+  /** A switch route sets the focus its destination comes back with. */
+  const rememberFocus = React.useCallback((workspaceId: string, leafId: string): void => {
+    const memory: Map<string, TilingWorkspaceMemoryEntry> = memoryRef.current;
+    memory.set(workspaceId, { ...memory.get(workspaceId), focus: leafId });
+  }, []);
 
   const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
   workspacesRef.current = workspaces;
@@ -11030,24 +11168,22 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
 
   const handleFocusedLeafChange = React.useCallback(
     (leafId: string, reason: TilingControlledChangeReason): void => {
-      setFocusMemory(
-        (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
-          withRemembered(memory, workspacesRef.current.activeId, leafId),
-      );
+      if (!focusControlledByHost) {
+        setOwnFocusedLeafId(leafId);
+      }
       onFocusedLeafChange?.(leafId, reason);
     },
-    [onFocusedLeafChange],
+    [focusControlledByHost, onFocusedLeafChange],
   );
 
   const handleMaximizedLeafChange = React.useCallback(
     (leafId: string | null, reason: TilingControlledChangeReason): void => {
-      setMaximizeMemory(
-        (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
-          withRemembered(memory, workspacesRef.current.activeId, leafId),
-      );
+      if (!maximizeControlledByHost) {
+        setOwnMaximizedLeafId(leafId);
+      }
       onMaximizedLeafChange?.(leafId, reason);
     },
-    [onMaximizedLeafChange],
+    [maximizeControlledByHost, onMaximizedLeafChange],
   );
 
   // Native workspace-tab settle (§5.5 claim-before-settle): the inner renderer
@@ -11111,14 +11247,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       }
       if (next.activeId !== from) {
         onWorkspaceSwitchRef.current?.({ from, to: next.activeId, via: "tab-drop" });
-        setFocusMemory(
-          (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
-            withRemembered(memory, next.activeId, leafId),
-        );
+        rememberFocus(next.activeId, leafId);
       }
       return true;
     },
-    [emitSwitch, onExternalDrop],
+    [emitSwitch, onExternalDrop, rememberFocus],
   );
 
   const applyWorkspaceCommand = React.useCallback(
@@ -11191,10 +11324,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           const follow: boolean = command.follow ?? followMovedLeafRef.current;
           next = follow ? switchWorkspace(moved, targetId) : moved;
           if (follow) {
-            setFocusMemory(
-              (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
-                withRemembered(memory, targetId, leafId),
-            );
+            rememberFocus(targetId, leafId);
           }
           break;
         }
@@ -11267,15 +11397,17 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         });
       }
       if (revealLeafId != null && revealWorkspaceId != null) {
-        setFocusMemory(
-          (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
-            withRemembered(memory, revealWorkspaceId, revealLeafId),
-        );
-        onFocusedLeafChange?.(revealLeafId, "input");
+        if (next.activeId !== from) {
+          // The workspace comes back with the revealed pane: the arrival
+          // reports it ("switch"), once.
+          rememberFocus(revealWorkspaceId, revealLeafId);
+        } else {
+          handleFocusedLeafChange(revealLeafId, "input");
+        }
       }
       return true;
     },
-    [emitSwitch, onFocusedLeafChange],
+    [emitSwitch, handleFocusedLeafChange, rememberFocus],
   );
 
   React.useImperativeHandle(
@@ -11489,10 +11621,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       onMoveLeafRef.current?.(member.id, from, intent.workspaceId);
     }
     onWorkspaceSwitchRef.current?.({ from, to: intent.workspaceId, via: "spring-load" });
-    setFocusMemory(
-      (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
-        withRemembered(memory, intent.workspaceId, intent.leafId),
-    );
+    rememberFocus(intent.workspaceId, intent.leafId);
     // (c) end the live drag as the claimed external commit; the inner
     // renderer keeps pointer capture and re-arms once the destination tree
     // renders with the leaf.
@@ -11618,6 +11747,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         }
         springLoad={springLoadBridge}
         workspaceArrival={workspaceArrival}
+        onWorkspaceDrawn={handleWorkspaceDrawn}
       />
       {workspaceTransition != null ? (
         <WorkspaceSwitchSentinel
