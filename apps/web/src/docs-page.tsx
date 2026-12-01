@@ -1705,7 +1705,8 @@ export function DocsPage({
                   44 and 32 px, coloured by{" "}
                   <Code>--hpt-swipe-gap-color</Code>, the name pill in the{" "}
                   <Code>label</Code> band filled by{" "}
-                  <Code>--hpt-swipe-chip-color</Code>; the held workspace&apos;s
+                  <Code>--hpt-swipe-chip-color</Code> (text{" "}
+                  <Code>--hpt-swipe-chip-text</Code>); the held workspace&apos;s
                   card takes the panes&apos; colours from{" "}
                   <Code>--hpt-swipe-card-surface</Code> and{" "}
                   <Code>--hpt-swipe-card-text</Code> where a host sets them) and
