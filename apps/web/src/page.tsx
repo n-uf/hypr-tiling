@@ -286,11 +286,14 @@ const SKIN_SWIPE_STAGE: Record<HomeSkin, React.CSSProperties> = {
     "--hpt-swipe-chip-color": "transparent",
     "--hpt-swipe-chip-text": "#241f17",
   } as React.CSSProperties,
-  // cyan-50 fill, cyan-300 border, cyan-700 text.
+  // cyan-50 fill, cyan-300 border, cyan-700 text. Canvas's tab also takes
+  // `CANVAS_THEME.workspaceTab`, whose rounded-md and 0.14em tracking win.
   canvas: {
     "--hpt-swipe-card-surface": "#ffffff",
     "--hpt-swipe-card-text": "#475569",
     ...CHIP_TAB_TYPE,
+    "--hpt-swipe-chip-radius": "6px",
+    "--hpt-swipe-chip-tracking": "0.14em",
     "--hpt-swipe-chip-color": "#ecfeff",
     "--hpt-swipe-chip-border": "1px solid #67e8f9",
     "--hpt-swipe-chip-text": "#0e7490",
