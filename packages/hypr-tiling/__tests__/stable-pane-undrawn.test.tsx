@@ -351,6 +351,151 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     }
   });
 
+  it("a move keeps focus: without the keeping move (Safari) the renderer puts it back; with it, it never left", (): void => {
+    for (const keeping of [false, true]) {
+      const recorder: KeepingMoveRecorder | null = keeping ? installKeepingMove() : null;
+      try {
+        const probes: Map<string, Probe> = createProbes();
+        const layout: TilingLayoutNode = baseLayout();
+        const result: RenderResult = render(view(layout, null, probes));
+        const nodeA: HTMLElement = article(result.container, "a") as HTMLElement;
+        act((): void => nodeA.focus());
+        // A leaf moved to another branch: React deletes its old slot with the pane in it. Without the keeping move the
+        // node is removed and inserted, which drops focus to the body (jsdom does too); the renderer puts it back.
+        result.rerender(view(insertLeafAdjacent(layout, "leaf-a", "leaf-b", "bottom"), null, probes));
+        expect({ keeping, focused: document.activeElement === nodeA }).toEqual({ keeping, focused: true });
+        if (recorder != null) {
+          expect(recorder.plain).toEqual([]);
+        }
+        cleanup();
+      } finally {
+        recorder?.uninstall();
+      }
+    }
+  });
+
+  it("with the browser's keeping move, a swap (each slot changes tile) moves both panes kept", (): void => {
+    const recorder: KeepingMoveRecorder = installKeepingMove();
+    try {
+      const probes: Map<string, Probe> = createProbes();
+      const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+      const result: RenderResult = render(view(layout, null, probes));
+      recorder.watch(Array.from(result.container.querySelectorAll("[data-hpt-pane]")));
+      result.rerender(view(swapLeafTiles(layout, "leaf-a", "leaf-b"), null, probes));
+      expect(recorder.plain).toEqual([]);
+      expect(recorder.kept.length).toBeGreaterThanOrEqual(2);
+      expect(probes.get("a")).toMatchObject({ mounts: 1, unmounts: 0 });
+      expect(probes.get("b")).toMatchObject({ mounts: 1, unmounts: 0 });
+    } finally {
+      recorder.uninstall();
+    }
+  });
+
+  it("a master-stack reorder: React moves the keyed slot that holds the pane itself, a plain move (an iframe reloads there in every browser)", (): void => {
+    const recorder: KeepingMoveRecorder = installKeepingMove();
+    try {
+      const probes: Map<string, Probe> = createProbes();
+      const master = (order: ReadonlyArray<string>): TilingLayoutNode => ({
+        kind: "split",
+        id: "m",
+        axis: "horizontal",
+        ratio: 0.6,
+        layoutMode: "master",
+        first: leaf(order[0]),
+        second: split("stack", "vertical", leaf(order[1]), leaf(order[2])),
+      });
+      const result: RenderResult = render(view(master(["a", "b", "c"]), null, probes));
+      recorder.watch(Array.from(result.container.querySelectorAll("[data-hpt-pane]")));
+      result.rerender(view(master(["b", "c", "a"]), null, probes));
+      // The known limit: the renderer's own moves keep the pane; React's reorder of keyed siblings does not.
+      expect(recorder.plain.length).toBeGreaterThan(0);
+      // React's own placement of a keyed sibling: an insertBefore, or an appendChild for the last one.
+      expect(recorder.plain.every((entry) => entry.op === "insertBefore" || entry.op === "appendChild")).toBe(true);
+      for (const id of ["a", "b", "c"]) {
+        expect(probes.get(id)).toMatchObject({ mounts: 1, unmounts: 0 });
+      }
+    } finally {
+      recorder.uninstall();
+    }
+  });
+
+  it("a renderer nested in a pane: moving the outer pane carries the inner panes whole; the outer rescue never takes them", (): void => {
+    const recorder: KeepingMoveRecorder = installKeepingMove();
+    try {
+      const probes: Map<string, Probe> = createProbes();
+      const inner: Map<string, Probe> = createProbes(["x", "y"]);
+      const innerTiles: TilingTile[] = ["x", "y"].map((id: string): TilingTile => ({ id, title: id, accent: "amber" }));
+      const nestedView = (layout: TilingLayoutNode): React.ReactElement => (
+        <TilingRenderer
+          layout={layout}
+          tiles={TILES}
+          config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+          onLayoutChange={(): void => {}}
+          paneIdentity="stable"
+          renderTile={(args: TilingRenderTileProps): React.ReactNode =>
+            args.tile.id === "a" ? (
+              <div key="a" data-leaf-id={args.leafId} data-tile-id="a">
+                <TilingRenderer
+                  layout={split("inner", "horizontal", leaf("x"), leaf("y"))}
+                  tiles={innerTiles}
+                  config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+                  onLayoutChange={(): void => {}}
+                  paneIdentity="stable"
+                  renderTile={(innerArgs: TilingRenderTileProps): React.ReactNode => (
+                    <ObservedPane key={innerArgs.tile.id} args={innerArgs} probes={inner} />
+                  )}
+                />
+              </div>
+            ) : (
+              <ObservedPane key={args.tile.id} args={args} probes={probes} />
+            )
+          }
+        />
+      );
+      const layout: TilingLayoutNode = baseLayout();
+      const result: RenderResult = render(nestedView(layout));
+      const outerA: HTMLElement = result.container.querySelector('[data-hpt-pane="a"]') as HTMLElement;
+      const innerWrappers: HTMLElement[] = Array.from(outerA.querySelectorAll<HTMLElement>("[data-hpt-pane]"));
+      expect(innerWrappers.map((w: HTMLElement): string => w.getAttribute("data-hpt-pane") ?? "")).toEqual(["x", "y"]);
+      const innerParents: Array<Node | null> = innerWrappers.map((w: HTMLElement): Node | null => w.parentNode);
+      recorder.watch([outerA, ...innerWrappers]);
+      result.rerender(nestedView(insertLeafAdjacent(layout, "leaf-a", "leaf-b", "bottom")));
+      expect(recorder.plain).toEqual([]);
+      // The inner panes stayed in their own slots, inside the outer pane, which moved whole.
+      expect(innerWrappers.map((w: HTMLElement): Node | null => w.parentNode)).toEqual(innerParents);
+      expect(innerWrappers.every((w: HTMLElement): boolean => outerA.contains(w))).toBe(true);
+      for (const id of ["x", "y"]) {
+        expect(inner.get(id)).toMatchObject({ mounts: 1, unmounts: 0 });
+      }
+    } finally {
+      recorder.uninstall();
+    }
+  });
+
+  it("StrictMode: a layout edit that deletes a pane's slot, and a maximize, keep every pane, each back in its slot", (): void => {
+    const recorder: KeepingMoveRecorder = installKeepingMove();
+    try {
+      const probes: Map<string, Probe> = createProbes();
+      const strict = (layout: TilingLayoutNode, maximized: string | null): React.ReactElement => (
+        <React.StrictMode>{view(layout, maximized, probes)}</React.StrictMode>
+      );
+      let layout: TilingLayoutNode = baseLayout();
+      const result: RenderResult = render(strict(layout, null));
+      recorder.watch(Array.from(result.container.querySelectorAll("[data-hpt-pane]")));
+      layout = insertLeafAdjacent(layout, "leaf-a", "leaf-b", "bottom");
+      result.rerender(strict(layout, null));
+      result.rerender(strict(layout, "leaf-b"));
+      result.rerender(strict(layout, null));
+      expect(recorder.plain).toEqual([]);
+      for (const id of ["a", "b", "c", "f"]) {
+        const wrapper: HTMLElement | null = result.container.querySelector(`[data-hpt-pane="${id}"]`);
+        expect({ id, inSlot: wrapper?.parentElement?.getAttribute("data-hpt-pane-slot") }).toEqual({ id, inSlot: id });
+      }
+    } finally {
+      recorder.uninstall();
+    }
+  });
+
   it("with the browser's keeping move, a layout edit that deletes a pane's slot takes the pane out first: kept", (): void => {
     const recorder: KeepingMoveRecorder = installKeepingMove();
     try {

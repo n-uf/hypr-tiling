@@ -17,6 +17,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { resolveTileRect } from "../engine/drag-landing";
 import { findGroupContainingLeaf, removeGroupNode, removeLeafTile } from "../engine/state";
+import { installKeepingMove, type KeepingMoveRecorder } from "./helpers/keeping-move";
 import type {
   TilingExternalDragHover,
   TilingGroupNode,
@@ -383,6 +384,32 @@ describe("group drag — the title bar of a grouped pane moves the whole group",
     expect(holder!.querySelector("[data-group-id]")).toBeNull();
     expect(holder!.querySelector('[data-hpt-leaf="a"]')).not.toBeNull();
     await release(140, 60);
+  });
+});
+
+describe("group drag — with the browser's keeping move", (): void => {
+  it("a whole group lifted and swapped: no pane of it (the shown tab or a hidden one) is removed", async (): Promise<void> => {
+    const recorder: KeepingMoveRecorder = installKeepingMove();
+    try {
+      restGeometry();
+      const changes: TilingLayoutNode[] = [];
+      const { container } = render(<Host onLayoutReported={(next): void => void changes.push(next)} />);
+      recorder.watch(Array.from(container.querySelectorAll("[data-hpt-pane]")));
+      expect(container.querySelectorAll("[data-hpt-pane]").length).toBeGreaterThan(1);
+      await pressOn(header(container, "c"), 600, STRIP_PX + 10);
+      groupLiftedGeometry();
+      await moveTo(640, STRIP_PX + 40);
+      expect(lifted(container)).not.toBeNull();
+      await moveTo(480, 300);
+      GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
+      GEOMETRY.set("c", { x: 0, y: STRIP_PX, width: 500, height: 600 - STRIP_PX });
+      await release(480, 300);
+      expect(changes).toHaveLength(1);
+      expect(recorder.plain).toEqual([]);
+      expect(recorder.kept.length).toBeGreaterThan(0);
+    } finally {
+      recorder.uninstall();
+    }
   });
 });
 
