@@ -64,9 +64,9 @@ function markup(transition: "slide" | "fade", cues: Record<string, string> | und
         React.createElement("article", { "data-tile-id": args.tile.id, "data-leaf-id": args.leafId }, args.tile.title),
     }),
   );
-  // The panes carry their root attribute; the recording predates it, and it is the fixture's own markup, not the
-  // renderer's, so it is left out of the comparison.
-  const html: string = container.innerHTML.replace(/ data-leaf-id="[^"]*"/g, "");
+  // The fixture's panes carry their root attribute; the recording predates it, and it is the fixture's own markup,
+  // not the renderer's, so only that one attribute on the fixture's article is left out of the comparison.
+  const html: string = container.innerHTML.replace(/(<article data-tile-id="[^"]*") data-leaf-id="[^"]*"/g, "$1");
   cleanup();
   return html;
 }
