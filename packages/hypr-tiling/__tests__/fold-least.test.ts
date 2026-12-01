@@ -9,7 +9,7 @@ import {
   type TilingFold,
   type TilingFoldPlan,
 } from "../engine/fold-plan";
-import { EMPTY_FOCUS_HISTORY, pushFocusHistory, type FocusHistory } from "../engine/focus-history";
+import { EMPTY_FOCUS_HISTORY, FOCUS_HISTORY_DEFAULT_LIMIT, pushFocusHistory, type FocusHistory } from "../engine/focus-history";
 import * as leafGeometry from "../engine/leaf-geometry";
 import type { TilingRect } from "../engine/leaf-geometry";
 import { foldStepMemoFor, foldStepRules, subtreeFoldSteps, subtreeNeedPx } from "../engine/split-fit";
@@ -431,17 +431,22 @@ describe("fold plan: a preview is the drawn plan with one split planned again", 
     const outside = (plan: TilingFoldPlan): string => JSON.stringify(plan.folds.filter((f) => f.splitId !== "top").map((f) => [f.splitId, f.openSide]));
     const inside = (plan: TilingFoldPlan): string => JSON.stringify([...plan.leaves].filter(([id]) => id === "A" || id === "B"));
     // The drawn plan shows D, but the history ends with C (as when the renderer draws a stale focus's replacement).
-    let history: FocusHistory = pushFocusHistory(pushFocusHistory(EMPTY_FOCUS_HISTORY, "D"), "C");
+    const history: FocusHistory = pushFocusHistory(pushFocusHistory(EMPTY_FOCUS_HISTORY, "D"), "C");
     const drawn = resolveFoldPlan(tree, area, SITE_PHONE, "D", ["D", "C"]);
     const top = drawn.folds.find((f) => f.splitId === "top") as TilingFold;
     const fast = previewFoldFlipFrom(drawn, tree, area, SITE_PHONE, top, history) as TilingFoldPlan;
     const full = previewFoldFlip(tree, area, SITE_PHONE, top, history) as TilingFoldPlan;
     expect(inside(fast)).toBe(inside(full));
     expect(outside(fast)).toBe(outside(drawn));
-    // A full history: the push drops its oldest entry.
-    for (let i = 0; i < 40; i += 1) history = pushFocusHistory(history, i % 2 === 0 ? "C" : "D");
-    const fastFull = previewFoldFlipFrom(drawn, tree, area, SITE_PHONE, top, history) as TilingFoldPlan;
-    expect(inside(fastFull)).toBe(inside(previewFoldFlip(tree, area, SITE_PHONE, top, history) as TilingFoldPlan));
+    // A full history whose oldest entry is the drawn focus D: the flip's push drops D, so the whole plan opens the
+    // other row's first side while the preview keeps D, as drawn.
+    let crowded: FocusHistory = pushFocusHistory(EMPTY_FOCUS_HISTORY, "D");
+    for (let i = 0; crowded.entries.length < FOCUS_HISTORY_DEFAULT_LIMIT; i += 1) crowded = pushFocusHistory(crowded, `x${i}`);
+    expect(crowded.entries[0]).toBe("D");
+    const replanned = previewFoldFlip(tree, area, SITE_PHONE, top, crowded) as TilingFoldPlan;
+    expect(outside(replanned)).not.toBe(outside(drawn));
+    const fastFull = previewFoldFlipFrom(drawn, tree, area, SITE_PHONE, top, crowded) as TilingFoldPlan;
+    expect(inside(fastFull)).toBe(inside(replanned));
     expect(outside(fastFull)).toBe(outside(drawn));
   });
 });
