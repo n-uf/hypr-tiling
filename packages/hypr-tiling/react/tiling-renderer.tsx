@@ -1397,6 +1397,22 @@ const UNDRAWN_PLACE_ATTRIBUTE: string = "data-hpt-undrawn";
 
 const EMPTY_TILE_IDS: ReadonlySet<string> = new Set<string>();
 
+/**
+ * This renderer's pane wrapper that holds `element`: the outermost `[data-hpt-pane]` under `root` (a renderer nested
+ * inside a pane has its own, deeper ones), or `null`.
+ */
+function outermostPaneWithin(root: Element, element: Element): Element | null {
+  let own: Element | null = null;
+  for (
+    let at: Element | null = element.closest(`[${STABLE_PANE_ATTRIBUTE}]`);
+    at != null && root.contains(at);
+    at = at.parentElement?.closest(`[${STABLE_PANE_ATTRIBUTE}]`) ?? null
+  ) {
+    own = at;
+  }
+  return own;
+}
+
 /** Every leaf of a tree, group members included, in tree order. */
 function leavesOfNode(node: TilingLayoutNode): TilingLeafNode[] {
   if (node.kind === "leaf") return [node];
@@ -4181,6 +4197,8 @@ const TilingRendererComponent = React.forwardRef<
   //   also what puts a pane back after React StrictMode's development-only
   //   detach and attach of a new slot's ref, which runs after the commit's
   //   effects, so no host effect would seat it again until the next commit.
+  //   (That re-run also comes after the focus keeper: without the keeping
+  //   move, a pane that has focus loses it there, in development only.)
   // - Detach: React detaches a deleted element's refs before it removes the
   //   element, so a pane still inside is taken out first (`rescuePanesFrom`);
   //   its host seats it in its new slot in this commit. Not when the subtree
@@ -10711,7 +10729,7 @@ const TilingRendererComponent = React.forwardRef<
   const previousFoldOpenSidesRef = React.useRef<Map<string, TilingFoldSide>>(
     new Map<string, TilingFoldSide>(),
   );
-  const commitFocus = (focusedBefore: Element | null): void => {
+  const commitFocus = (focusedBefore: Element | null, moved: boolean): void => {
     // A focus owed to a tab that was never placed is not owed any longer.
     pendingFocusLeafIdRef.current = null;
     const previous: Map<string, TilingFoldSide> =
@@ -10733,12 +10751,20 @@ const TilingRendererComponent = React.forwardRef<
     const active: Element | null = document.activeElement;
     const isInHiddenPlace = (element: Element): boolean =>
       element.closest(HIDDEN_PANE_PLACE_SELECTOR) != null;
-    // A move took focus: the element that had it is still here and shown, and
-    // focus fell to the body because its pane's node was removed and inserted
-    // (a browser without the keeping move, or a node React had detached). It
-    // gets focus back, without scrolling. After a touch drag an editable
-    // element would open the on-screen keyboard: its pane root takes focus.
+    // A move took focus: this commit moved the element that had it (the
+    // renderer moved its pane, or React moved an ancestor), it is still here
+    // and shown, and focus fell to the body because the node was removed and
+    // inserted (a browser without the keeping move, or a node React had
+    // detached). It gets focus back, without scrolling. A commit that moved
+    // nothing never takes focus back (a pane that blurs itself stays blurred).
+    // After a touch drag an editable element would open the on-screen
+    // keyboard: this renderer's pane root takes focus instead, else the root.
+    const afterTouchDrag: boolean = lastDragPointerTypeRef.current === "touch";
+    if (dragState.phase === "idle") {
+      lastDragPointerTypeRef.current = null;
+    }
     if (
+      moved &&
       focusedBefore != null &&
       focusedBefore instanceof HTMLElement &&
       focusedBefore.isConnected &&
@@ -10748,13 +10774,16 @@ const TilingRendererComponent = React.forwardRef<
     ) {
       const editable: boolean =
         focusedBefore.isContentEditable || focusedBefore.matches("input, textarea, select");
-      const paneRoot: HTMLElement | null =
-        editable && lastDragPointerTypeRef.current === "touch"
-          ? (focusedBefore.closest<HTMLElement>("[data-leaf-id]") ?? null)
-          : null;
+      const target: HTMLElement =
+        editable && afterTouchDrag
+          ? (outermostPaneWithin(rootElement, focusedBefore)?.querySelector<HTMLElement>("[data-leaf-id]") ?? rootElement)
+          : focusedBefore;
       restoringFocusRef.current = true;
       try {
-        (paneRoot ?? focusedBefore).focus({ preventScroll: true });
+        target.focus({ preventScroll: true });
+        if (document.activeElement !== target) {
+          rootElement.focus({ preventScroll: true });
+        }
       } finally {
         restoringFocusRef.current = false;
       }
@@ -10785,16 +10814,7 @@ const TilingRendererComponent = React.forwardRef<
     // The pane shown in its place. A hidden pane: the tab now shown in its
     // group, else the maximized pane, else the focused pane. Across a fold:
     // the focused pane. Else the renderer itself.
-    // This renderer's pane that held focus: the outermost pane wrapper under
-    // the root (a renderer nested inside a pane has its own, deeper ones).
-    let ownPane: Element | null = null;
-    for (
-      let at: Element | null = focusedBefore?.closest(`[${STABLE_PANE_ATTRIBUTE}]`) ?? null;
-      at != null && rootElement.contains(at);
-      at = at.parentElement?.closest(`[${STABLE_PANE_ATTRIBUTE}]`) ?? null
-    ) {
-      ownPane = at;
-    }
+    const ownPane: Element | null = focusedBefore == null ? null : outermostPaneWithin(rootElement, focusedBefore);
     const shownTabLeafId: string | null =
       hidden && ownPane != null
         ? (ownPane
