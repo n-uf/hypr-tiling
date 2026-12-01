@@ -10,7 +10,7 @@ updated: 2026-12-17
 author: n-uf
 takeaways:
   - "Choose a react layout library by what users do to the layout: nothing, resize it, move cards on a grid, dock tabs and windows, or rearrange panes that fill the screen."
-  - "Grids (react-grid-layout, gridstack) leave empty cells and have breakpoints; split panes (Allotment, react-resizable-panels) resize regions you define; docking (dockview, FlexLayout, rc-dock, Golden Layout) adds floating or pop-out windows; tiling (react-mosaic, hypr-tiling) fills the screen with one tree."
+  - "Grids (react-grid-layout, gridstack) leave empty cells and have breakpoints; split panes (Allotment, react-resizable-panels) resize regions you define; docking (dockview, FlexLayout, rc-dock, Golden Layout) adds floating or pop-out windows, as react-resizable-panels now does for its tabsets; tiling (react-mosaic, hypr-tiling) fills the screen with one tree."
   - "React versions split the field: hypr-tiling needs React 19, FlexLayout and react-resizable-panels accept 18 and 19, and Golden Layout version 2 dropped React support."
   - "hypr-tiling needs Tailwind, has no floating windows or empty cells, and is source-available under PolyForm Perimeter 1.0.1; its README opens with a Not yet stable warning."
   - "Every library here lists an MIT or Apache-2.0 licence except hypr-tiling, which is source-available; dockview's enterprise package is commercial."
@@ -24,7 +24,7 @@ faq:
   - q: "Which React layout libraries support React 19?"
     a: "On their npm pages today, react-resizable-panels, Allotment, dockview-react, FlexLayout, rc-dock and react-mosaic-component accept React 19 in their peer ranges, and react-grid-layout's README says version 2 targets React 18 and up. hypr-tiling accepts only React 19. Golden Layout version 2 dropped React support."
   - q: "Do React layout libraries work with server rendering?"
-    a: "It varies, and only some pages say. react-grid-layout lists server-rendered app compatibility, and react-resizable-panels documents a layout shift with percentage sizes and a server-render option for Workspace tabs. hypr-tiling's docs are prerendered to static HTML, and a server-rendered host opts into stable pane identity. Check the page of each library you shortlist."
+    a: "It varies, and only some pages say. react-grid-layout lists server-rendered app compatibility, and react-resizable-panels documents a layout shift with percentage sizes and a server-render option for Workspace tabs. hypr-tiling hydrates server markup, and a server-rendered host opts into stable pane identity through the paneIdentity prop. Check the page of each library you shortlist."
 sources:
   - title: "react-grid-layout README (GitHub)"
     url: "https://github.com/react-grid-layout/react-grid-layout"
@@ -37,6 +37,9 @@ sources:
     checked: 2026-11-30
   - title: "react-resizable-panels README (GitHub)"
     url: "https://github.com/bvaughn/react-resizable-panels"
+    checked: 2026-11-30
+  - title: "react-resizable-panels CHANGELOG (floating Workspace tabsets in 4.20.0, usePopoutWindows in 4.22.0)"
+    url: "https://github.com/bvaughn/react-resizable-panels/blob/main/CHANGELOG.md"
     checked: 2026-11-30
   - title: "dockview home page"
     url: "https://dockview.dev/"
@@ -86,7 +89,7 @@ related:
 
 Choosing a react layout library starts with a question about your users, not about libraries: what can they do to the layout? If the answer is nothing, you need CSS, not a library. If they resize regions, you want split panes. If they move cards around, a grid. If they dock tabs and open windows, a docking manager. If they rearrange panes that fill the screen, a tiling layout. Pick the group first, then one library inside it.
 
-This article is about arranging panels and widgets at runtime, not CSS helpers or UI kits. Facts about every library come from its own README, docs or home page, and from its npm page for peer ranges and licences, all read on 30 November 2026. Some of these projects ship weekly, so check the pages before you commit.
+This article is about arranging panels and widgets at runtime, not CSS helpers or UI kits. Facts about every library come from its own README, docs or home page, and from its npm page for peer ranges and licences, all read on 30 November 2026.
 
 ## What do your users do to the layout?
 
@@ -98,15 +101,15 @@ This article is about arranging panels and widgets at runtime, not CSS helpers o
 | Drag tabs between groups, float or pop out windows | Docking | dockview, FlexLayout, rc-dock, Golden Layout |
 | Drag panes that always fill the screen | Tiling | react-mosaic, hypr-tiling |
 
-The lines blur, because libraries grow. react-resizable-panels began as dividers and now has a component for draggable tabsets, and react-mosaic has tab nodes. Judge a library by its features, not its category.
+The lines blur, because libraries grow. react-resizable-panels began as dividers and now has a component for tabsets that users drag, float and pop out into their own windows, and react-mosaic has tab nodes. Judge a react layout library by its features, not its category.
 
 ## Grids: react-grid-layout and gridstack
 
 A grid places each widget by column and row and leaves the space between them empty. Users drag a widget to a new cell and resize it by its corner.
 
-react-grid-layout's README calls it a draggable and resizable grid layout with responsive breakpoints, for React. Widgets can be static, each breakpoint gets its own layout, the layout can be serialised and restored, and packing is vertical by default (horizontal or off are options). The README says version 2 needs React 18 or later, and you import its stylesheets. The licence is MIT.
+react-grid-layout's README calls it a grid layout system for React, like Packery or Gridster, that is responsive and supports breakpoints. Widgets are draggable and resizable. Widgets can be static, each breakpoint gets its own layout, the layout can be serialised and restored, and packing is vertical by default (horizontal or off are options). The README says version 2 needs React 18 or later, and you import its stylesheets. The licence is MIT.
 
-gridstack describes itself with "Build interactive dashboards in minutes": a TypeScript library with no external dependencies, drag and drop, columns set per breakpoint through `columnOpts`, and touch support. It ships a React wrapper, and Angular and Vue ones too. MIT.
+gridstack's README describes a TypeScript library with no external dependencies "for dashboard layout and creation": drag and drop, columns set per breakpoint through `columnOpts`, and touch support. It ships a React wrapper, and Angular and Vue ones too. MIT.
 
 Use a grid when widgets have set sizes and empty space is fine. Our [react-grid-layout alternatives](/blog/react-grid-layout-alternatives) article goes deeper on both, and the [drag-and-drop dashboard](/use-cases/react-drag-and-drop-dashboard) page sets a tiled dashboard against a grid one.
 
@@ -116,9 +119,9 @@ Split panes put draggable dividers between regions you define. Users resize; the
 
 Allotment's README calls it resizable split panes for React, derived from VS Code. Panes can snap closed, split views nest, sizes can be persisted and panes can be shown or hidden. React 17, 18 and 19 are supported. MIT.
 
-react-resizable-panels has a `Group` that lays `Panel`s out horizontally or vertically with a `Separator` between them, a two-dimensional `Grid`, and a `Workspace` of tabsets whose tabs users drag to rearrange, split, resize and maximize. Layouts persist through `defaultLayout` or `defaultModel` and the matching change callbacks. MIT. Allotment's own docs point to it for people who want different behaviour. {{live:/blog/react-resizable-panels-alternatives}}For the details of that choice, see [react-resizable-panels alternatives](/blog/react-resizable-panels-alternatives).{{/live}}
+react-resizable-panels has a `Group` that lays `Panel`s out horizontally or vertically with a `Separator` between them, a two-dimensional `Grid`, and a `Workspace` of tabsets whose tabs users drag to rearrange, split, resize and maximize. Its changelog adds floating tabsets (4.20.0) and a `usePopoutWindows` hook that opens tabs in popup windows (4.22.0). Layouts persist through `defaultLayout` or `defaultModel` and the matching change callbacks. MIT. Allotment's own docs point to it for people who want different behaviour. {{live:/blog/react-resizable-panels-alternatives}}For the details of that choice, see [react-resizable-panels alternatives](/blog/react-resizable-panels-alternatives).{{/live}}
 
-Use split panes for a fixed shell, such as a sidebar, an editor and a console, where users only change sizes.
+Use split panes for a fixed shell, such as a sidebar, an editor and a console, where users only change sizes. {{live:/use-cases/react-resizable-split-panes}}If you later want users to move those panes too, [a resizable split panel built on a tiling tree](/use-cases/react-resizable-split-panes) shows the same shell in hypr-tiling.{{/live}}
 
 ## Docking: dockview, FlexLayout, rc-dock and Golden Layout
 
@@ -145,7 +148,7 @@ hypr-tiling is n-uf's own tiling layout engine, so its limits come first. One co
 - **React 19 and Tailwind.** The peer range is `^19`, and the package ships no stylesheet: the renderer emits Tailwind classes, so your Tailwind build must scan it or the panes render unstyled.
 - **No floating windows, no empty cells.** Every pane sits in the tiled tree and fills the space, with a small gutter. There's no pop-out, no free placement and no breakpoint layouts.
 - **Source-available.** PolyForm Perimeter 1.0.1 allows internal and commercial use but not a product that competes with hypr-tiling. It isn't open source.
-- **Phones.** A pane drag on touch starts with a long press. Since 26.11.13, `config.fold` can fold a split that doesn't fit into a spine you open by tap or swipe; moving panes is off while the layout folds.
+- **Phones.** A pane drag on touch starts with a long press. Since 26.11.13, `config.fold` (off by default) folds a split that doesn't fit into a spine you open by tap or swipe; moving panes is off while the layout folds.
 
 The [quickstart](/docs#quickstart) is one component to paste in, and the [hypr-tiling home page](/) is itself a tiled screen.
 
@@ -156,7 +159,7 @@ The [quickstart](/docs#quickstart) is one component to paste in, and the [hypr-t
 | react-grid-layout | Grid | Drag and resize widgets; per-breakpoint layouts | Version 2: React 18 or later (README) | Not stated | MIT |
 | gridstack | Grid | Drag and resize widgets; columns per breakpoint | Wrapper shipped; no peer range listed | Not stated | MIT |
 | Allotment | Split panes | Drag dividers; snap, nest, persist sizes | 17, 18, 19 | Not stated | MIT |
-| react-resizable-panels | Split panes, grid, tabsets | Drag dividers; `Workspace` tabs drag between tabsets | 18, 19 | Not stated | MIT |
+| react-resizable-panels | Split panes, grid, tabsets | Drag dividers; `Workspace` tabs drag between tabsets | 18, 19 | Floating tabsets, popout windows (`Workspace`) | MIT |
 | dockview | Docking | Drag tabs and groups | 16.8 to 19 | Floating groups, popout windows | MIT (`dockview-enterprise` commercial) |
 | FlexLayout | Docking | Drag tabs and tabsets | 18, 19 | Floating panels, new browser windows | MIT |
 | rc-dock | Docking | Drag panels | 18 or later | Float box, popup windows | Apache-2.0 |
@@ -166,21 +169,21 @@ The [quickstart](/docs#quickstart) is one component to paste in, and the [hypr-t
 
 "Not stated" means the project's own pages say nothing about it, not that the feature is missing.
 
-## What should you ask before you choose?
+## What should you ask before you choose a react layout library?
 
 - **Which React version are you on?** The table settles it for most libraries. If you're on React 18 or older, hypr-tiling is out.
 - **Who owns the layout state?** In hypr-tiling the layout is a controlled value in your state. react-mosaic runs either way, and react-resizable-panels' `Workspace` starts from a `defaultModel` and reports changes. Golden Layout keeps the tree in its layout manager object, and you load and save configs.
-- **Do panels need to leave the page?** Only the docking libraries list floating or pop-out windows.
+- **Do panels need to leave the page?** The docking libraries list floating or pop-out windows, and so does the react-resizable-panels `Workspace` for its tabsets. The grid and tiling libraries here don't.
 - **Can empty space exist?** A grid leaves it; a tiled layout never does.
 - **Does your build use Tailwind?** hypr-tiling needs it; the other libraries' READMEs don't ask for it.
 - **What licence works for you?** Everything here is MIT or Apache-2.0 except hypr-tiling and dockview's enterprise package.
 - **How much churn can you take?** Calendar versions, such as hypr-tiling's, can't flag a breaking change. Read changelogs, and pin exact versions whichever you choose.
 
-## Which should you pick?
+## Which react layout library should you pick?
 
 - **Widgets of set sizes on a grid:** react-grid-layout, or gridstack if you also work outside React.
 - **A fixed shell users only resize:** Allotment or react-resizable-panels.
-- **Windows that float or pop out:** dockview, FlexLayout or rc-dock.
+- **Windows that float or pop out:** dockview, FlexLayout or rc-dock, or a react-resizable-panels `Workspace` if floating tabsets are enough.
 - **Panes that fill the screen and users rearrange, on React 18 or older, or under an open-source licence:** react-mosaic.
 - **The same, on React 19 with Tailwind, with keyboard control and workspaces, and you accept an unstable API:** hypr-tiling.
 
