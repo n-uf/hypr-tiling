@@ -903,18 +903,28 @@ function useCardHostColors(ref: React.RefObject<HTMLElement | null>): CardHostCo
 /** The CSS custom property a host sets to colour the strip between two workspaces. */
 const SWIPE_GAP_COLOR_VAR: string = "--hpt-swipe-gap-color";
 /** One translucent grey: a step darker than a light page, a step lighter than a dark one. */
-const SWIPE_GAP_COLOR_DEFAULT: string = "rgb(127 127 127 / 0.32)";
-/** The CSS custom property a host sets to fill the name pill in the strip (`label`). */
-const SWIPE_CHIP_COLOR_VAR: string = "--hpt-swipe-chip-color";
-/** The strip's grey, one step stronger, so the pill stands out on it. */
-const SWIPE_CHIP_COLOR_DEFAULT: string = "rgb(127 127 127 / 0.6)";
-/** The CSS custom property a host sets to the pill's text colour; without it the text takes the page's colour. */
-const SWIPE_CHIP_TEXT_VAR: string = "--hpt-swipe-chip-text";
+const SWIPE_GAP_COLOR_DEFAULT: string = "rgb(127 127 127 / 0.18)";
+
+/**
+ * The name pill's look (`label`): CSS custom properties a host sets so the pill looks like its active workspace tab,
+ * the tab the swipe leads to. Each falls back to a plain pill: the strip's grey one step stronger, the page's text.
+ * A fallback of `inherit` on an inherited property inherits either way.
+ */
+const SWIPE_CHIP_STYLE: Readonly<Record<string, string>> = {
+  background: "var(--hpt-swipe-chip-color, rgb(127 127 127 / 0.36))",
+  // `currentColor` on `color` is the inherited colour: the page's.
+  color: "var(--hpt-swipe-chip-text, currentColor)",
+  border: "var(--hpt-swipe-chip-border, none)",
+  borderRadius: "var(--hpt-swipe-chip-radius, 999px)",
+  fontFamily: "var(--hpt-swipe-chip-font, inherit)",
+  textTransform: "var(--hpt-swipe-chip-transform, none)",
+  letterSpacing: "var(--hpt-swipe-chip-tracking, normal)",
+};
 
 /**
  * The shaded strip between the two pages (`between: "gap"` and `"label"`): a flat tint, `--hpt-swipe-gap-color`. With
- * `label` it holds the incoming workspace's name in a filled pill, `--hpt-swipe-chip-color` (text
- * `--hpt-swipe-chip-text`), faded by the crossing.
+ * `label` it holds the incoming workspace's name in a pill styled by `--hpt-swipe-chip-*` (like the host's active
+ * workspace tab), faded by the crossing.
  */
 function BetweenBand(props: {
   readonly name: string | null;
@@ -955,11 +965,8 @@ function BetweenBand(props: {
             whiteSpace: "nowrap",
             fontSize: 12,
             padding: "10px 4px",
-            borderRadius: 999,
-            // A filled pill, no outline; the whole pill fades with the crossing, its text at full colour.
-            background: `var(${SWIPE_CHIP_COLOR_VAR}, ${SWIPE_CHIP_COLOR_DEFAULT})`,
-            // `currentColor` on `color` is the inherited colour: the page's, unless the host sets the pill's own.
-            color: `var(${SWIPE_CHIP_TEXT_VAR}, currentColor)`,
+            ...SWIPE_CHIP_STYLE,
+            // The whole pill fades with the crossing; its text keeps full colour.
             opacity: props.chipOpacity,
           }}
         >

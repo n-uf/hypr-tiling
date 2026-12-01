@@ -1703,10 +1703,13 @@ export function DocsPage({
                   <Code>between: &quot;label&quot; | &quot;gap&quot; | &quot;cards&quot; | &quot;none&quot;</Code>
                   ; <Code>label</Code> and <Code>gap</Code> draw a shaded band,
                   44 and 32 px, coloured by{" "}
-                  <Code>--hpt-swipe-gap-color</Code>, the name pill in the{" "}
-                  <Code>label</Code> band filled by{" "}
-                  <Code>--hpt-swipe-chip-color</Code> (text{" "}
-                  <Code>--hpt-swipe-chip-text</Code>); the held workspace&apos;s
+                  <Code>--hpt-swipe-gap-color</Code>; the name pill in the{" "}
+                  <Code>label</Code> band looks like your active workspace tab
+                  through <Code>--hpt-swipe-chip-color</Code>,{" "}
+                  <Code>-text</Code>, <Code>-border</Code>,{" "}
+                  <Code>-radius</Code>, <Code>-font</Code>,{" "}
+                  <Code>-transform</Code> and <Code>-tracking</Code>; the held
+                  workspace&apos;s
                   card takes the panes&apos; colours from{" "}
                   <Code>--hpt-swipe-card-surface</Code> and{" "}
                   <Code>--hpt-swipe-card-text</Code> where a host sets them) and

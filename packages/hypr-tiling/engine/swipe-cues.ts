@@ -15,12 +15,13 @@ export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
  * The swipe cues (`interaction.workspaces.switch.cues`).
  *
  * - `between`: `"none"` (the two pages flush, nothing between them), `"gap"` (a shaded band, 32 px, between the two
- *   pages), `"label"` (a wider band, 44 px, with the incoming workspace's name in a filled pill, the default; the
- *   pill's fill is `--hpt-swipe-chip-color`, default `rgb(127 127 127 / 0.6)`, its text `--hpt-swipe-chip-text`, by
- *   default the page's) or `"cards"` (both pages shrink a little, framed, while they cross). The band is one flat
- *   tint, the CSS custom property `--hpt-swipe-gap-color` (default `rgb(127 127 127 / 0.32)`: darker than a light
- *   page, lighter than a
- *   dark one). Whichever it is, a held swipe's incoming slot shows the workspace's card.
+ *   pages), `"label"` (a wider band, 44 px, with the incoming workspace's name in a pill, the default) or `"cards"`
+ *   (both pages shrink a little, framed, while they cross). The band is one flat tint, the CSS custom property
+ *   `--hpt-swipe-gap-color` (default `rgb(127 127 127 / 0.18)`: a step darker than a light page, a step lighter than a
+ *   dark one). A host makes the pill look like its active workspace tab, the tab the swipe leads to, with
+ *   `--hpt-swipe-chip-color` (fill), `-text`, `-border`, `-radius`, `-font`, `-transform` and `-tracking`; without them
+ *   it is the band's grey one step stronger with the page's text. Whichever it is, a held swipe's incoming slot shows
+ *   the workspace's card.
  * - `ends`: `"band"` (the page gives under the finger), `"hatch"` (and a hatched area where it uncovers) or `"wall"`
  *   (and the host's word for that end in it, see `endLabels`; the default).
  */
