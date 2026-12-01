@@ -951,8 +951,8 @@ export interface WorkspaceSetIntegrityOptions {
   readonly expectedTileIds?: ReadonlyArray<string>;
   /**
    * What an expected tile that no workspace shows (an orphan) means. Read only
-   * with {@link WorkspaceSetIntegrityOptions.expectedTileIds}; the values are
-   * the renderer's `orphanTiles` words.
+   * with {@link WorkspaceSetIntegrityOptions.expectedTileIds}; the two values
+   * mean what they mean for the renderer's `orphanTiles`.
    *
    * - `"seat-in-active"` (default): an orphan is an `orphan-tile` issue, and
    *   {@link repairWorkspaceSet} shows it in `orphanWorkspaceId` (default the
@@ -1185,7 +1185,7 @@ export interface TilingWorkspaceSetRepairResult {
 }
 
 /**
- * The library's one default leaf id for a tile it seats from scratch:
+ * The workspace-set default leaf id for a tile seated from scratch:
  * `` `leaf:${tileId}` ``. Used by {@link repairWorkspaceSet} and by the
  * renderer's `orphanTiles: "seat-in-active"`. Not exported from an entry.
  */
@@ -1220,7 +1220,7 @@ function readWorkspace(value: unknown): TilingWorkspace | null {
  * 1 to {@link TILING_WORKSPACES_MAX} objects `{ id: string, name: string,
  * layout: null | tree }`. A tree is a leaf, a split (both children present) or
  * a tab group whose members are leaves; every optional field present must
- * have its documented type, and trees deeper than 64 levels are rejected.
+ * have its documented type, and trees deeper than 1024 levels are rejected.
  *
  * Shape only: an empty or duplicate id, a bad name, a ratio outside [0, 1], a
  * dangling `activeId` or a tile outside the host's list parse fine, and
