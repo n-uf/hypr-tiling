@@ -159,6 +159,12 @@ describe("paneIdentity \"auto\" on a server-rendered page", (): void => {
             empty: emptyStableSlots(container),
             mounts: VISIBLE.map((tileId: string): number => observations.get(tileId)?.mounts ?? 0),
           };
+          // A press at this point, as a first input event would be: it meets the stable panes.
+          const header: Element | null = container.querySelector('[data-hpt-pane-slot="b"] header');
+          const PressEvent: typeof MouseEvent =
+            (window as unknown as { PointerEvent?: typeof MouseEvent }).PointerEvent ?? MouseEvent;
+          header?.dispatchEvent(new PressEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+          header?.dispatchEvent(new PressEvent("pointerup", { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
         });
       }, []);
       return null;
@@ -169,6 +175,9 @@ describe("paneIdentity \"auto\" on a server-rendered page", (): void => {
     hydrate(container, scene(React, hypr, { after, observations }));
     await settle();
     expect(probe).toEqual({ stable: [true, true, true], empty: 0, mounts: [2, 2, 2] });
+    // The press remounted nothing and threw nothing.
+    expect(VISIBLE.map((tileId: string): number | undefined => observations.get(tileId)?.mounts)).toEqual([2, 2, 2]);
+    expect(errorSpy.mock.calls).toEqual([]);
   });
 
   it("mounts each pane exactly twice, then keeps every instance through random tree edits", async (): Promise<void> => {
@@ -239,6 +248,38 @@ describe("paneIdentity \"auto\" on a server-rendered page", (): void => {
       expect(document.activeElement).toBe(paneRoot);
     });
   }
+
+  it("moves the focus within its own renderer only, when two renderers share tile ids", async (): Promise<void> => {
+    const page = (): React.ReactElement =>
+      React.createElement(
+        "div",
+        null,
+        React.createElement("div", { id: "one" }, scene(React, hypr)),
+        React.createElement("div", { id: "two" }, scene(React, hypr)),
+      );
+    const container: HTMLElement = serverContainer(page());
+    container.querySelector<HTMLInputElement>('#one [data-input="b"]')?.focus();
+    hydrate(container, page());
+    await settle();
+    const inOne: Element | null = container.querySelector('#one [data-hpt-pane-slot="b"] [data-leaf-id="b"]');
+    expect(inOne).not.toBeNull();
+    expect(document.activeElement).toBe(inOne);
+  });
+
+  it("does not take the focus later: an explicit \"slot\" changed to \"stable\" leaves it where it is", async (): Promise<void> => {
+    const outside: HTMLButtonElement = document.createElement("button");
+    document.body.appendChild(outside);
+    const container: HTMLElement = serverContainer(scene(React, hypr, { paneIdentity: "slot" }));
+    container.querySelector<HTMLInputElement>('[data-input="b"]')?.focus();
+    const root: Root = hydrate(container, scene(React, hypr, { paneIdentity: "slot" }));
+    await settle();
+    outside.focus();
+    flushSync((): void => {
+      root.render(scene(React, hypr, { paneIdentity: "stable" }));
+    });
+    await settle();
+    expect(document.activeElement).toBe(outside);
+  });
 
   it("keeps an explicit \"slot\" in slot mode through hydration: one mount each", async (): Promise<void> => {
     const observations: Map<string, Observation> = observationsFor();

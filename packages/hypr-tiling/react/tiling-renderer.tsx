@@ -3848,20 +3848,13 @@ const TilingRendererComponent = React.forwardRef<
   // pool-order refs are the seam's plumbing.
   const clientSnapshot: boolean = useIsClientOnlyRender();
   const [hydrated, setHydrated] = React.useState<boolean>(false);
-  // Keyboard focus inside a pane at the switch: the element that had it and
-  // its pane's tile. When the pool places that tile's new pane, and the switch
-  // removed the old element (so it was this renderer's pane), the new pane
-  // root takes the focus (`onStablePanePlaced`).
+  // Keyboard focus inside one of this renderer's panes at the switch: the
+  // element that had it and its pane's tile (recorded below, once the root ref
+  // exists). When the pool places that tile's new pane and the switch removed
+  // the old element, the new pane root takes the focus (`onStablePanePlaced`).
   const switchFocusRef = React.useRef<{ tileId: string; element: Element } | null>(null);
   React.useLayoutEffect((): void => {
     if (!clientSnapshot) {
-      const active: Element | null =
-        typeof document === "undefined" ? null : document.activeElement;
-      const tileId: string | null =
-        active?.closest("[data-hpt-leaf]")?.getAttribute("data-hpt-leaf") ?? null;
-      if (active != null && tileId != null) {
-        switchFocusRef.current = { tileId, element: active };
-      }
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the switch to stable identity must land inside the hydration commit (see above)
       setHydrated(true);
     }
@@ -4088,6 +4081,39 @@ const TilingRendererComponent = React.forwardRef<
     },
     [onRootElementChange],
   );
+  // The hydration commit of an `"auto"` renderer: if keyboard focus is inside
+  // one of THIS renderer's panes (the nearest renderer root above its wrapper
+  // is this one, so neither a sibling renderer nor a nested one), remember it
+  // for the switch. The record lives for the switch only: a frame later the
+  // pool has placed every pane, and it goes.
+  React.useLayoutEffect((): (() => void) | void => {
+    if (clientSnapshot || paneIdentity !== "auto" || typeof document === "undefined") {
+      return;
+    }
+    const active: Element | null = document.activeElement;
+    const wrapper: Element | null = active?.closest("[data-hpt-leaf]") ?? null;
+    const tileId: string | null = wrapper?.getAttribute("data-hpt-leaf") ?? null;
+    if (
+      active == null ||
+      wrapper == null ||
+      tileId == null ||
+      rootRef.current == null ||
+      wrapper.closest(".hpt-root") !== rootRef.current
+    ) {
+      return;
+    }
+    switchFocusRef.current = { tileId, element: active };
+    if (typeof requestAnimationFrame !== "function") {
+      return;
+    }
+    const frame: number = requestAnimationFrame((): void => {
+      switchFocusRef.current = null;
+    });
+    return (): void => {
+      cancelAnimationFrame(frame);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, in the first commit: only the hydration commit switches
+  }, []);
   const isPointerWithinRootRef = React.useRef<boolean>(false);
   const viewportRef = React.useRef<HTMLDivElement | null>(null);
   const splitContainerRefs = React.useRef<Map<string, HTMLDivElement>>(
