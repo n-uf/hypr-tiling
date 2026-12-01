@@ -141,7 +141,7 @@ import { FoldFlipCapture } from "./fold-flip-capture";
 import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
 import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
-import { movePaneNode, panesWithin } from "./move-pane-node";
+import { movePaneNode } from "./move-pane-node";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
@@ -1466,6 +1466,7 @@ function StablePaneHost({
   poolRef,
   relocated,
   onPlaced,
+  registerWrapper,
   renderPane,
   frozenKey,
 }: {
@@ -1477,6 +1478,8 @@ function StablePaneHost({
   relocated: Set<Element>;
   /** The commit in which the pane's children first mounted in a real slot. */
   onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
+  /** The renderer's record of its panes' wrappers (the slot refs seat and rescue them). */
+  registerWrapper: (tileId: string, wrapper: HTMLElement | null) => void;
   /** Renders the pane (the host's `renderTile`, or the default tile). */
   renderPane: () => React.ReactNode;
   /**
@@ -1526,18 +1529,21 @@ function StablePaneHost({
     }
   });
 
-  // Unmount: return the node to the pool FIRST so React's own `removeChild`
-  // (which targets the pool, the fiber's host parent) finds it there.
+  // Mounted: the renderer knows this pane's wrapper. Unmount: forget it, and
+  // return the node to the pool FIRST so React's own `removeChild` (which
+  // targets the pool, the fiber's host parent) finds it there.
   React.useLayoutEffect((): (() => void) => {
     const wrapper: HTMLDivElement | null = wrapperRef.current;
+    registerWrapper(tileId, wrapper);
     return (): void => {
+      registerWrapper(tileId, null);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the pool is read at unmount on purpose: the wrapper goes back to the pool as it is then
       const pool: HTMLDivElement | null = poolRef.current;
       if (wrapper != null && pool != null && wrapper.parentNode !== pool) {
         movePaneNode(pool, wrapper, null);
       }
     };
-  }, [poolRef]);
+  }, [poolRef, registerWrapper, tileId]);
 
   return (
     <div
@@ -1623,6 +1629,7 @@ function StablePanePool({
   relocated,
   renderTile,
   onPlaced,
+  registerWrapper,
 }: {
   entries: ReadonlyMap<string, StablePaneEntry>;
   order: ReadonlyArray<string>;
@@ -1631,6 +1638,7 @@ function StablePanePool({
   relocated: Set<Element>;
   renderTile: ((args: TilingRenderTileProps) => React.ReactNode) | undefined;
   onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
+  registerWrapper: (tileId: string, wrapper: HTMLElement | null) => void;
 }): React.ReactElement {
   return (
     <div
@@ -1653,6 +1661,7 @@ function StablePanePool({
             poolRef={poolRef}
             relocated={relocated}
             onPlaced={onPlaced}
+            registerWrapper={registerWrapper}
             frozenKey={entry.undrawn === true ? hiddenPaneSignature(entry.tileArgs) : null}
             renderPane={(): React.ReactNode =>
               renderTile == null ? <DefaultTilingTile {...entry.defaultTileArgs} /> : renderTile(entry.tileArgs)
@@ -4136,23 +4145,48 @@ const TilingRendererComponent = React.forwardRef<
   const lastStablePaneEntriesRef = React.useRef<Map<string, StablePaneEntry>>(
     new Map<string, StablePaneEntry>(),
   );
-  // A stable-mode leaf slot registers its wrapper element under the TILE id it
-  // currently shows. React 19 callback-ref cleanup: the returned function runs
-  // on detach (and whenever the closure identity changes, i.e. every commit),
-  // guarded so a stale cleanup never evicts a newer registration.
-  // Takes the pane wrappers out of a container React is about to delete,
-  // into the pool, while both are still in the document.
-  const rescuePanesFrom = React.useCallback((container: Element): void => {
-    const pool: HTMLDivElement | null = stablePanePoolRef.current;
-    if (pool == null || !container.isConnected) {
-      return;
-    }
-    for (const pane of panesWithin(container, STABLE_PANE_ATTRIBUTE)) {
-      movePaneNode(pool, pane, null);
+  // Each pooled pane's wrapper, by tile id, registered by its host: the panes
+  // this renderer owns (a renderer nested in a pane has its own).
+  const stablePaneWrappersRef = React.useRef<Map<string, HTMLElement>>(new Map<string, HTMLElement>());
+  const registerStablePaneWrapper = React.useCallback((tileId: string, wrapper: HTMLElement | null): void => {
+    if (wrapper == null) {
+      stablePaneWrappersRef.current.delete(tileId);
+    } else {
+      stablePaneWrappersRef.current.set(tileId, wrapper);
     }
   }, []);
+  // The renderer is being removed: its root's ref is detached before any
+  // slot's (React detaches a deleted subtree's refs top down), so no pane is
+  // moved into a pool that goes in the same commit.
+  const tearingDownRef = React.useRef<boolean>(false);
+  // Takes this renderer's panes out of a container React is about to delete,
+  // into the pool, while both are still in the document (the keeping move
+  // where the browser has it: an iframe keeps its page, focus stays).
+  const rescuePanesFrom = React.useCallback((container: Element): void => {
+    const pool: HTMLDivElement | null = stablePanePoolRef.current;
+    if (pool == null || tearingDownRef.current || !container.isConnected) {
+      return;
+    }
+    for (const wrapper of stablePaneWrappersRef.current.values()) {
+      if (container !== wrapper && container.contains(wrapper)) {
+        movePaneNode(pool, wrapper, null);
+      }
+    }
+  }, []);
+  // A stable-mode leaf slot registers its element under the TILE id it shows.
   // One ref callback per tile, so React calls its cleanup only when the slot
-  // element really goes (or stops showing the tile), not on every commit.
+  // element really goes or stops showing the tile, not on every commit.
+  // - Attach: the slot is registered and the tile's pane, if mounted, is
+  //   seated in it at once (its host's effect then finds it there). That is
+  //   also what puts a pane back after React StrictMode's development-only
+  //   detach and attach of a new slot's ref, which runs after the commit's
+  //   effects, so no host effect would seat it again until the next commit.
+  // - Detach: React detaches a deleted element's refs before it removes the
+  //   element, so a pane still inside is taken out first (`rescuePanesFrom`);
+  //   its host seats it in its new slot in this commit. Not when the subtree
+  //   was already hidden by Suspense or Activity: React skips the detach there,
+  //   and the pane goes with the container and is inserted again, as before.
+  // A stale cleanup never evicts a newer registration.
   const stablePaneSlotRefsRef = React.useRef<
     Map<string, (element: HTMLDivElement | null) => (() => void) | undefined>
   >(new Map());
@@ -4166,14 +4200,15 @@ const TilingRendererComponent = React.forwardRef<
         return undefined;
       }
       stablePaneSlotRegistryRef.current.set(tileId, element);
+      const wrapper: HTMLElement | undefined = stablePaneWrappersRef.current.get(tileId);
+      if (wrapper != null && wrapper.parentNode !== element) {
+        movePaneNode(element, wrapper, element.firstChild);
+        stablePaneRelocatedRef.current.add(wrapper);
+      }
       return (): void => {
         if (stablePaneSlotRegistryRef.current.get(tileId) === element) {
           stablePaneSlotRegistryRef.current.delete(tileId);
         }
-        // React detaches a deleted element's refs before it removes the
-        // element: a pane still inside is taken out first, into the pool, by
-        // the keeping move where the browser has it (its iframe and focus
-        // stay); its host seats it again in this commit.
         rescuePanesFrom(element);
       };
     };
@@ -4344,13 +4379,36 @@ const TilingRendererComponent = React.forwardRef<
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   // Callback ref so the set-mode wrapper's swipe driver learns the root
   // element (`rootRef` itself stays the object every port reads through).
+  // The root's ref is one function for the renderer's life, so its cleanup
+  // runs only when the root really goes: that is the teardown mark the pane
+  // rescue reads. A new `onRootElementChange` is told the root in a layout
+  // effect instead (the one it replaces gets `null`).
+  const rootElementListenerRef = React.useRef<typeof onRootElementChange>(onRootElementChange);
   const assignRootElement = React.useCallback(
-    (element: HTMLDivElement | null): void => {
+    (element: HTMLDivElement | null): (() => void) | undefined => {
+      if (element == null) {
+        return undefined;
+      }
       rootRef.current = element;
-      onRootElementChange?.(element);
+      tearingDownRef.current = false;
+      rootElementListenerRef.current?.(element);
+      return (): void => {
+        tearingDownRef.current = true;
+        if (rootRef.current === element) {
+          rootRef.current = null;
+        }
+        rootElementListenerRef.current?.(null);
+      };
     },
-    [onRootElementChange],
+    [],
   );
+  React.useLayoutEffect((): void => {
+    if (rootElementListenerRef.current !== onRootElementChange) {
+      rootElementListenerRef.current?.(null);
+      rootElementListenerRef.current = onRootElementChange;
+      onRootElementChange?.(rootRef.current);
+    }
+  }, [onRootElementChange]);
   // The hydration commit of an `"auto"` renderer: if keyboard focus is inside
   // one of THIS renderer's panes (the nearest renderer root above its wrapper
   // is this one, so neither a sibling renderer nor a nested one), remember it
@@ -5824,25 +5882,6 @@ const TilingRendererComponent = React.forwardRef<
   // written here (not by React): its containing block is measured, and a
   // scroll moves the viewport under it.
   const liftedLayerRef = React.useRef<HTMLDivElement | null>(null);
-  // The layer's ref: React deletes the layer at the drop with the held pane
-  // still in it, and detaches this ref first; the pane is taken out into the
-  // pool then (the keeping move where the browser has it) and seated in its
-  // slot in the same commit.
-  const attachLiftedLayer = React.useCallback(
-    (element: HTMLDivElement | null): (() => void) | undefined => {
-      liftedLayerRef.current = element;
-      if (element == null) {
-        return undefined;
-      }
-      return (): void => {
-        rescuePanesFrom(element);
-        if (liftedLayerRef.current === element) {
-          liftedLayerRef.current = null;
-        }
-      };
-    },
-    [rescuePanesFrom],
-  );
   const placeLiftedLayer = React.useCallback((): void => {
     const layer: HTMLDivElement | null = liftedLayerRef.current;
     const lift = liftGeometryRef.current;
@@ -10878,7 +10917,7 @@ const TilingRendererComponent = React.forwardRef<
   const liftedElement: React.ReactElement | null =
     liftedSourceLeaf != null && liftGeometry != null ? (
       <div
-        ref={attachLiftedLayer}
+        ref={liftedLayerRef}
         className="pointer-events-none fixed flex"
         data-hpt-lifted=""
         style={{
@@ -11063,6 +11102,12 @@ const TilingRendererComponent = React.forwardRef<
         lastEntries.delete(tileId);
       }
     }
+    // Slot ref functions of tiles with neither a slot nor a pane any more.
+    for (const tileId of Array.from(stablePaneSlotRefsRef.current.keys())) {
+      if (!committed.has(tileId) && !stablePaneSlotRegistryRef.current.has(tileId)) {
+        stablePaneSlotRefsRef.current.delete(tileId);
+      }
+    }
     // Place orders of groups the layout no longer holds.
     const groups: Set<string> = new Set<string>(collectGroups(layout).map((group: TilingGroupNode): string => group.id));
     for (const groupId of Array.from(memberPlaceOrderRef.current.keys())) {
@@ -11237,6 +11282,7 @@ const TilingRendererComponent = React.forwardRef<
             relocated={stablePaneRelocatedRef.current}
             renderTile={renderTile}
             onPlaced={onStablePanePlaced}
+            registerWrapper={registerStablePaneWrapper}
           />
         ) : null}
         {paneIdentityMode === "stable" ? (
