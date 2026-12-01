@@ -969,6 +969,13 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
       "The layout is plain JSON you own. createPersistedTilingLayout saves it to localStorage (or any key/value store) from onLayoutChange and loads it on mount, and it repairs a saved tree that no longer fits your tiles (a tile added or removed since it was saved) through assertLayoutIntegrity and repairLayout, falling back to your default when it can't. Writing the JSON yourself works too; then repair it on load the same way.",
   },
   {
+    id: "howto-save-restore-set",
+    title: "Save & restore a workspace set",
+    section: "howto",
+    summary:
+      "createPersistedTilingWorkspaceSet saves a whole workspace set under your key and version. load() never throws or writes: it returns the saved set, repaired when needed with the reasons, or your defaults when nothing usable is saved. commit() saves each set the controller commits, and the controller saves the last edit when the page is hidden.",
+  },
+  {
     id: "howto-workspaces",
     title: "Run multiple workspaces over one tile pool",
     section: "howto",

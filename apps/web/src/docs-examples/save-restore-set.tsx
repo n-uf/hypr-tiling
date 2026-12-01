@@ -1,0 +1,76 @@
+import { useState, type ReactElement, type ReactNode } from "react";
+import {
+  TilingRenderer,
+  createPersistedTilingWorkspaceSet,
+  useTilingWorkspaceSetController,
+  type TilingRenderTileProps,
+  type TilingTile,
+  type TilingWorkspace,
+  type TilingWorkspaceSet,
+} from "@n-uf/hypr-tiling";
+
+// A workspace set is plain JSON too. createPersistedTilingWorkspaceSet loads
+// it once and saves every commit. load() never throws and never writes: it
+// returns the saved set (repaired when needed, with the reasons), or your
+// defaults when nothing usable is saved. The controller saves the last edit
+// when the page is hidden or closed, so there is no listener to add.
+
+const tiles: TilingTile[] = [
+  { id: "notes", title: "Notes" },
+  { id: "preview", title: "Preview" },
+  { id: "log", title: "Log" },
+];
+
+const defaults: TilingWorkspaceSet = {
+  activeId: "write",
+  workspaces: [
+    {
+      id: "write",
+      name: "Write",
+      layout: {
+        kind: "split",
+        id: "write-root",
+        axis: "horizontal",
+        ratio: 0.5,
+        first: { kind: "leaf", id: "notes", tileId: "notes" },
+        second: { kind: "leaf", id: "preview", tileId: "preview" },
+      },
+    },
+    { id: "debug", name: "Debug", layout: { kind: "leaf", id: "log", tileId: "log" } },
+  ],
+};
+
+// Your key and version; bump the version when an old saved set should not
+// come back. "ignore": a tile someone closed stays closed.
+const saved = createPersistedTilingWorkspaceSet({
+  storageKey: "my-app.workspaces",
+  version: 1,
+  defaults,
+  expectedTileIds: tiles.map((tile: TilingTile): string => tile.id),
+  orphanTiles: "ignore",
+});
+
+export function SaveRestoreSetExample(): ReactElement {
+  const [set, setSet] = useState<TilingWorkspaceSet>(() => saved.load().set);
+  const controller = useTilingWorkspaceSetController({
+    value: set,
+    onCommit: (next: TilingWorkspaceSet): void => {
+      setSet(next);
+      saved.commit(next);
+    },
+    nextWorkspaceName: (existing: ReadonlyArray<TilingWorkspace>): string =>
+      `Workspace ${existing.length + 1}`,
+    defaults,
+  });
+
+  return (
+    <TilingRenderer
+      workspaces={controller.set}
+      onWorkspacesChange={controller.onWorkspacesChange}
+      tiles={tiles}
+      renderTile={({ tile }: TilingRenderTileProps): ReactNode => (
+        <div style={{ padding: 12, fontSize: 13 }}>{tile.title}</div>
+      )}
+    />
+  );
+}

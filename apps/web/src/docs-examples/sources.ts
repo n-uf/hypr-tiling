@@ -18,6 +18,7 @@ import customChromeSource from "./custom-chrome.tsx?raw";
 import themingSource from "./theming.tsx?raw";
 import capabilitiesSource from "./capabilities.tsx?raw";
 import saveRestoreSource from "./save-restore.tsx?raw";
+import saveRestoreSetSource from "./save-restore-set.tsx?raw";
 import workspacesSource from "./workspaces.tsx?raw";
 import commandsSource from "./commands.tsx?raw";
 import commandBarSource from "./command-bar.tsx?raw";
@@ -35,6 +36,7 @@ export const EXAMPLE_SOURCES = {
   theming: themingSource,
   capabilities: capabilitiesSource,
   "save-restore": saveRestoreSource,
+  "save-restore-set": saveRestoreSetSource,
   workspaces: workspacesSource,
   commands: commandsSource,
   "command-bar": commandBarSource,

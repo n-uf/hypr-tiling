@@ -70,7 +70,6 @@ export function WorkspacesExample(): ReactElement {
     ): void => {
       setPersisted(next);
     },
-    mintWorkspaceId: (): string => crypto.randomUUID(),
     nextWorkspaceName: (existing: ReadonlyArray<TilingWorkspace>): string =>
       `Workspace ${existing.length + 1}`,
   });
