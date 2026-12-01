@@ -18,9 +18,9 @@ faq:
   - q: "Does Golden Layout work with React?"
     a: "Version 1 did, with a React guide on golden-layout.com. Version 2 dropped React support, and its migration notes recommend FlexLayout for React developers. You can still host React components in version 2 through virtual components, but its docs have Angular and Vue examples and none for React, so you write that glue yourself."
   - q: "Is Golden Layout still maintained?"
-    a: "GitHub shows its last release, v2.6.0, on 26 September 2022 and a push to the dev branch on 12 September 2026 (checked 30 November 2026). The README says dev is quite unstable, is not backwards compatible and will become version 3.0. The docs warn that the npm modules have not been updated in a long time and recommend building from source."
+    a: "Partly. GitHub shows its last release, v2.6.0, on 26 September 2022, and a push to the dev branch on 12 September 2026 (checked 30 November 2026). The README says dev will become version 3.0 and is quite unstable and not backwards compatible. The docs recommend building from source over the old npm modules."
   - q: "What changed between Golden Layout 1 and 2?"
-    a: "Version 2 was ported to TypeScript and dropped React support, nested stacks, jQuery and legacy browsers. Its migration notes also replace `init()` with `loadLayout()` and `toConfig()` with `saveLayout()`. The golden-layout.com site still documents version 1."
+    a: "Version 2 was ported to TypeScript, with reliability as its main focus, and dropped React support, nested stacks, jQuery and legacy browsers. Its migration notes replace `init()` with `loadLayout()` and `toConfig()` with `saveLayout()`, and deprecate `registerComponent()`. The golden-layout.com site still documents version 1, so check which version a tutorial uses."
   - q: "Does Golden Layout support pop-out windows?"
     a: "Yes. A component can be popped out into its own browser window, and popouts are enabled by default for every content item. The docs call the scope more limited than in version 1, and say the event hub only broadcasts user events between windows, so you carry state changes between windows yourself."
   - q: "What is a good Golden Layout alternative for React?"
@@ -94,7 +94,7 @@ related:
 
 Golden Layout React support depends on which Golden Layout you mean. Version 1 had a React guide. Version 2, the one in the main repository, dropped React support, and its migration notes tell React developers to use FlexLayout instead. You can still host React components in version 2 through its virtual components, but its docs show Angular and Vue examples and none for React, so the glue is yours to write.
 
-Everything about Golden Layout below comes from its own README and docs, read on 30 November 2026. Its repository is active in places and quiet in others, so check the pages before you commit to it.
+Everything about Golden Layout below comes from its own README and docs, read on 30 November 2026.
 
 ## What is Golden Layout?
 
@@ -183,13 +183,13 @@ These come straight from its pages, not from user reports:
 - **State lives in the layout manager.** You load and save configs rather than controlling a tree in React state.
 - **No nested stacks.**
 
-On upkeep, GitHub's release list ends at 2.6.0 in September 2022. The `master` branch's last commit is from 25 January 2026, and the `dev` branch received a push on 12 September 2026. That isn't a verdict, just the record: it's alive on `dev`, with nothing released since 2022.
+On upkeep, GitHub's release list ends at 2.6.0 in September 2022. The `master` branch's last commit is from 25 January 2026, and the `dev` branch received a push on 12 September 2026. So work goes on in `dev`, and nothing has been released since 2022.
 
 ## What else can you use in React?
 
 Pick by what the layout must do. Facts here are from each project's own page, read on 30 November 2026. {{live:/blog/dockview-alternatives}}To compare the docking managers side by side, see our [dockview alternatives](/blog/dockview-alternatives) article.{{/live}}
 
-- **[FlexLayout](https://github.com/caplin/FlexLayout)** describes itself as a docking layout manager for React. It has tabsets, docking to tabsets or the frame's edges, tabs that pop out into floating panels or new browser windows, and a JSON model (`Model.fromJson`, `model.toJson()`). MIT, React 18 or 19.
+- **[FlexLayout](https://github.com/caplin/FlexLayout)** describes itself as a layout manager for React that arranges components in multiple tabsets. It has docking to tabsets or the frame's edges, tabs that pop out into floating panels or new browser windows, and a JSON model (`Model.fromJson`, `model.toJson()`). MIT, React 18 or 19.
 - **[dockview](https://dockview.dev/)** has tabs, groups, floating groups and popout windows, serialisation and zero dependencies, with React, Vue and Angular packages. `dockview-react` accepts React 16.8 to 19. It's MIT except `dockview-enterprise`, which is commercial.
 - **rc-dock** has a dock box and a float box, panels that open as new browser windows, and saved layouts. Apache-2.0, React 18 or later.
 - **react-mosaic** is a tiling tree with tab nodes and touch drag and drop, React 16 to 19, Apache-2.0. The [react-mosaic alternatives](/blog/react-mosaic-alternatives) article compares the tiling and docking options in detail.
