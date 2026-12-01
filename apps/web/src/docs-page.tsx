@@ -1711,6 +1711,38 @@ export function DocsPage({
             />
 
             <HowTo
+              id="howto-save-restore-set"
+              title="Save & restore a workspace set"
+              goal={
+                <>
+                  Persist several workspaces across reloads, and repair a saved
+                  set that no longer matches your tiles.
+                </>
+              }
+              exampleId="save-restore-set"
+              knobs={
+                <>
+                  <Code>createPersistedTilingWorkspaceSet</Code> owns one storage
+                  key and a <Code>version</Code>. <Code>load()</Code> returns the
+                  saved set and a <Code>status</Code>: <Code>sound</Code>,{" "}
+                  <Code>repaired</Code> (with the <Code>reasons</Code> and{" "}
+                  <Code>details</Code> of <Code>repairWorkspaceSet</Code>), or your{" "}
+                  <Code>defaults</Code> when it is <Code>absent</Code>,{" "}
+                  <Code>unreadable</Code> or <Code>outdated</Code>. It never
+                  writes; <Code>commit()</Code> saves the set as given and removes
+                  the key when it equals the defaults. Unlike the single-tree
+                  helper, <Code>commit()</Code> does not repair: the set
+                  operations keep a set sound. <Code>orphanTiles: &quot;ignore&quot;</Code>{" "}
+                  keeps a closed tile closed; <Code>geometry</Code> also fits
+                  split sizes to a container on load. Tabs of one app share the
+                  key, and the last save wins. This page loads its own set this
+                  way.
+                </>
+              }
+              symbols={["createPersistedTilingWorkspaceSet", "parseWorkspaceSet", "repairWorkspaceSet"]}
+            />
+
+            <HowTo
               id="howto-workspaces"
               title="Run multiple workspaces over one tile pool"
               goal={
