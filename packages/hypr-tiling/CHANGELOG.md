@@ -26,13 +26,16 @@ wherever a switch transition is (`slide` or `fade`).
   and `--hpt-swipe-card-text` to them, and the card takes those instead.
 - **`cues.between`**, under `slide`: what separates the two workspaces
   while they cross. `"label"` (default): a shaded band, 44 px, with the
-  incoming workspace's name in a filled pill, the band's grey one step
-  stronger (`--hpt-swipe-chip-color`, default `rgb(127 127 127 / 0.6)`;
-  its text takes the page's colour, or `--hpt-swipe-chip-text`). `"gap"`:
-  the gap between workspaces is a shaded band, 32 px. The band is one flat
-  tint, darker than a light page and lighter than a dark one; hosts set its
-  colour with the CSS custom property `--hpt-swipe-gap-color` (default
-  `rgb(127 127 127 / 0.32)`). `"cards"`: both pages shrink a little,
+  incoming workspace's name in a pill. Hosts make the pill look like their
+  active workspace tab, the tab the swipe leads to, with the CSS custom
+  properties `--hpt-swipe-chip-color` (fill), `--hpt-swipe-chip-text`,
+  `--hpt-swipe-chip-border`, `--hpt-swipe-chip-radius`,
+  `--hpt-swipe-chip-font`, `--hpt-swipe-chip-transform` and
+  `--hpt-swipe-chip-tracking`; without them it is the band's grey one step
+  stronger with the page's text. `"gap"`: the gap between workspaces is a
+  shaded band, 32 px. The band is one flat tint, a step darker than a light
+  page and a step lighter than a dark one; hosts set its colour with
+  `--hpt-swipe-gap-color` (default `rgb(127 127 127 / 0.18)`). `"cards"`: both pages shrink a little,
   framed, as they cross. `"none"`: the two pages flush, nothing
   between them, as before. Apps using `slide` get the default after
   upgrading; `between: "none"` with `ends: "band"` comes closest to the

@@ -255,16 +255,45 @@ interface SkinChromeTokens {
 
 // Each skin's pane colours, for the card hypr draws in place of the workspace
 // ahead while a swipe is held (it mounts no pane, so it can't take the tile's
-// own classes): the same background and text as that skin's tiles. Also the
-// name pill's text where the page's own colour reads too faintly on it.
-const SKIN_SWIPE_CARD: Record<HomeSkin, React.CSSProperties> = {
-  mosaic: { "--hpt-swipe-card-surface": "#121316", "--hpt-swipe-card-text": "#d6d3d1" } as React.CSSProperties,
-  editorial: { "--hpt-swipe-card-surface": "#fbf9f2", "--hpt-swipe-card-text": "#4b4335" } as React.CSSProperties,
-  // Canvas's slate text falls under 4.5:1 on the grey name pill: the pill takes slate-900.
+// own classes): the same background and text as that skin's tiles. And the
+// name pill in the gap, drawn as the phone bar's active workspace tab
+// (`WORKSPACE_TAB_CHROME[skin].tabActive` on `PHONE_TAB_BASE[skin]`): the tab
+// the swipe leads to.
+const CHIP_TAB_TYPE = {
+  "--hpt-swipe-chip-font": '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+  "--hpt-swipe-chip-transform": "uppercase",
+  "--hpt-swipe-chip-tracking": "0.04em",
+  "--hpt-swipe-chip-radius": "4px",
+};
+const SKIN_SWIPE_STAGE: Record<HomeSkin, React.CSSProperties> = {
+  // amber-300/10 fill, amber-300/55 border, amber-100 text.
+  mosaic: {
+    "--hpt-swipe-card-surface": "#121316",
+    "--hpt-swipe-card-text": "#d6d3d1",
+    ...CHIP_TAB_TYPE,
+    "--hpt-swipe-chip-color": "rgb(252 211 77 / 0.1)",
+    "--hpt-swipe-chip-border": "1px solid rgb(252 211 77 / 0.55)",
+    "--hpt-swipe-chip-text": "#fef3c7",
+  } as React.CSSProperties,
+  // The active tab has no fill: ink text over a 2px ink underline. The pill
+  // takes the ink and no fill; an underline has no side to sit on in a
+  // vertical pill, so it is left out.
+  editorial: {
+    "--hpt-swipe-card-surface": "#fbf9f2",
+    "--hpt-swipe-card-text": "#4b4335",
+    ...CHIP_TAB_TYPE,
+    "--hpt-swipe-chip-radius": "0",
+    "--hpt-swipe-chip-color": "transparent",
+    "--hpt-swipe-chip-text": "#241f17",
+  } as React.CSSProperties,
+  // cyan-50 fill, cyan-300 border, cyan-700 text.
   canvas: {
     "--hpt-swipe-card-surface": "#ffffff",
     "--hpt-swipe-card-text": "#475569",
-    "--hpt-swipe-chip-text": "#0f172a",
+    ...CHIP_TAB_TYPE,
+    "--hpt-swipe-chip-color": "#ecfeff",
+    "--hpt-swipe-chip-border": "1px solid #67e8f9",
+    "--hpt-swipe-chip-text": "#0e7490",
   } as React.CSSProperties,
 };
 
@@ -1129,7 +1158,7 @@ export function HomePage({
           // Read: a swipe moves the page sideways; clip it so the document
           // never scrolls sideways (clip, not hidden: no scroll container).
           className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "overflow-x-clip" : ""}`}
-          style={SKIN_SWIPE_CARD[skin]}
+          style={SKIN_SWIPE_STAGE[skin]}
           {...workspaceTabs.panelProps(workspaceController.set.activeId)}
         >
           {isReadMode ? (

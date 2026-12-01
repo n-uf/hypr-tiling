@@ -258,17 +258,26 @@ describe("the incoming slot while a swipe is held", () => {
       expect(strip?.getAttribute("aria-hidden")).toBe("true");
       expect(strip?.style.width).toBe(between === "gap" ? "32px" : "44px");
       // The host's colour, with a default; flat: no edge line, shadow or gradient.
-      expect(strip?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-gap-color, rgb(127 127 127 / 0.32))");
+      expect(strip?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-gap-color, rgb(127 127 127 / 0.18))");
       expect(strip?.style.border ?? "").toBe("");
       expect(strip?.style.boxShadow ?? "").toBe("");
       expect(strip?.getAttribute("style") ?? "").not.toMatch(/gradient/);
       expect(strip?.textContent).toBe(between === "label" ? "Ops" : "");
       if (between === "label") {
-        // The name pill is filled one step stronger than the strip, with no outline.
-        expect(chip(r)?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-chip-color, rgb(127 127 127 / 0.6))");
-        expect(chip(r)?.style.border ?? "").toBe("");
-        // Its text: the host's pill colour where set, else the page's.
-        expect(chip(r)?.style.color).toBe("var(--hpt-swipe-chip-text, currentColor)");
+        // The name pill takes the host's tab look from its properties; without them a plain pill, the strip's grey
+        // one step stronger, with no outline and the page's text.
+        const pillStyle: string = chip(r)?.getAttribute("style") ?? "";
+        for (const expected of [
+          "var(--hpt-swipe-chip-color, rgb(127 127 127 / 0.36))",
+          "var(--hpt-swipe-chip-text, currentColor)",
+          "var(--hpt-swipe-chip-border, none)",
+          "var(--hpt-swipe-chip-radius, 999px)",
+          "var(--hpt-swipe-chip-font, inherit)",
+          "var(--hpt-swipe-chip-transform, none)",
+          "var(--hpt-swipe-chip-tracking, normal)",
+        ]) {
+          expect(pillStyle).toContain(expected);
+        }
       }
       cleanup();
     }
