@@ -85,15 +85,15 @@ function set(activeId: string = "main"): TilingWorkspaceSet {
 /** How many times each tile's pane has mounted. */
 const mounts: Map<string, number> = new Map<string, number>();
 
-function Pane({ id, title }: { id: string; title: string }): React.ReactElement {
+function Pane({ id, title, leafId }: { id: string; title: string; leafId?: string }): React.ReactElement {
   React.useEffect((): void => {
     mounts.set(id, (mounts.get(id) ?? 0) + 1);
   }, [id]);
-  return React.createElement("article", { "data-tile-id": id, "data-surface": "pane" }, title);
+  return React.createElement("article", { "data-tile-id": id, "data-leaf-id": leafId, "data-surface": "pane" }, title);
 }
 
 function renderTile(args: TilingRenderTileProps): React.ReactNode {
-  return React.createElement(Pane, { id: args.tile.id, title: args.tile.title ?? args.tile.id });
+  return React.createElement(Pane, { id: args.tile.id, title: args.tile.title ?? args.tile.id, leafId: args.leafId });
 }
 
 const SLOW: TilingTheme = { ...resolveTilingTheme(undefined), workspaceTransition: { durationMs: 200 } };

@@ -88,7 +88,7 @@ function Host(props: { initial?: TilingWorkspaceSet; wrap?: boolean; refuse?: bo
         workspaces: { switch: { wheelSwipe: true, touchSwipe: true, transition: "slide" } },
       },
       renderTile: (args: TilingRenderTileProps): React.ReactNode =>
-        React.createElement("article", { "data-tile-id": args.tile.id, tabIndex: -1 }, args.tile.title),
+        React.createElement("article", { "data-tile-id": args.tile.id, "data-leaf-id": args.leafId, tabIndex: -1 }, args.tile.title),
     }),
   );
 }

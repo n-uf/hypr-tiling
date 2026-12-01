@@ -12,6 +12,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { TilingPaneRoot } from "../react/tiling-pane-primitives";
 import * as paneRoot from "../react/pane-root";
+import { createDomMeasurementPort } from "../react/dom-measurement-port";
 import { FOLD_FLIP_CLONE_ATTR, WORKSPACE_TRANSITION_LAYER_ATTR } from "../react/dom-view-capture";
 import type {
   TilingLayoutNode,
@@ -154,6 +155,92 @@ function rootWarnings(spy: jest.SpiedFunction<typeof console.warn>): string[] {
   return spy.mock.calls.map((call: unknown[]): string => String(call[0])).filter((text: string): boolean => text.includes("data-leaf-id"));
 }
 
+describe("every reader takes the same, outer pane root", (): void => {
+  // The root and its header both carry the leaf id; a `<div>` root works as an `<article>` would.
+  function twoAttributePane(args: TilingRenderTileProps): React.ReactNode {
+    return (
+      <div data-leaf-id={args.leafId} data-outer="" tabIndex={-1} onFocus={args.onFocus}>
+        <header data-leaf-id={args.leafId} onPointerDown={args.onHandlePointerDown}>
+          {args.tile.title}
+        </header>
+      </div>
+    );
+  }
+
+  it("the drag source is the outer root, found through the one function", async (): Promise<void> => {
+    const scope = globalThis as unknown as { PointerEvent?: unknown };
+    if (typeof scope.PointerEvent === "undefined") {
+      scope.PointerEvent = class extends MouseEvent {
+        readonly pointerId: number;
+        readonly pointerType: string;
+        readonly isPrimary: boolean;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerId = init.pointerId ?? 1;
+          this.pointerType = init.pointerType ?? "mouse";
+          this.isPrimary = init.isPrimary ?? true;
+        }
+      };
+    }
+    const fromElement = jest.spyOn(paneRoot, "paneRootFromElement");
+    const view = render(
+      <TilingRenderer
+        layout={split("root", leaf("a"), leaf("b"))}
+        tiles={tilesFor(["a", "b"])}
+        config={{ gapPx: 8, minPaneSizePx: 60, handleSizePx: 6 }}
+        onLayoutChange={(): void => {}}
+        renderTile={twoAttributePane}
+      />,
+    );
+    await frames();
+    const header: HTMLElement = view.container.querySelector('header[data-leaf-id="b"]') as HTMLElement;
+    await act(async (): Promise<void> => {
+      header.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 5, clientY: 5, pointerId: 1 }));
+    });
+    expect(fromElement).toHaveBeenCalled();
+    const outer: Element | null = view.container.querySelector('[data-outer][data-leaf-id="b"]');
+    expect(fromElement.mock.results.map((result) => result.value)).toContain(outer);
+    expect(fromElement.mock.results.map((result) => result.value)).not.toContain(header);
+    await act(async (): Promise<void> => {
+      header.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, clientX: 5, clientY: 5, pointerId: 1 }));
+    });
+  });
+
+  it("the maximize focus goes to the outer root", async (): Promise<void> => {
+    const props = {
+      layout: split("root", leaf("a"), leaf("b")),
+      tiles: tilesFor(["a", "b"]),
+      config: { gapPx: 8, minPaneSizePx: 60, handleSizePx: 6 },
+      onLayoutChange: (): void => {},
+      renderTile: twoAttributePane,
+    };
+    const view = render(<TilingRenderer {...props} maximizedLeafId={null} />);
+    await frames();
+    view.rerender(<TilingRenderer {...props} maximizedLeafId="b" />);
+    await frames();
+    expect(document.activeElement).toBe(view.container.querySelector('[data-outer][data-leaf-id="b"]'));
+  });
+
+  it("the measurement port measures the outer root", (): void => {
+    const host: HTMLDivElement = document.createElement("div");
+    host.innerHTML =
+      '<div data-hpt-leaf="b"><div data-leaf-id="b" id="outer"><header data-leaf-id="b" id="inner"></header></div></div>';
+    document.body.appendChild(host);
+    const outer: HTMLElement = host.querySelector("#outer") as HTMLElement;
+    const inner: HTMLElement = host.querySelector("#inner") as HTMLElement;
+    outer.getBoundingClientRect = (): DOMRect => ({ x: 0, y: 0, width: 300, height: 200, top: 0, left: 0, right: 300, bottom: 200, toJSON: () => ({}) }) as DOMRect;
+    inner.getBoundingClientRect = (): DOMRect => ({ x: 0, y: 0, width: 300, height: 20, top: 0, left: 0, right: 300, bottom: 20, toJSON: () => ({}) }) as DOMRect;
+    const port = createDomMeasurementPort({
+      rootRef: { current: host },
+      viewportRef: { current: host },
+      groupTabStripRefs: { current: new Map() },
+      groupDropTargetRefs: { current: new Map() },
+    });
+    expect(port.measureLeafRect("b")?.height).toBe(200);
+    host.remove();
+  });
+});
+
 describe("the development warning for a pane root the renderer can't find", (): void => {
   for (const paneIdentity of ["stable", "slot"] as const) {
     it(`warns once per pane without a root, and never for a correct one (${paneIdentity})`, async (): Promise<void> => {
@@ -198,9 +285,9 @@ describe("the development warning for a pane root the renderer can't find", (): 
     await frames();
     expect(rootWarnings(warn)).toEqual([]);
     const withLate: TilingLayoutNode = split("root", leaf("a"), split("right", leaf("b"), leaf("late")));
+    // No further render after the one that adds it: the frame after that commit judges the new pane (stable mode
+    // mounts its children in a commit of the pane's own).
     view.rerender(<TilingRenderer {...props} layout={withLate} />);
-    await frames();
-    view.rerender(<TilingRenderer {...props} layout={withLate} tiles={[...tiles]} />);
     await frames();
     expect(rootWarnings(warn)).toHaveLength(1);
     expect(rootWarnings(warn)[0]).toContain('pane "late"');

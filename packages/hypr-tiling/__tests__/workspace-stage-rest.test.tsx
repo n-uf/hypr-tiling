@@ -61,10 +61,12 @@ function markup(transition: "slide" | "fade", cues: Record<string, string> | und
         workspaces: { switch: { wheelSwipe: true, touchSwipe: true, transition, ...(cues == null ? {} : { cues }) } },
       } as never,
       renderTile: (args: TilingRenderTileProps): React.ReactNode =>
-        React.createElement("article", { "data-tile-id": args.tile.id }, args.tile.title),
+        React.createElement("article", { "data-tile-id": args.tile.id, "data-leaf-id": args.leafId }, args.tile.title),
     }),
   );
-  const html: string = container.innerHTML;
+  // The panes carry their root attribute; the recording predates it, and it is the fixture's own markup, not the
+  // renderer's, so it is left out of the comparison.
+  const html: string = container.innerHTML.replace(/ data-leaf-id="[^"]*"/g, "");
   cleanup();
   return html;
 }
