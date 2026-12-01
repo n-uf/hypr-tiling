@@ -15,8 +15,9 @@ import type {
 
 /**
  * What a split needs: the one model every reader that sizes a split asks (the repair, the fill-slack walk, the
- * geometry's floor callback and so the renderer and the drag preview, the renderer's own split, the fold plan, and
- * the grow reducer). Internal: nothing here is exported from an entry.
+ * geometry's floor callback and so the renderer and the drag preview, the renderer's own split, and the grow reducer;
+ * the fold plan reads its fold floor chain, judging each direct child as one pane). Internal: nothing here is
+ * exported from an entry.
  *
  * A **need** is the least length a subtree can take along an axis:
  * - a pane (a leaf, a group, or a master split, which placement lays out flat and so counts as one pane): its floor
@@ -24,8 +25,8 @@ import type {
  * - a split along the axis: its two children's needs plus its gutter;
  * - a split across the axis: the larger of its children's needs.
  *
- * Under the layout's resize floors a need counts floors and collapse pins, never a static pin the repair may drop
- * (it counts `min(pin, floor)`), so dropping a pin never changes a need: that is what keeps the repair a fixed point.
+ * Under the layout's resize floors a need counts floors and collapse pins, never another static pin (the repair may
+ * drop one), so dropping a pin never changes a need: that is what keeps the repair a fixed point.
  *
  * Two terms cancel placement's arithmetic and go when placement's clamp lands a side at its floor (see
  * {@link PLACEMENT_LANDING_SHORTFALL}): the lift of a pane's floor to half its gutter plus 2 px, and the half gutter
@@ -50,7 +51,10 @@ export function splitGutterPx(split: TilingSplitNode, config: TilingLayoutConfig
  * a nested split reports half its boundary's gutter on top of its need, so it gets the whole of it.
  * The canary `placement lands a side under its floor` goes red when placement changes; then this goes.
  */
-export const PLACEMENT_LANDING_SHORTFALL = { leastLandedPanePx: 2, nestedHalfGutter: true } as const;
+export const PLACEMENT_LANDING_SHORTFALL: { readonly leastLandedPanePx: number; readonly nestedHalfGutter: boolean } = {
+  leastLandedPanePx: 2,
+  nestedHalfGutter: true,
+};
 
 /** A static pin in `dimension` of 1 px or more, or null. */
 export function staticPinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
@@ -98,7 +102,7 @@ export function subtreeNeedPx(
 /**
  * The layout's resize floors: the `resizeFloor` chain (`resolveAlongAxisFloor`, reading the boundary's
  * `minPaneSizePx`), lifted to half the boundary's gutter plus {@link PLACEMENT_LANDING_SHORTFALL}'s 2 px; a collapsed
- * pane counts its pin along its collapse dimension; a static pin counts `min(pin, floor)`.
+ * pane counts its pin along its collapse dimension; any other static pin is left out.
  */
 export function resizeRules(config: TilingLayoutConfig): SplitFitRules {
   return layoutRules(config, (pane: TilingLayoutNode, dimension: TilingDimension, boundary: TilingSplitNode | null): number =>
@@ -121,11 +125,17 @@ function layoutRules(
     nestedHalfGutter: PLACEMENT_LANDING_SHORTFALL.nestedHalfGutter,
     masterIsPane: true,
     paneFloorPx: (pane: TilingLayoutNode, dimension: TilingDimension, boundary: TilingSplitNode | null): number => {
-      const halfGutterPx: number = boundary != null ? gutterPx(boundary) / 2 : 0;
+      // A floor is a length along a split; where no split measures this dimension the pane spans the container and
+      // needs only to stay above zero.
+      if (boundary == null) {
+        return PLACEMENT_LANDING_SHORTFALL.leastLandedPanePx;
+      }
+      const halfGutterPx: number = gutterPx(boundary) / 2;
       const floorPx: number = Math.max(baseFloorPx(pane, dimension, boundary), halfGutterPx + PLACEMENT_LANDING_SHORTFALL.leastLandedPanePx);
+      // A collapsed pane occupies its title bar; any other pin is left out (the repair may drop it, and a need must
+      // not move when it does).
       const pinPx: number | null = staticPinPx(pane, dimension);
-      if (pane.kind === "leaf" && pane.collapsed === true && pinPx != null) return pinPx;
-      return pinPx != null ? Math.min(pinPx, floorPx) : floorPx;
+      return pane.kind === "leaf" && pane.collapsed === true && pinPx != null ? pinPx : floorPx;
     },
   };
 }

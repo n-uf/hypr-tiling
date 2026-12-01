@@ -1024,29 +1024,35 @@ function findLeafByTileId(
   );
 }
 
+/**
+ * A rebuilt leaf keeps what the user set on its tile: its sizing and its collapse (the collapse pin is re-pinned to
+ * the axis of its new parent by `normalizeStaticAxisFill`).
+ */
+function withPriorState(leaf: TilingLeafNode, source: TilingLayoutNode): TilingLeafNode {
+  const prior: TilingLeafNode | null = findLeafByTileId(source, leaf.tileId);
+  if (prior == null || (prior.sizing == null && prior.collapsed !== true)) {
+    return leaf;
+  }
+  const next: TilingLeafNode = prior.sizing == null ? { ...leaf } : { ...leaf, sizing: prior.sizing };
+  if (prior.collapsed === true) {
+    next.collapsed = true;
+    if (prior.collapsedDimension != null) next.collapsedDimension = prior.collapsedDimension;
+    if (prior.collapsedRestore != null) next.collapsedRestore = prior.collapsedRestore;
+  }
+  return next;
+}
+
 function preserveLeafSizingByTileId(
   source: TilingLayoutNode,
   target: TilingLayoutNode,
 ): TilingLayoutNode {
   if (target.kind === "leaf") {
-    const prior: TilingLeafNode | null = findLeafByTileId(source, target.tileId);
-    if (prior?.sizing == null) {
-      return target;
-    }
-    return { ...target, sizing: prior.sizing };
+    return withPriorState(target, source);
   }
   if (target.kind === "group") {
     return {
       ...target,
-      members: target.members.map((member: TilingLeafNode): TilingLeafNode => {
-        const prior: TilingLeafNode | null = findLeafByTileId(
-          source,
-          member.tileId,
-        );
-        return prior?.sizing == null
-          ? member
-          : { ...member, sizing: prior.sizing };
-      }),
+      members: target.members.map((member: TilingLeafNode): TilingLeafNode => withPriorState(member, source)),
     };
   }
   return {
