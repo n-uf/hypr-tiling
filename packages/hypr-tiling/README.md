@@ -523,7 +523,9 @@ What a move keeps and what it doesn't (measured in Chromium):
   renderer puts it back on the same element after the commit, without
   scrolling; after a touch drag a text field's pane root takes it instead, so
   the on-screen keyboard doesn't open. Only a commit that moved the element gets
-  its focus put back (a pane that blurs itself stays blurred). The pane's
+  its focus put back (a pane that blurs itself stays blurred). A React reorder
+  of keyed siblings that holds the pane drops focus too, and React itself puts
+  it back on the same element. The pane's
   `onFocus` treats that as no choice of the user's (the focused pane and a
   multi-selection stay as they were). Focus inside an iframe is the iframe
   page's own: where the iframe reloads, it is gone, even though the iframe
