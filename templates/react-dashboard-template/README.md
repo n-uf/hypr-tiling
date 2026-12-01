@@ -21,7 +21,14 @@ font, CDN or analytics.
 
 **Licence.** The template code is MIT ([`LICENSE`](./LICENSE)). It needs
 `@n-uf/hypr-tiling`, which is source-available under the PolyForm Perimeter
-License 1.0.1, not open source: that licence governs hypr-tiling itself.
+License 1.0.1, not open source: that licence governs hypr-tiling itself. You
+may use it in commercial work, not in a product that competes with it.
+**Notice:** when you hand someone a build that includes hypr-tiling, that
+licence asks you to pass on its terms (or their URL) and this line:
+
+```text
+Required Notice: Copyright (c) 2026 n-uf
+```
 
 ## Get it
 
