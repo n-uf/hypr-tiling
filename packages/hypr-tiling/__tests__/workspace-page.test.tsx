@@ -743,6 +743,7 @@ describe("a peek runs nothing", () => {
 describe("a swipe only switches", () => {
   it("every set handed back is the set cycled by one, with nothing else changed", () => {
     for (const wrap of [false, true]) {
+      let handedBack = 0;
       for (let i = 0; i < 24; i += 1) {
         const kinds: ReadonlyArray<PathKind> = ["next", "prev", "flick", "slow"];
         const path: FingerPath = generatePath(300 + i, kinds[i % kinds.length] as PathKind);
@@ -765,8 +766,11 @@ describe("a swipe only switches", () => {
           const toIndex = to.workspaces.findIndex((w: TilingWorkspace): boolean => w.id === to.activeId);
           if (!wrap) expect(Math.abs(toIndex - fromIndex)).toBe(1);
         }
+        handedBack += changes.length;
         cleanup();
       }
+      // Not vacuous: swipes did commit.
+      expect(handedBack).toBeGreaterThan(5);
     }
   });
 });
