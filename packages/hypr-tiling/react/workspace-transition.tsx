@@ -711,6 +711,9 @@ export const WorkspaceTransitionStage = React.forwardRef<
       : null;
   // With `label` the gap's chip carries the name; the card's header then leaves it out (the name shows once).
   const chipName: boolean = between != null && cues?.between === "label" && between.gapPx > 0;
+  // `gap` and `label` shade the strip between the two pages; `label` puts the name chip inside it.
+  const bandShown: boolean =
+    between != null && (cues?.between === "gap" || cues?.between === "label") && between.gapPx > 0;
   // The band moves the live tree; nothing else is in flight while it does.
   const pulledStyle: React.CSSProperties | null =
     pulled != null && transition.phase === "idle" ? { transform: `translateX(${pulled.offsetPx}px)` } : null;
@@ -766,13 +769,13 @@ export const WorkspaceTransitionStage = React.forwardRef<
           />
         ) : null}
       </div>
-      {chipName && card != null && between != null && transition.direction != null ? (
-        <BetweenLabel
-          name={card.name}
+      {bandShown && card != null && between != null && transition.direction != null ? (
+        <BetweenBand
+          name={chipName ? card.name : null}
           direction={transition.direction}
           unitProgress={transition.unitProgress}
           gapPx={between.gapPx}
-          opacity={between.labelOpacity}
+          chipOpacity={between.labelOpacity}
         />
       ) : null}
       {pulled != null && transition.phase === "idle" && cues != null && cues.ends !== "band" && pulled.offsetPx !== 0 ? (
@@ -856,13 +859,21 @@ function WorkspaceCard(props: {
 }
 
 
-/** The incoming workspace's name in the gap between the two pages (`between: "label"`), faded by the crossing. */
-function BetweenLabel(props: {
-  readonly name: string;
+/** The CSS custom property a host sets to colour the strip between two workspaces. */
+const SWIPE_GAP_COLOR_VAR: string = "--hpt-swipe-gap-color";
+/** One translucent grey: a step darker than a light page, a step lighter than a dark one. */
+const SWIPE_GAP_COLOR_DEFAULT: string = "rgb(127 127 127 / 0.18)";
+
+/**
+ * The shaded strip between the two pages (`between: "gap"` and `"label"`): a flat tint, `--hpt-swipe-gap-color`. With
+ * `label` it holds the incoming workspace's name, faded by the crossing.
+ */
+function BetweenBand(props: {
+  readonly name: string | null;
   readonly direction: TilingWorkspaceTransitionDirection;
   readonly unitProgress: number;
   readonly gapPx: number;
-  readonly opacity: number;
+  readonly chipOpacity: number;
 }): React.ReactElement {
   const u: number = Math.min(1, Math.max(0, props.unitProgress));
   // The gap runs beside the outgoing page's leading edge: its right edge going next, its left edge going back.
@@ -885,23 +896,25 @@ function BetweenLabel(props: {
         alignItems: "center",
         justifyContent: "center",
         pointerEvents: "none",
-        opacity: props.opacity,
+        background: `var(${SWIPE_GAP_COLOR_VAR}, ${SWIPE_GAP_COLOR_DEFAULT})`,
       }}
     >
-      <span
-        style={{
-          writingMode: "vertical-rl",
-          transform: "rotate(180deg)",
-          whiteSpace: "nowrap",
-          fontSize: 12,
-          padding: "8px 2px",
-          borderRadius: 999,
-          border: "1px solid currentColor",
-          opacity: 0.8,
-        }}
-      >
-        {props.name}
-      </span>
+      {props.name != null ? (
+        <span
+          style={{
+            writingMode: "vertical-rl",
+            transform: "rotate(180deg)",
+            whiteSpace: "nowrap",
+            fontSize: 12,
+            padding: "8px 2px",
+            borderRadius: 999,
+            border: "1px solid currentColor",
+            opacity: 0.8 * props.chipOpacity,
+          }}
+        >
+          {props.name}
+        </span>
+      ) : null}
     </div>
   );
 }

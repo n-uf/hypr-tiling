@@ -14,9 +14,11 @@ export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
 /**
  * The swipe cues (`interaction.workspaces.switch.cues`).
  *
- * - `between`: `"none"` (the two pages flush, nothing between them), `"gap"` (a plain gap between the two pages),
- *   `"label"` (a wider gap with the incoming workspace's name, the default) or `"cards"` (both pages shrink a little,
- *   framed, while they cross). Whichever it is, a held swipe's incoming slot shows the workspace's card.
+ * - `between`: `"none"` (the two pages flush, nothing between them), `"gap"` (a shaded band, 32 px, between the two
+ *   pages), `"label"` (a wider band, 44 px, with the incoming workspace's name in it, the default) or `"cards"` (both
+ *   pages shrink a little, framed, while they cross). The band is one flat tint, the CSS custom property
+ *   `--hpt-swipe-gap-color` (default `rgb(127 127 127 / 0.18)`: a step darker than a light page, a step lighter than a
+ *   dark one). Whichever it is, a held swipe's incoming slot shows the workspace's card.
  * - `ends`: `"band"` (the page gives under the finger), `"hatch"` (and a hatched area where it uncovers) or `"wall"`
  *   (and the host's word for that end in it, see `endLabels`; the default).
  */
@@ -116,7 +118,7 @@ export interface TilingSwipeBetweenFrame {
 }
 
 /** The gap each `between` option leaves between the two pages (px): tuning, not contract. */
-export const TILING_SWIPE_CUES_GAP_PX: Readonly<Record<TilingSwipeCuesBetween, number>> = { none: 0, gap: 16, label: 44, cards: 28 };
+export const TILING_SWIPE_CUES_GAP_PX: Readonly<Record<TilingSwipeCuesBetween, number>> = { none: 0, gap: 32, label: 44, cards: 28 };
 
 /** How far `cards` shrinks the pages at the height of a crossing. */
 const CARDS_SHRINK: number = 0.1;

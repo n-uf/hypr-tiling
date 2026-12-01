@@ -150,7 +150,9 @@ const root = (r: RenderResult): HTMLElement => r.container.querySelector<HTMLEle
 const incoming = (r: RenderResult): HTMLElement =>
   r.container.querySelector<HTMLElement>("[data-hpt-workspace-transition-incoming]") as HTMLElement;
 const card = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-card]");
-const chip = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-between]");
+/** The shaded strip between the two pages (`gap`, `label`); with `label` it holds the name chip. */
+const band = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-between]");
+const chip = (r: RenderResult): HTMLElement | null => band(r)?.querySelector<HTMLElement>("span") ?? null;
 const endArea = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-end]");
 const cloneOf = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>(`[${WORKSPACE_TRANSITION_CLONE_ATTR}]`);
 
@@ -213,6 +215,30 @@ describe("the incoming slot while a swipe is held", () => {
       cleanup();
     }
   });
+
+  it("`gap` and `label` shade the strip between the pages with one flat tint; `none` and `cards` draw no strip", () => {
+    for (const between of ["gap", "label"] as const) {
+      const r = render(React.createElement(Host, { cues: { between } }));
+      hold(r);
+      const strip = band(r);
+      expect(strip).not.toBeNull();
+      expect(strip?.getAttribute("aria-hidden")).toBe("true");
+      expect(strip?.style.width).toBe(between === "gap" ? "32px" : "44px");
+      // The host's colour, with a default; flat: no edge line, shadow or gradient.
+      expect(strip?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-gap-color, rgb(127 127 127 / 0.18))");
+      expect(strip?.style.border ?? "").toBe("");
+      expect(strip?.style.boxShadow ?? "").toBe("");
+      expect(strip?.getAttribute("style") ?? "").not.toMatch(/gradient/);
+      expect(strip?.textContent).toBe(between === "label" ? "Ops" : "");
+      cleanup();
+    }
+    for (const between of ["none", "cards"] as const) {
+      const r = render(React.createElement(Host, { cues: { between } }));
+      hold(r);
+      expect(band(r)).toBeNull();
+      cleanup();
+    }
+  });
 });
 
 describe("the hand-over at the commit", () => {
@@ -263,7 +289,7 @@ describe("between", () => {
     expect(card(flush)).not.toBeNull();
     expect(card(flush)?.style.outline ?? "").toBe("");
     cleanup();
-    expect(transformAt("gap")).toBe("translateX(calc(80% + 12.8px))");
+    expect(transformAt("gap")).toBe("translateX(calc(80% + 25.6px))");
     expect(transformAt("label")).toBe("translateX(calc(80% + 35.2px))");
     expect(transformAt("cards")).toMatch(/^translateX\(calc\(80% \+ 22\.4px\)\) scale\(0\.9[0-9]*\)$/);
   });
