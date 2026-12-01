@@ -165,7 +165,8 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 
 function Host({
   onLayoutReported,
-  dragPreview,
+  // This file is about the indicator preview (the default is "snap"); the snap tests pass it.
+  dragPreview = "indicator",
   dragPreviewMakesRoom,
   paneIdentity = "stable",
   externalDragHover,

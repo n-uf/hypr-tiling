@@ -245,7 +245,8 @@ function Host({
   onLayoutReported,
   heldLook,
   tiles = TILES,
-  dragPreview,
+  // The looks are held over the indicator preview (the default is "snap", where fade is not drawn); the snap test passes it.
+  dragPreview = "indicator",
   animate = false,
   config = CONFIG,
 }: {
@@ -859,6 +860,7 @@ describe("held look — a tab group lands from its look: the strip pivots with t
         layout={layout}
         tiles={GROUP_TILES}
         config={CONFIG}
+        dragPreview="indicator"
         heldLook={look}
         dragAnimationEnabled
         interaction={{
@@ -974,6 +976,7 @@ describe("held look — a handover that is not taken does not wait for a later l
         layout={layout}
         tiles={layout.kind === "leaf" ? TILES.filter((tile: TilingTile): boolean => tile.id === layout.tileId) : TILES}
         config={CONFIG}
+        dragPreview="indicator"
         heldLook="thumbnail"
         dragAnimationEnabled
         interaction={{
