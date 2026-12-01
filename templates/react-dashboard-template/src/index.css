@@ -1,0 +1,21 @@
+@import "tailwindcss";
+/* hypr-tiling styles its panes with Tailwind classes: tell Tailwind to read its build output. */
+@source "../node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}";
+/* Light and dark colour tokens (a shared copy; edit the colours there). */
+@import "./lib/tokens.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--c-canvas);
+    color: var(--c-fg);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
