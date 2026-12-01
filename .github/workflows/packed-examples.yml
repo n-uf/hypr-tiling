@@ -1,0 +1,55 @@
+name: Docs examples against the packed package
+
+# The site type-checks the docs examples against the library's source. This
+# job checks them against the package as a host installs it: `npm pack`, a
+# throwaway project, no path aliases, Tailwind scanning only `dist`. Like the
+# `templates` job in ci.yml it builds a host's copy with npm, but from the
+# tarball instead of the published package. It runs on pull requests that are
+# ready for review (drafts skip it) and touch the library, the examples or this
+# check, so it repeats ci.yml's install and library build (about a minute) in
+# its own workflow. It is not a required check.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "packages/hypr-tiling/**"
+      - "apps/web/src/docs-examples/**"
+      - "apps/web/package.json"
+      - "scripts/check-packed-examples.mjs"
+      - "scripts/packed-examples/**"
+      - ".github/workflows/packed-examples.yml"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: packed-examples-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packed-examples:
+    name: docs examples build against the packed package
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the library
+        run: pnpm --filter @n-uf/hypr-tiling build
+
+      - name: Pack, install and build the docs examples
+        run: node scripts/check-packed-examples.mjs
