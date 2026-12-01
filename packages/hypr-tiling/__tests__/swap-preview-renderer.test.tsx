@@ -273,6 +273,8 @@ describe("a held swap reopens the old place, marks where the partner lands, and 
       expect(wash).not.toBeNull();
       expect(wash!.getAttribute("data-hpt-swap-partner")).toBe("three");
       expect(wash!.textContent).toBe("⇄Install");
+      // The mark and its label take the host's swap colour, with a default.
+      expect(wash!.style.color).toBe("var(--hpt-swap-color, rgb(251 146 60))");
       expect({ x: parseFloat(wash!.style.left), y: parseFloat(wash!.style.top), width: parseFloat(wash!.style.width), height: parseFloat(wash!.style.height) }).toEqual(OLD_PLACE);
       // A tinted wash, no frame: no border, no outline, no shadow.
       const style: CSSStyleDeclaration = window.getComputedStyle(wash!);
