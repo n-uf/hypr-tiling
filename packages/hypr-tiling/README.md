@@ -483,8 +483,8 @@ rendered again only when what it shows changes (its width is current again
 when it shows): keep your tile objects' identity across renders, or every
 hidden pane is rendered again each time, and know that a `renderTile` closing
 over your own state reaches a hidden pane only when it shows. Hiding moves
-nothing; a drag does: dragging a whole group carries its hidden tabs along, so
-an iframe in one reloads at the lift and at the drop, as in the tab shown.
+nothing; a drag does: dragging a whole group carries its hidden tabs along,
+with what a move keeps (below).
 
 What a move keeps and what it doesn't (measured in Chromium):
 
@@ -502,13 +502,16 @@ What a move keeps and what it doesn't (measured in Chromium):
   by code in the same frame as the move (the renderer knows a scroller from
   its `scroll` events); a scroller hidden by a `display: none` of its own
   when the pane moves.
-- **Iframes: reloaded.** The browser restarts an iframe that moves, so its page
-  starts over; the renderer can't prevent it. Hiding a pane is not a move: an
-  iframe in a pane hidden by a maximize or a tab switch keeps its page. The pane
-  being maximized does move (into the maximized view and back), so an iframe in
-  it reloads on maximize and on restore.
-- **Keyboard focus inside the pane: lost.** It goes to the document body when
-  the pane is lifted (or moved), and stays there after the drop.
+- **Iframes and keyboard focus: kept where the browser can move a node without
+  removing it** (`Element.moveBefore`: Chromium 133+, Firefox 144+). Every move
+  of a pane goes through it: a drag's lift, each slot the snap preview settles
+  it into and out of, the drop, a swap, a group fold, a maximize. Where React
+  deletes the element that holds a pane (the held layer at the drop, a slot that
+  goes), the pane is taken out first, so nothing is removed. In browsers without
+  it (Safari today) a moved pane is removed and inserted: an iframe in it
+  reloads, and keyboard focus inside it goes to the document body. Hiding a pane
+  is not a move: an iframe in a pane hidden by a maximize or a tab switch keeps
+  its page in every browser.
 
 **Server rendering.** The default, `"auto"`, renders each pane in place
 (`"slot"`) on the server and in the hydration render, so the HTML carries every
@@ -709,7 +712,8 @@ function Dashboard() {
     server-rendered page from hydration on), `"keep-mounted"` parks a
     pane whose tile is seated only in an inactive workspace in the hidden
     pool (`display: none`) instead of unmounting it, so its state and scroll
-    offsets survive a round trip (an iframe in it reloads, as on any move).
+    offsets survive a round trip (an iframe in it is kept or reloads, as on
+    any move: see "What a move keeps").
     Cost: every retained pane's DOM and React
     subtree stays alive (memory, hidden-subtree effects). A pane is
     retained only after its first paint; an empty active workspace still
@@ -1529,7 +1533,8 @@ interaction={{
   In set mode a `kind: "workspace-tab"` hover is an engine-owned drop target.
 - **Stable pane identity** — host pane content survives drag → drop → settle
   and every other tree edit without remounting, scroll offsets included; an
-  iframe in a pane reloads when the pane moves. A pane hidden by a maximize, a
+  iframe and keyboard focus in a pane are kept too where the browser has
+  `moveBefore` (Chromium, Firefox). A pane hidden by a maximize, a
   tab or a fold stays mounted in its place (`isHidden`), with nothing reloaded
   (`paneIdentity`).
 - **Persisted layout adapter** — `createPersistedTilingLayout` saves the tree
