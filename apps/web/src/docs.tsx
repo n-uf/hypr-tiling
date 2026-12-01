@@ -938,14 +938,14 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
     title: "Render your own content in a pane",
     section: "howto",
     summary:
-      "Pass a renderTile callback (TilingRenderTileProps) to paint each pane's body and chrome. Root the pane on article[data-leaf-id] and forward onFocus / onHandlePointerDown / onPointerMove so drag, focus, and resize keep working while you own the visuals.",
+      "Pass a renderTile callback (TilingRenderTileProps) to paint each pane's body and chrome. Root the pane on TilingPaneRoot (or any element with data-leaf-id) and forward onFocus / onHandlePointerDown / onPointerMove so drag, focus, and resize keep working while you own the visuals; in development the renderer warns once for a pane whose root it can't find.",
   },
   {
     id: "howto-custom-chrome",
     title: "Render your own pane frame & header",
     section: "howto",
     summary:
-      "renderTile is a FULL-PANE render prop, not a content slot — it returns the whole pane (frame + header + body) and receives every handle and state flag, so you can own the ENTIRE pane look-and-feel. Take the easy path with the optional helper primitives (TilingPaneRoot, TilingDragHandle, TilingPaneAction, TilingPaneBody), which encode the wiring rules so they can't be gotten wrong, or wire the raw DOM by hand: root on article[data-leaf-id]; wire onHandlePointerDown on your header (drag), onToggleMaximize, onFocus, and onToggleMultiSelect + onGroupMultiSelection + onClearMultiSelection (title-bar group icon, Alt/Opt+click, or drag a header onto a title bar via groupDropTargetRef); style from isFocused / isMaximized / isDragSource and compose with theme tokens from useTilingTheme (resolveAccentText, resolveFocusFrame). Render the body only when paneBodyRenderMode is render-content. A dragged pane is your own pane, lifted and held under the pointer (isDragSource is true), so it keeps its look and state through the drag.",
+      "renderTile is a FULL-PANE render prop, not a content slot — it returns the whole pane (frame + header + body) and receives every handle and state flag, so you can own the ENTIRE pane look-and-feel. Take the easy path with the optional helper primitives (TilingPaneRoot, TilingDragHandle, TilingPaneAction, TilingPaneBody), which encode the wiring rules so they can't be gotten wrong, or wire the raw DOM by hand: root on any element with data-leaf-id; wire onHandlePointerDown on your header (drag), onToggleMaximize, onFocus, and onToggleMultiSelect + onGroupMultiSelection + onClearMultiSelection (title-bar group icon, Alt/Opt+click, or drag a header onto a title bar via groupDropTargetRef); style from isFocused / isMaximized / isDragSource and compose with theme tokens from useTilingTheme (resolveAccentText, resolveFocusFrame). Render the body only when paneBodyRenderMode is render-content. A dragged pane is your own pane, lifted and held under the pointer (isDragSource is true), so it keeps its look and state through the drag.",
   },
   {
     id: "howto-theming",

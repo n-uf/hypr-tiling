@@ -33,8 +33,9 @@ import {
 //     you need control the primitives don't give.
 //
 // The contract every custom pane must honor (the primitives encode all of it):
-//   • root is `article[data-leaf-id={leafId}]` — the renderer resolves the drag
-//     source from it (`closest("article[data-leaf-id]")`); wire onFocus,
+//   • the root carries `data-leaf-id={leafId}` (any element) — the renderer
+//     finds the pane by it for the drag, the focus and the measure, and warns
+//     once in development for a pane without it; wire onFocus,
 //     onPointerMove and onPointerLeave on it too.
 //   • your drag handle (typically the header) wires onHandlePointerDown with
 //     `touch-action: none`.
@@ -120,7 +121,7 @@ function PrimitivesPane(args: TilingRenderTileProps): ReactElement {
   );
 }
 
-// THE RAW PATH — the identical pane wired by hand: article[data-leaf-id],
+// THE RAW PATH — the identical pane wired by hand: a data-leaf-id root,
 // header onPointerDown, buttons that stopPropagation, body render-mode gate.
 // Only the public TilingRenderTileProps handles + flags and theme tokens are
 // used — no debug/observability fields exist on the contract.

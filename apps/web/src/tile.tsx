@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
-  isMultiSelectModifierActive,
+  TilingDragHandle,
+  TilingPaneRoot,
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
 import { GroupTitleActions } from "./group-title-actions";
@@ -21,9 +22,10 @@ import { paneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 // Form vocabulary: a flat matte ink surface (no glass blur), a hairline rim, a
 // monospace workspace ordinal (01, 02, …) echoing a tiling-WM workspace index,
 // and a single gold accent that appears ONLY on interaction — focus, hover,
-// drag, and the move/drop affordances. The root is an `<article data-leaf-id>`
-// because the renderer's drag pickup resolves the source pane via
-// `closest("article[data-leaf-id]")`.
+// drag, and the move/drop affordances. The pane primitives do the wiring:
+// `TilingPaneRoot` is the root the renderer finds the pane by (its
+// `data-leaf-id`), `TilingDragHandle` the header that picks it up (with the
+// Alt/Opt+click multi-select toggle).
 
 const SWAP_DROP_RING: string = "ring-2 ring-amber-300/55";
 
@@ -60,32 +62,13 @@ export function DocTile(args: TilingRenderTileProps): React.ReactElement {
   const metrics: PaneContentMetrics | null = paneContentMetrics(args.tile.id);
 
   return (
-    <article
-      data-leaf-id={args.leafId}
-      tabIndex={-1}
-      onFocus={args.onFocus}
-      onPointerMove={args.onPointerMove}
-      onPointerLeave={args.onPointerLeave}
-      className={`group flex h-full max-h-full min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-lg border bg-[#121316] outline-none shadow-[0_18px_40px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)] ring-offset-0 transition-[border-color,box-shadow,opacity] duration-200 ${border} ${ring}`}
+    <TilingPaneRoot
+      pane={args}
+      className={`group flex h-full max-h-full min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-lg border bg-[#121316] shadow-[0_18px_40px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)] ring-offset-0 transition-[border-color,box-shadow,opacity] duration-200 ${border} ${ring}`}
     >
-      <header
+      <TilingDragHandle
+        pane={args}
         ref={args.groupDropTargetRef}
-        onPointerDown={args.onHandlePointerDown}
-        onClick={(event: React.MouseEvent<HTMLElement>): void => {
-          // Alt/Opt+click toggles this pane's multi-selection membership
-          // WITHOUT changing focus. The renderer's `onHandlePointerDown` already
-          // `preventDefault`s the modified press, so native focus never fires and
-          // `onFocus` (which would clear the selection) never runs — the toggle is
-          // preserved. A plain click falls through to the article focus unchanged.
-          if (
-            args.isMultiSelectGroupingEnabled &&
-            isMultiSelectModifierActive(event)
-          ) {
-            event.stopPropagation();
-            event.preventDefault();
-            args.onToggleMultiSelect();
-          }
-        }}
         className={`flex shrink-0 cursor-grab touch-none select-none items-center justify-between gap-2 border-b px-3.5 py-2 transition-colors active:cursor-grabbing ${
           args.isFocused
             ? "border-b-amber-300/25 bg-amber-300/[0.04]"
@@ -137,7 +120,7 @@ export function DocTile(args: TilingRenderTileProps): React.ReactElement {
             </button>
           ) : null}
         </span>
-      </header>
+      </TilingDragHandle>
       <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
         {args.paneBodyRenderMode === "render-content" ? args.tile.content : null}
       </div>
@@ -185,6 +168,6 @@ export function DocTile(args: TilingRenderTileProps): React.ReactElement {
           </span>
         )}
       </div>
-    </article>
+    </TilingPaneRoot>
   );
 }
