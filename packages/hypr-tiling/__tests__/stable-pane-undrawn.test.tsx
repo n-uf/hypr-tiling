@@ -124,6 +124,8 @@ interface Probe {
   setCounter: ((next: number) => void) | null;
   /** `isHidden` as the pane's last render received it. */
   isHidden?: boolean;
+  /** How many times the pane rendered. */
+  renders?: number;
 }
 
 function createProbes(ids: ReadonlyArray<string> = TILE_IDS): Map<string, Probe> {
@@ -152,6 +154,8 @@ function ObservedPane({ args, probes }: { args: TilingRenderTileProps; probes: M
     probe.setCounter = setCounter;
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation
     probe.isHidden = args.isHidden;
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation
+    probe.renders = (probe.renders ?? 0) + 1;
   }
   return (
     <article data-leaf-id={args.leafId} data-tile-id={args.tile.id} data-surface="pane" tabIndex={0}>
@@ -403,6 +407,28 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     const built: Omit<TilingRenderTileProps, "isHidden"> = {} as TilingRenderTileProps;
     const accepted: TilingRenderTileProps = built as TilingRenderTileProps;
     expect(accepted.isHidden).toBeUndefined();
+  });
+
+  it("a hidden pane is not rendered again while what it shows is unchanged: not by a live resize, nor a new renderTile", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const at = (ratio: number): TilingLayoutNode => split("root", "horizontal", leaf("a"), leaf("b"), ratio);
+    const result: RenderResult = render(view(at(0.5), null, probes));
+    result.rerender(view(at(0.5), "leaf-a", probes));
+    const rendersHidden: number = probes.get("b")?.renders ?? 0;
+    // A divider dragged while a is maximized: b's width in the hidden tree changes every frame; `view` also hands a
+    // new renderTile each time.
+    for (let frame: number = 0; frame < 20; frame += 1) {
+      result.rerender(view(at(0.3 + frame * 0.02), "leaf-a", probes));
+    }
+    expect(probes.get("b")?.renders).toBe(rendersHidden);
+    // A tile payload update reaches it.
+    const retitled: TilingTile[] = TILES.map((tile: TilingTile): TilingTile => (tile.id === "b" ? { ...tile, title: "B!" } : tile));
+    result.rerender(view(at(0.7), "leaf-a", probes, retitled));
+    expect(probes.get("b")?.renders).toBe(rendersHidden + 1);
+    // Shown again: rendered with what is current.
+    result.rerender(view(at(0.7), null, probes, retitled));
+    expect(probes.get("b")?.renders).toBeGreaterThan(rendersHidden + 1);
+    expect(probes.get("b")?.isHidden).toBe(false);
   });
 
   it("focus is never left in a hidden pane: a maximize moves it to the maximized pane", (): void => {

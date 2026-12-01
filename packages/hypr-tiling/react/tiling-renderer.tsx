@@ -1396,10 +1396,11 @@ const UNDRAWN_PLACE_ATTRIBUTE: string = "data-hpt-undrawn";
 
 const EMPTY_TILE_IDS: ReadonlySet<string> = new Set<string>();
 
-function tileIdsOfNode(node: TilingLayoutNode): string[] {
-  if (node.kind === "leaf") return [node.tileId];
-  if (node.kind === "group") return node.members.map((member: TilingLeafNode): string => member.tileId);
-  return [...tileIdsOfNode(node.first), ...tileIdsOfNode(node.second)];
+/** Every leaf of a tree, group members included, in tree order. */
+function leavesOfNode(node: TilingLayoutNode): TilingLeafNode[] {
+  if (node.kind === "leaf") return [node];
+  if (node.kind === "group") return [...node.members];
+  return [...leavesOfNode(node.first), ...leavesOfNode(node.second)];
 }
 
 /**
@@ -1422,6 +1423,13 @@ export interface StablePaneEntry {
   readonly tileId: string;
   readonly tileArgs: TilingRenderTileProps;
   readonly defaultTileArgs: TilingDefaultTileProps;
+  /**
+   * The frame draws no place for the pane at all (behind a maximized pane, an
+   * inactive tab, the pool): it is not rendered again while what it shows is
+   * unchanged. Not a folded side: a swipe can pull that in at any moment, so
+   * it is drawn as it will be open.
+   */
+  readonly undrawn?: boolean;
 }
 
 const NOOP_SUBSCRIBE = (): (() => void) => (): void => {};
@@ -1457,7 +1465,8 @@ function StablePaneHost({
   poolRef,
   relocated,
   onPlaced,
-  children,
+  renderPane,
+  frozenKey,
 }: {
   tileId: string;
   leafId: string;
@@ -1467,8 +1476,19 @@ function StablePaneHost({
   relocated: Set<Element>;
   /** The commit in which the pane's children first mounted in a real slot. */
   onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
-  children: React.ReactNode;
+  /** Renders the pane (the host's `renderTile`, or the default tile). */
+  renderPane: () => React.ReactNode;
+  /**
+   * While the pane is hidden, what it shows (`hiddenPaneSignature`); `null`
+   * while it is shown. An unchanged key keeps the last render: `renderPane`
+   * is not called, and React skips the pane's subtree.
+   */
+  frozenKey: string | null;
 }): React.ReactElement {
+  // A hidden pane is rendered again only when what it shows changes; a shown
+  // one on every render, as before.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the frozen key while hidden, on the render itself while shown
+  const children: React.ReactNode = React.useMemo(renderPane, [frozenKey, frozenKey == null ? renderPane : null]);
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
   const [placed, setPlaced] = React.useState<boolean>(false);
   // Runs in the commit the children mounted in (this host's own commit; the
@@ -1529,6 +1549,65 @@ function StablePaneHost({
   );
 }
 
+const objectIds: WeakMap<object, number> = new WeakMap<object, number>();
+let nextObjectId: number = 1;
+/** A number per object identity, for a signature. */
+function objectId(value: object | null | undefined): number {
+  if (value == null) return 0;
+  let id: number | undefined = objectIds.get(value);
+  if (id == null) {
+    id = nextObjectId;
+    nextObjectId += 1;
+    objectIds.set(value, id);
+  }
+  return id;
+}
+
+/**
+ * What an undrawn pane shows: while it is unchanged, the pane is not rendered
+ * again. Every plain field of its props (state flags, where it sits, its
+ * collapse, `isHidden`), the tile payload by identity (so an update reaches
+ * the pane), its group by members and active tab, any other object by value.
+ * Left out on purpose: the pane's width (a resize elsewhere would re-render
+ * every hidden pane; it is current again when shown), the group context's
+ * identity (rebuilt on every layout edit) and the callbacks (an undrawn pane
+ * can't be clicked; it keeps the ones from its last render, and a new
+ * `renderTile` reaches it when it is shown).
+ */
+function hiddenPaneSignature(args: TilingRenderTileProps): string {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(args) as Array<[string, unknown]>) {
+    if (key === "paneWidthPx" || typeof value === "function" || key === "groupDropTargetRef") {
+      continue;
+    }
+    if (key === "tile") {
+      parts.push(`tile=${objectId(args.tile)}`);
+    } else if (key === "group") {
+      parts.push(
+        `group=${
+          args.group == null
+            ? ""
+            : `${args.group.groupId}[${args.group.members
+                .map((member): string => `${member.leafId}${member.isActive ? "*" : ""}#${objectId(member.tile)}`)
+                .join(",")}]`
+        }`,
+      );
+    } else if (typeof value === "object" && value !== null) {
+      let text: string;
+      try {
+        text = JSON.stringify(value);
+      } catch {
+        // Not plain data: by identity.
+        text = `#${objectId(value)}`;
+      }
+      parts.push(`${key}=${text}`);
+    } else {
+      parts.push(`${key}=${String(value)}`);
+    }
+  }
+  return parts.join("|");
+}
+
 /**
  * The hidden, tile-keyed pane pool (stable mode). Children are ordered by
  * FIRST APPEARANCE and only ever appended / removed — never reordered — so
@@ -1573,13 +1652,11 @@ function StablePanePool({
             poolRef={poolRef}
             relocated={relocated}
             onPlaced={onPlaced}
-          >
-            {renderTile == null ? (
-              <DefaultTilingTile {...entry.defaultTileArgs} />
-            ) : (
-              renderTile(entry.tileArgs)
-            )}
-          </StablePaneHost>
+            frozenKey={entry.undrawn === true ? hiddenPaneSignature(entry.tileArgs) : null}
+            renderPane={(): React.ReactNode =>
+              renderTile == null ? <DefaultTilingTile {...entry.defaultTileArgs} /> : renderTile(entry.tileArgs)
+            }
+          />
         );
       })}
     </div>
@@ -1632,6 +1709,7 @@ export function restingRetainedPaneEntry(
       dropIntentDebugPath: null,
       dropIntentDebugAction: null,
     },
+    undrawn: true,
   };
 }
 
@@ -9636,6 +9714,7 @@ const TilingRendererComponent = React.forwardRef<
             tileId: node.tileId,
             tileArgs,
             defaultTileArgs,
+            undrawn: isUndrawnPlace(hidden),
           });
         }
         const registerSlot: React.RefCallback<HTMLDivElement> | undefined =
@@ -10805,26 +10884,34 @@ const TilingRendererComponent = React.forwardRef<
     // A mounted pane lives as long as its tile is in the layout. One the frame
     // draws no place for (a dragged pane over empty space or a tab, a claimed
     // drop settling before the host's layout lands) waits in the pool.
-    for (const tileId of tileIdsOfNode(layout)) {
+    // Where it sits is read from its leaf now (a swap or a group edit while it
+    // waits); the rest is its last drawn render, at rest.
+    for (const seat of leavesOfNode(layout)) {
+      const tileId: string = seat.tileId;
       if (stablePaneEntries.has(tileId)) {
         continue;
       }
       const last: StablePaneEntry | undefined = lastEntries.get(tileId);
       if (last != null) {
-        stablePaneEntries.set(
-          tileId,
-          restingRetainedPaneEntry(
-            last,
-            { tileId, workspaceId: last.tileArgs.workspaceId },
-            resolveTile(tiles, tileId),
-            tileSeatCounts?.get(tileId) ?? last.tileArgs.seatCount,
-          ),
+        const resting: StablePaneEntry = restingRetainedPaneEntry(
+          last,
+          { tileId, workspaceId: last.tileArgs.workspaceId },
+          resolveTile(tiles, tileId),
+          tileSeatCounts?.get(tileId) ?? last.tileArgs.seatCount,
         );
-      }
-    }
-    for (const tileId of Array.from(lastEntries.keys())) {
-      if (!stablePaneEntries.has(tileId)) {
-        lastEntries.delete(tileId);
+        const where: Partial<TilingRenderTileProps> = {
+          leafId: seat.id,
+          paneOrdinal: Math.max(1, leafIds.indexOf(seat.id) + 1),
+          group: groupContextForLeaf(groupContextByActiveLeafId, seat.id, true),
+          isCollapsed: seat.collapsed === true,
+          collapsedDimension: seat.collapsed === true ? (seat.collapsedDimension ?? null) : null,
+        };
+        stablePaneEntries.set(tileId, {
+          tileId,
+          tileArgs: { ...resting.tileArgs, ...where },
+          defaultTileArgs: { ...resting.defaultTileArgs, ...where },
+          undrawn: true,
+        });
       }
     }
   }
@@ -10836,9 +10923,18 @@ const TilingRendererComponent = React.forwardRef<
         )
       : [];
   stablePanePoolOrderRef.current = stablePanePoolOrder;
-  // What the next render may keep hidden: the panes this commit mounted.
+  // After the commit, from what it committed: the panes the next render may
+  // keep hidden, and the last renders of tiles that left the pool dropped. A
+  // render React discards (StrictMode, a transition) changes neither.
   React.useLayoutEffect((): void => {
-    mountedPoolTilesRef.current = new Set<string>(stablePanePoolOrder);
+    const committed: Set<string> = new Set<string>(stablePanePoolOrder);
+    mountedPoolTilesRef.current = committed;
+    const lastEntries: Map<string, StablePaneEntry> = lastStablePaneEntriesRef.current;
+    for (const tileId of Array.from(lastEntries.keys())) {
+      if (!committed.has(tileId)) {
+        lastEntries.delete(tileId);
+      }
+    }
   });
 
   return (
