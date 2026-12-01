@@ -725,6 +725,9 @@ export interface TilingClientRect {
 }
 
 // @public
+export type TilingControlledChangeReason = "input" | "stale" | "switch";
+
+// @public
 export interface TilingDeleteWorkspaceResult {
     readonly removedTileIds: ReadonlyArray<string>;
     readonly set: TilingWorkspaceSet;

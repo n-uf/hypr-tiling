@@ -374,7 +374,7 @@ describe("TilingRenderer workspace-set mode — rendering the active workspace",
 
 describe("TilingRenderer workspace-set mode — per-workspace maximize scope", (): void => {
   it("uncontrolled maximize is scoped to the workspace it was set in and restored on return", (): void => {
-    const onMaximizedLeafChange = jest.fn((_leafId: string | null): void => {});
+    const onMaximizedLeafChange = jest.fn((_leafId: string | null, _reason: string): void => {});
     const handleRef: React.RefObject<TilingCommandHandle | null> = React.createRef<TilingCommandHandle>();
     const observations: Map<string, PaneObservation> = new Map<string, PaneObservation>(
       TILES.map((tile: TilingTile): [string, PaneObservation] => [
@@ -394,7 +394,7 @@ describe("TilingRenderer workspace-set mode — per-workspace maximize scope", (
     act((): void => {
       handleRef.current?.dispatch({ kind: "maximize", leafId: "leaf:a" });
     });
-    expect(onMaximizedLeafChange).toHaveBeenLastCalledWith("leaf:a");
+    expect(onMaximizedLeafChange).toHaveBeenLastCalledWith("leaf:a", "input");
     // Only the maximized pane is placed; `b` parks in the stable pool.
     expect(placedTileIds(view.container)).toEqual(["a"]);
     expect(placedPane(view.container, "a")?.getAttribute("data-maximized")).toBe("true");

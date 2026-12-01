@@ -334,6 +334,7 @@ export { isWorkspaceNavigationCommand } from "./engine/commands";
 export { WORKSPACE_KEY_BINDINGS } from "./engine/keybindings";
 export type {
   ResolvedTilingWorkspacesCapability,
+  TilingControlledChangeReason,
   TilingWorkspacesCapability,
   TilingWorkspaceSwitchEvent,
   TilingWorkspaceSwitchVia,

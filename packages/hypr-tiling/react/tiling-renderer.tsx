@@ -319,6 +319,7 @@ import type {
   TilingRendererProps,
   TilingRendererWorkspaceSetProps,
   TilingWorkspaceSwitchVia,
+  TilingControlledChangeReason,
   TilingSplitAxis,
   TilingSplitNode,
   TilingSplitResizeState,
@@ -5987,7 +5988,7 @@ const TilingRendererComponent = React.forwardRef<
           controller.setFocus(null);
         } else {
           controller.setFocus(focusReplacementLeafId);
-          onFocusedLeafChange?.(focusReplacementLeafId);
+          onFocusedLeafChange?.(focusReplacementLeafId, "stale");
         }
       }
     } else if (focusedLeafId !== null && !focusLive(focusedLeafId)) {
@@ -5996,7 +5997,7 @@ const TilingRendererComponent = React.forwardRef<
         reported.focus = key;
         // The internal state keyboard commands read points at a live pane.
         controller.setFocus(focusReplacementLeafId);
-        onFocusedLeafChange?.(focusReplacementLeafId);
+        onFocusedLeafChange?.(focusReplacementLeafId, "stale");
       }
     } else {
       reported.focus = null;
@@ -6007,7 +6008,7 @@ const TilingRendererComponent = React.forwardRef<
         findLeafById(layout, internalMaximizedLeafId) == null
       ) {
         controller.setMaximize(null);
-        onMaximizedLeafChange?.(null);
+        onMaximizedLeafChange?.(null, "stale");
       }
     } else if (
       maximizedLeafId !== null &&
@@ -6016,7 +6017,7 @@ const TilingRendererComponent = React.forwardRef<
       const key: string = `${paneWorkspaceId}\u0000${maximizedLeafId}`;
       if (reported.maximize !== key) {
         reported.maximize = key;
-        onMaximizedLeafChange?.(null);
+        onMaximizedLeafChange?.(null, "stale");
       }
     } else {
       reported.maximize = null;
@@ -6523,7 +6524,7 @@ const TilingRendererComponent = React.forwardRef<
           pushFocusHistory(history, leafId),
       );
       controller.setFocus(leafId);
-      onFocusedLeafChange?.(leafId);
+      onFocusedLeafChange?.(leafId, "input");
     },
     [controller, isFocusSelectionEnabled, onFocusedLeafChange],
   );
@@ -6559,7 +6560,7 @@ const TilingRendererComponent = React.forwardRef<
         return;
       }
       controller.setMaximize(nextLeafId);
-      onMaximizedLeafChange?.(nextLeafId);
+      onMaximizedLeafChange?.(nextLeafId, "input");
     },
     [controller, isMaximizeEnabled, onMaximizedLeafChange],
   );
@@ -11028,23 +11029,23 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   );
 
   const handleFocusedLeafChange = React.useCallback(
-    (leafId: string): void => {
+    (leafId: string, reason: TilingControlledChangeReason): void => {
       setFocusMemory(
         (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
           withRemembered(memory, workspacesRef.current.activeId, leafId),
       );
-      onFocusedLeafChange?.(leafId);
+      onFocusedLeafChange?.(leafId, reason);
     },
     [onFocusedLeafChange],
   );
 
   const handleMaximizedLeafChange = React.useCallback(
-    (leafId: string | null): void => {
+    (leafId: string | null, reason: TilingControlledChangeReason): void => {
       setMaximizeMemory(
         (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
           withRemembered(memory, workspacesRef.current.activeId, leafId),
       );
-      onMaximizedLeafChange?.(leafId);
+      onMaximizedLeafChange?.(leafId, reason);
     },
     [onMaximizedLeafChange],
   );
@@ -11270,7 +11271,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           (memory: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
             withRemembered(memory, revealWorkspaceId, revealLeafId),
         );
-        onFocusedLeafChange?.(revealLeafId);
+        onFocusedLeafChange?.(revealLeafId, "input");
       }
       return true;
     },

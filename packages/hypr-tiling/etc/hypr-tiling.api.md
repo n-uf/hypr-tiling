@@ -759,6 +759,9 @@ export interface TilingCommandHandle {
 }
 
 // @public
+export type TilingControlledChangeReason = "input" | "stale" | "switch";
+
+// @public
 export interface TilingDeleteWorkspaceResult {
     readonly removedTileIds: ReadonlyArray<string>;
     readonly set: TilingWorkspaceSet;
@@ -1227,8 +1230,8 @@ export interface TilingRendererCommonProps {
     maximizedLeafId?: string | null;
     onExternalDragHoverChange?: (hover: TilingExternalDragHover | null) => void;
     onExternalDrop?: TilingOnExternalDrop;
-    onFocusedLeafChange?: (leafId: string) => void;
-    onMaximizedLeafChange?: (leafId: string | null) => void;
+    onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
+    onMaximizedLeafChange?: (leafId: string | null, reason: TilingControlledChangeReason) => void;
     onPaneCollapsedChange?: (event: TilingPaneCollapsedChangeEvent) => void;
     onThemeChange?: (themeId: TilingThemeId) => void;
     onTileAccentChange?: (tileId: string, accent: TilingTileAccent) => void;

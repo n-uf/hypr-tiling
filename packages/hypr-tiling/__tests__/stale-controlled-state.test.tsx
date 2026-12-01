@@ -222,6 +222,49 @@ describe("a controlled null", (): void => {
   });
 });
 
+describe("each report says why", (): void => {
+  it("a press and a command are input; a value that left the layout is stale", async () => {
+    const calls: string[] = [];
+    const handle: React.RefObject<TilingCommandHandle | null> = React.createRef<TilingCommandHandle | null>();
+    function Host({ layout }: { layout: TilingLayoutNode }): React.ReactElement {
+      const [focused, setFocused] = React.useState<string | null>("a");
+      const [maximized, setMaximized] = React.useState<string | null>(null);
+      return (
+        <TilingRenderer
+          ref={handle}
+          layout={layout}
+          tiles={ABC_TILES}
+          config={CONFIG}
+          onLayoutChange={(): void => {}}
+          focusedLeafId={focused}
+          maximizedLeafId={maximized}
+          onFocusedLeafChange={(leafId: string, reason): void => {
+            calls.push(`focus ${leafId} ${reason}`);
+            setFocused(leafId);
+          }}
+          onMaximizedLeafChange={(leafId: string | null, reason): void => {
+            calls.push(`maximize ${leafId ?? "none"} ${reason}`);
+            setMaximized(leafId);
+          }}
+          renderTile={paneRenderer(new Map())}
+        />
+      );
+    }
+    const view = render(<Host layout={ABC} />);
+    await act(async (): Promise<void> => undefined);
+    await act(async (): Promise<void> => {
+      fireEvent.focus(view.container.querySelector('[data-leaf-id="c"]') as HTMLElement);
+    });
+    await act(async (): Promise<void> => {
+      handle.current?.dispatch({ kind: "toggle-maximize", leafId: "c" });
+    });
+    view.rerender(<Host layout={removeLeafTile(ABC, "c")} />);
+    await act(async (): Promise<void> => undefined);
+    // (A maximize hands DOM focus to the pane, which reports the same focus again.)
+    expect([...new Set(calls)]).toEqual(["focus c input", "maximize c input", "focus a stale", "maximize none stale"]);
+  });
+});
+
 describe("the report comes before paint", (): void => {
   it("runs in the layout phase: before a passive effect that sits ahead of the renderer in the same commit", async () => {
     const order: string[] = [];
