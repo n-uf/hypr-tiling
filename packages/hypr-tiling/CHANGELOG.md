@@ -16,7 +16,7 @@ The CSS custom properties a host sets are typed by `tilingStyleVariables`
 and listed in the README's Styling contract. A page of your own swipes
 between workspaces as the renderer does, through `TilingWorkspacePageStage`
 and `TilingLinearView`. Layouts repair in one call, and where a layout fits
-no pane ends under 1 px.
+no pane ends under 1 px (outside master layouts).
 
 ### Snap is the default drop preview (breaking)
 
@@ -167,9 +167,9 @@ land up to half a gutter under it.
   doesn't fit its split is laid out by the ratio until the room comes back
   (it used to be expanded for good), and a tree rebuilt for its geometry keeps
   each tile's collapse.
-- **A tree that fits is no longer replaced** by the fallback or the default
-  layout because one pane came out at zero size. A tree is rebuilt for its
-  geometry only when the rebuilt tree fits.
+- **BREAKING (behaviour): a tree that fits is no longer replaced** by the
+  fallback or the default layout because one pane came out at zero size. A
+  tree is rebuilt for its geometry only when the rebuilt tree fits.
 - **BREAKING (behaviour): one loader rule.** `createPersistedTilingLayout`
   (on `load` and `commit`) and `repairWorkspaceSet`'s `geometry` replace a
   saved tree only with one `assertLayoutIntegrity` calls `ok` at the
@@ -187,13 +187,15 @@ land up to half a gutter under it.
   or fill-slack flag (it doesn't fit that size, and the repair leaves its
   geometry alone). `hasCollapsedRatio` keeps its 2 % rule and decides `ok`
   only when no size is given.
-- **A master split's own panes are left as they are**: its slots are laid
-  out flat, so the ratios and pins inside it are not drawn and the repair no
-  longer changes them. One case in about 2,500 still lays a master slot out
-  at zero size.
-- **The fill-slack measure (`measureLayoutFillSlackPx`) judges a split as it
-  is drawn**: a pin that doesn't fit is laid out by the ratio, so it is no
-  longer counted as slack.
+- **BREAKING (behaviour): a master split's own panes are left as they
+  are**: its slots are laid out flat, so the ratios and pins inside it are
+  not drawn and the repair no longer changes them. One case in about 2,500
+  still lays a master slot out at zero size.
+- **BREAKING (behaviour): the fill-slack measure (`measureLayoutFillSlackPx`)
+  judges a split as it is drawn**: a pin that doesn't fit is laid out by the
+  ratio, so it is no longer counted as slack.
+- **Folding:** a static pin under 1 px no longer counts as a pane's fold
+  floor (the repair drops such a pin). The fold plan is otherwise unchanged.
 
 ## 26.11.15 — 2026-11-30
 
