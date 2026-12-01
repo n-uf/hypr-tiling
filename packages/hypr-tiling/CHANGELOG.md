@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.1 — 2026-12-01
 
 On a server-rendered page each pane now mounts twice at load, and from then
 on keeps its state through every drag. A pane keeps its state while another is
