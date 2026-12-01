@@ -485,7 +485,7 @@ describe("repairWorkspaceSet properties", (): void => {
     let geometryFired = 0;
     for (let index = 0; index < 400; index += 1) {
       const input: TilingWorkspaceSet = randomInput(r);
-      const expected: string[] = expectedOf(input).filter((tile: string): boolean => r() < 0.9);
+      const expected: string[] = expectedOf(input).filter((): boolean => r() < 0.9);
       const options: RepairWorkspaceSetOptions = {
         expectedTileIds: r() < 0.7 ? expected : undefined,
         orphanTiles: r() < 0.5 ? "ignore" : "seat-in-active",
