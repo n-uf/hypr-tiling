@@ -376,6 +376,15 @@ export {
   type TilingWorkspaceSwipeFrame,
   type TilingWorkspaceSwipeOptions,
 } from "./react/use-workspace-swipe";
+// A page of the host's own that swipes between workspaces as the renderer does,
+// and the active workspace's panes as one such page.
+export {
+  TilingLinearView,
+  TilingWorkspacePageStage,
+  type TilingLinearViewProps,
+  type TilingLinearViewSection,
+  type TilingWorkspacePageStageProps,
+} from "./react/workspace-page";
 export {
   TILING_SWIPE_DEFAULTS,
   type TilingSwipeConfig,
