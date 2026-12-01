@@ -709,6 +709,8 @@ const saved = createPersistedTilingWorkspaceSet({
   // storage, onError: any key/value store; called when a save fails
 });
 
+// Client-only app: load on the first render. Server-rendered: start from SEED
+// and load in an effect after hydration (see below).
 const [set, setSet] = useState(() => saved.load().set);
 const ctl = useTilingWorkspaceSetController({
   value: set,

@@ -142,6 +142,7 @@ interface StoredEnvelope {
  *   expectedTileIds: tiles.map((tile) => tile.id),
  *   orphanTiles: "ignore",
  * });
+ * // Client-only: load on the first render. Server-rendered: load in an effect.
  * const [set, setSet] = useState(() => saved.load().set);
  * const controller = useTilingWorkspaceSetController({
  *   value: set,

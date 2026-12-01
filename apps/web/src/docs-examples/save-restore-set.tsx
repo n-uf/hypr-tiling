@@ -52,6 +52,8 @@ const saved = createPersistedTilingWorkspaceSet({
 });
 
 export function SaveRestoreSetExample(): ReactElement {
+  // A client-only app loads on the first render. A server-rendered one starts
+  // from `defaults` and loads in an effect, so the first render matches the HTML.
   const [set, setSet] = useState<TilingWorkspaceSet>(() => saved.load().set);
   const controller = useTilingWorkspaceSetController({
     value: set,
