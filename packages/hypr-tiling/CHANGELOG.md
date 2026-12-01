@@ -90,8 +90,8 @@ can be given its fold floor nothing folds and pane drag stays on.
   `scroll-behavior: smooth` scroller doesn't animate from the top). An offset
   the pane set itself is left alone. Measured in Chromium.
 - **An iframe in a pane is kept through the renderer's moves where the browser
-  has `Element.moveBefore`** (desktop Chrome and Edge 133+, Firefox 144+, Chrome
-  for Android 158+, Firefox for Android 161+). Every move the renderer makes
+  has `Element.moveBefore`** (Chrome and Edge 133+, Firefox 144+, and their
+  current Android versions). Every move the renderer makes
   goes through it: a drag's lift and drop, each slot the snap preview settles
   the pane into and out of, a swap, a group fold, a maximize. Where React
   deletes the element that holds a pane (the held layer at the drop, a slot that

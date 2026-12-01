@@ -504,8 +504,8 @@ What a move keeps and what it doesn't (measured in Chromium):
   its `scroll` events); a scroller hidden by a `display: none` of its own
   when the pane moves.
 - **Iframes: kept where the browser can move a node without removing it**
-  (`Element.moveBefore`: desktop Chrome and Edge 133+, Firefox 144+, Chrome for
-  Android 158+, Firefox for Android 161+). Every move the renderer makes goes
+  (`Element.moveBefore`: Chrome and Edge 133+, Firefox 144+, and their current
+  Android versions). Every move the renderer makes goes
   through it: a drag's lift, each slot the snap preview settles the pane into
   and out of, the drop, a swap, a group fold, a maximize. Where React deletes
   the element that holds a pane (the held layer at the drop, a slot that goes),
@@ -522,9 +522,12 @@ What a move keeps and what it doesn't (measured in Chromium):
   focus never leaves. Where it doesn't, focus falls to the document body and the
   renderer puts it back on the same element after the commit, without
   scrolling; after a touch drag a text field's pane root takes it instead, so
-  the on-screen keyboard doesn't open. The pane's `onFocus` treats that as no
-  choice of the user's (the focused pane and a multi-selection stay as they
-  were). An app whose pane must not lose an iframe's page or a focus still has
+  the on-screen keyboard doesn't open. Only a commit that moved the element gets
+  its focus put back (a pane that blurs itself stays blurred). The pane's
+  `onFocus` treats that as no choice of the user's (the focused pane and a
+  multi-selection stay as they were). Focus inside an iframe is the iframe
+  page's own: where the iframe reloads, it is gone, even though the iframe
+  element gets focus back. An app whose pane must not lose an iframe's page or a focus still has
   to allow for a reload where the browser can't keep the move, and on a React
   reorder of keyed siblings.
 

@@ -3,8 +3,8 @@
  * relocations, a return to the pool, a slot seating its pane, and the rescue of a pane out of a container React is
  * about to delete.
  *
- * Where the browser has `moveBefore` (desktop Chrome and Edge 133+, Firefox 144+, Chrome for Android 158+, Firefox for
- * Android 161+; not Safari, and not any browser on iOS, which are all WebKit) and both the node and the new parent are
+ * Where the browser has `moveBefore` (Chrome and Edge 133+, Firefox 144+, and their current Android versions; not
+ * Safari, and not any browser on iOS, which are all WebKit) and both the node and the new parent are
  * in the document, the node is moved without being removed: an iframe in it keeps its page, and keyboard focus inside
  * it stays. Elsewhere, or for a node already detached, it is removed and inserted: the browser restarts its iframes
  * and drops focus (the renderer puts focus back after the commit). This is feature detection, not an option: there is
