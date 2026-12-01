@@ -1,7 +1,12 @@
-import type {
-  TilingLayoutNode,
-  TilingWorkspace,
-  TilingWorkspaceSet,
+import {
+  createPersistedTilingWorkspaceSet,
+  type PersistedTilingWorkspaceSet,
+  type TilingLayoutConfig,
+  type TilingLayoutContainerSize,
+  type TilingLayoutNode,
+  type TilingLayoutStorage,
+  type TilingWorkspace,
+  type TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
 
 // Seed workspace set for the docs homepage. Workspace 1 (Home) is active on
@@ -17,9 +22,9 @@ import type {
 // tile ids match `DOC_PANES`; widget tile ids live in `changelog-widgets.tsx`.
 // Leaf id equals tile id.
 //
-// Storage key and envelope version move together. A mismatch
-// (`parseHomeWorkspaceSetBlob`) returns null so the next visit reseeds
-// instead of replaying a previous Home tree.
+// Storage key and version move together. The page saves and loads the set with
+// the library's `createPersistedTilingWorkspaceSet`; a set saved with another
+// version loads as "outdated" and the visit starts from this seed.
 
 export const HOME_WORKSPACE_STORAGE_KEY: string =
   "hypr-tiling-home-workspaces-v9";
@@ -156,158 +161,35 @@ export function createHomeWorkspaceSet(): TilingWorkspaceSet {
 /** Seed set the homepage resets to. Stable reference for `defaults` / `workspaceDefaults`. */
 export const HOME_WORKSPACE_SEED: TilingWorkspaceSet = createHomeWorkspaceSet();
 
-interface HomeWorkspaceStorageEnvelope {
-  readonly version: number;
-  readonly set: TilingWorkspaceSet;
-}
+/**
+ * The size a saved set's split sizes are fitted to on load: the four-column
+ * grid the seed is tuned for. Fixed, so a phone visit never fits a desktop
+ * layout to its own width.
+ */
+export const HOME_LAYOUT_FIT_SIZE: TilingLayoutContainerSize = {
+  containerWidthPx: 1440,
+  containerHeightPx: 900,
+};
 
-interface JsonRecord {
-  readonly [key: string]: JsonValue;
-}
-
-type JsonValue = string | number | boolean | null | JsonRecord | ReadonlyArray<JsonValue>;
-
-function isJsonRecord(value: JsonValue): value is JsonRecord {
-  return value != null && typeof value === "object" && !Array.isArray(value);
-}
-
-function parseJsonValue(raw: string): JsonValue | null {
-  try {
-    const value: JsonValue = JSON.parse(raw) as JsonValue;
-    return value;
-  } catch {
-    return null;
-  }
-}
-
-function isLayoutNode(value: JsonValue): value is TilingLayoutNode & JsonRecord {
-  if (!isJsonRecord(value)) {
-    return false;
-  }
-  const kind: JsonValue = value.kind;
-  return kind === "leaf" || kind === "split" || kind === "group";
-}
-
-function isWorkspaceSet(value: JsonValue): value is TilingWorkspaceSet & JsonRecord {
-  if (!isJsonRecord(value)) {
-    return false;
-  }
-  const workspaces: JsonValue = value.workspaces;
-  const activeId: JsonValue = value.activeId;
-  if (!Array.isArray(workspaces) || typeof activeId !== "string" || activeId === "") {
-    return false;
-  }
-  if (workspaces.length < 1 || workspaces.length > 12) {
-    return false;
-  }
-  const ids: Array<string> = [];
-  for (const entry of workspaces as ReadonlyArray<JsonValue>) {
-    if (!isJsonRecord(entry)) {
-      return false;
-    }
-    const id: JsonValue = entry.id;
-    const name: JsonValue = entry.name;
-    const layout: JsonValue = entry.layout;
-    if (typeof id !== "string" || id === "") {
-      return false;
-    }
-    if (typeof name !== "string" || name.trim() === "") {
-      return false;
-    }
-    if (layout !== null && !isLayoutNode(layout)) {
-      return false;
-    }
-    ids.push(id);
-  }
-  return ids.includes(activeId);
-}
-
-// A pre-workspace homepage blob was a bare `TilingLayoutNode` (kind split/leaf/
-// group). Those reset to the seed set — we do not guess how to split one tree
-// into the Home / Workspaces / Changelog set.
-function isLegacyLayoutBlob(value: JsonValue): boolean {
-  if (!isJsonRecord(value)) {
-    return false;
-  }
-  if (value.workspaces != null) {
-    return false;
-  }
-  return isLayoutNode(value);
-}
-
-export function parseHomeWorkspaceSetBlob(raw: string): TilingWorkspaceSet | null {
-  const parsed: JsonValue | null = parseJsonValue(raw);
-  if (parsed == null) {
-    return null;
-  }
-  if (isLegacyLayoutBlob(parsed)) {
-    return null;
-  }
-  if (!isJsonRecord(parsed)) {
-    return null;
-  }
-  const version: JsonValue = parsed.version;
-  const set: JsonValue = parsed.set;
-  if (version !== HOME_WORKSPACE_STORAGE_VERSION) {
-    return null;
-  }
-  if (!isWorkspaceSet(set)) {
-    return null;
-  }
-  return set;
-}
-
-export function readHomeWorkspaceSet(): TilingWorkspaceSet | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-  try {
-    const raw: string | null = window.localStorage.getItem(
-      HOME_WORKSPACE_STORAGE_KEY,
-    );
-    if (raw == null) {
-      return null;
-    }
-    return parseHomeWorkspaceSetBlob(raw);
-  } catch {
-    return null;
-  }
-}
-
-export function writeHomeWorkspaceSet(set: TilingWorkspaceSet): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-  const envelope: HomeWorkspaceStorageEnvelope = {
+/**
+ * How the home page saves its set. A tile the visitor closed stays closed
+ * (`orphanTiles: "ignore"`); a saved seat of a tile the page no longer has is
+ * removed.
+ */
+export function createHomeWorkspaceStore(
+  tileIds: ReadonlyArray<string>,
+  config: TilingLayoutConfig,
+  storage?: TilingLayoutStorage,
+): PersistedTilingWorkspaceSet {
+  return createPersistedTilingWorkspaceSet({
+    storageKey: HOME_WORKSPACE_STORAGE_KEY,
     version: HOME_WORKSPACE_STORAGE_VERSION,
-    set,
-  };
-  try {
-    window.localStorage.setItem(
-      HOME_WORKSPACE_STORAGE_KEY,
-      JSON.stringify(envelope),
-    );
-  } catch {
-    // Quota / private-mode: keep the in-memory set; next visit reseeds.
-  }
-}
-
-export function clearHomeWorkspaceSet(): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-  try {
-    window.localStorage.removeItem(HOME_WORKSPACE_STORAGE_KEY);
-  } catch {
-    // Private-mode / blocked storage: in-memory reset still stands.
-  }
-}
-
-export function mintHomeWorkspaceId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `ws-${crypto.randomUUID()}`;
-  }
-  return `ws-${Date.now().toString(36)}`;
+    defaults: HOME_WORKSPACE_SEED,
+    expectedTileIds: tileIds,
+    orphanTiles: "ignore",
+    geometry: { config, resolveContainerSize: (): TilingLayoutContainerSize => HOME_LAYOUT_FIT_SIZE },
+    storage,
+  });
 }
 
 export function nextHomeWorkspaceName(

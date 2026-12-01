@@ -1,8 +1,14 @@
-import type { TilingCommand, TilingWorkspaceSet } from "@n-uf/hypr-tiling";
-import {
-  HOME_HERO_GROUP_ID,
-  HOME_WORKSPACE_STORAGE_VERSION,
-} from "./home-workspaces";
+import type {
+  PersistedTilingWorkspaceSetLoad,
+  PersistedTilingWorkspaceSetStatus,
+  TilingCommand,
+  TilingLayoutNode,
+  TilingWorkspace,
+  TilingWorkspaceSet,
+  TilingWorkspaceSetRepairDetail,
+  TilingWorkspaceSetRepairReason,
+} from "@n-uf/hypr-tiling";
+import { HOME_HERO_GROUP_ID, HOME_LAYOUT_FIT_SIZE } from "./home-workspaces";
 
 // Scripted Home demos. The runner only calls the injected host, so a test
 // can record commands without a DOM. The React tile owns timing, abort, and
@@ -57,99 +63,88 @@ export interface HomeScenarioRunOptions {
   readonly onFinal: (line: string) => void;
 }
 
-type MutableJson =
-  | string
-  | number
-  | boolean
-  | null
-  | MutableRecord
-  | MutableJson[];
+/** The workspace id the broken set makes active: no workspace has it. */
+export const BROKEN_ACTIVE_WORKSPACE_ID: string = "ws-gone";
 
-interface MutableRecord {
-  kind?: string;
-  id?: string;
-  tileId?: string;
-  ratio?: number;
-  first?: MutableJson;
-  second?: MutableJson;
-  members?: MutableJson[];
-  workspaces?: MutableJson[];
-  activeId?: string;
-  layout?: MutableJson;
-  name?: string;
-  [key: string]: MutableJson | undefined;
+function breakTree(node: TilingLayoutNode): TilingLayoutNode {
+  if (node.kind === "leaf") {
+    return node;
+  }
+  if (node.kind === "group") {
+    if (node.id !== HOME_HERO_GROUP_ID) {
+      return node;
+    }
+    return {
+      ...node,
+      members: [...node.members, { kind: "leaf", id: "missing-seat", tileId: "missing-tile" }],
+    };
+  }
+  return {
+    ...node,
+    ratio: node.id === "home-root" ? 0.01 : node.ratio,
+    first: breakTree(node.first),
+    second: breakTree(node.second),
+  };
 }
 
-function isRecord(value: MutableJson | undefined): value is MutableRecord {
-  return value != null && typeof value === "object" && !Array.isArray(value);
-}
-
-function walkLayout(
-  node: MutableJson | undefined,
-  visit: (record: MutableRecord) => void,
-): void {
-  if (!isRecord(node)) {
-    return;
-  }
-  visit(node);
-  walkLayout(node.first, visit);
-  walkLayout(node.second, visit);
-  const members: MutableJson | undefined = node.members;
-  if (!Array.isArray(members)) {
-    return;
-  }
-  for (const member of members) {
-    walkLayout(member, visit);
-  }
-}
-
-function cloneSet(set: TilingWorkspaceSet): MutableRecord {
-  const cloned: MutableJson = JSON.parse(JSON.stringify(set)) as MutableJson;
-  if (!isRecord(cloned)) {
-    throw new Error("home scenario: workspace set clone was not an object");
-  }
-  return cloned;
-}
-
-// Three defects: a ratio outside (0, 1), a split child removed, and a group
-// member whose tile id is not in the tile pool. The parser still accepts the
-// blob; `healHomeWorkspaceSet` is what reports and repairs it.
+// Three defects the library repairs on load: Home's root split collapsed to
+// 1%, a hero tab whose tile the page doesn't have, and an active workspace id
+// that names no workspace.
 export function corruptHomeWorkspaceSet(
   set: TilingWorkspaceSet,
 ): TilingWorkspaceSet {
-  const cloned: MutableRecord = cloneSet(set);
-  const workspaces: MutableJson | undefined = cloned.workspaces;
-  if (!Array.isArray(workspaces)) {
-    return set;
-  }
-  for (const workspace of workspaces) {
-    if (!isRecord(workspace)) {
-      continue;
-    }
-    walkLayout(workspace.layout, (node: MutableRecord): void => {
-      if (node.id === "home-root") {
-        node.ratio = 1.5;
-      }
-      if (node.id === "home-intro-stack") {
-        delete node.second;
-      }
-      if (node.id === HOME_HERO_GROUP_ID && Array.isArray(node.members)) {
-        node.members.push({
-          kind: "leaf",
-          id: "missing-seat",
-          tileId: "missing-tile",
-        });
-      }
-    });
-  }
-  return cloned as TilingWorkspaceSet;
+  return {
+    activeId: BROKEN_ACTIVE_WORKSPACE_ID,
+    workspaces: set.workspaces.map(
+      (workspace: TilingWorkspace): TilingWorkspace =>
+        workspace.layout == null ? workspace : { ...workspace, layout: breakTree(workspace.layout) },
+    ),
+  };
 }
 
-export function homeWorkspaceEnvelope(set: TilingWorkspaceSet): string {
-  return JSON.stringify({
-    version: HOME_WORKSPACE_STORAGE_VERSION,
-    set,
-  });
+const LOAD_STATUS_LINES: Readonly<Record<PersistedTilingWorkspaceSetStatus, string>> = {
+  absent: "Nothing is saved yet: the page shows its seed.",
+  unreadable: "The saved layout could not be read: the page shows its seed.",
+  outdated: "The saved layout is from an older version of this page: the page shows its seed.",
+  sound: "The saved layout needed no repair.",
+  repaired: "The saved layout was repaired:",
+};
+
+const REPAIR_LINES: Readonly<
+  Record<TilingWorkspaceSetRepairReason, (detail: TilingWorkspaceSetRepairDetail, name: string) => string>
+> = {
+  "workspace-created": (_detail, name) => `The set had no workspace; ${name} was added.`,
+  "workspace-dropped": () => "A workspace with a missing or repeated id was removed; its panes moved to the first workspace.",
+  "workspace-renamed": (_detail, name) => `${name}: the saved name was not valid and was replaced.`,
+  "tree-rebuilt": (_detail, name) => `${name}: the layout was not valid and was rebuilt from its panes.`,
+  "leaf-rebound": (detail, name) => `${name}: pane "${detail.leafId ?? ""}" now uses the id tile "${detail.tileId ?? ""}" has elsewhere.`,
+  "leaf-removed": (detail, name) => `${name}: a second pane for tile "${detail.tileId ?? ""}" was removed.`,
+  "unknown-tile-pruned": (detail, name) => `${name}: tile "${detail.tileId ?? ""}" is not one of this page's tiles; its pane was removed.`,
+  "orphan-seated": (detail, name) => `${name}: tile "${detail.tileId ?? ""}" was shown again.`,
+  "geometry-repaired": (_detail, name) =>
+    `${name}: split sizes were fitted to the default ${HOME_LAYOUT_FIT_SIZE.containerWidthPx} × ${HOME_LAYOUT_FIT_SIZE.containerHeightPx} size.`,
+  "active-reset": (_detail, name) => `The active workspace no longer existed; ${name} is active.`,
+};
+
+/**
+ * The page's sentences for what the library's load found: one line for the
+ * status, then one per repair. Workspace names come from the loaded set, else
+ * from `current`, else the id.
+ */
+export function describeHomeWorkspaceLoad(
+  loaded: PersistedTilingWorkspaceSetLoad,
+  current: TilingWorkspaceSet,
+): ReadonlyArray<string> {
+  const nameOf = (workspaceId: string): string =>
+    loaded.set.workspaces.find((workspace: TilingWorkspace): boolean => workspace.id === workspaceId)?.name ??
+    current.workspaces.find((workspace: TilingWorkspace): boolean => workspace.id === workspaceId)?.name ??
+    workspaceId;
+  return [
+    LOAD_STATUS_LINES[loaded.status],
+    ...loaded.details.map((detail: TilingWorkspaceSetRepairDetail): string =>
+      REPAIR_LINES[detail.reason](detail, nameOf(detail.workspaceId)),
+    ),
+  ];
 }
 
 export function readHomeLayoutSnapshot(): string | null {

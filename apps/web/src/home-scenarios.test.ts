@@ -2,21 +2,18 @@ import { describe, expect, it } from "@jest/globals";
 import type {
   TilingCommand,
   TilingLayoutNode,
+  TilingLayoutStorage,
   TilingLeafNode,
   TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
-import { isStructurallyValidLayout } from "@n-uf/hypr-tiling/engine";
+import { assertLayoutIntegrity, isStructurallyValidLayout } from "@n-uf/hypr-tiling/engine";
 import {
-  healHomeWorkspaceSet,
-  type HomeLayoutHealOptions,
-  type HomeWorkspaceHealResult,
-} from "./home-layout-heal";
-import {
+  BROKEN_ACTIVE_WORKSPACE_ID,
   corruptHomeWorkspaceSet,
+  describeHomeWorkspaceLoad,
   HOME_SCENARIOS,
   homeScenariosFor,
   homeScenarioById,
-  homeWorkspaceEnvelope,
   runHomeScenario,
   scenarioRunDisabled,
   type HomeScenario,
@@ -24,31 +21,38 @@ import {
   type ScenarioHost,
 } from "./home-scenarios";
 import {
+  createHomeWorkspaceStore,
+  HOME_LAYOUT_FIT_SIZE,
   HOME_WORKSPACE_SEED,
-  parseHomeWorkspaceSetBlob,
 } from "./home-workspaces";
 
-const HEAL_OPTIONS: HomeLayoutHealOptions = {
-  knownTileIds: [
-    "intro",
-    "discoverability",
-    "features",
-    "install",
-    "usecases",
-    "proof",
-    "scenarios",
-    "workspaces",
-    "set-inspector",
-    "swipe-meter",
-    "release-timeline",
-    "latest-release",
-    "breaking-changes",
-    "version-install",
-  ],
-  config: { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8 },
-  containerWidthPx: 1440,
-  containerHeightPx: 900,
-};
+const HOME_TILE_IDS: ReadonlyArray<string> = [
+  "intro",
+  "discoverability",
+  "features",
+  "install",
+  "usecases",
+  "proof",
+  "scenarios",
+  "workspaces",
+  "set-inspector",
+  "swipe-meter",
+  "release-timeline",
+  "latest-release",
+  "breaking-changes",
+  "version-install",
+];
+
+const HOME_CONFIG = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8 };
+
+function memoryStorage(): TilingLayoutStorage {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string): string | null => map.get(key) ?? null,
+    setItem: (key: string, value: string): void => void map.set(key, value),
+    removeItem: (key: string): void => void map.delete(key),
+  };
+}
 
 function leafTileIds(node: TilingLayoutNode | null): Array<string> {
   if (node == null) {
@@ -84,7 +88,7 @@ function recordingHost(
     },
     loadAndHeal: (): ReadonlyArray<string> => {
       calls.push("heal");
-      return ["repairWorkspaceSet: tree-rebuilt"];
+      return ["The saved layout was repaired:"];
     },
   };
 }
@@ -118,7 +122,7 @@ describe("home scenarios", () => {
     expect(corruptLines[0]).toBe("1/3 snapshot persisted layout");
     expect(corruptLines[1]).toBe("2/3 write broken layout");
     expect(corruptLines[2]).toBe("3/3 load and heal");
-    expect(corruptLines).toContain("repairWorkspaceSet: tree-rebuilt");
+    expect(corruptLines).toContain("The saved layout was repaired:");
     expect(corruptLines[corruptLines.length - 1]).toBe(
       "Healed layout applied. Restore puts the snapshot back.",
     );
@@ -204,38 +208,38 @@ describe("home scenarios", () => {
     expect(scenarioRunDisabled("split-group", false, true)).toBe(true);
   });
 
-  it("leaves a sound set untouched and reports repairs for a broken blob", () => {
-    const sound: HomeWorkspaceHealResult = healHomeWorkspaceSet(
-      HOME_WORKSPACE_SEED,
-      HEAL_OPTIONS,
-    );
-    expect(sound.lines).toEqual([]);
-    expect(sound.set).toBe(HOME_WORKSPACE_SEED);
-
+  it("corrupt and heal: the library repairs the three defects, and the page says so in its own sentences", () => {
+    const storage: TilingLayoutStorage = memoryStorage();
+    const store = createHomeWorkspaceStore(HOME_TILE_IDS, HOME_CONFIG, storage);
     const broken: TilingWorkspaceSet = corruptHomeWorkspaceSet(HOME_WORKSPACE_SEED);
-    const parsed: TilingWorkspaceSet | null = parseHomeWorkspaceSetBlob(
-      homeWorkspaceEnvelope(broken),
-    );
-    expect(parsed).not.toBeNull();
-    if (parsed == null) {
-      return;
-    }
-    const healed: HomeWorkspaceHealResult = healHomeWorkspaceSet(
-      parsed,
-      HEAL_OPTIONS,
-    );
-    expect(healed.lines.some((line: string): boolean => line.includes("ratio"))).toBe(
-      true,
-    );
-    expect(
-      healed.lines.some((line: string): boolean => line.includes("missing its second child")),
-    ).toBe(true);
-    expect(healed.lines.some((line: string): boolean => line.includes("missing-tile"))).toBe(
-      true,
-    );
-    expect(healed.lines).toContain("repairWorkspaceSet: tree-rebuilt");
-    const home: TilingLayoutNode | null = healed.set.workspaces[0]?.layout ?? null;
+    expect(broken.activeId).toBe(BROKEN_ACTIVE_WORKSPACE_ID);
+    store.commit(broken);
+    const loaded = store.load();
+    expect(loaded.status).toBe("repaired");
+    expect(loaded.reasons).toEqual(["unknown-tile-pruned", "geometry-repaired", "active-reset"]);
+    expect(describeHomeWorkspaceLoad(loaded, broken)).toEqual([
+      "The saved layout was repaired:",
+      'Home: tile "missing-tile" is not one of this page\'s tiles; its pane was removed.',
+      `Home: split sizes were fitted to the default ${HOME_LAYOUT_FIT_SIZE.containerWidthPx} × ${HOME_LAYOUT_FIT_SIZE.containerHeightPx} size.`,
+      "The active workspace no longer existed; Home is active.",
+    ]);
+    const home: TilingLayoutNode | null = loaded.set.workspaces[0]?.layout ?? null;
     expect(home == null ? false : isStructurallyValidLayout(home)).toBe(true);
     expect(leafTileIds(home)).not.toContain("missing-tile");
+    expect(leafTileIds(home).sort()).toEqual(leafTileIds(HOME_WORKSPACE_SEED.workspaces[0].layout).sort());
+    expect(assertLayoutIntegrity(home as TilingLayoutNode, { config: HOME_CONFIG, ...HOME_LAYOUT_FIT_SIZE }).ok).toBe(true);
+    // The other workspaces come back as saved.
+    expect(loaded.set.workspaces.slice(1)).toEqual(HOME_WORKSPACE_SEED.workspaces.slice(1));
+  });
+
+  it("says what a load without repairs found", () => {
+    const seed: TilingWorkspaceSet = HOME_WORKSPACE_SEED;
+    const none = { set: seed, reasons: [], details: [] } as const;
+    expect(describeHomeWorkspaceLoad({ ...none, status: "absent" }, seed)).toEqual([
+      "Nothing is saved yet: the page shows its seed.",
+    ]);
+    expect(describeHomeWorkspaceLoad({ ...none, status: "outdated" }, seed)).toEqual([
+      "The saved layout is from an older version of this page: the page shows its seed.",
+    ]);
   });
 });
