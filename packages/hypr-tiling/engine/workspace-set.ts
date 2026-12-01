@@ -22,11 +22,7 @@ import {
   setActiveGroupMember,
   type ExtractedLeafResult,
 } from "./state";
-import {
-  assertLayoutIntegrity,
-  repairLayout,
-  type LayoutTileIntegrityReport,
-} from "./layout-normalize";
+import { fitSavedLayout } from "./layout-normalize";
 import type { TilingLayoutContainerSize } from "./persisted-layout";
 import { readStoredLayoutNode } from "./persisted-shared";
 import type {
@@ -1136,15 +1132,15 @@ export interface RepairWorkspaceSetOptions extends WorkspaceSetIntegrityOptions 
    */
   readonly mintLeafId?: (tileId: string) => string;
   /**
-   * Also fit every tree's sizes to this container. For each workspace with a
-   * tree, in order: when `assertLayoutIntegrity(tree, { config, size })` is not
-   * `ok` (a collapsed ratio, fill slack, a zero-area or overlapping pane), the
-   * tree is replaced by `repairLayout(tree, { config, size, fallbackLayout: tree })`
-   * when that result differs and passes the same check. A tree the repair can
-   * only improve, not fix (most often in a container smaller than the tree
-   * needs), stays as saved, and nothing is reported for it. Neither call gets
-   * `expectedTileIds`, so the tiles a tree shows never change. Skipped when
-   * either side is 1 px or less. Omit it to repair structure and tiles only.
+   * Also fit every tree's sizes to this container, by the rule every saved-layout
+   * loader shares (`createPersistedTilingLayout` too): for each workspace with a
+   * tree, in order, the tree is replaced by `repairLayout(tree, { config, size,
+   * fallbackLayout: tree })` only when that result differs and
+   * `assertLayoutIntegrity(result, { config, size })` calls it `ok`. A tree that
+   * doesn't fit the container stays as saved, and nothing is reported for it.
+   * Neither call gets `expectedTileIds`, so the tiles a tree shows never change.
+   * Skipped when either side is 1 px or less. Omit it to repair structure and
+   * tiles only.
    */
   readonly geometry?: TilingWorkspaceSetGeometry;
 }
@@ -1490,15 +1486,10 @@ export function repairWorkspaceSet(
       if (tree == null) {
         continue;
       }
-      const report: LayoutTileIntegrityReport = assertLayoutIntegrity(tree, size);
-      if (report.ok) {
-        continue;
-      }
-      const fitted: TilingLayoutNode = repairLayout(tree, { ...size, fallbackLayout: tree });
-      // Replace only with a tree that passes the check: one the repair can
-      // only improve, not fix, stays as saved (so a second repair finds the
-      // same trees and changes nothing).
-      if (layoutsEqual(fitted, tree) || !assertLayoutIntegrity(fitted, size).ok) {
+      // The loader rule every saved-layout helper shares: replaced only by a tree that is `ok` at this size; one that
+      // doesn't fit stays as saved (so a second repair finds the same trees and changes nothing).
+      const fitted: TilingLayoutNode = fitSavedLayout(tree, size);
+      if (fitted === tree || layoutsEqual(fitted, tree)) {
         continue;
       }
       working = replaceLayoutAt(working, workspace.id, fitted);

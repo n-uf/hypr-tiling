@@ -1,6 +1,6 @@
 import {
   assertLayoutIntegrity,
-  repairLayout,
+  fitSavedLayout,
   type LayoutTileIntegrityReport,
 } from "./layout-normalize";
 import {
@@ -138,15 +138,12 @@ export function createPersistedTilingLayout(
   const readContainerSize: () => TilingLayoutContainerSize =
     resolveContainerSize ?? resolveDefaultContainerSize;
 
+  // The loader rule every saved-layout helper shares (`fitSavedLayout`): tiles and structure at any size; the size
+  // fitting only when its result is sound at this size, else the tree as saved (the window is the size of the
+  // moment).
   function heal(node: TilingLayoutNode): TilingLayoutNode {
     const { containerWidthPx, containerHeightPx } = readContainerSize();
-    return repairLayout(node, {
-      containerWidthPx,
-      containerHeightPx,
-      config,
-      expectedTileIds,
-      fallbackLayout,
-    });
+    return fitSavedLayout(node, { config, containerWidthPx, containerHeightPx }, { expectedTileIds, fallbackLayout });
   }
 
   function reset(): TilingLayoutNode {
