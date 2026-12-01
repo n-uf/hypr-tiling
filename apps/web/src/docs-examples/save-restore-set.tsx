@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import {
+  DEFAULT_TILING_LAYOUT_CONFIG,
   TilingRenderer,
   createPersistedTilingWorkspaceSet,
   useTilingWorkspaceSetController,
@@ -68,6 +69,7 @@ export function SaveRestoreSetExample(): ReactElement {
       workspaces={controller.set}
       onWorkspacesChange={controller.onWorkspacesChange}
       tiles={tiles}
+      config={DEFAULT_TILING_LAYOUT_CONFIG}
       renderTile={({ tile }: TilingRenderTileProps): ReactNode => (
         <div style={{ padding: 12, fontSize: 13 }}>{tile.title}</div>
       )}
