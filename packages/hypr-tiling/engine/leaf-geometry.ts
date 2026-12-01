@@ -17,6 +17,7 @@ import {
   resolveAlongAxisFloor,
   splitAxisDimension,
 } from "./pane-sizing";
+import { resizeRules, sideFloor, type SplitFitRules } from "./split-fit";
 import type {
   TilingGroupNode,
   TilingLayoutConfig,
@@ -208,8 +209,38 @@ export function sizingSplitOptions<K>(
     const along: TilingSplitAxis = engineAxis(axis);
     return isStaticOnCrossAxis(node, along) ? (pinPx(node, crossAxisDimension(along)) ?? undefined) : undefined;
   };
-  const floor = (child: Split<K>, axis: "x" | "y", split: Split<K>): MinLength => {
-    const resolved = resolveAlongAxisFloor(nodeOf(child) ?? NEW_SPLIT, engineAxis(axis), splitNodeOf(split)?.minPaneSizePx, config);
+  // The need of a side reads the tree placement lays out: a split's own fields (floor, gap) from its node, its
+  // children always from placement's tree, so a split a drop made, or one whose subtree a drop changed, is measured
+  // by what it holds now (the drag preview and the committed tree get the same need).
+  const views: WeakMap<Split<K>, TilingLayoutNode> = new WeakMap<Split<K>, TilingLayoutNode>();
+  const viewOf = (mapped: Split<K>): TilingLayoutNode => {
+    const cached: TilingLayoutNode | undefined = views.get(mapped);
+    if (cached != null) return cached;
+    let view: TilingLayoutNode;
+    if ("pane" in mapped) {
+      view = nodeOf(mapped) ?? NEW_SPLIT.first;
+    } else {
+      const known: TilingLayoutNode | undefined = nodeOf(mapped) ?? splitNodeOf(mapped);
+      const base: TilingSplitNode = known?.kind === "split" ? known : NEW_SPLIT;
+      // Placement may leave a split's axis or ratio to itself (no side given); hypr-tiling's splits always carry both.
+      view = {
+        ...base,
+        axis: mapped.axis != null ? engineAxis(mapped.axis) : base.axis,
+        ratio: mapped.ratio ?? base.ratio,
+        first: viewOf(mapped.a),
+        second: viewOf(mapped.b),
+      };
+    }
+    views.set(mapped, view);
+    return view;
+  };
+  const rules: SplitFitRules = resizeRules(config);
+  const floor = (child: Split<K>, _axis: "x" | "y", split: Split<K>): MinLength => {
+    const splitView: TilingLayoutNode = viewOf(split);
+    const resolved =
+      splitView.kind === "split"
+        ? sideFloor(viewOf(child), splitView, config, rules)
+        : resolveAlongAxisFloor(viewOf(child), engineAxis(_axis), undefined, config);
     return { min: resolved.floorPx, net: !resolved.isChromeFloor };
   };
   return { gap: config.gapPx, handle: config.handleSizePx, fixed, fixedAcross, floor };
