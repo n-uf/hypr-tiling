@@ -13,7 +13,7 @@
 import { FOLD_FLIP_CLONE_ATTR, WORKSPACE_TRANSITION_LAYER_ATTR } from "./dom-view-capture";
 
 /** Where a match is a picture or a parked pane, not the drawn one. */
-const NOT_A_PANE_ROOT: string = `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}], [data-hpt-pane-pool]`;
+const NOT_A_PANE_ROOT: string = `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}], [data-hpt-pane-pool], [data-hpt-undrawn]`;
 
 /**
  * `id` as a CSS string (the body of `"…"`). `CSS.escape` where the environment has it (jsdom does not), else a local

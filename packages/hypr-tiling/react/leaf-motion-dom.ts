@@ -365,7 +365,9 @@ export function clearLeafMotion(wrapper: HTMLElement): void {
 
 /** The tab strip of the group whose active pane is `wrapper`, or `null`. */
 function groupStripOf(wrapper: HTMLElement): HTMLElement | null {
-  const box: HTMLElement | null = wrapper.parentElement;
+  // A stable renderer wraps each member in its own place (`display: contents`).
+  const parent: HTMLElement | null = wrapper.parentElement;
+  const box: HTMLElement | null = parent?.hasAttribute("data-hpt-group-member") === true ? parent.parentElement : parent;
   if (box == null || !box.hasAttribute("data-hpt-group-content-box")) {
     return null;
   }

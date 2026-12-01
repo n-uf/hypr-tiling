@@ -84,8 +84,13 @@ function renderPane(args: TilingRenderTileProps): React.ReactElement {
   );
 }
 
+/** What is shown: a stable renderer keeps the panes it doesn't show mounted, under `[data-hpt-undrawn]`. */
+function isShown(element: Element): boolean {
+  return element.closest("[data-hpt-undrawn]") == null;
+}
+
 function query(container: HTMLElement, selector: string): HTMLElement | null {
-  return container.querySelector(selector);
+  return Array.from(container.querySelectorAll<HTMLElement>(selector)).find(isShown) ?? null;
 }
 
 function requireEl(container: HTMLElement, selector: string): HTMLElement {
@@ -97,9 +102,9 @@ function requireEl(container: HTMLElement, selector: string): HTMLElement {
 }
 
 function paneIds(container: HTMLElement): ReadonlyArray<string> {
-  return Array.from(container.querySelectorAll<HTMLElement>("[data-testid^='pane-']")).map(
-    (element: HTMLElement): string => element.getAttribute("data-testid") ?? "",
-  );
+  return Array.from(container.querySelectorAll<HTMLElement>("[data-testid^='pane-']"))
+    .filter(isShown)
+    .map((element: HTMLElement): string => element.getAttribute("data-testid") ?? "");
 }
 
 interface HarnessProps {

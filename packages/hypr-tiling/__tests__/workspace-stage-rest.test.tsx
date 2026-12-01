@@ -12,6 +12,7 @@ import { cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import type { TilingLayoutNode, TilingLeafNode, TilingRenderTileProps, TilingSplitNode, TilingTile } from "../engine/types";
+import { withoutLayoutWrappers } from "./helpers/layout-wrappers";
 
 beforeAll((): void => {
   const scope = globalThis as unknown as { ResizeObserver?: unknown };
@@ -66,7 +67,8 @@ function markup(transition: "slide" | "fade", cues: Record<string, string> | und
   );
   // The fixture's panes carry their root attribute; the recording predates it, and it is the fixture's own markup,
   // not the renderer's, so only that one attribute on the fixture's article is left out of the comparison.
-  const html: string = container.innerHTML.replace(/(<article data-tile-id="[^"]*") data-leaf-id="[^"]*"/g, "$1");
+  // The recording also predates the tree's `display: contents` wrapper (see the helper).
+  const html: string = withoutLayoutWrappers(container).innerHTML.replace(/(<article data-tile-id="[^"]*") data-leaf-id="[^"]*"/g, "$1");
   cleanup();
   return html;
 }
