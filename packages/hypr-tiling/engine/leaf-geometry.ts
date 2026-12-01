@@ -14,7 +14,6 @@ import {
   crossAxisDimension,
   isStaticAlongSplitAxis,
   isStaticOnCrossAxis,
-  resolveAlongAxisFloor,
   splitAxisDimension,
 } from "./pane-sizing";
 import { resizeRules, sideFloor, type SplitFitRules } from "./split-fit";
@@ -52,8 +51,10 @@ import type {
  *   keep their pin (the collapse void).
  * - `fixedAcross`: a child static on the CROSS axis takes its pin across, from
  *   the start (the renderer's `align-self: flex-start`).
- * - `floor`: each side's along-axis floor by hypr-tiling's own precedence
- *   (`resolveAlongAxisFloor`); a "chrome" floor takes the 5–95% net off.
+ * - `floor`: each side's need along the split, from the split model
+ *   (`split-fit.ts`: a pane's floor by `resolveAlongAxisFloor`'s precedence, a
+ *   nested split's panes' floors and gutters); a "chrome" floor or a nested
+ *   split's need takes the 5–95% net off.
  *
  * Callbacks answer by pane key and split id, never by object identity: a drop
  * judged by placement copies nodes and makes splits with no id (a new split has
@@ -235,12 +236,9 @@ export function sizingSplitOptions<K>(
     return view;
   };
   const rules: SplitFitRules = resizeRules(config);
+  // Placement asks the floor of a child of `split`, which is always a split, so its view is a split node.
   const floor = (child: Split<K>, _axis: "x" | "y", split: Split<K>): MinLength => {
-    const splitView: TilingLayoutNode = viewOf(split);
-    const resolved =
-      splitView.kind === "split"
-        ? sideFloor(viewOf(child), splitView, config, rules)
-        : resolveAlongAxisFloor(viewOf(child), engineAxis(_axis), undefined, config);
+    const resolved = sideFloor(viewOf(child), viewOf(split) as TilingSplitNode, config, rules);
     return { min: resolved.floorPx, net: !resolved.isChromeFloor };
   };
   return { gap: config.gapPx, handle: config.handleSizePx, fixed, fixedAcross, floor };
