@@ -1,7 +1,16 @@
 import { pushFocusHistory, type FocusHistory } from "./focus-history";
 import { collectMasterSlots, resolveLayoutGeometry, type TilingLayoutGeometry, type TilingRect, type TilingSplitGeometry } from "./leaf-geometry";
 import { isStaticAlongSplitAxis, splitAxisDimension } from "./pane-sizing";
-import { foldPaneFloorPx, splitGutterPx } from "./split-fit";
+import {
+  foldStepMemoFor,
+  foldStepRules,
+  splitGutterPx,
+  subtreeFoldSteps,
+  type FoldRailEdge,
+  type FoldStep,
+  type FoldStepMemo,
+  type FoldStepRules,
+} from "./split-fit";
 import {
   TILING_DEFAULT_FOLD_SPINE_PX,
   type TilingDimension,
@@ -16,21 +25,20 @@ import {
 } from "./types";
 
 /**
- * The fold plan: "the tree folds where it doesn't fit".
+ * The fold plan: the layout keeps open the most panes it can guarantee, whichever pane is focused.
  *
- * The layout is laid out from the root with the renderer's own geometry
- * (`resolveLayoutGeometry`). At each split, top-down, if both children get
- * their floor along the split's axis ({@link TilingFoldConfig.minPanePx} and
- * its precedence) the split stays a real split, laid out exactly as with
- * folding off. If not, it folds: the side holding focus stays open in the
- * split's box less a spine and a gap, and the other side becomes a spine on
- * the edge where it sits (left or right of a side-by-side split, top or
- * bottom of a stacked one). The open side is then laid out afresh in its box
- * and its own splits are judged the same way.
+ * The layout is laid out from the root with the renderer's own geometry (`resolveLayoutGeometry`). At each split,
+ * top-down, the plan weighs the ways to draw it: kept, with each side laid out as its steps allow (the need with
+ * folding in it, {@link subtreeFoldSteps}), or folded. It takes the way that keeps the most panes open on their fold
+ * floors whichever side of every fold is shown, and on a tie it stays open. Kept, its boundary moves from where it is
+ * drawn just far enough; folded, the side holding focus stays open in the split's box less a spine and a gap, and the
+ * other side becomes a spine on the edge where it sits (left or right of a side-by-side split, top or bottom of a
+ * stacked one). Each side is then laid out afresh in its box and its own splits are judged the same way.
  *
- * Pure and derived: the plan reads the layout, the container, the config and
- * focus, and never changes the layout. A stored layout is the same on every
- * screen.
+ * What folds depends on the layout, the container and the config only; focus chooses which side of a fold shows. So
+ * a flip (a tap on a spine, a swipe) changes the plan only inside the split it turns. Pure and derived: the plan never
+ * changes the layout, and a stored layout is the same on every screen. The container must be sized by the host, not by
+ * the layout's content.
  */
 
 /** Which child of a split. */
@@ -145,38 +153,87 @@ const positivePx = (px: number | undefined): number | undefined =>
 const FLOOR_EPSILON_PX: number = 1e-6;
 
 /**
- * What `split`, laid out in `rect`, does under the fold floors, in the geometry's own terms (the boundary is the
- * middle of the gutter, at `ratio` of the extent: the first child gets `ratio × extent − gutter / 2`). Each side's
- * floor is the fold floor chain shared with the split model (`foldPaneFloorPx`), read for the direct child as one
- * pane: a nested split is judged afresh in its own box, so it folds there when its own sides don't fit.
- * - `"fold"` when the two floors and the gutter don't fit the extent;
- * - else, when the stored ratio leaves a child with a floor under it, the ratio that puts that child exactly on its
- *   floor (a split with a child static along it keeps its pins, and a ratio that isn't a finite number is left to
- *   the geometry);
- * - else `null`: laid out as stored.
+ * What a split is judged on: its box, the ratio the geometry draws it at, the rail edges its box sits against, and
+ * the fold rules with their memo. Never the focus: what folds depends on the layout and the box only.
  */
-function judgeSplit(split: TilingSplitNode, rect: TilingRect, config: TilingLayoutConfig, fold: TilingFoldConfig): "fold" | number | null {
+export interface FoldJudgeInput {
+  readonly split: TilingSplitNode;
+  readonly rect: TilingRect;
+  /** The ratio in effect where the split is drawn (the geometry's), the start of any boundary move */
+  readonly drawnRatio: number;
+  readonly rails: ReadonlySet<FoldRailEdge>;
+  readonly config: TilingLayoutConfig;
+  readonly fold: TilingFoldConfig;
+  readonly rules: FoldStepRules;
+  readonly memo: FoldStepMemo;
+}
+
+/**
+ * What a split does in its box: `"fold"`; a ratio to draw it at, its boundary moved; or `null`, drawn as it is.
+ * @internal The plan takes {@link judgeSplitByCount}; the parameter exists for the property suite's other rules.
+ */
+export type FoldJudge = (input: FoldJudgeInput) => "fold" | number | null;
+
+/**
+ * The ratio that moves the boundary of `split`, drawn at `drawnRatio` in `extentPx`, just far enough that its sides get
+ * `firstPx` and `secondPx`, in the geometry's own terms (the boundary is the middle of the gutter: the first side gets
+ * `ratio × extent − gutter / 2`); `null` where it is there already. A split with a side static along it keeps its pins
+ * and moves nothing, and so does a ratio that isn't a finite number.
+ */
+export function refitFoldRatio(split: TilingSplitNode, extentPx: number, gutterPx: number, drawnRatio: number, firstPx: number, secondPx: number): number | null {
+  if (!Number.isFinite(drawnRatio) || extentPx <= 0 || isStaticAlongSplitAxis(split.first, split.axis) || isStaticAlongSplitAxis(split.second, split.axis)) {
+    return null;
+  }
+  const ratio: number = Math.min(1, Math.max(0, drawnRatio));
+  const halfGutterPx: number = gutterPx / 2;
+  if (firstPx > 0 && ratio * extentPx - halfGutterPx < firstPx - FLOOR_EPSILON_PX) {
+    return (firstPx + halfGutterPx) / extentPx;
+  }
+  if (secondPx > 0 && (1 - ratio) * extentPx - halfGutterPx < secondPx - FLOOR_EPSILON_PX) {
+    return 1 - (secondPx + halfGutterPx) / extentPx;
+  }
+  return null;
+}
+
+/**
+ * The fold plan's rule: of the ways to draw the split, kept or folded, take the one that keeps the most panes open
+ * on their fold floors whichever pane is focused; on a tie, stay open.
+ * - Kept: each pair of its sides' steps ({@link subtreeFoldSteps}) that fits its extent less its gutter; the pair
+ *   with the most panes, and of those the one whose range holds the drawn boundary nearest.
+ * - Folded: its own folded steps that fit its extent.
+ * - It folds only when folding keeps strictly more panes than the best kept pair, or no pair fits. Kept, its
+ *   boundary moves from where it is drawn just far enough for that pair ({@link refitFoldRatio}).
+ */
+export function judgeSplitByCount(input: FoldJudgeInput): "fold" | number | null {
+  const { split, rect, drawnRatio, rails, config, rules, memo } = input;
   const extentPx: number = Math.max(0, split.axis === "horizontal" ? rect.width : rect.height);
   const gutterPx: number = splitGutterPx(split, config);
   const dimension: TilingDimension = splitAxisDimension(split.axis);
-  const firstFloorPx: number = foldPaneFloorPx(split.first, dimension, split, config, fold);
-  const secondFloorPx: number = foldPaneFloorPx(split.second, dimension, split, config, fold);
-  if (firstFloorPx + secondFloorPx > Math.max(0, extentPx - gutterPx) + FLOOR_EPSILON_PX && firstFloorPx + secondFloorPx > 0) {
-    return "fold";
+  const [firstEdge, secondEdge]: [FoldRailEdge, FoldRailEdge] = split.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
+  const onEdge = (edge: FoldRailEdge): ReadonlySet<FoldRailEdge> => (rails.has(edge) ? new Set<FoldRailEdge>([edge]) : NO_RAIL_EDGES);
+  const firstSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(split.first, dimension, split, onEdge(firstEdge), rules, memo);
+  const secondSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(split.second, dimension, split, onEdge(secondEdge), rules, memo);
+  const roomPx: number = Math.max(0, extentPx - gutterPx) + FLOOR_EPSILON_PX;
+  const drawnFirstPx: number = Math.min(1, Math.max(0, Number.isFinite(drawnRatio) ? drawnRatio : 0.5)) * extentPx - gutterPx / 2;
+  let best: { panes: number; movePx: number; firstPx: number; secondPx: number } | null = null;
+  for (const a of firstSteps) {
+    for (const b of secondSteps) {
+      if (a.lengthPx + b.lengthPx > roomPx && a.lengthPx + b.lengthPx > 0) continue;
+      const highPx: number = extentPx - gutterPx - b.lengthPx;
+      const movePx: number = drawnFirstPx < a.lengthPx ? a.lengthPx - drawnFirstPx : drawnFirstPx > highPx ? drawnFirstPx - highPx : 0;
+      const panes: number = a.panes + b.panes;
+      if (best == null || panes > best.panes || (panes === best.panes && movePx < best.movePx - FLOOR_EPSILON_PX)) {
+        best = { panes, movePx, firstPx: a.lengthPx, secondPx: b.lengthPx };
+      }
+    }
   }
-  const stored: number = Number(split.ratio);
-  if (!Number.isFinite(stored) || extentPx <= 0 || isStaticAlongSplitAxis(split.first, split.axis) || isStaticAlongSplitAxis(split.second, split.axis)) {
-    return null;
+  if (best == null) return "fold";
+  let foldedPanes: number = -1;
+  for (const step of subtreeFoldSteps(split, dimension, null, rails, rules, memo, "folded")) {
+    if (step.lengthPx <= extentPx + FLOOR_EPSILON_PX) foldedPanes = Math.max(foldedPanes, step.panes);
   }
-  const ratio: number = Math.min(1, Math.max(0, stored));
-  const halfGutterPx: number = gutterPx / 2;
-  if (firstFloorPx > 0 && ratio * extentPx - halfGutterPx < firstFloorPx - FLOOR_EPSILON_PX) {
-    return (firstFloorPx + halfGutterPx) / extentPx;
-  }
-  if (secondFloorPx > 0 && (1 - ratio) * extentPx - halfGutterPx < secondFloorPx - FLOOR_EPSILON_PX) {
-    return 1 - (secondFloorPx + halfGutterPx) / extentPx;
-  }
-  return null;
+  if (foldedPanes > best.panes) return "fold";
+  return refitFoldRatio(split, extentPx, gutterPx, drawnRatio, best.firstPx, best.secondPx);
 }
 
 /** Whether every split id in `node` is unique (the geometry keys splits by id). */
@@ -227,6 +284,10 @@ function foldBoxes(rect: TilingRect, axis: TilingSplitAxis, spineEdge: TilingFol
 }
 
 const NO_FOLDS: ReadonlyArray<string> = [];
+
+const NO_RAIL_EDGES: ReadonlySet<FoldRailEdge> = new Set<FoldRailEdge>();
+
+const EDGES: ReadonlyArray<TilingFoldEdge> = ["left", "right", "top", "bottom"];
 
 /** Px between two segments of one rail. */
 export const TILING_FOLD_RAIL_SEGMENT_GAP_PX: number = 2;
@@ -297,57 +358,88 @@ function railSegments(railRect: TilingRect, axis: TilingSplitAxis, weights: Read
   return segments;
 }
 
-/**
- * Where every pane of `layout` sits in `container` once the splits that don't fit have folded (see
- * {@link TilingFold}): pure, derived only, never written into the layout.
- *
- * - With `config.fold` off (undefined or `false`), `leaves` and `splits` are exactly
- *   `resolveLayoutGeometry(layout, container, config)`'s. With it on, so are they wherever every pane already gets
- *   its fold floor: a desktop layout whose panes are all above the floor is unchanged.
- * - A split folds when its two children's floors along its axis ({@link TilingFoldConfig.minPanePx} and its
- *   precedence) plus its gutter (`gapPx`, the split's own first, and `handleSizePx`) don't fit its extent.
- * - A split where both fit stays a split. If its stored ratio leaves a child under its floor, the boundary moves so
- *   that child is exactly on its floor (reported in `fittedRatios`); otherwise it is laid out as stored. A split
- *   with a child static along it keeps its pins.
- * - The open side is the one holding `focusedLeafId`, else the one holding the first of `recentLeafIds` it holds,
- *   else the first. It is laid out afresh in the split's box less the spine (`spineSizePx`) and the split's gap.
- * - Nested folds on one edge share one rail: a fold whose box sits right against an enclosing fold's open side on
- *   that edge, along its whole length, adds a segment to that rail (see {@link TilingFold.railSplitId}) and its open
- *   side keeps the split's whole box.
- * - A `layoutMode: "master"` split never folds.
- * - Split ids must be unique, as the layout requires; a tree that repeats one is laid out unfolded.
- */
-export function resolveFoldPlan(
+/** What a plan collects as it walks the tree. */
+interface PlanParts {
+  readonly leaves: Map<string, TilingRect>;
+  readonly splits: Map<string, TilingSplitGeometry>;
+  readonly folds: Array<TilingFold>;
+  readonly leafFolds: Map<string, ReadonlyArray<string>>;
+  readonly foldedLeafIds: Set<string>;
+  readonly fittedRatios: Map<string, number>;
+}
+
+const emptyParts = (): PlanParts => ({
+  leaves: new Map<string, TilingRect>(),
+  splits: new Map<string, TilingSplitGeometry>(),
+  folds: [],
+  leafFolds: new Map<string, ReadonlyArray<string>>(),
+  foldedLeafIds: new Set<string>(),
+  fittedRatios: new Map<string, number>(),
+});
+
+/** The plan's walk over `layout`: `visit` judges a node in its geometry; `foldSplit` draws a split as folded. */
+interface FoldPlanner {
+  visit(node: TilingLayoutNode, geometry: TilingLayoutGeometry, enclosing: ReadonlyArray<string>, rails: OpenRails): void;
+  foldSplit(node: TilingSplitNode, rect: TilingRect, enclosing: ReadonlyArray<string>, rails: OpenRails): void;
+}
+
+function createFoldPlanner(
   layout: TilingLayoutNode,
-  container: TilingRect,
   config: TilingLayoutConfig,
-  focusedLeafId: string | null,
-  recentLeafIds: ReadonlyArray<string> = [],
-): TilingFoldPlan {
-  const base: TilingLayoutGeometry = resolveLayoutGeometry(layout, container, config);
-  const fold: false | TilingFoldConfig | undefined = config.fold;
-  const leaves: Map<string, TilingRect> = new Map<string, TilingRect>();
-  const splits: Map<string, TilingSplitGeometry> = new Map<string, TilingSplitGeometry>();
-  const folds: Array<TilingFold> = [];
-  const leafFolds: Map<string, ReadonlyArray<string>> = new Map<string, ReadonlyArray<string>>();
-  const foldedLeafIds: Set<string> = new Set<string>();
-  const fittedRatios: Map<string, number> = new Map<string, number>();
-
-  if (!fold || !hasUniqueSplitIds(layout)) {
-    for (const leafId of base.leaves.keys()) leafFolds.set(leafId, NO_FOLDS);
-    return { leaves: base.leaves, splits: base.splits, folds, fittedRatios, leafFolds, foldedLeafIds };
-  }
-
+  fold: TilingFoldConfig,
+  preferred: ReadonlyArray<string>,
+  judge: FoldJudge,
+  parts: PlanParts,
+): FoldPlanner {
   const spinePx: number = positivePx(fold.spineSizePx) ?? TILING_DEFAULT_FOLD_SPINE_PX;
-  const preferred: ReadonlyArray<string> = focusedLeafId == null ? recentLeafIds : [focusedLeafId, ...recentLeafIds];
+  const rules: FoldStepRules = foldStepRules(config, fold);
+  const memo: FoldStepMemo = foldStepMemoFor(layout, config);
 
   const visitSlot = (slot: TilingLeafNode | TilingGroupNode, geometry: TilingLayoutGeometry, enclosing: ReadonlyArray<string>): void => {
     const leafId: string | null = shownLeafId(slot);
     const rect: TilingRect | undefined = leafId == null ? undefined : geometry.leaves.get(leafId);
     if (leafId != null && rect != null) {
-      leaves.set(leafId, rect);
-      leafFolds.set(leafId, enclosing);
+      parts.leaves.set(leafId, rect);
+      parts.leafFolds.set(leafId, enclosing);
     }
+  };
+
+  const foldSplit = (node: TilingSplitNode, rect: TilingRect, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
+    // Focus chooses the side that shows, and only here.
+    const openSide: TilingFoldSide = openSideOf(node, preferred);
+    const foldedSide: TilingFoldSide = openSide === "first" ? "second" : "first";
+    const spineEdge: TilingFoldEdge =
+      node.axis === "horizontal" ? (foldedSide === "first" ? "left" : "right") : foldedSide === "first" ? "top" : "bottom";
+    const gapPx: number = Math.max(0, node.gapPx ?? config.gapPx);
+    // A fold right against an enclosing fold's rail on the same edge joins that rail: no spine or gap of its own.
+    const rail: OpenRail | undefined = rails[spineEdge];
+    const joined: boolean = rail != null && joinsRail(rail, rect, spineEdge);
+    const own = joined ? null : foldBoxes(rect, node.axis, spineEdge, spinePx, gapPx);
+    const openRect: TilingRect = own == null ? { ...rect } : own.openRect;
+    const railRect: TilingRect = own == null ? { ...(rail as OpenRail).rect } : own.spineRect;
+    const railSplitId: string = own == null ? (rail as OpenRail).splitId : node.id;
+    const folded: TilingLayoutNode = node[foldedSide];
+    const spineLeafIds: Array<string> = shownLeafIds(folded);
+    const target: string | undefined = preferred.find((leafId: string): boolean => spineLeafIds.includes(leafId));
+    parts.folds.push({
+      splitId: node.id,
+      axis: node.axis,
+      openSide,
+      spineEdge,
+      rect: { ...rect },
+      spineRect: { ...railRect },
+      openRect,
+      railSplitId,
+      railRect,
+      leafIds: spineLeafIds,
+      targetLeafId: target ?? spineLeafIds[0] ?? null,
+      parentSplitId: enclosing.length > 0 ? enclosing[enclosing.length - 1] : null,
+    });
+    for (const leafId of allLeafIds(folded)) parts.foldedLeafIds.add(leafId);
+    const open: TilingLayoutNode = node[openSide];
+    const openRails: OpenRails =
+      own == null ? rails : { ...rails, [spineEdge]: { splitId: node.id, rect: railRect, boundaryPx: railBoundaryPx(openRect, spineEdge) } };
+    visit(open, resolveLayoutGeometry(open, openRect, config), [...enclosing, node.id], openRails);
   };
 
   const visit = (node: TilingLayoutNode, geometry: TilingLayoutGeometry, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
@@ -360,66 +452,51 @@ export function resolveFoldPlan(
       return;
     }
     if (node.layoutMode === "master") {
-      splits.set(node.id, splitGeometry);
+      parts.splits.set(node.id, splitGeometry);
       for (const slot of collectMasterSlots(node)) {
         if (slot.kind !== "split") visitSlot(slot, geometry, enclosing);
       }
       return;
     }
-    const judged: "fold" | number | null = judgeSplit(node, splitGeometry.rect, config, fold);
-    if (judged !== "fold") {
-      let kept: TilingLayoutGeometry = geometry;
-      if (judged != null) {
-        // The boundary moves to the floor: the split's subtree is laid out afresh at the fitted ratio.
-        fittedRatios.set(node.id, judged);
-        kept = resolveLayoutGeometry({ ...node, ratio: judged }, splitGeometry.rect, config);
-      }
-      splits.set(node.id, kept.splits.get(node.id) ?? splitGeometry);
-      visit(node.first, kept, enclosing, rails);
-      visit(node.second, kept, enclosing, rails);
+    const here: ReadonlySet<FoldRailEdge> = new Set<FoldRailEdge>(
+      EDGES.filter((edge: TilingFoldEdge): boolean => {
+        const rail: OpenRail | undefined = rails[edge];
+        return rail != null && joinsRail(rail, splitGeometry.rect, edge);
+      }),
+    );
+    const judged: "fold" | number | null = judge({
+      split: node,
+      rect: splitGeometry.rect,
+      drawnRatio: splitGeometry.ratio,
+      rails: here,
+      config,
+      fold,
+      rules,
+      memo,
+    });
+    if (judged === "fold") {
+      foldSplit(node, splitGeometry.rect, enclosing, rails);
       return;
     }
-
-    const openSide: TilingFoldSide = openSideOf(node, preferred);
-    const foldedSide: TilingFoldSide = openSide === "first" ? "second" : "first";
-    const spineEdge: TilingFoldEdge =
-      node.axis === "horizontal" ? (foldedSide === "first" ? "left" : "right") : foldedSide === "first" ? "top" : "bottom";
-    const gapPx: number = Math.max(0, node.gapPx ?? config.gapPx);
-    // A fold right against an enclosing fold's rail on the same edge joins that rail: no spine or gap of its own.
-    const rail: OpenRail | undefined = rails[spineEdge];
-    const joined: boolean = rail != null && joinsRail(rail, splitGeometry.rect, spineEdge);
-    const own = joined ? null : foldBoxes(splitGeometry.rect, node.axis, spineEdge, spinePx, gapPx);
-    const openRect: TilingRect = own == null ? { ...splitGeometry.rect } : own.openRect;
-    const railRect: TilingRect = own == null ? { ...(rail as OpenRail).rect } : own.spineRect;
-    const railSplitId: string = own == null ? (rail as OpenRail).splitId : node.id;
-    const folded: TilingLayoutNode = node[foldedSide];
-    const spineLeafIds: Array<string> = shownLeafIds(folded);
-    const target: string | undefined = preferred.find((leafId: string): boolean => spineLeafIds.includes(leafId));
-    folds.push({
-      splitId: node.id,
-      axis: node.axis,
-      openSide,
-      spineEdge,
-      rect: { ...splitGeometry.rect },
-      spineRect: { ...railRect },
-      openRect,
-      railSplitId,
-      railRect,
-      leafIds: spineLeafIds,
-      targetLeafId: target ?? spineLeafIds[0] ?? null,
-      parentSplitId: enclosing.length > 0 ? enclosing[enclosing.length - 1] : null,
-    });
-    for (const leafId of allLeafIds(folded)) foldedLeafIds.add(leafId);
-    const open: TilingLayoutNode = node[openSide];
-    const openRails: OpenRails =
-      own == null ? rails : { ...rails, [spineEdge]: { splitId: node.id, rect: railRect, boundaryPx: railBoundaryPx(openRect, spineEdge) } };
-    visit(open, resolveLayoutGeometry(open, openRect, config), [...enclosing, node.id], openRails);
+    let kept: TilingLayoutGeometry = geometry;
+    if (judged != null) {
+      // The boundary moves: the split's subtree is laid out afresh at the fitted ratio.
+      parts.fittedRatios.set(node.id, judged);
+      kept = resolveLayoutGeometry({ ...node, ratio: judged }, splitGeometry.rect, config);
+    }
+    parts.splits.set(node.id, kept.splits.get(node.id) ?? splitGeometry);
+    visit(node.first, kept, enclosing, rails);
+    visit(node.second, kept, enclosing, rails);
   };
 
-  visit(layout, base, NO_FOLDS, NO_RAILS);
-  // A rail holding more than one fold: each fold's spine is its segment of the rail.
+  return { visit, foldSplit };
+}
+
+/** A rail holding more than one fold: each fold's spine is its segment of the rail (folds copied, never changed). */
+function withRailSegments(folds: ReadonlyArray<TilingFold>): Array<TilingFold> {
+  const out: Array<TilingFold> = folds.map((fold: TilingFold): TilingFold => ({ ...fold, spineRect: { ...fold.railRect } }));
   const railMembers: Map<string, Array<TilingFold>> = new Map<string, Array<TilingFold>>();
-  for (const fold of folds) {
+  for (const fold of out) {
     const members: Array<TilingFold> | undefined = railMembers.get(fold.railSplitId);
     if (members == null) railMembers.set(fold.railSplitId, [fold]);
     else members.push(fold);
@@ -435,10 +512,66 @@ export function resolveFoldPlan(
       fold.spineRect = segments[index];
     });
   }
-  if (folds.length === 0 && fittedRatios.size === 0) {
-    return { leaves: base.leaves, splits: base.splits, folds, fittedRatios, leafFolds, foldedLeafIds };
+  return out;
+}
+
+/**
+ * Where every pane of `layout` sits in `container` once the splits have folded that keep more panes open folded (see
+ * {@link TilingFold}): pure, derived only, never written into the layout.
+ *
+ * - With `config.fold` off (undefined or `false`), `leaves` and `splits` are exactly
+ *   `resolveLayoutGeometry(layout, container, config)`'s. With it on, so are they wherever every pane already gets
+ *   its fold floor where it is drawn: a desktop layout whose panes are all above the floor is unchanged.
+ * - The layout keeps open the most panes it can keep on their fold floors whichever pane is focused. A split folds
+ *   only when that keeps more panes open than keeping it, counting what the splits inside it can fold; on a tie it
+ *   stays open (see {@link judgeSplitByCount}). So a layout whose panes can all be given their floors folds nothing.
+ * - A kept split whose drawn boundary leaves a side short moves its boundary from where it is drawn just far enough
+ *   (reported in `fittedRatios`). A split with a child static along it keeps its pins.
+ * - The open side is the one holding `focusedLeafId`, else the one holding the first of `recentLeafIds` it holds,
+ *   else the first. It is laid out afresh in the split's box less the spine (`spineSizePx`) and the split's gap. This is
+ *   the only thing focus decides.
+ * - Nested folds on one edge share one rail: a fold whose box sits right against an enclosing fold's open side on
+ *   that edge, along its whole length, adds a segment to that rail (see {@link TilingFold.railSplitId}) and its open
+ *   side keeps the split's whole box.
+ * - A `layoutMode: "master"` split never folds.
+ * - Split ids must be unique, as the layout requires; a tree that repeats one is laid out unfolded.
+ */
+export function resolveFoldPlan(
+  layout: TilingLayoutNode,
+  container: TilingRect,
+  config: TilingLayoutConfig,
+  focusedLeafId: string | null,
+  recentLeafIds: ReadonlyArray<string> = [],
+): TilingFoldPlan {
+  return resolveFoldPlanWith(judgeSplitByCount, layout, container, config, focusedLeafId, recentLeafIds);
+}
+
+/**
+ * {@link resolveFoldPlan} with the rule that judges each split given.
+ * @internal For the property suite, which runs its properties against other rules too.
+ */
+export function resolveFoldPlanWith(
+  judge: FoldJudge,
+  layout: TilingLayoutNode,
+  container: TilingRect,
+  config: TilingLayoutConfig,
+  focusedLeafId: string | null,
+  recentLeafIds: ReadonlyArray<string> = [],
+): TilingFoldPlan {
+  const base: TilingLayoutGeometry = resolveLayoutGeometry(layout, container, config);
+  const fold: false | TilingFoldConfig | undefined = config.fold;
+  const parts: PlanParts = emptyParts();
+  if (!fold || !hasUniqueSplitIds(layout)) {
+    for (const leafId of base.leaves.keys()) parts.leafFolds.set(leafId, NO_FOLDS);
+    return { leaves: base.leaves, splits: base.splits, folds: parts.folds, fittedRatios: parts.fittedRatios, leafFolds: parts.leafFolds, foldedLeafIds: parts.foldedLeafIds };
   }
-  return { leaves, splits, folds, fittedRatios, leafFolds, foldedLeafIds };
+  const preferred: ReadonlyArray<string> = focusedLeafId == null ? recentLeafIds : [focusedLeafId, ...recentLeafIds];
+  createFoldPlanner(layout, config, fold, preferred, judge, parts).visit(layout, base, NO_FOLDS, NO_RAILS);
+  const folds: Array<TilingFold> = withRailSegments(parts.folds);
+  if (folds.length === 0 && parts.fittedRatios.size === 0) {
+    return { leaves: base.leaves, splits: base.splits, folds, fittedRatios: parts.fittedRatios, leafFolds: parts.leafFolds, foldedLeafIds: parts.foldedLeafIds };
+  }
+  return { leaves: parts.leaves, splits: parts.splits, folds, fittedRatios: parts.fittedRatios, leafFolds: parts.leafFolds, foldedLeafIds: parts.foldedLeafIds };
 }
 
 /**
@@ -458,6 +591,118 @@ export function previewFoldFlip(
   if (target == null) return null;
   const recent: ReadonlyArray<string> = [...pushFocusHistory(history, target).entries].reverse();
   return resolveFoldPlan(layout, container, config, target, recent);
+}
+
+/** The split with id `splitId` under `node`, or null. */
+function findSplitNode(node: TilingLayoutNode, splitId: string): TilingSplitNode | null {
+  if (node.kind !== "split") return null;
+  if (node.id === splitId) return node;
+  return findSplitNode(node.first, splitId) ?? findSplitNode(node.second, splitId);
+}
+
+/** Every split id under `node`, itself included. */
+function allSplitIds(node: TilingLayoutNode, out: Set<string> = new Set<string>()): Set<string> {
+  if (node.kind !== "split") return out;
+  out.add(node.id);
+  allSplitIds(node.first, out);
+  allSplitIds(node.second, out);
+  return out;
+}
+
+/** `parts` in the order a walk of the whole plan would produce them (reading order, outermost first). */
+function inPlanOrder(layout: TilingLayoutNode, parts: PlanParts): PlanParts {
+  const out: PlanParts = { ...emptyParts(), foldedLeafIds: parts.foldedLeafIds };
+  const foldById: Map<string, TilingFold> = new Map<string, TilingFold>(parts.folds.map((fold: TilingFold): [string, TilingFold] => [fold.splitId, fold]));
+  const slot = (node: TilingLeafNode | TilingGroupNode): void => {
+    const leafId: string | null = shownLeafId(node);
+    const rect: TilingRect | undefined = leafId == null ? undefined : parts.leaves.get(leafId);
+    if (leafId == null || rect == null) return;
+    out.leaves.set(leafId, rect);
+    out.leafFolds.set(leafId, parts.leafFolds.get(leafId) ?? NO_FOLDS);
+  };
+  const walk = (node: TilingLayoutNode): void => {
+    if (node.kind !== "split") {
+      slot(node);
+      return;
+    }
+    if (node.layoutMode === "master") {
+      const geometry: TilingSplitGeometry | undefined = parts.splits.get(node.id);
+      if (geometry != null) out.splits.set(node.id, geometry);
+      for (const member of collectMasterSlots(node)) {
+        if (member.kind !== "split") slot(member);
+      }
+      return;
+    }
+    const fold: TilingFold | undefined = foldById.get(node.id);
+    if (fold != null) {
+      out.folds.push(fold);
+      walk(node[fold.openSide]);
+      return;
+    }
+    const geometry: TilingSplitGeometry | undefined = parts.splits.get(node.id);
+    if (geometry == null) return;
+    const fitted: number | undefined = parts.fittedRatios.get(node.id);
+    if (fitted != null) out.fittedRatios.set(node.id, fitted);
+    out.splits.set(node.id, geometry);
+    walk(node.first);
+    walk(node.second);
+  };
+  walk(layout);
+  return out;
+}
+
+/**
+ * {@link previewFoldFlip}, built from `plan` (the plan the tree is drawn with, of the same layout, container and
+ * config): a flip changes the plan only inside the split it turns, so the preview is `plan` with that one split planned
+ * again, its folded side opened and laid out in its box. Where `plan` doesn't hold `fold`, the whole plan is computed.
+ */
+export function previewFoldFlipFrom(
+  plan: TilingFoldPlan,
+  layout: TilingLayoutNode,
+  container: TilingRect,
+  config: TilingLayoutConfig,
+  fold: TilingFold,
+  history: FocusHistory,
+): TilingFoldPlan | null {
+  const target: string | null = fold.targetLeafId;
+  if (target == null) return null;
+  const foldConfig: false | TilingFoldConfig | undefined = config.fold;
+  const node: TilingSplitNode | null = findSplitNode(layout, fold.splitId);
+  const foldById: Map<string, TilingFold> = new Map<string, TilingFold>(plan.folds.map((each: TilingFold): [string, TilingFold] => [each.splitId, each]));
+  if (!foldConfig || node == null || foldById.get(fold.splitId) == null || !hasUniqueSplitIds(layout)) {
+    return previewFoldFlip(layout, container, config, fold, history);
+  }
+  const recent: ReadonlyArray<string> = [...pushFocusHistory(history, target).entries].reverse();
+  const preferred: ReadonlyArray<string> = [target, ...recent];
+  // Everything outside the turned split stays as it is.
+  const insideSplits: Set<string> = allSplitIds(node);
+  const insideLeaves: Set<string> = new Set<string>(allLeafIds(node));
+  const parts: PlanParts = emptyParts();
+  for (const [leafId, rect] of plan.leaves) if (!insideLeaves.has(leafId)) parts.leaves.set(leafId, rect);
+  for (const [leafId, enclosing] of plan.leafFolds) if (!insideLeaves.has(leafId)) parts.leafFolds.set(leafId, enclosing);
+  for (const leafId of plan.foldedLeafIds) if (!insideLeaves.has(leafId)) parts.foldedLeafIds.add(leafId);
+  for (const [splitId, geometry] of plan.splits) if (!insideSplits.has(splitId)) parts.splits.set(splitId, geometry);
+  for (const [splitId, ratio] of plan.fittedRatios) if (!insideSplits.has(splitId)) parts.fittedRatios.set(splitId, ratio);
+  for (const each of plan.folds) if (!insideSplits.has(each.splitId)) parts.folds.push(each);
+  // The folds around it, outermost first, and the rails they leave open at its box.
+  const enclosing: Array<string> = [];
+  for (let id: string | null = fold.parentSplitId; id != null; id = foldById.get(id)?.parentSplitId ?? null) enclosing.unshift(id);
+  let rails: OpenRails = NO_RAILS;
+  for (const id of enclosing) {
+    const around: TilingFold | undefined = foldById.get(id);
+    if (around == null || around.railSplitId !== around.splitId) continue;
+    rails = { ...rails, [around.spineEdge]: { splitId: around.splitId, rect: around.railRect, boundaryPx: railBoundaryPx(around.openRect, around.spineEdge) } };
+  }
+  createFoldPlanner(layout, config, foldConfig, preferred, judgeSplitByCount, parts).foldSplit(node, fold.rect, enclosing, rails);
+  const ordered: PlanParts = inPlanOrder(layout, parts);
+  return {
+    leaves: ordered.leaves,
+    splits: ordered.splits,
+    folds: withRailSegments(ordered.folds),
+    fittedRatios: ordered.fittedRatios,
+    leafFolds: ordered.leafFolds,
+    foldedLeafIds: ordered.foldedLeafIds,
+  };
 }
 
 /**
