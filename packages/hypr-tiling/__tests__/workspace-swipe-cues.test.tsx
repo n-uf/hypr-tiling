@@ -216,6 +216,39 @@ describe("the incoming slot while a swipe is held", () => {
     }
   });
 
+  it("the card takes the host's pane colours from its custom properties, and keeps the theme's surface without them", () => {
+    // A browser resolves the host's properties down to the card; jsdom doesn't inherit custom properties, so the
+    // computed style answers as a host stylesheet would.
+    const hostColors: Record<string, string> = { "--hpt-swipe-card-surface": "#fbf9f2", "--hpt-swipe-card-text": "#4b4335" };
+    const original = window.getComputedStyle.bind(window);
+    const spy = jest.spyOn(window, "getComputedStyle").mockImplementation((element: Element, pseudo?: string | null) => {
+      const computed: CSSStyleDeclaration = original(element, pseudo);
+      return new Proxy(computed, {
+        get(target: CSSStyleDeclaration, key: string | symbol): unknown {
+          if (key === "getPropertyValue") return (name: string): string => hostColors[name] ?? target.getPropertyValue(name);
+          const value: unknown = Reflect.get(target, key);
+          return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+        },
+      });
+    });
+    const r = render(React.createElement(Host));
+    hold(r);
+    spy.mockRestore();
+    const shown = card(r) as HTMLElement;
+    expect(shown.getAttribute("style") ?? "").toContain("background: var(--hpt-swipe-card-surface)");
+    expect(shown.style.color).toBe("var(--hpt-swipe-card-text)");
+    // Every line of text takes it, over any colour the theme's title class sets.
+    const lines: HTMLElement[] = Array.from(shown.children) as HTMLElement[];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line.style.color).toBe("var(--hpt-swipe-card-text)");
+    cleanup();
+    // No host colours: the theme's pane surface (its class), no inline background or colour.
+    const plain = render(React.createElement(Host));
+    hold(plain);
+    expect(card(plain)?.style.background).toBe("");
+    expect(card(plain)?.style.color).toBe("");
+  });
+
   it("`gap` and `label` shade the strip between the pages with one flat tint; `none` and `cards` draw no strip", () => {
     for (const between of ["gap", "label"] as const) {
       const r = render(React.createElement(Host, { cues: { between } }));
