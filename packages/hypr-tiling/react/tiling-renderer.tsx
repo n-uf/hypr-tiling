@@ -230,7 +230,6 @@ import {
   setSplitLayoutMode,
   setSplitMasterCount,
   setSplitMasterOrientation,
-  tileOrderByLeafId,
   toggleSplitAxis,
   ungroupNode,
   updateSplitRatio,
@@ -266,15 +265,11 @@ import {
   type TilingSpringLoadIntent,
   type TilingSpringLoadState,
 } from "../engine/workspace-spring-load";
-import type {
-  TilingWorkspaceTransitionDirection,
-  TilingWorkspaceTransitionMode,
-} from "../engine/workspace-transition";
+import type { TilingWorkspaceTransitionMode } from "../engine/workspace-transition";
 import type {
   ResolvedTilingDropHitZoneGeometryCapability,
   ResolvedTilingGroupTabStripOptions,
   ResolvedTilingInteractionCapabilities,
-  ResolvedTilingWorkspaceSwitchCapability,
   TilingInteractionCapabilities,
   ResolvedTilingKeymap,
   TilingCommand,
@@ -366,12 +361,8 @@ import { TilingPaneTitleBarContent } from "./tiling-pane-primitives";
 import {
   useWorkspaceSwipeDriver,
   useWorkspaceSwipeStore,
-  workspaceSwipeOffsetPx,
-  type TilingSwipeOutcome as TilingWorkspaceSwipeOutcome,
   type TilingWorkspaceSwipeStore,
 } from "./use-workspace-swipe";
-import type { PagedSwipeState } from "@n-uf/motion/gestures";
-import type { TilingWorkspaceSwipeSnapshot } from "../engine/swipe-config";
 import { fadeOutClaimedLayer } from "./claim-fade";
 import {
   clientToViewportLength,
@@ -384,11 +375,16 @@ import { createWindowSchedulerPort } from "./window-scheduler-port";
 import {
   WorkspaceTransitionStage,
   type TilingWorkspaceTransitionCard,
-  type UseWorkspaceTransitionResult,
-  type WorkspaceTransitionSettleKind,
 } from "./workspace-transition";
-import type { ResolvedTilingSwipeCues } from "../engine/swipe-cues";
-import { swipePastEnd, swipePosition } from "../engine/swipe-cues";
+import {
+  WorkspaceSwitchSentinel,
+  swipeInputsOf,
+  useWorkspaceSwipeStage,
+  workspaceCardOf,
+  workspaceSwitchDirection,
+  type TilingWorkspaceTransitionBridge,
+  type WorkspaceSwipeStage,
+} from "./workspace-swipe-stage";
 
 /** Same external target (kind / targetId / workspaceId) — the point may differ. */
 function isSameExternalDragTarget(
@@ -992,26 +988,6 @@ function resolveTile(
     return tiles.find((tile: TilingTile): boolean => tile.id === tileId);
   }
   return tiles.get(tileId);
-}
-
-/** How long a swipe's commit waits for the host to switch before it settles back (ms): a last resort. */
-const SWIPE_COMMIT_REFUSED_MS: number = 500;
-
-/** How many pane titles a workspace's card lists before "+N". */
-const WORKSPACE_CARD_TITLES: number = 4;
-
-/** A workspace's card for the incoming slot: its name and its panes' titles, from the set (nothing is mounted). */
-function workspaceCardOf(
-  workspace: TilingWorkspace,
-  tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>,
-): TilingWorkspaceTransitionCard {
-  const tileIds: ReadonlyArray<string> = workspace.layout == null ? [] : tileOrderByLeafId(workspace.layout);
-  const titles: string[] = tileIds.map((tileId: string): string => resolveTile(tiles, tileId)?.title || tileId);
-  return {
-    name: workspace.name,
-    titles: titles.slice(0, WORKSPACE_CARD_TITLES),
-    more: Math.max(0, titles.length - WORKSPACE_CARD_TITLES),
-  };
 }
 
 // Per-accent class strings, the closed `TilingThemeId` registry, and the
@@ -3670,29 +3646,6 @@ interface TilingSpringLoadBridge {
 export interface TilingRetainedPane {
   readonly tileId: string;
   readonly workspaceId: string;
-}
-
-/** Stage wiring the set-mode wrapper hands the inner renderer (N2). */
-interface TilingWorkspaceTransitionBridge {
-  /** Requested mode (`"none"` never reaches the inner renderer). */
-  readonly mode: TilingWorkspaceTransitionMode;
-  /**
-   * Imperative stage handle the wrapper calls `begin` / `scrub` / `finish`
-   * on. Swipe progress is scrubbed imperatively (not through a prop) so a
-   * 60 Hz wheel stream never re-renders the tree.
-   */
-  readonly stageRef: React.RefObject<UseWorkspaceTransitionResult | null>;
-  /**
-   * Fired by the stage after every `finish` once the clone is gone. The
-   * wrapper releases a held swipe settle (`SETTLE_DONE`) on it.
-   */
-  readonly onSettled: (kind: WorkspaceTransitionSettleKind) => void;
-  /** The swipe cues the stage draws (`interaction.workspaces.switch.cues`). */
-  readonly cues?: ResolvedTilingSwipeCues;
-  /** The wall's words (the host's). */
-  readonly endLabels?: { readonly first: string | null; readonly last: string | null };
-  /** The stage's unit progress, its settle's included (a swipe's position follows it). */
-  readonly onProgress?: (unitProgress: number) => void;
 }
 
 type TilingSingleLayoutRendererProps = TilingRendererProps &
@@ -10595,57 +10548,6 @@ export function workspaceSetIssueFingerprint(
     .join("\n");
 }
 
-/** Tab-order direction from `from` to `to` (`"next"` when either id is unknown). */
-export function workspaceSwitchDirection(
-  set: TilingWorkspaceSet,
-  from: string,
-  to: string,
-): TilingWorkspaceTransitionDirection {
-  const fromIndex: number = set.workspaces.findIndex(
-    (workspace: TilingWorkspace): boolean => workspace.id === from,
-  );
-  const toIndex: number = set.workspaces.findIndex(
-    (workspace: TilingWorkspace): boolean => workspace.id === to,
-  );
-  if (fromIndex === -1 || toIndex === -1) {
-    return "next";
-  }
-  return toIndex < fromIndex ? "prev" : "next";
-}
-
-interface WorkspaceSwitchSentinelProps {
-  readonly activeId: string;
-  readonly onBeforeSwitch: (from: string, to: string) => void;
-  readonly onAfterSwitch: (from: string, to: string) => void;
-}
-
-/**
- * N2 — the one React hook that runs after render but BEFORE the DOM mutates:
- * `getSnapshotBeforeUpdate`. When `activeId` changes for any reason the
- * wrapper did not itself route (a host that sets `workspaces.activeId`
- * directly, e.g. `useTilingWorkspaceTabs`), this is the last moment the
- * outgoing tree is still in the viewport and can be captured for the
- * transition; `componentDidUpdate` then settles the stage over the incoming
- * tree. Renders nothing.
- */
-class WorkspaceSwitchSentinel extends React.Component<WorkspaceSwitchSentinelProps> {
-  getSnapshotBeforeUpdate(prev: WorkspaceSwitchSentinelProps): null {
-    if (prev.activeId !== this.props.activeId) {
-      this.props.onBeforeSwitch(prev.activeId, this.props.activeId);
-    }
-    return null;
-  }
-
-  componentDidUpdate(prev: WorkspaceSwitchSentinelProps): void {
-    if (prev.activeId !== this.props.activeId) {
-      this.props.onAfterSwitch(prev.activeId, this.props.activeId);
-    }
-  }
-
-  render(): null {
-    return null;
-  }
-}
 
 let warnedWheelSwipeObject: boolean = false;
 
@@ -10820,155 +10722,30 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
 
   // N2 — switch transition. The stage lives inside the inner renderer's
   // viewport; the wrapper owns WHEN it begins (before the tree swaps) and
-  // settles (after). Every switch routed through `applyWorkspaceCommand`
-  // begins here with the exact direction; a host-driven `activeId` change
-  // is caught by `WorkspaceSwitchSentinel` (pre-mutation) with the tab-order
-  // direction. `transitionArmedForRef` makes `begin` idempotent per target,
-  // so a swipe that already captured the outgoing view at tracking start is
-  // not re-captured (and its scrub progress not reset) when it commits.
+  // settles (after), through the swipe-stage wiring it shares with the page
+  // stage (`./workspace-swipe-stage`). Every switch routed through
+  // `applyWorkspaceCommand`, the tab drop or the spring load calls
+  // `emitSwitch` with the exact direction; a host-driven `activeId` change is
+  // caught by `WorkspaceSwitchSentinel` (pre-mutation) with the tab-order
+  // direction.
   const transitionMode: TilingWorkspaceTransitionMode = workspacesEnabled
     ? interactionCapabilities.workspaces.switch.transition
     : "none";
-  const transitionStageRef = React.useRef<UseWorkspaceTransitionResult | null>(null);
-  const transitionArmedForRef = React.useRef<string | null>(null);
-  const emittedSwitchToRef = React.useRef<string | null>(null);
-  // N1 × N2 settle gate: the swipe FSM's `SETTLE_DONE` waits for the stage.
-  // The driver hands over `done` on entry to `settling`; it is held here
-  // until the stage reports settled (`onSettled`), or released at once when
-  // no transition is in flight for this swipe. At most one hold at a time —
-  // the swipe FSM cannot start a second gesture while one is settling.
-  const swipeSettleHoldRef = React.useRef<(() => void) | null>(null);
-  const releaseSwipeSettleHold = React.useCallback((): void => {
-    const done: (() => void) | null = swipeSettleHoldRef.current;
-    if (done == null) {
-      return;
-    }
-    swipeSettleHoldRef.current = null;
-    done();
-  }, []);
-  const tilesRef = React.useRef(rest.tiles);
-  tilesRef.current = rest.tiles;
-  const beginSwitchTransition = React.useCallback(
-    (to: string, direction: TilingWorkspaceTransitionDirection, swipe: boolean = false): void => {
-      const stage: UseWorkspaceTransitionResult | null = transitionStageRef.current;
-      if (stage == null || transitionArmedForRef.current === to) {
-        return;
-      }
-      // `begin` for another target drops the in-flight clone without a
-      // settle: a swipe settle held on that clone would never be released.
-      releaseSwipeSettleHold();
-      transitionArmedForRef.current = to;
-      // A swipe held towards a workspace shows its card in the incoming slot:
-      // the live tree is still the workspace being left, and a peek mounts no
-      // pane of the one ahead.
-      const target: TilingWorkspace | undefined = swipe
-        ? workspacesRef.current.workspaces.find((workspace: TilingWorkspace): boolean => workspace.id === to)
-        : undefined;
-      stage.begin(
-        target == null
-          ? { direction }
-          : { direction, card: workspaceCardOf(target, tilesRef.current) },
-      );
-    },
-    [releaseSwipeSettleHold],
-  );
-  const handleBeforeSwitch = React.useCallback(
-    (from: string, to: string): void => {
-      beginSwitchTransition(to, workspaceSwitchDirection(workspacesRef.current, from, to));
-    },
-    [beginSwitchTransition],
-  );
-  const handleAfterSwitch = React.useCallback((): void => {
-    emittedSwitchToRef.current = null;
-    if (transitionArmedForRef.current == null) {
-      return;
-    }
-    transitionArmedForRef.current = null;
-    const stage: UseWorkspaceTransitionResult | null = transitionStageRef.current;
-    if (stage == null) {
-      // Switched into an EMPTY workspace: no stage is mounted to finish, so
-      // nothing would report settled — release a held swipe settle here.
-      releaseSwipeSettleHold();
-      return;
-    }
-    stage.finish("commit");
-  }, [releaseSwipeSettleHold]);
-  const handleTransitionSettled = React.useCallback(
-    (_kind: WorkspaceTransitionSettleKind): void => {
-      releaseSwipeSettleHold();
-    },
-    [releaseSwipeSettleHold],
-  );
-  // A switch the host never applied (or one into / out of an EMPTY workspace,
-  // where no stage is mounted) must not leave a stale "switch pending" mark.
-  React.useEffect((): void => {
-    emittedSwitchToRef.current = null;
-  }, [activeId, workspaces]);
-  // The stage's progress, its settle's included: a swipe's position follows it
-  // through the commit (set below, once the swipe store is known).
-  const stageProgressRef = React.useRef<((unitProgress: number) => void) | null>(null);
-  const handleStageProgress = React.useCallback((unitProgress: number): void => {
-    stageProgressRef.current?.(unitProgress);
-  }, []);
-  const switchCues: ResolvedTilingSwipeCues | undefined = interactionCapabilities.workspaces.switch.cues;
-  const switchEndLabels = interactionCapabilities.workspaces.switch.endLabels;
-  const workspaceTransition: TilingWorkspaceTransitionBridge | undefined = React.useMemo(
-    (): TilingWorkspaceTransitionBridge | undefined =>
-      transitionMode === "none"
-        ? undefined
-        : {
-            mode: transitionMode,
-            stageRef: transitionStageRef,
-            onSettled: handleTransitionSettled,
-            cues: switchCues,
-            endLabels: switchEndLabels,
-            onProgress: handleStageProgress,
-          },
-    [transitionMode, handleTransitionSettled, switchCues, switchEndLabels, handleStageProgress],
-  );
-  /**
-   * The driver's `settleGate`. Immediate when nothing animates this swipe
-   * (`transition: "none"`, no stage mounted, or the stage was never armed
-   * for it); otherwise `done` is held until the stage settles. A cancel — or
-   * a "commit" whose switch was refused (no neighbour, host declined) —
-   * finishes the stage back to the outgoing view now; a real commit is
-   * finished by `WorkspaceSwitchSentinel` (`handleAfterSwitch`) once the
-   * incoming tree is in the DOM.
-   */
-  const gateSwipeSettle = React.useCallback(
-    (outcome: TilingWorkspaceSwipeOutcome, done: () => void): void => {
-      const stage: UseWorkspaceTransitionResult | null = transitionStageRef.current;
-      if (transitionMode === "none" || stage == null || transitionArmedForRef.current == null) {
-        done();
-        return;
-      }
-      releaseSwipeSettleHold();
-      swipeSettleHoldRef.current = done;
-      if (outcome === "cancel" || emittedSwitchToRef.current == null) {
-        transitionArmedForRef.current = null;
-        stage.finish("cancel");
-        return;
-      }
-      // A commit the host doesn't apply: when it still hasn't switched after
-      // a last-resort wait, the swipe settles back (the live tree is hidden
-      // behind the card until a commit hands over). A host that applies the
-      // switch does so long before.
-      const leaving: string = workspacesRef.current.activeId;
-      window.setTimeout((): void => {
-        if (
-          transitionArmedForRef.current != null &&
-          emittedSwitchToRef.current != null &&
-          workspacesRef.current.activeId === leaving
-        ) {
-          transitionArmedForRef.current = null;
-          emittedSwitchToRef.current = null;
-          transitionStageRef.current?.finish("cancel");
-        }
-      }, SWIPE_COMMIT_REFUSED_MS);
-    },
-    [transitionMode, releaseSwipeSettleHold],
-  );
-
+  const swipeInputs = swipeInputsOf(interactionCapabilities);
+  const swipeStore: TilingWorkspaceSwipeStore = useWorkspaceSwipeStore();
+  const swipeWrap: boolean = interactionCapabilities.swipe.wrap && workspaces.workspaces.length > 1;
+  const swipeStage: WorkspaceSwipeStage = useWorkspaceSwipeStage({
+    mode: transitionMode,
+    cues: interactionCapabilities.workspaces.switch.cues,
+    endLabels: interactionCapabilities.workspaces.switch.endLabels,
+    store: swipeStore,
+    workspaces,
+    cardOf: (workspace: TilingWorkspace): TilingWorkspaceTransitionCard => workspaceCardOf(workspace, rest.tiles),
+    swipeEnabled: swipeInputs.wheel || swipeInputs.touch,
+    wrap: swipeWrap,
+  });
+  const workspaceTransition: TilingWorkspaceTransitionBridge | undefined = swipeStage.bridge;
+  const emitSwitch = swipeStage.emitSwitch;
   const handleLayoutChange = React.useCallback(
     (nextLayout: TilingLayoutNode): void => {
       const current: TilingWorkspaceSet = workspacesRef.current;
@@ -11058,11 +10835,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         ? switchWorkspace(moved, hover.workspaceId)
         : moved;
       if (next.activeId !== from) {
-        emittedSwitchToRef.current = next.activeId;
-        beginSwitchTransition(
-          next.activeId,
-          workspaceSwitchDirection(current, from, next.activeId),
-        );
+        emitSwitch(next.activeId, workspaceSwitchDirection(current, from, next.activeId));
       }
       onWorkspacesChangeRef.current(next);
       // One report per leaf that moved (a group's members, in tab order).
@@ -11078,7 +10851,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       }
       return true;
     },
-    [beginSwitchTransition, onExternalDrop],
+    [emitSwitch, onExternalDrop],
   );
 
   const applyWorkspaceCommand = React.useCallback(
@@ -11207,8 +10980,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         // N2: capture the outgoing tree BEFORE the host applies the switch.
         // A cycle carries its own direction (wrap-around safe); everything
         // else compares tab-order positions.
-        emittedSwitchToRef.current = next.activeId;
-        beginSwitchTransition(
+        emitSwitch(
           next.activeId,
           command.kind === "cycle-workspace"
             ? command.direction === "previous"
@@ -11236,7 +11008,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       }
       return true;
     },
-    [beginSwitchTransition, onFocusedLeafChange],
+    [emitSwitch, onFocusedLeafChange],
   );
 
   React.useImperativeHandle(
@@ -11259,14 +11031,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // to the (inner or empty-shell) `hpt-root`; a committed swipe dispatches its
   // `cycle-workspace` through `applyWorkspaceCommand(…, "swipe")` so it shares
   // the keymap / handle path (enable gate, `onWorkspaceSwitch`).
-  const switchCapability: ResolvedTilingWorkspaceSwitchCapability =
-    interactionCapabilities.workspaces.switch;
-  const wheelSwipe: boolean = workspacesEnabled && switchCapability.wheelSwipe;
-  const touchSwipe: boolean = workspacesEnabled && switchCapability.touchSwipe;
+  const wheelSwipe: boolean = swipeInputs.wheel;
+  const touchSwipe: boolean = swipeInputs.touch;
   const swipeEnabled: boolean = wheelSwipe || touchSwipe;
   const [swipeHostElement, setSwipeHostElement] = React.useState<HTMLDivElement | null>(null);
   const [dragGestureActive, setDragGestureActive] = React.useState<boolean>(false);
-  const swipeStore: TilingWorkspaceSwipeStore = useWorkspaceSwipeStore();
   const activeIndex: number = workspaces.workspaces.findIndex(
     (workspace: TilingWorkspace): boolean => workspace.id === activeId,
   );
@@ -11278,51 +11047,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     },
     [applyWorkspaceCommand],
   );
-  // A finger held past the first or last workspace: the stage draws the band
-  // (`rubberBand`, the same offset a `draw` host gets) and the end cue, and
-  // springs it back when the finger leaves that state. Per sample, without a
-  // snapshot (the snapshot changes only when `pastEnd` does).
-  const pullingRef = React.useRef<boolean>(false);
-  const swipeWrap: boolean = interactionCapabilities.swipe.wrap && workspaces.workspaces.length > 1;
-  const swipeWrapRef = React.useRef<boolean>(swipeWrap);
-  swipeWrapRef.current = swipeWrap;
-  const workspaceCountRef = React.useRef<number>(workspaces.workspaces.length);
-  workspaceCountRef.current = workspaces.workspaces.length;
-  const drawSwipeBand = React.useCallback((state: PagedSwipeState, sizePx: number): void => {
-    const stage: UseWorkspaceTransitionResult | null = transitionStageRef.current;
-    const pastEnd: "first" | "last" | null = swipePastEnd(state, swipeWrapRef.current);
-    if (pastEnd != null && stage?.pull != null) {
-      pullingRef.current = true;
-      stage.pull(workspaceSwipeOffsetPx(state, sizePx), pastEnd);
-      return;
-    }
-    if (pullingRef.current) {
-      pullingRef.current = false;
-      stage?.releasePull?.();
-    }
-  }, []);
-  // Through the commit and the settle the position follows the stage's own
-  // settle: the index the swipe started at plus how far the stage has gone.
-  const settleFrameRef = React.useRef<{ readonly start: number; readonly sign: number } | null>(null);
-  stageProgressRef.current = (unitProgress: number): void => {
-    const snapshot: TilingWorkspaceSwipeSnapshot = swipeStore.getSnapshot();
-    if (snapshot.phase !== "settling" || snapshot.target == null || snapshot.position == null) {
-      settleFrameRef.current = null;
-      return;
-    }
-    const sign: number = snapshot.target === "next" ? 1 : -1;
-    const frame = settleFrameRef.current ?? { start: snapshot.position - snapshot.progress, sign };
-    settleFrameRef.current = frame;
-    const position: number = swipePosition(
-      frame.start + frame.sign * unitProgress,
-      0,
-      workspaceCountRef.current,
-      swipeWrapRef.current,
-    );
-    if (position !== snapshot.position) {
-      swipeStore.publish({ ...snapshot, position });
-    }
-  };
+  // The band past an end, the settle gate and the stage's scrub are the
+  // swipe-stage wiring's (`swipeStage`).
   useWorkspaceSwipeDriver({
     store: swipeStore,
     element: swipeHostElement,
@@ -11333,69 +11059,12 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     hasNext: activeIndex >= 0 && activeIndex < workspaces.workspaces.length - 1,
     dragActive: dragGestureActive,
     dispatch: dispatchSwipeCommand,
-    settleGate: gateSwipeSettle,
+    settleGate: swipeStage.settleGate,
     activeIndex: Math.max(0, activeIndex),
     count: workspaces.workspaces.length,
     wrap: swipeWrap,
-    onFrame: drawSwipeBand,
+    onFrame: swipeStage.onFrame,
   });
-  // N2 × N1: while a swipe TRACKS, the stage follows the finger. `begin` at
-  // the first tracking sample (the outgoing tree is still live; idempotent
-  // per target), `scrub` on every sample. Imperative subscription — a 60 Hz
-  // wheel stream must not re-render the tree. The settle itself is owned by
-  // `gateSwipeSettle` (cancel → `finish("cancel")` at once; commit → the
-  // sentinel finishes once the incoming tree is in the DOM); the cancel
-  // branch below is the backstop for a gesture that left `tracking` with the
-  // stage still armed and no gate having run.
-  React.useEffect((): (() => void) | void => {
-    if (transitionMode === "none" || !swipeEnabled) {
-      return;
-    }
-    let wasTracking: boolean = false;
-    return swipeStore.subscribe((): void => {
-      const snapshot = swipeStore.getSnapshot();
-      if (snapshot.phase === "tracking") {
-        wasTracking = true;
-        if (snapshot.target == null) {
-          // The finger came back past where it started, towards a side with
-          // no workspace: the stage armed for the other side lets go at
-          // once (at its start, so nothing moves), and the band takes over.
-          if (transitionArmedForRef.current != null) {
-            transitionArmedForRef.current = null;
-            transitionStageRef.current?.scrub(0);
-            transitionStageRef.current?.finish("cancel");
-          }
-          return;
-        }
-        const current: TilingWorkspaceSet = workspacesRef.current;
-        const to: string | null = queryWorkspaceSet(current).neighbour(
-          current.activeId,
-          snapshot.target === "prev" ? "previous" : "next",
-        );
-        if (to == null) {
-          return;
-        }
-        beginSwitchTransition(to, snapshot.target, true);
-        transitionStageRef.current?.scrub(snapshot.progress);
-        return;
-      }
-      if (snapshot.phase === "settling") {
-        // Held by `gateSwipeSettle` until the stage settles; the driver has
-        // already dispatched the commit command (which marks
-        // `emittedSwitchToRef`) by the time it called the gate.
-        return;
-      }
-      if (!wasTracking) {
-        return;
-      }
-      wasTracking = false;
-      if (emittedSwitchToRef.current != null || transitionArmedForRef.current == null) {
-        return;
-      }
-      transitionArmedForRef.current = null;
-      transitionStageRef.current?.finish("cancel");
-    });
-  }, [transitionMode, swipeEnabled, swipeStore, beginSwitchTransition]);
   const swipeRootStyle: React.CSSProperties | undefined = swipeEnabled
     ? {
         overscrollBehaviorX: "contain",
@@ -11417,7 +11086,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // identity it reports; ONE scheduler timer per dwell fires `TICK`. On
   // `fired` the wrapper runs commit-and-rearm in the module doc's order:
   // capture the pointer + last point, move the leaf and switch the set
-  // (`beginSwitchTransition` first, like `applyWorkspaceCommand`), emit the
+  // (`emitSwitch` first, like `applyWorkspaceCommand`), emit the
   // three callbacks, remember the leaf as the destination's focused leaf, end
   // the live drag as a claimed commit through the inner channel (which keeps
   // pointer capture and queues the `REARM` for the destination tree), then
@@ -11547,11 +11216,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       client,
     };
     // (b) move + switch through the same edges `applyWorkspaceCommand` takes.
-    emittedSwitchToRef.current = next.activeId;
-    beginSwitchTransition(
-      next.activeId,
-      workspaceSwitchDirection(current, from, next.activeId),
-    );
+    emitSwitch(next.activeId, workspaceSwitchDirection(current, from, next.activeId));
     onWorkspacesChangeRef.current(next);
     for (const member of dragGroup != null ? dragGroup.members : [{ id: intent.leafId }]) {
       onMoveLeafRef.current?.(member.id, from, intent.workspaceId);
@@ -11649,8 +11314,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         {workspaceTransition != null ? (
           <WorkspaceSwitchSentinel
             activeId={activeId}
-            onBeforeSwitch={handleBeforeSwitch}
-            onAfterSwitch={handleAfterSwitch}
+            onBeforeSwitch={swipeStage.onBeforeSwitch}
+            onAfterSwitch={swipeStage.onAfterSwitch}
           />
         ) : null}
       </TilingThemeProvider>
@@ -11689,8 +11354,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       {workspaceTransition != null ? (
         <WorkspaceSwitchSentinel
           activeId={activeId}
-          onBeforeSwitch={handleBeforeSwitch}
-          onAfterSwitch={handleAfterSwitch}
+          onBeforeSwitch={swipeStage.onBeforeSwitch}
+          onAfterSwitch={swipeStage.onAfterSwitch}
         />
       ) : null}
     </>
