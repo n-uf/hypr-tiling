@@ -758,6 +758,15 @@ export const WorkspaceTransitionStageView = React.forwardRef<
   // A page records where its root was on screen at `begin`: the clone keeps what was on screen there, whatever the
   // host scrolls afterwards.
   const pageRootRef = React.useRef<HTMLDivElement | null>(null);
+  // One callback for the root's ref: a new one each render would detach and attach the root on every drawn frame.
+  const hostRootRef: React.Ref<HTMLDivElement> | undefined = props.rootRef;
+  const setPageRoot = React.useCallback(
+    (element: HTMLDivElement | null): void => {
+      pageRootRef.current = element;
+      assignRef(hostRootRef, element);
+    },
+    [hostRootRef],
+  );
   const pageFrameStateRef = React.useRef<PageFrameState>(newPageFrameState());
   const transitionBegin: UseWorkspaceTransitionResult["begin"] = transition.begin;
   const pageBegin: UseWorkspaceTransitionResult["begin"] = React.useCallback(
@@ -889,13 +898,9 @@ export const WorkspaceTransitionStageView = React.forwardRef<
   usePageFrame(page && inFlight, pageRootRef, incomingRef, pageFrameStateRef, outgoingNode);
 
   if (page) {
-    const setRoot = (element: HTMLDivElement | null): void => {
-      pageRootRef.current = element;
-      assignRef(props.rootRef, element);
-    };
     return (
       <div
-        ref={setRoot}
+        ref={setPageRoot}
         className={props.className}
         data-hpt-workspace-transition=""
         data-hpt-workspace-transition-geometry="page"
@@ -1102,11 +1107,15 @@ function usePageFrame(
     }
   });
 
+  // Cleared when a flight ends, never on a mount (a box stage runs this hook too, always inactive).
+  const wasActiveRef = React.useRef<boolean>(false);
   React.useEffect((): (() => void) | void => {
     if (!active) {
-      clearPageFrame(stateRef.current, liveRef.current);
+      if (wasActiveRef.current) clearPageFrame(stateRef.current, liveRef.current);
+      wasActiveRef.current = false;
       return;
     }
+    wasActiveRef.current = true;
     window.addEventListener("scroll", measure, { passive: true, capture: true });
     window.addEventListener("resize", measure, { passive: true });
     return (): void => {
