@@ -2649,6 +2649,11 @@ export type TilingChromeFocusOutline = "suppress" | "native";
  *   focus inside the pane is lost (it goes to the document body). Measured in
  *   Chromium. During a live drag the same node moves into the
  *   lifted wrapper the pointer holds and back into the tree on the drop.
+ *   A pane the frame doesn't show (another pane maximized, a group's inactive
+ *   tab, a folded side) stays mounted in its own place, hidden by display, so
+ *   nothing moves and nothing reloads; `isHidden` tells it (see
+ *   {@link TilingRenderTileProps.isHidden}). It unmounts only when its tile
+ *   leaves the layout; a pane never shown is not mounted.
  *   Passed explicitly to a server-rendered renderer, its server HTML carries
  *   EMPTY slots (content is placed on the client).
  * - `"auto"` (default) — `"stable"` on a client-only mount (and for a
@@ -3188,6 +3193,9 @@ export interface TilingRendererCommonProps {
    * there. The report lands before the first
    * frame is painted, and nothing animates until then, so a host that applies
    * it at once never shows the restored frame first.
+   *
+   * With stable pane identity the other panes stay mounted while one is
+   * maximized, hidden in their places (`isHidden` is `true` for them).
    */
   maximizedLeafId?: string | null;
   /**
