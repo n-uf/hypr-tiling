@@ -1526,7 +1526,8 @@ export interface TilingTile {
   /**
    * How this pane looks while it is held in a drag. When set, it beats the
    * renderer's {@link TilingRendererCommonProps.heldLook} for this pane
-   * (`"auto"` included); omit it to follow the renderer. See
+   * (`"auto"` included); omit it to follow the renderer. Under the snap
+   * preview a `"fade"` falls back to `"auto"`, as the renderer's does. See
    * {@link TilingHeldLook}.
    */
   heldLook?: TilingHeldLook;

@@ -180,6 +180,8 @@ function MotionScene(): React.ReactElement {
   const search: URLSearchParams = new URLSearchParams(window.location.search);
   const custom: boolean = search.get("tiles") === "custom";
   // The drag preview (`?preview=snap`, `?room=1` for the indicator's make-room).
+  // The lab starts on the indicator on purpose (the library's default is snap):
+  // its make-room and fade cases need the indicator, and it always passes one.
   const [dragPreview, setDragPreview] = React.useState<TilingDragPreview>(
     search.get("preview") === "snap" ? "snap" : "indicator",
   );
