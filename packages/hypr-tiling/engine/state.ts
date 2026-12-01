@@ -4,6 +4,7 @@ import {
   isStaticAlongSplitAxis,
   splitAxisDimension,
 } from "./pane-sizing";
+import { growRules, subtreeNeedPx } from "./split-fit";
 import { neighbor } from "@n-uf/placement/tiling";
 import { collectNormalizedLeafFootprints, type TilingLeafFootprint, type TilingRect } from "./leaf-geometry";
 import type {
@@ -2343,16 +2344,11 @@ export interface TilingGrowConstraints {
  *
  * This is the leaf-count factor behind "bounded by the sum of sibling
  * minimums": the sibling subtree's minimum axis extent is
- * `axisStackedLeafCount(sibling, axis) * minPaneSizePx`.
+ * `axisStackedLeafCount(sibling, axis) * minPaneSizePx`, the grow reducer's
+ * need in the one split model (`subtreeNeedPx` under `growRules`).
  */
 export function axisStackedLeafCount(node: TilingLayoutNode, axis: TilingSplitAxis): number {
-  if (node.kind === "leaf" || node.kind === "group") {
-    return 1;
-  }
-  if (node.axis === axis) {
-    return axisStackedLeafCount(node.first, axis) + axisStackedLeafCount(node.second, axis);
-  }
-  return Math.max(axisStackedLeafCount(node.first, axis), axisStackedLeafCount(node.second, axis));
+  return subtreeNeedPx(node, splitAxisDimension(axis), null, growRules(1));
 }
 
 interface GrowRewriteResult {
@@ -2400,8 +2396,13 @@ export function growLeafToward(
   // minimum) keeps BOTH the growing pane and its immediate neighbor at/above
   // `minPaneSizePx` and inside the global [0.05, 0.95] bounds.
   const pushedRatio = (siblingSubtree: TilingLayoutNode, growingSideIsFirst: boolean): number => {
-    const siblingMinPx: number =
-      axisStackedLeafCount(siblingSubtree, matchingAxis) * minConstraints.minPaneSizePx;
+    // The sibling's need under the grow reducer's own floors (every pane `minPaneSizePx`, no gutters).
+    const siblingMinPx: number = subtreeNeedPx(
+      siblingSubtree,
+      splitAxisDimension(matchingAxis),
+      null,
+      growRules(minConstraints.minPaneSizePx),
+    );
     const siblingFraction: number = siblingMinPx / availableSizePx;
     const targetRatio: number = growingSideIsFirst ? 1 - siblingFraction : siblingFraction;
     return clampByMinSize(
