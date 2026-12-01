@@ -139,6 +139,7 @@ import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../eng
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
 import { PaneScrollKeeper } from "./pane-scroll-keeper";
+import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
@@ -3588,6 +3589,18 @@ interface TilingWorkspaceCommandBridge {
    * reports its drag identity and publishes the imperative rearm channel.
    */
   springLoad?: TilingSpringLoadBridge;
+  /**
+   * Set mode: present only in a render that draws a workspace other than the
+   * one the wrapper last committed (a new object each such render). Opens the
+   * unpainted window (`./unpainted-arrival`).
+   */
+  workspaceArrival?: TilingWorkspaceArrival;
+}
+
+/** The set-mode wrapper's note that this render arrives at a workspace. */
+interface TilingWorkspaceArrival {
+  /** The workspace the wrapper last committed. */
+  readonly from: string;
 }
 
 /**
@@ -3750,9 +3763,23 @@ const TilingRendererComponent = React.forwardRef<
     retainedPanes,
     workspaceTransition,
     springLoad,
+    workspaceArrival,
   }: TilingSingleLayoutRendererProps,
   ref: React.ForwardedRef<TilingCommandHandle>,
 ): React.ReactElement {
+  // A change after a workspace arrival and before its first painted frame
+  // does not animate (`./unpainted-arrival`): leaf motion and the fold flip.
+  const unpaintedArrivalRef = React.useRef<UnpaintedArrival | null>(null);
+  if (unpaintedArrivalRef.current == null) {
+    unpaintedArrivalRef.current = createUnpaintedArrival();
+  }
+  const unpaintedArrival: UnpaintedArrival = unpaintedArrivalRef.current;
+  const seenArrivalRef = React.useRef<TilingWorkspaceArrival | undefined>(undefined);
+  React.useEffect((): (() => void) => {
+    return (): void => {
+      unpaintedArrival.dispose();
+    };
+  }, [unpaintedArrival]);
   // Refs for the layout-edit choke point — declared before any handler so
   // idle settle / resize rAF / sync reducers all share one emit path
   // (collapse events included). `layoutRef` is advanced eagerly on emit so
@@ -5635,6 +5662,11 @@ const TilingRendererComponent = React.forwardRef<
       return;
     }
     motion.configure({ omega: leafMotionOmega });
+    // The arrival commit opens the unpainted window (it runs every commit).
+    if (workspaceArrival != null && workspaceArrival !== seenArrivalRef.current) {
+      seenArrivalRef.current = workspaceArrival;
+      unpaintedArrival.begin();
+    }
     const previousSize: { width: number; height: number } | null =
       leafMotionContainerSizeRef.current;
     const size: { width: number; height: number } = {
@@ -5713,8 +5745,11 @@ const TilingRendererComponent = React.forwardRef<
         }
       } else if (held) {
         motion.hold(leafId, rect);
-      } else if (!known || firstSync || resized) {
+      } else if (!known || firstSync || resized || unpaintedArrival.jumpedInWindow(leafId)) {
+        // A pane jumped since a workspace arrival and not painted since jumps
+        // again: no frame showed the rect it would glide from.
         motion.jump(leafId, rect);
+        unpaintedArrival.noteJump(leafId);
         // A leaf that opens into a layout that stays pops in; a whole new set
         // (first mount, a workspace switch) just appears.
         if (!known && !firstSync && anyKnownStays) {
@@ -10278,7 +10313,8 @@ const TilingRendererComponent = React.forwardRef<
       sectionOf={(splitId: string): HTMLElement | undefined =>
         splitContainerRefs.current.get(splitId)
       }
-      reducedMotion={(): boolean => readPrefersReducedMotion()()}
+      // Before a switched-to workspace's first paint the flip slides nothing.
+      reducedMotion={(): boolean => unpaintedArrival.isOpen() || readPrefersReducedMotion()()}
     >
       {maximizedRenderNode != null
         ? renderBranch(maximizedRenderNode, viewportSize.width, viewportSize.height)
@@ -10886,6 +10922,18 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     maximizeControlledByHost
       ? maximizedLeafId
       : (rememberedLeafInTree(maximizeMemory, activeId, layout) ?? null);
+
+  // An arrival: a render that draws a workspace other than the one last
+  // committed (the wrapper stays mounted across an empty workspace, so a visit
+  // to one counts). The inner renderer reads it once, in its commit.
+  const committedActiveIdRef = React.useRef<string | null>(null);
+  const workspaceArrival: TilingWorkspaceArrival | undefined =
+    committedActiveIdRef.current != null && committedActiveIdRef.current !== activeId
+      ? { from: committedActiveIdRef.current }
+      : undefined;
+  React.useLayoutEffect((): void => {
+    committedActiveIdRef.current = activeId;
+  }, [activeId]);
 
   const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
   workspacesRef.current = workspaces;
@@ -11568,6 +11616,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           springLoadEnabled ? handleExternalDragHoverChange : rest.onExternalDragHoverChange
         }
         springLoad={springLoadBridge}
+        workspaceArrival={workspaceArrival}
       />
       {workspaceTransition != null ? (
         <WorkspaceSwitchSentinel
