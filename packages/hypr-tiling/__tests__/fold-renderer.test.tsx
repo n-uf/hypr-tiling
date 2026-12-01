@@ -20,6 +20,7 @@ import { isFoldTurnRunningWithin } from "../react/fold-section-hold";
 import { foldStripsWithin } from "../react/fold-strip";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 const VIEWPORT: { width: number; height: number } = { width: 390, height: 844 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];
@@ -867,5 +868,76 @@ describe("a swipe pulls the folded pane in", () => {
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
     await turnsDone(container);
     expectNoLeftovers(rootSection(container));
+  });
+});
+
+describe("a fold turned before a switched-to workspace's first paint", () => {
+  const OTHER: TilingTile = { id: "other", title: "Other", rows: ["Other body text"] };
+  const setOf = (activeId: string): TilingWorkspaceSet => ({
+    activeId,
+    workspaces: [
+      { id: "A", name: "A", layout: HOME },
+      { id: "B", name: "B", layout: leaf("other") },
+    ],
+  });
+  const nextFrames = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
+
+  it("does not slide: a focus the host sets in the switching commit turns the fold in place", async () => {
+    if (typeof window.requestAnimationFrame !== "function") {
+      window.requestAnimationFrame = (callback: FrameRequestCallback): number =>
+        window.setTimeout((): void => callback(Date.now()), 16) as unknown as number;
+      window.cancelAnimationFrame = (handle: number): void => window.clearTimeout(handle);
+    }
+    let slides: number = 0;
+    const proto = HTMLElement.prototype as unknown as { animate?: unknown; getBoundingClientRect: unknown };
+    const saved = proto.animate;
+    const savedRect = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = (): DOMRect => ({ x: 0, y: 0, left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844, toJSON: () => ({}) }) as DOMRect;
+    proto.animate = function (): unknown {
+      slides += 1;
+      const animation = { onfinish: null as null | (() => void), oncancel: null as null | (() => void), cancel(): void {}, finish(): void {} };
+      return animation;
+    };
+    // On coming back to A, the host focuses Features (on the folded side) from its own layout effect.
+    function Host({ activeId }: { activeId: string }): React.ReactElement {
+      const [focused, setFocused] = React.useState<string>("intro");
+      const shownRef = React.useRef<string>(activeId);
+      React.useLayoutEffect((): void => {
+        if (shownRef.current !== activeId) {
+          shownRef.current = activeId;
+          if (activeId === "A") setFocused("features");
+        }
+      }, [activeId]);
+      return (
+        <TilingRenderer
+          workspaces={setOf(activeId)}
+          onWorkspacesChange={(): void => undefined}
+          tiles={[...TILES, OTHER]}
+          config={SITE_FOLD}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+          focusedLeafId={focused}
+          onFocusedLeafChange={setFocused}
+        />
+      );
+    }
+    try {
+      const view = render(<Host activeId="A" />);
+      await act(async (): Promise<void> => nextFrames());
+      expect(spine(view.container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("right");
+      await act(async (): Promise<void> => {
+        view.rerender(<Host activeId="B" />);
+      });
+      await act(async (): Promise<void> => nextFrames());
+      act((): void => {
+        view.rerender(<Host activeId="A" />);
+      });
+      // Features is open: the root's spine moved to the left, with no slide and no clone of the old side.
+      expect(spine(view.container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
+      expect(view.container.querySelector("[data-hpt-fold-flip-clone]")).toBeNull();
+      expect(slides).toBe(0);
+    } finally {
+      proto.animate = saved;
+      proto.getBoundingClientRect = savedRect;
+    }
   });
 });
