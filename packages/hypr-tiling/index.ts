@@ -374,6 +374,7 @@ export type {
   TilingSwipeEndLabels,
   TilingSwipePastEnd,
 } from "./engine/swipe-cues";
+export { heldLookForPreview } from "./engine/held-look";
 export type {
   ResolvedTilingWorkspaceSwitchCapability,
   TilingWorkspaceSwitchCapability,
