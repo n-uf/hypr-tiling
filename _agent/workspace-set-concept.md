@@ -439,10 +439,11 @@ set; `layout` / `onLayoutChange` are projected to
 `workspaceSetOfLayout(layout, "main")` / `onWorkspacesChange(set) →
 onLayoutChange(set.workspaces.main)`. No parallel renderer variant.
 
-Per-workspace renderer state: focus (`focusedLeafId` uncontrolled),
-`maximizedLeafId` (uncontrolled), multi-selection, and focus history are kept
-**per workspace** inside the renderer (Hyprland remembers the last focused
-window per workspace); a controlled host owns whatever it controls. Stable
+Per-workspace renderer state: focus and maximize, multi-selection, and focus
+history are kept **per workspace** inside the renderer (Hyprland remembers the
+last focused window per workspace). Focus and maximize are remembered for a
+controlled host too: a workspace comes back as it was left, and a controlled
+host is told the remembered values on arrival (decision 6). Stable
 pane identity (`paneIdentity: "stable"`) keeps the pool keyed by tile id
 across a workspace switch, so a pinned pane's React instance survives the
 switch; with `inactiveWorkspaces: "unmount"` (default) an unpinned pane of an
@@ -938,9 +939,18 @@ the landed H3 + H4; the table's H4 persisted envelope v2 did **not** land
    outcome with one FSM edge (`claimed`) and no new drag phase. §5.5
    requirements 1–3 hold; §5.5's "settle-to-target fly-to-tab" animation
    is not painted (claimed settle is instant, as in 26.9.2).
-6. **Focus / maximize memory lives in the set-mode wrapper (§5.3 /
-   Q9).** Uncontrolled only; the inner renderer is driven controlled from
-   that memory, sanitised against the active tree. A drag in flight is
+6. **Focus / maximize memory lives in the set-mode wrapper (Q9).** It
+   holds what each workspace last drew (the inner renderer says so after
+   every commit; the switch routes set the focus a destination comes back
+   with), for both kinds of host: for a kind the host does not control, the
+   wrapper holds the value and applies every report, as an echo host does.
+   On arrival the inner renderer replaces a value the host carried in (did
+   not change in that render) with the remembered one, where it can be
+   drawn, and reports it once with the reason `"switch"`; a value set in
+   the switching render is the host's choice. Nothing animates until the
+   switched-to workspace's first painted frame, so an echo host never
+   paints a frame it will change. Entries of removed workspaces go; a
+   remount forgets. Not in the saved set. A drag in flight is
    **cancelled** (not scoped) when its source leaf leaves the controlled
    tree — the general "host swapped the tree under a drag" rule, which a
    workspace switch is one instance of.

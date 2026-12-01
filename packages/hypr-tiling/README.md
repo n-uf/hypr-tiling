@@ -646,8 +646,9 @@ function Dashboard() {
   A leaf may sit in several trees (`showInWorkspace`); there is no pin table
   (`TilingLeafPin` did not ship).
 - **Renderer** — `workspaces` + `onWorkspacesChange` replace `layout` +
-  `onLayoutChange`. Uncontrolled focus / maximize are remembered per
-  workspace; a drag in flight is cancelled when the active workspace
+  `onLayoutChange`. A workspace comes back as you left it: its focused and
+  maximized pane are remembered, for controlled and uncontrolled hosts alike
+  (see Maximize); a drag in flight is cancelled when the active workspace
   changes; an empty workspace renders `renderEmptyWorkspace(workspace)`.
 - **`tiles` is the whole pool** — pass every tile any workspace seats.
   Coverage is checked **per tree**: the active layout is healed against the
@@ -1372,9 +1373,21 @@ leaf of the tree), the renderer draws none for it and reports a replacement
 once, before paint: the first pane in reading order for focus, `null` for
 maximize. Apply it and you see what an uncontrolled renderer shows; there is
 no need to repair the values in an effect. The report comes once per stale id
-and workspace, and again after a remount. In set mode the per-workspace memory
-belongs to the uncontrolled renderer: a controlled host that comes back to a
-workspace gets its first pane and no maximize.
+and workspace, and again after a remount.
+
+In set mode a workspace comes back as you left it. The renderer remembers what
+each workspace last drew (its focused pane and its maximized pane, or none),
+for controlled hosts too. When you switch, a value you carried in from the last
+workspace is replaced by what the new one remembers, reported once before paint;
+a value you set in the same render as the switch is yours and is kept. A held
+`focusedLeafId={null}` stays `null` unless the workspace remembers a pane, and
+a maximize is never carried into a workspace that was not drawn maximized. The
+change callbacks say why they fire: `"input"` (a press, a key, a command),
+`"stale"` or `"switch"`, so you can tell a user's action from the renderer's
+request, and decline the latter. Nothing animates between the switch and the
+first painted frame, so the restored layout is the first one shown. The memory
+lasts while the renderer is mounted; to keep it across reloads, store the
+values from the callbacks and `onWorkspaceSwitch` yourself.
 
 `maximize.keepGroupTabStrip` (default `true`) keeps the group's tab strip
 when the maximized leaf is a group member. The renderer paints the GROUP
