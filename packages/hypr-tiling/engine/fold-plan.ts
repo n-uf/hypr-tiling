@@ -1,6 +1,7 @@
 import { pushFocusHistory, type FocusHistory } from "./focus-history";
 import { collectMasterSlots, resolveLayoutGeometry, type TilingLayoutGeometry, type TilingRect, type TilingSplitGeometry } from "./leaf-geometry";
 import { isStaticAlongSplitAxis, splitAxisDimension } from "./pane-sizing";
+import { foldPaneFloorPx } from "./split-fit";
 import {
   TILING_DEFAULT_FOLD_SPINE_PX,
   type TilingDimension,
@@ -140,39 +141,14 @@ function shownLeafIds(node: TilingLayoutNode, out: Array<string> = []): Array<st
 const positivePx = (px: number | undefined): number | undefined =>
   px != null && Number.isFinite(px) && px > 0 ? px : undefined;
 
-/** The fold config's own floor on `dimension`, if it sets one. */
-function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number | undefined {
-  const min = fold.minPanePx;
-  if (min == null) return undefined;
-  return positivePx(typeof min === "number" ? min : dimension === "width" ? min.width : min.height);
-}
-
-/**
- * The floor a split's direct child needs along the split's axis before the split folds, most specific first: a
- * static child's px pin, a leaf's own `minBBoxPx`, the split's `minPaneSizePx`, the fold config's `minPanePx`, the
- * config's `minPaneSizePx`.
- */
-function foldFloorPx(child: TilingLayoutNode, split: TilingSplitNode, config: TilingLayoutConfig, fold: TilingFoldConfig): number {
-  const dimension: TilingDimension = splitAxisDimension(split.axis);
-  if (isStaticAlongSplitAxis(child, split.axis)) {
-    const pin: number | undefined = positivePx(dimension === "width" ? child.sizing?.widthPx : child.sizing?.heightPx);
-    if (pin != null) return pin;
-  }
-  const leafFloor: number | undefined =
-    child.kind === "leaf" ? positivePx(dimension === "width" ? child.minBBoxPx?.widthPx : child.minBBoxPx?.heightPx) : undefined;
-  // A split's own minPaneSizePx counts when it is set at all (0 included: the split opts out of a floor), as in the
-  // geometry's precedence.
-  const splitFloor: number | undefined =
-    split.minPaneSizePx != null && Number.isFinite(split.minPaneSizePx) && split.minPaneSizePx >= 0 ? split.minPaneSizePx : undefined;
-  return leafFloor ?? splitFloor ?? foldMinPx(fold, dimension) ?? Math.max(0, config.minPaneSizePx || 0);
-}
-
 /** Px this close count as on the floor: no refit. */
 const FLOOR_EPSILON_PX: number = 1e-6;
 
 /**
  * What `split`, laid out in `rect`, does under the fold floors, in the geometry's own terms (the boundary is the
- * middle of the gutter, at `ratio` of the extent: the first child gets `ratio × extent − gutter / 2`):
+ * middle of the gutter, at `ratio` of the extent: the first child gets `ratio × extent − gutter / 2`). Each side's
+ * floor is the fold floor chain shared with the split model (`foldPaneFloorPx`), read for the direct child as one
+ * pane: a nested split is judged afresh in its own box, so it folds there when its own sides don't fit.
  * - `"fold"` when the two floors and the gutter don't fit the extent;
  * - else, when the stored ratio leaves a child with a floor under it, the ratio that puts that child exactly on its
  *   floor (a split with a child static along it keeps its pins, and a ratio that isn't a finite number is left to
@@ -182,8 +158,9 @@ const FLOOR_EPSILON_PX: number = 1e-6;
 function judgeSplit(split: TilingSplitNode, rect: TilingRect, config: TilingLayoutConfig, fold: TilingFoldConfig): "fold" | number | null {
   const extentPx: number = Math.max(0, split.axis === "horizontal" ? rect.width : rect.height);
   const gutterPx: number = Math.max(0, split.gapPx ?? config.gapPx) + Math.max(0, config.handleSizePx);
-  const firstFloorPx: number = foldFloorPx(split.first, split, config, fold);
-  const secondFloorPx: number = foldFloorPx(split.second, split, config, fold);
+  const dimension: TilingDimension = splitAxisDimension(split.axis);
+  const firstFloorPx: number = foldPaneFloorPx(split.first, dimension, split, config, fold);
+  const secondFloorPx: number = foldPaneFloorPx(split.second, dimension, split, config, fold);
   if (firstFloorPx + secondFloorPx > Math.max(0, extentPx - gutterPx) + FLOOR_EPSILON_PX && firstFloorPx + secondFloorPx > 0) {
     return "fold";
   }
