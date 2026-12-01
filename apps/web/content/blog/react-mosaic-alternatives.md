@@ -168,7 +168,7 @@ Look for a react window management library, a react tiling manager or a react mu
 
 **Docking.** Panels become tabs in tab groups, can be dropped around other panels or the frame's edges, and usually can float or open in a separate browser window. It suits IDE-like tools and multi-monitor setups. dockview, FlexLayout, Golden Layout and rc-dock are docking managers.
 
-**Split panes.** Resizable dividers between regions you define. Users resize but don't rearrange. It suits a fixed shell: sidebar, editor, console. Allotment and the panel groups of react-resizable-panels are this.
+**Split panes.** Resizable dividers between regions you define. Users resize but don't rearrange. It suits a fixed shell: sidebar, editor, console. Allotment and the panel groups of react-resizable-panels are this. {{live:/blog/react-resizable-panels-alternatives}}If you are starting from react-resizable-panels, the [react resizable panels alternative](/blog/react-resizable-panels-alternatives) article asks what your users drag.{{/live}}
 
 The lines blur. react-mosaic has tabs, and react-resizable-panels now has a component for draggable tabsets. Judge each library by its features, not its category.
 
