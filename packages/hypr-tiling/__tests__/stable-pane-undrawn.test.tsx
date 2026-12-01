@@ -374,6 +374,32 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     }
   });
 
+  it("a pane that blurs itself in a commit that moves nothing stays blurred: only a move gets focus put back", (): void => {
+    function BlurringPane({ args }: { args: TilingRenderTileProps }): React.ReactElement {
+      const ref = React.useRef<HTMLElement | null>(null);
+      React.useLayoutEffect((): void => {
+        if (args.tile.title === "blur") ref.current?.blur();
+      }, [args.tile.title]);
+      return <article ref={ref} data-leaf-id={args.leafId} data-tile-id={args.tile.id} tabIndex={0} />;
+    }
+    const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+    const blurView = (tiles: ReadonlyArray<TilingTile>): React.ReactElement => (
+      <TilingRenderer
+        layout={layout}
+        tiles={tiles}
+        config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+        onLayoutChange={(): void => {}}
+        paneIdentity="stable"
+        renderTile={(args: TilingRenderTileProps): React.ReactNode => <BlurringPane key={args.tile.id} args={args} />}
+      />
+    );
+    const result: RenderResult = render(blurView(TILES));
+    const nodeA: HTMLElement = article(result.container, "a") as HTMLElement;
+    act((): void => nodeA.focus());
+    result.rerender(blurView(TILES.map((tile: TilingTile): TilingTile => (tile.id === "a" ? { ...tile, title: "blur" } : tile))));
+    expect(document.activeElement).not.toBe(nodeA);
+  });
+
   it("with the browser's keeping move, a swap (each slot changes tile) moves both panes kept", (): void => {
     const recorder: KeepingMoveRecorder = installKeepingMove();
     try {
