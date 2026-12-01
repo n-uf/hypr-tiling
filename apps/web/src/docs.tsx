@@ -987,7 +987,7 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
     title: "Build a command bar / keyboard shortcuts",
     section: "howto",
     summary:
-      "ADVANCED. Build your own command bar or key bindings: derive TilingCommandGates from resolveInteractionCapabilities, then use isCommandEnabled to hide dead controls and keep keyboard bindings browser-graceful (only preventDefault when the command would actually run).",
+      "ADVANCED. Build your own command bar or key bindings: get the gates with resolveCommandGates(resolveInteractionCapabilities(interaction), mode), then use isCommandEnabled to hide dead controls and keep keyboard bindings browser-graceful (only preventDefault when the command runs). Gates are necessary, not sufficient: the layout's state can still make a command a no-op.",
   },
   {
     id: "howto-group-split-maximize",

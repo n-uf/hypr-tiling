@@ -685,6 +685,20 @@ commands. Opt in to default chords with `WORKSPACE_KEY_BINDINGS` spread into
 index, `Alt+Shift+Arrow` move focused leaf + follow). Gate dead controls with
 `TilingCommandGates.workspacesEnabled` (`false` in single-layout mode).
 
+A command bar or key-binding layer of your own takes the same gates the
+renderer checks before every dispatch: `resolveCommandGates(capabilities, mode)`,
+from `resolveInteractionCapabilities(interaction)` and the renderer's mode
+(`"single-layout"` for a `layout` prop, `"workspace-set"` for `workspaces`).
+`isCommandEnabled(command, gates)` then says whether the capabilities allow a
+command. Gates are necessary, not sufficient: the layout's state can still make
+a command a no-op (a folded layout refuses move commands; a reset needs
+`workspaceDefaults`; a directional focus needs a neighbour).
+
+```tsx
+const gates = resolveCommandGates(resolveInteractionCapabilities(interaction), "workspace-set");
+const showMaximize = isCommandEnabled({ kind: "toggle-maximize" }, gates);
+```
+
 ```tsx
 import { TilingRenderer, WORKSPACE_KEY_BINDINGS } from "@n-uf/hypr-tiling";
 
