@@ -11,6 +11,8 @@
  * - A write is clamped to the scroll range (`setScrollRange`; 10 000 px each way by default).
  * - A write that changes the offset fires one `scroll` event at the element on a later task (as the next frame
  *   would). `userScroll` stands for a scroll the visitor makes, so its event fires at once.
+ * - The same reset for the ChildNode / ParentNode forms: `remove`, `replaceWith`, `before`, `after`, `append`,
+ *   `prepend`.
  * - `scrollTo({ top, left, behavior })` writes both axes. `behavior: "smooth"` (or `"auto"` under a scroller's
  *   `scroll-behavior: smooth`) is recorded in `writes` and applied at once; the tests read the behavior.
  *
@@ -168,6 +170,29 @@ export function installScrollBoxModel(): ScrollBoxModel {
       return originalReplace.call(this, node, child);
     },
   });
+  // The ChildNode / ParentNode forms jsdom implements on their own (not through the Node methods above).
+  const elementProto = Element.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const name of ["remove", "replaceWith"] as const) {
+    const original = elementProto[name]!;
+    define(Element.prototype, name, {
+      writable: true,
+      value(this: Element, ...rest: unknown[]): unknown {
+        if (this.isConnected) dropBoxes(this);
+        for (const node of rest) if (node instanceof Node && node.isConnected) dropBoxes(node);
+        return original.call(this, ...rest);
+      },
+    });
+  }
+  for (const name of ["before", "after", "append", "prepend"] as const) {
+    const original = elementProto[name]!;
+    define(Element.prototype, name, {
+      writable: true,
+      value(this: Element, ...rest: unknown[]): unknown {
+        for (const node of rest) if (node instanceof Node && node.isConnected) dropBoxes(node);
+        return original.call(this, ...rest);
+      },
+    });
+  }
   const textContent: PropertyDescriptor = Object.getOwnPropertyDescriptor(Node.prototype, "textContent")!;
   define(Node.prototype, "textContent", {
     get(this: Node): string | null {

@@ -341,6 +341,55 @@ describe("a stable pane keeps its scroll offsets through layout edits", (): void
     expectKept(a, "swapped back");
   });
 
+  it("a scroll made before the renderer's first update counts (the listener is there from mount)", (): void => {
+    restGeometry();
+    const view = render(<Host layout={TWO} />);
+    const { root } = scrollersOf(view.container, "a");
+    // No act(): straight after the mount commit, before anything re-renders.
+    model.userScroll(root, 400, 0);
+    view.rerender(<Host layout={TWO_SWAPPED} />);
+    expect(model.read(root).top).toBe(400);
+  });
+
+  it("the documented edge: a pane's own scroll to 0 in a layout effect of a moving commit comes back, in useEffect it stays", (): void => {
+    restGeometry();
+    function ToTop({ args, tick, phase }: { args: TilingRenderTileProps; tick: number; phase: "layout" | "passive" }): React.ReactElement {
+      const ref = React.useRef<HTMLElement | null>(null);
+      const toTop = (): void => {
+        if (args.tile.id === "a" && tick > 0 && ref.current != null) ref.current.scrollTop = 0;
+      };
+      React.useLayoutEffect((): void => {
+        if (phase === "layout") toTop();
+      });
+      React.useEffect((): void => {
+        if (phase === "passive") toTop();
+      });
+      return <article ref={ref} data-totop={args.tile.id} />;
+    }
+    for (const phase of ["layout", "passive"] as const) {
+      function ToTopHost({ layout, tick }: { layout: TilingLayoutNode; tick: number }): React.ReactElement {
+        return (
+          <TilingRenderer
+            layout={layout}
+            tiles={TILES}
+            config={CONFIG}
+            paneIdentity="stable"
+            renderTile={(args: TilingRenderTileProps): React.ReactNode => <ToTop args={args} tick={tick} phase={phase} />}
+            interaction={{ dragRecovery: { enable: false }, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+            onLayoutChange={(): void => undefined}
+          />
+        );
+      }
+      const view = render(<ToTopHost layout={TWO} tick={0} />);
+      const pane: HTMLElement = view.container.querySelector<HTMLElement>('[data-totop="a"]')!;
+      act((): void => model.userScroll(pane, 400, 0));
+      // A swap moves pane a, and in the same commit it scrolls itself to the top.
+      act((): void => view.rerender(<ToTopHost layout={TWO_SWAPPED} tick={1} />));
+      expect([phase, model.read(pane).top]).toEqual([phase, phase === "layout" ? 400 : 0]);
+      view.unmount();
+    }
+  });
+
   it("a master-stack reorder (React moves the keyed slot, the pool sees no change of parent)", (): void => {
     const view = render(<Host layout={master(["a", "b", "c"])} />);
     const a = scrollPane(view.container, "a");

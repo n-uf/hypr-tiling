@@ -96,6 +96,58 @@ const PLAIN_ASSIGNMENT: MemoryFactory = (): PaneScrollMemory => {
   };
 };
 
+const isReset = (before: ScrollOffset, live: ScrollOffset): boolean =>
+  (before.top >= 1 && live.top < 1) || (before.left >= 1 && live.left < 1);
+
+/** Keeps the offsets the `scroll` events reported instead of reading them before the commit. */
+const STORED_VALUES: MemoryFactory = (): PaneScrollMemory => {
+  const stored: Map<Element, ScrollOffset> = new Map<Element, ScrollOffset>();
+  return {
+    noteScroll: (element: Element): void => void stored.set(element, readScrollOffset(element)),
+    capture: (): PaneScrollCapture => [...stored],
+    restore(capture: PaneScrollCapture, mayHaveMoved: (element: Element) => boolean): number {
+      let written: number = 0;
+      for (const [element, before] of capture) {
+        if (!element.isConnected || isParked(element) || !mayHaveMoved(element)) continue;
+        if (!isReset(before, readScrollOffset(element))) continue;
+        writeScrollOffset(element, before);
+        written += 1;
+      }
+      return written;
+    },
+    size: () => ({ scrollers: stored.size, pending: 0 }),
+  };
+};
+
+/** Reads before the commit and writes back resets, keeps parked offsets, but forgets the target of a short write. */
+const NO_PENDING: MemoryFactory = (): PaneScrollMemory => {
+  const known: Set<Element> = new Set<Element>();
+  const parked: Map<Element, ScrollOffset> = new Map<Element, ScrollOffset>();
+  return {
+    noteScroll: (element: Element): void => void known.add(element),
+    capture: (): PaneScrollCapture =>
+      [...known].map((element: Element): readonly [Element, ScrollOffset] => [
+        element,
+        isParked(element) ? (parked.get(element) ?? readScrollOffset(element)) : readScrollOffset(element),
+      ]),
+    restore(capture: PaneScrollCapture, mayHaveMoved: (element: Element) => boolean): number {
+      let written: number = 0;
+      for (const [element, before] of capture) {
+        if (isParked(element)) {
+          parked.set(element, before);
+          continue;
+        }
+        parked.delete(element);
+        if (!mayHaveMoved(element) || !isReset(before, readScrollOffset(element))) continue;
+        writeScrollOffset(element, before);
+        written += 1;
+      }
+      return written;
+    },
+    size: () => ({ scrollers: known.size, pending: parked.size }),
+  };
+};
+
 /** Does nothing: the code before this change. */
 const NOTHING: MemoryFactory = (): PaneScrollMemory => ({
   noteScroll: (): void => undefined,
@@ -114,6 +166,8 @@ interface Scene {
   readonly root: HTMLElement;
   readonly nested: HTMLElement;
   readonly memory: PaneScrollMemory;
+  /** Whether the last commit's DOM work left the root scroller at 0 (the browser's reset, before any write-back). */
+  resetSeen: boolean;
 }
 
 function scene(factory: MemoryFactory): Scene {
@@ -135,7 +189,7 @@ function scene(factory: MemoryFactory): Scene {
   root.appendChild(nested);
   pane.appendChild(root);
   slots[0]!.appendChild(pane);
-  return { slots, pool, pane, root, nested, memory: factory() };
+  return { slots, pool, pane, root, nested, memory: factory(), resetSeen: false };
 }
 
 function scroll(s: Scene, element: HTMLElement, top: number, left: number = 0): void {
@@ -176,6 +230,7 @@ function commit(s: Scene, move: Move, options: { to?: number; ownLayoutEffect?: 
     case "none":
       break;
   }
+  s.resetSeen = at(s.root).top === 0;
   options.ownLayoutEffect?.();
   const moved: boolean = move !== "none" || options.flagged === true;
   return s.memory.restore(capture, (): boolean => moved);
@@ -195,6 +250,8 @@ const PROPERTIES: ReadonlyArray<readonly [string, (factory: MemoryFactory) => vo
         scroll(s, s.root, 400, 0);
         scroll(s, s.nested, 300, 200);
         commit(s, move);
+        // The path really resets (in the model as in Chromium), so a do-nothing memory can't pass.
+        expect([move, s.resetSeen]).toEqual([move, true]);
         expect([move, at(s.root)]).toEqual([move, { top: 400, left: 0 }]);
         expect([move, at(s.nested)]).toEqual([move, { top: 300, left: 200 }]);
         // And again, back: a second move keeps it too.
@@ -295,16 +352,36 @@ const PROPERTIES: ReadonlyArray<readonly [string, (factory: MemoryFactory) => vo
     },
   ],
   [
-    "P8: fractional offsets within 1 px of the target are not rewritten",
+    "P8: 1 px is the line: under it is no offset (nothing written), from it on an offset is kept",
     (factory: MemoryFactory): void => {
       const s: Scene = scene(factory);
-      scroll(s, s.root, 400.4);
-      commit(s, "relocate");
+      scroll(s, s.root, 0.6);
+      scroll(s, s.nested, 1);
       const before: number = model.writes.length;
-      // A flagged commit with nothing reset: no write for the 0.4 px.
-      commit(s, "none", { flagged: true });
-      expect(model.writes.length).toBe(before);
+      commit(s, "relocate");
+      // 0.6 px is no offset: not written back. 1 px is: written back.
+      expect(at(s.root).top).toBe(0);
+      expect(at(s.nested).top).toBe(1);
+      expect(model.writes.slice(before).map((write) => write.element)).toEqual([s.nested]);
+      // A fractional offset, kept, and a flagged commit with nothing reset: no rewrite.
+      scroll(s, s.root, 400.4);
+      commit(s, "relocate", { to: 2 });
       expect(Math.abs(at(s.root).top - 400.4)).toBeLessThan(1);
+      const settled: number = model.writes.length;
+      commit(s, "none", { flagged: true });
+      expect(model.writes.length).toBe(settled);
+    },
+  ],
+  [
+    "P9 (the documented edge): a pane that scrolls itself to 0 in a layout effect of a moving commit gets its offset back",
+    (factory: MemoryFactory): void => {
+      const s: Scene = scene(factory);
+      scroll(s, s.root, 400);
+      commit(s, "none", { flagged: true, ownLayoutEffect: (): void => void (s.root.scrollTop = 0) });
+      expect(at(s.root).top).toBe(400);
+      // In a commit that can't have moved it, its own 0 stays.
+      commit(s, "none", { ownLayoutEffect: (): void => void (s.root.scrollTop = 0) });
+      expect(at(s.root).top).toBe(0);
     },
   ],
 ];
@@ -321,25 +398,28 @@ describe("pane scroll memory: properties", (): void => {
   }
 });
 
-describe("the mutant arm: every stand-in fails at least one property", (): void => {
-  const STAND_INS: ReadonlyArray<readonly [string, MemoryFactory]> = [
-    ["does nothing (the code before)", NOTHING],
-    ["writes on the move count alone, no reset check", COUNT_ONLY],
-    ["reads the offsets at move time, not before the commit", READ_AT_MOVE],
-    ["writes to parked panes like to any other", RESTORE_WHILE_PARKED],
-    ["writes with plain assignment", PLAIN_ASSIGNMENT],
+describe("the mutant arm: every stand-in fails the property that names its fault", (): void => {
+  /** Stand-in, and the property (by its "Pn" prefix) it must fail. */
+  const STAND_INS: ReadonlyArray<readonly [string, MemoryFactory, string]> = [
+    ["does nothing (the code before)", NOTHING, "P1"],
+    ["writes on the move count alone, no reset check", COUNT_ONLY, "P2"],
+    ["reads the offsets at move time, not before the commit", READ_AT_MOVE, "P1"],
+    ["writes to parked panes like to any other", RESTORE_WHILE_PARKED, "P4"],
+    ["writes with plain assignment", PLAIN_ASSIGNMENT, "P6"],
+    ["keeps the offsets the scroll events reported", STORED_VALUES, "P7"],
+    ["forgets the target of a short write", NO_PENDING, "P5"],
   ];
-  for (const [name, factory] of STAND_INS) {
-    it(name, (): void => {
+  for (const [name, factory, target] of STAND_INS) {
+    it(`${name}: fails ${target}`, (): void => {
       const failed: string[] = [];
       for (const [property, check] of PROPERTIES) {
         try {
           check(factory);
         } catch {
-          failed.push(property);
+          failed.push(property.slice(0, property.indexOf(":")));
         }
       }
-      expect(failed.length).toBeGreaterThan(0);
+      expect(failed).toContain(target);
     });
   }
 });
