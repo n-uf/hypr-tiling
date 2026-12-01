@@ -9891,7 +9891,9 @@ const TilingRendererComponent = React.forwardRef<
             prefersReducedMotion={prefersReducedMotion}
             nested={isNestedGroupStrip}
             setRef={(element: HTMLDivElement | null): void => {
-              setGroupTabStripRef(groupNode.id, element);
+              // A group drawn where the frame doesn't show it (the tree behind
+              // a maximized group) doesn't register: the shown one does.
+              if (!isUndrawnPlace(hidden)) setGroupTabStripRef(groupNode.id, element);
             }}
             onActivate={(memberNumber: number): void => {
               dispatchCommand({
@@ -9933,8 +9935,10 @@ const TilingRendererComponent = React.forwardRef<
         ) : null;
         return (
           <section
-            ref={(element: HTMLDivElement | null): void =>
-              setSplitContainerRef(groupNode.id, element)
+            ref={
+              isUndrawnPlace(hidden)
+                ? undefined
+                : (element: HTMLDivElement | null): void => setSplitContainerRef(groupNode.id, element)
             }
             data-group-id={groupNode.id}
             className={cn(
