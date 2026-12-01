@@ -62,8 +62,10 @@ export interface CreatePersistedTilingLayoutOptions {
   expectedTileIds: ReadonlyArray<string>;
   /**
    * Host-authored replacement tree used when the persisted value is absent,
-   * unparseable, or fails hard integrity (`requiresRebuild`). Stays app-owned;
-   * the adapter never invents a layout.
+   * unparseable, or its tiles are broken (missing, duplicate, unknown or
+   * empty). Never used for the size alone: a saved tree that doesn't fit the
+   * container stays as saved. Stays app-owned; the adapter never invents a
+   * layout.
    */
   fallbackLayout: TilingLayoutNode;
   /** Gap / min-pane / handle geometry, forwarded to the repair pass. */
@@ -97,7 +99,10 @@ export interface PersistedTilingLayout {
   /**
    * Validate + heal `layout`, persist the healed tree, and return it. Falls
    * back to {@link PersistedTilingLayout.reset} when `layout` (or its healed
-   * form) fails hard integrity. Call this from `onLayoutChange`.
+   * form) fails hard integrity. Call this from `onLayoutChange`. Healing at
+   * the container size runs the layout repair up to three times (tiles, the
+   * size, and the check of its result): cheap for a tree, and once per
+   * committed change, not per frame.
    */
   commit(layout: TilingLayoutNode): TilingLayoutNode;
   /** Persist and return the `fallbackLayout` (clears a corrupt saved tree). */
