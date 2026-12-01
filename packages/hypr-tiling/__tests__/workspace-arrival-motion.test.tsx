@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/glob
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingCommandHandle, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 interface Box {
@@ -201,4 +201,82 @@ describe("a change before a switched-to workspace's first paint", (): void => {
     });
     expect(atRest(wrapperOf(view.container, "c"))).toBe(false);
   });
+});
+
+describe("an echo host never paints a frame it will change", (): void => {
+  type Route = "host" | "command" | "reveal";
+
+  /** A host that holds the set and the maximize and applies every report; it lays the panes out as it renders. */
+  function RouteHost({
+    handle,
+    switchRef,
+    transition,
+  }: {
+    handle: React.RefObject<TilingCommandHandle | null>;
+    switchRef: { current: ((activeId: string) => void) | null };
+    transition: boolean;
+  }): React.ReactElement {
+    const [set, setSet] = React.useState<TilingWorkspaceSet>(setOf("A"));
+    const [maximized, setMaximized] = React.useState<string | null>("a");
+    React.useImperativeHandle(
+      switchRef as React.RefObject<((activeId: string) => void) | null>,
+      (): ((activeId: string) => void) =>
+        (activeId: string): void =>
+          setSet((current: TilingWorkspaceSet): TilingWorkspaceSet => ({ ...current, activeId })),
+      [],
+    );
+    layOut(set.activeId, maximized);
+    return (
+      <TilingRenderer
+        ref={handle}
+        workspaces={set}
+        onWorkspacesChange={setSet}
+        tiles={TILES}
+        config={CONFIG}
+        interaction={transition ? { workspaces: { switch: { transition: "slide" } } } : undefined}
+        maximizedLeafId={maximized}
+        onMaximizedLeafChange={(leafId: string | null): void => {
+          setMaximized(leafId);
+        }}
+      />
+    );
+  }
+
+  /** What is drawn: each placed pane's wrapper at rest or not, and which pane fills the viewport. */
+  function frame(container: HTMLElement): { atRest: boolean; full: string[] } {
+    const wrappers: HTMLElement[] = [...container.querySelectorAll<HTMLElement>("[data-hpt-leaf]")].filter(
+      (wrapper: HTMLElement): boolean => wrapper.closest("[data-hpt-workspace-transition-clone]") == null,
+    );
+    return {
+      atRest: wrappers.every((wrapper: HTMLElement): boolean => atRest(wrapper)),
+      full: wrappers
+        .filter((wrapper: HTMLElement): boolean => GEOMETRY.get(wrapper.getAttribute("data-hpt-leaf") ?? "") === FULL)
+        .map((wrapper: HTMLElement): string => wrapper.getAttribute("data-hpt-leaf") ?? ""),
+    };
+  }
+
+  for (const transition of [false, true]) {
+    for (const route of ["host", "command", "reveal"] as Route[]) {
+      it(`coming back to a maximized workspace (${route}${transition ? ", slide transition" : ""}): the first frame is the last`, async () => {
+        const handle: React.RefObject<TilingCommandHandle | null> = React.createRef<TilingCommandHandle | null>();
+        const switchRef: { current: ((activeId: string) => void) | null } = { current: null };
+        const view = render(<RouteHost handle={handle} switchRef={switchRef} transition={transition} />);
+        await act(async (): Promise<void> => nextFrames());
+        act((): void => switchRef.current?.("B"));
+        await act(async (): Promise<void> => nextFrames());
+        let first: { atRest: boolean; full: string[] } | null = null;
+        act((): void => {
+          if (route === "host") switchRef.current?.("A");
+          else if (route === "command") handle.current?.dispatch({ kind: "switch-workspace", workspaceId: "A" });
+          else handle.current?.dispatch({ kind: "reveal-tile", tileId: "b" });
+        });
+        window.requestAnimationFrame((): void => {
+          first = frame(view.container);
+        });
+        await act(async (): Promise<void> => nextFrames());
+        expect(first).toEqual({ atRest: true, full: ["a"] });
+        expect(frame(view.container)).toEqual({ atRest: true, full: ["a"] });
+      });
+    }
+  }
 });
