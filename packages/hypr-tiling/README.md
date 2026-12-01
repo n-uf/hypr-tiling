@@ -1159,7 +1159,8 @@ interaction={{
   resize that moves the viewport, or a new `layout` object mid-drag (a
   change of identity, as everywhere in the renderer), ends it for the rest
   of the drag. For the whole drag the held pane folds to its title bar,
-  shrinks to a thumbnail or fades, so it never hides what it is over, and
+  shrinks to a thumbnail or (with the drop indicator) fades, so it never
+  hides what it is over, and
   lands from that look (`heldLook`, per tile too).
 - **External drop** — host-reported `externalDragHover`, and `onExternalDrop`
   claim-before-settle.

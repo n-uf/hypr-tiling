@@ -964,8 +964,9 @@ export function HomePage({
   // library's cues), and the bar's dots (the site's). Set in the phone bar's
   // menu; persisted like the mode.
   const [swipeCues, onSwipeCuesChange] = useSwipeCueSettings();
-  // How a pane drag previews its drop: the drop indicator (default) or snap to
-  // slot. The bottom bar toggles it; persisted like the mobile mode.
+  // How a pane drag previews its drop: snap to slot (the default, here and in
+  // the library) or the drop indicator. The bottom bar toggles it; persisted
+  // like the mobile mode.
   const [dragPreview, onDragPreviewChange] = useHomeDragPreview();
   // How a dragged pane looks while held: the renderer's default
   // ("auto") until the visitor picks another in the top bar.
