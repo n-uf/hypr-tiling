@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.11.15 — 2026-11-30
 
 A workspace swipe now shows the workspace ahead while it is held, and says
 where the set begins and ends: `interaction.workspaces.switch.cues`,
