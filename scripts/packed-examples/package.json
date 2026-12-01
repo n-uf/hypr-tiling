@@ -1,0 +1,17 @@
+{
+  "name": "hpt-packed-examples",
+  "private": true,
+  "description": "The throwaway host project scripts/check-packed-examples.mjs installs the packed @n-uf/hypr-tiling into. The script adds the tarball as a dependency; the versions here are pinned to the ones the site builds with.",
+  "type": "module",
+  "dependencies": {
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.27.7",
+    "tailwindcss": "3.4.17",
+    "typescript": "6.0.3"
+  }
+}

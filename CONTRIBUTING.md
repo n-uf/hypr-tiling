@@ -89,6 +89,23 @@ for the `./engine` entry). It is deliberately **not** on the consumer docs site.
 When you add or change an engine-grade symbol re-exported from `engine.ts`, run
 `pnpm api:update` and commit the refreshed report alongside the change.
 
+## Docs examples against the packed package
+
+The docs examples (`apps/web/src/docs-examples/`) are type-checked with the
+site against the library's source. A second check builds them against the
+package as a host installs it: `npm pack`, a throwaway project, no path
+aliases. It type-checks them with `skipLibCheck: false`, bundles them, checks
+that Tailwind scanning only the package's `dist` (the README's glob) writes
+every rule that scanning the source writes, and renders the server-render
+example on the server. CI runs it on pull requests that are ready for review
+(`.github/workflows/packed-examples.yml`). To run it locally, build the
+library first; it needs the npm registry:
+
+```bash
+pnpm --filter @n-uf/hypr-tiling build
+node scripts/check-packed-examples.mjs
+```
+
 ## Delivery
 
 Contributions land through the standard branch flow (`dev/<name>` → `develop` →
