@@ -102,6 +102,24 @@ export interface CreatePersistedTilingLayoutOptions {
 }
 
 // @public
+export function createPersistedTilingWorkspaceSet(options: CreatePersistedTilingWorkspaceSetOptions): PersistedTilingWorkspaceSet;
+
+// @public
+export interface CreatePersistedTilingWorkspaceSetOptions {
+    readonly defaults: TilingWorkspaceSet;
+    readonly expectedTileIds?: ReadonlyArray<string>;
+    readonly geometry?: PersistedTilingWorkspaceSetGeometry;
+    readonly mintLeafId?: (tileId: string) => string;
+    readonly onError?: (error: unknown, operation: "commit" | "clear") => void;
+    readonly orphanPlacement?: TilingWorkspacePlacement;
+    readonly orphanTiles?: "seat-in-active" | "ignore";
+    readonly orphanWorkspaceId?: TilingWorkspaceId;
+    readonly storage?: TilingLayoutStorage;
+    readonly storageKey: string;
+    readonly version: number;
+}
+
+// @public
 export function createWorkspace(set: TilingWorkspaceSet, input: CreateWorkspaceInput): TilingWorkspaceSet;
 
 // @public
@@ -423,11 +441,38 @@ export function normalizeStaticAxisFill(node: TilingLayoutNode): TilingLayoutNod
 export function normalizeWorkspaceName(name: string): string | null;
 
 // @public
+export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null;
+
+// @public
 export interface PersistedTilingLayout {
     commit(layout: TilingLayoutNode): TilingLayoutNode;
     load(): TilingLayoutNode;
     reset(): TilingLayoutNode;
 }
+
+// @public
+export interface PersistedTilingWorkspaceSet {
+    clear(): TilingWorkspaceSet;
+    commit(set: TilingWorkspaceSet): void;
+    load(): PersistedTilingWorkspaceSetLoad;
+}
+
+// @public
+export interface PersistedTilingWorkspaceSetGeometry {
+    readonly config: TilingLayoutConfig;
+    readonly resolveContainerSize?: () => TilingLayoutContainerSize;
+}
+
+// @public
+export interface PersistedTilingWorkspaceSetLoad {
+    readonly details: ReadonlyArray<TilingWorkspaceSetRepairDetail>;
+    readonly reasons: ReadonlyArray<TilingWorkspaceSetRepairReason>;
+    readonly set: TilingWorkspaceSet;
+    readonly status: PersistedTilingWorkspaceSetStatus;
+}
+
+// @public
+export type PersistedTilingWorkspaceSetStatus = "absent" | "unreadable" | "outdated" | "sound" | "repaired";
 
 // @public
 export function pruneFocusHistory(history: FocusHistory, validLeafIds: ReadonlyArray<string>): FocusHistory;
@@ -476,6 +521,7 @@ export function repairWorkspaceSet(set: TilingWorkspaceSet, options?: RepairWork
 
 // @public
 export interface RepairWorkspaceSetOptions extends WorkspaceSetIntegrityOptions {
+    readonly geometry?: TilingWorkspaceSetGeometry;
     readonly mintLeafId?: (tileId: string) => string;
     readonly orphanPlacement?: TilingWorkspacePlacement;
     readonly orphanWorkspaceId?: TilingWorkspaceId;
@@ -1098,6 +1144,11 @@ export interface TilingWorkspaceSet {
 }
 
 // @public
+export interface TilingWorkspaceSetGeometry extends TilingLayoutContainerSize {
+    readonly config: TilingLayoutConfig;
+}
+
+// @public
 export interface TilingWorkspaceSetIssue {
     readonly kind: TilingWorkspaceSetIssueKind;
     readonly leafId?: string;
@@ -1122,10 +1173,19 @@ export interface TilingWorkspaceSetQuery {
 }
 
 // @public
-export type TilingWorkspaceSetRepairReason = "workspace-created" | "workspace-dropped" | "workspace-renamed" | "tree-rebuilt" | "leaf-rebound" | "leaf-removed" | "unknown-tile-pruned" | "orphan-seated" | "active-reset";
+export interface TilingWorkspaceSetRepairDetail {
+    readonly leafId?: string;
+    readonly reason: TilingWorkspaceSetRepairReason;
+    readonly tileId?: string;
+    readonly workspaceId: TilingWorkspaceId;
+}
+
+// @public
+export type TilingWorkspaceSetRepairReason = "workspace-created" | "workspace-dropped" | "workspace-renamed" | "tree-rebuilt" | "leaf-rebound" | "leaf-removed" | "unknown-tile-pruned" | "orphan-seated" | "geometry-repaired" | "active-reset";
 
 // @public
 export interface TilingWorkspaceSetRepairResult {
+    readonly details: ReadonlyArray<TilingWorkspaceSetRepairDetail>;
     readonly reasons: ReadonlyArray<TilingWorkspaceSetRepairReason>;
     readonly set: TilingWorkspaceSet;
 }
@@ -1254,6 +1314,7 @@ export function workspaceSetEquals(a: TilingWorkspaceSet, b: TilingWorkspaceSet)
 // @public
 export interface WorkspaceSetIntegrityOptions {
     readonly expectedTileIds?: ReadonlyArray<string>;
+    readonly orphanTiles?: "seat-in-active" | "ignore";
 }
 
 // @public
