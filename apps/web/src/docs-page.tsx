@@ -393,6 +393,51 @@ const CONCEPT_LEAVES: ReadonlyArray<NavLeaf> = [
 const EXAMPLE_LEAVES: ReadonlyArray<NavLeaf> = [
   { id: "examples-dashboard", label: "Metrics dashboard" },
   { id: "examples-terminal", label: "Terminal grid" },
+  { id: "examples-site-source", label: "This site's source" },
+];
+
+/** A file of this site on GitHub (the repository is public). */
+function sourceUrl(path: string): string {
+  return `${REPO_URL}/blob/main/${path}`;
+}
+
+/** The files that wire hypr-tiling into this site, with one line on each. */
+const SITE_SOURCE_FILES: ReadonlyArray<{ readonly path: string; readonly label: string; readonly what: string }> = [
+  {
+    path: "apps/web/src/page.tsx",
+    label: "page.tsx",
+    what: "The shell: one TilingRenderer over the workspace set, its interaction settings, the three skins, and each skin's swipe-cue colours (the pill and card custom properties).",
+  },
+  {
+    path: "apps/web/src/home-workspaces.ts",
+    label: "home-workspaces.ts",
+    what: "The three workspaces (Home, Workspaces, Changelog) and their seed layouts, stored in localStorage.",
+  },
+  {
+    path: "apps/web/src/home-workspace-tabs.tsx",
+    label: "home-workspace-tabs.tsx",
+    what: "The workspace tabs, from useTilingWorkspaceTabs, with a tick and optional dots that follow useWorkspaceSwipe.",
+  },
+  {
+    path: "apps/web/src/tile.tsx",
+    label: "tile.tsx",
+    what: "The Mosaic skin's pane, a custom renderTile.",
+  },
+  {
+    path: "apps/web/src/editorial-tile.tsx",
+    label: "editorial-tile.tsx",
+    what: "The Editorial skin's pane.",
+  },
+  {
+    path: "apps/web/src/canvas-tile.tsx",
+    label: "canvas-tile.tsx",
+    what: "The Canvas skin's pane, used with its own TilingTheme.",
+  },
+  {
+    path: "apps/web/src/mobile-home",
+    label: "mobile-home/",
+    what: "The phone bar and its Read mode. The swipe-cue settings in its menu (Flush, Gap, Label, Cards; Stretch, Hatch, Wall; the dots) are this site's, not library options.",
+  },
 ];
 
 const NAV_SECTIONS: ReadonlyArray<NavSection> = [
@@ -1698,26 +1743,34 @@ export function DocsPage({
                   <Code>interaction.swipe</Code>; a swipe goes to the nearest
                   thing that way: content that can still scroll, then a folded
                   pane, then the workspace),{" "}
-                  <Code>switch.transition</Code>, <Code>switch.cues</Code>:
-                  what a swipe draws between workspaces (
-                  <Code>between: &quot;label&quot; | &quot;gap&quot; | &quot;cards&quot; | &quot;none&quot;</Code>
-                  ; <Code>label</Code> and <Code>gap</Code> draw a shaded band,
-                  44 and 32 px, coloured by{" "}
-                  <Code>--hpt-swipe-gap-color</Code>; the name pill in the{" "}
-                  <Code>label</Code> band looks like your active workspace tab
-                  through <Code>--hpt-swipe-chip-color</Code>,{" "}
-                  <Code>-text</Code>, <Code>-border</Code>,{" "}
-                  <Code>-radius</Code>, <Code>-font</Code>,{" "}
-                  <Code>-transform</Code> and <Code>-tracking</Code>; the held
-                  workspace&apos;s
-                  card takes the panes&apos; colours from{" "}
-                  <Code>--hpt-swipe-card-surface</Code> and{" "}
-                  <Code>--hpt-swipe-card-text</Code> where a host sets them) and
-                  past the first or last one (
-                  <Code>ends: &quot;wall&quot; | &quot;hatch&quot; | &quot;band&quot;</Code>
-                  , words from <Code>switch.endLabels</Code>), drawn only where
-                  a transition is (<Code>slide</Code> or <Code>fade</Code>),{" "}
+                  <Code>switch.transition</Code> (default{" "}
+                  <Code>&quot;none&quot;</Code>), <Code>switch.cues</Code>,{" "}
                   <Code>springLoad</Code>).{" "}
+                  <Code>switch.cues</Code> sets what a swipe draws:{" "}
+                  <Code>between</Code> under <Code>slide</Code>,{" "}
+                  <Code>ends</Code> under <Code>slide</Code> and{" "}
+                  <Code>fade</Code>; with <Code>transition: &quot;none&quot;</Code>{" "}
+                  nothing is drawn. <Code>between</Code>:{" "}
+                  <Code>&quot;label&quot;</Code> (default), a 44 px shaded band
+                  with the incoming workspace&apos;s name in a pill;{" "}
+                  <Code>&quot;gap&quot;</Code>, a 32 px shaded band;{" "}
+                  <Code>&quot;cards&quot;</Code>, both pages shrink a little,
+                  framed; <Code>&quot;none&quot;</Code>, the two pages flush.{" "}
+                  <Code>ends</Code>: <Code>&quot;wall&quot;</Code> (default), a
+                  rubber band, a hatched strip and the word from{" "}
+                  <Code>switch.endLabels</Code> (none by default);{" "}
+                  <Code>&quot;hatch&quot;</Code>, without the word;{" "}
+                  <Code>&quot;band&quot;</Code>, the rubber band alone. Colours
+                  are CSS custom properties: <Code>--hpt-swipe-gap-color</Code>{" "}
+                  for the band (default{" "}
+                  <Code>rgb(127 127 127 / 0.18)</Code>);{" "}
+                  <Code>--hpt-swipe-chip-color</Code>, <Code>-text</Code>,{" "}
+                  <Code>-border</Code>, <Code>-radius</Code>,{" "}
+                  <Code>-font</Code>, <Code>-transform</Code> and{" "}
+                  <Code>-tracking</Code> for the name pill, set to your active
+                  workspace tab; <Code>--hpt-swipe-card-surface</Code> and{" "}
+                  <Code>--hpt-swipe-card-text</Code> for the card that stands in
+                  for the workspace ahead.{" "}
                   <Code>followMovedLeaf: true</Code> moves and switches in one{" "}
                   <Code>onWorkspacesChange</Code> (
                   <Code>onWorkspaceSwitch</Code>{" "}
@@ -1904,6 +1957,34 @@ export function DocsPage({
                 <TerminalGridApp />
               </DemoFrame>
               <ExampleSource id="terminal-grid" />
+            </div>
+
+            <div className="flex flex-col gap-4 scroll-mt-24" id="examples-site-source">
+              <h3 className="font-display text-[19px] font-medium text-stone-100">
+                This site&rsquo;s source
+              </h3>
+              <SectionLead>
+                This site is built with hypr-tiling, and its source is public. For
+                a minimal setup, start from the{" "}
+                <Link href="#quickstart">quickstart</Link> (about 40 lines) or the{" "}
+                <Link href="#howto-workspaces">workspaces guide</Link> (about 120).
+              </SectionLead>
+              <ul className="flex flex-col gap-2 text-[14px] leading-[1.6] text-stone-300">
+                {SITE_SOURCE_FILES.map((file): React.ReactElement => (
+                  <li key={file.path}>
+                    <Link href={sourceUrl(file.path)}>
+                      <Code>{file.label}</Code>
+                    </Link>{" "}
+                    — {file.what}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[14px] leading-[1.6] text-stone-400">
+                The site is about 16,000 lines of TypeScript. The files above,
+                which wire the library, are about 3,300 of them, three skins&rsquo;
+                panes and the phone bar included. The rest is this documentation,
+                the content pages and the skins&rsquo; chrome.
+              </p>
             </div>
           </GuideSection>
 
