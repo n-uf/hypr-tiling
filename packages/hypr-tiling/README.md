@@ -753,7 +753,8 @@ to settle; the viewport needs `position: relative; overflow: hidden`).
 
 `interaction.workspaces.switch.cues` sets what a workspace swipe draws:
 `between` under `slide`, `ends` under `slide` and `fade`. With
-`transition: "none"`, the default, nothing is drawn.
+`transition: "none"`, the default, or under reduced motion, nothing is
+drawn.
 
 - **While a swipe is held**, the incoming side shows a card with the
   workspace's name and up to four pane titles (then "+N"). None of its
