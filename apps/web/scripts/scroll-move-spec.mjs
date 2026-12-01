@@ -18,7 +18,8 @@
 // - a `scroll-behavior: smooth` body is back at its offset in the first frame after the drop (no animation from 0);
 // - a commit that changes the layout but moves no pane writes nothing, and a pane that scrolls itself in a layout
 //   effect in that commit keeps its own offset;
-// - where keyboard focus inside a pane is while it is held and after the drop (reported, not judged);
+// - with the browser's keeping move (`moveBefore`): a dragged pane's iframe is not reloaded, and focus in it is kept
+//   while held and after the drop (without it, both are reported, not judged);
 // - a pane hidden in its place, by a maximize and by a group's tab switch: the same node, its typed text, one mount,
 //   its iframe not reloaded, its offsets kept, focus moved to the pane shown in its place, every rect back on restore.
 
@@ -135,6 +136,8 @@ async function freshPage(browser) {
 async function dragCase(browser) {
   const page = await freshPage(browser);
   await scrollPane(page, "a");
+  const keeping = await page.evaluate(() => typeof Element.prototype.moveBefore === "function");
+  const loadsBefore = await page.evaluate(() => window.__frameLoads?.a ?? 0);
   const from = await center(page, '[data-handle="a"]');
   const to = await center(page, '[data-pane="c"]');
   await page.mouse.move(from.x, from.y);
@@ -156,31 +159,49 @@ async function dragCase(browser) {
   check("drag: offsets kept while held over the target", same(overTarget), show(overTarget));
   check("drag: offsets kept right after the drop", same(afterDrop), show(afterDrop));
   check("drag: offsets kept once settled", same(settled), show(settled));
+  const loadsAfter = await page.evaluate(() => window.__frameLoads?.a ?? 0);
+  if (keeping) {
+    check("drag: the pane's iframe was not reloaded (the keeping move)", loadsAfter === loadsBefore, `${loadsBefore} -> ${loadsAfter}`);
+  } else {
+    note(`no keeping move in this browser: the pane's iframe loaded ${loadsAfter - loadsBefore} more times`);
+  }
   await page.close();
 }
 
 // Where keyboard focus inside a pane goes when the pane is dragged. Measured on a pane that is not scrolled: with an
 // input focused, Chromium scrolls the input's caret back into view as soon as the pointer moves with the button down
-// (before any lift, and with no drag at all under the threshold), which is the browser's, not a move's.
+// (before any lift, and with no drag at all under the threshold), which is the browser's, not a move's. The press on
+// the title bar takes focus too (the browser's), so the input is focused again once the pane is lifted: from there a
+// lost focus is a move's.
 async function focusCase(browser) {
   const page = await freshPage(browser);
-  await page.evaluate(() => document.querySelector('[data-input="b"]').focus({ preventScroll: true }));
+  const keeping = await page.evaluate(() => typeof Element.prototype.moveBefore === "function");
   const from = await center(page, '[data-handle="b"]');
   const to = await center(page, '[data-pane="a"]');
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
+  await page.mouse.move(from.x + 30, from.y + 30, { steps: 3 });
+  await page.evaluate(frames, 2);
+  await page.evaluate(() => document.querySelector('[data-input="b"]').focus({ preventScroll: true }));
   await page.mouse.move(to.x, to.y, { steps: 12 });
   await page.evaluate(frames, 2);
-  const whileHeld = await page.evaluate(() => document.activeElement?.tagName.toLowerCase() ?? "none");
+  const where = () =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      if (active == null || active === document.body) return "the document body";
+      if (active.hasAttribute("data-input")) return `the input it was in (${active.getAttribute("data-input")})`;
+      return active.tagName.toLowerCase();
+    });
+  const whileHeld = await where();
   await page.mouse.up();
   await page.waitForTimeout(900);
-  const afterDrop = await page.evaluate(() => {
-    const active = document.activeElement;
-    if (active == null || active === document.body) return "the document body";
-    if (active.hasAttribute("data-input")) return `the input it was in (${active.getAttribute("data-input")})`;
-    return active.tagName.toLowerCase();
-  });
-  note(`focus in pane b's input before the drag: on ${whileHeld} while held, on ${afterDrop} after the drop`);
+  const afterDrop = await where();
+  if (keeping) {
+    check("drag: focus in the held pane's input is kept while held and after the drop (the keeping move)",
+      whileHeld === "the input it was in (b)" && afterDrop === "the input it was in (b)", `${whileHeld}; ${afterDrop}`);
+  } else {
+    note(`no keeping move in this browser: focus on ${whileHeld} while held, on ${afterDrop} after the drop`);
+  }
   await page.close();
 }
 
