@@ -443,19 +443,42 @@ stays dimmed in its slot), so the option changes nothing there.
 
 ### Stable pane identity (`paneIdentity`)
 
-By default on a client-only mount, a pane's React instance survives every layout
-edit — drag → drop → settle, swaps, group folds — without remounting: panes
-render once in a hidden tile-keyed pool and their DOM node is relocated into
-whichever slot shows their tile. Hooks, state, refs, iframes, and scroll
-positions are preserved. When the renderer hydrates server markup it stays in
-the legacy in-place mode (`"slot"`); pass `paneIdentity="stable"` to opt an SSR
-host in (server HTML then carries empty pane slots). A drag lifts the real
-pane: in stable mode the same instance is held under the pointer and dropped;
-in slot mode the lifted pane is mounted afresh at the lift and again at the
-drop (state inside the tile does not carry over).
+By default a pane's React instance survives every layout edit — drag → drop →
+settle, swaps, group folds — without remounting: panes render once in a hidden
+tile-keyed pool and their DOM node is relocated into whichever slot shows their
+tile. Hooks, state, refs, iframes, and scroll positions are preserved. A drag
+lifts the real pane: the same instance is held under the pointer and dropped.
+
+**Server rendering.** The default, `"auto"`, renders each pane in place
+(`"slot"`) on the server and in the hydration render, so the HTML carries every
+pane's body and hydration matches it. Inside the hydration commit, before paint
+and before any input, it switches to the pool. The cost: on a server-rendered
+page each pane mounts twice at load, so its effects run twice (a fetch on mount
+is sent twice, an iframe loads twice), and what a visitor did inside a pane
+before the script loaded (a scroll offset, typed text in an uncontrolled input,
+a selection) is lost at the switch. Keyboard focus inside a pane moves to the
+new pane's root, when that root can take focus (`TilingPaneRoot`'s can). A pane
+that must not do its work twice waits for the mount that stays:
 
 ```tsx
-<TilingRenderer paneIdentity="stable" /* "auto" (default) | "stable" | "slot" */ />
+const subscribe = () => () => {};
+const useHydrated = () => useSyncExternalStore(subscribe, () => true, () => false);
+
+function Pane() {
+  const hydrated = useHydrated(); // false in the server-rendered mount
+  useEffect(() => { if (hydrated) load(); }, [hydrated]);
+  // …
+}
+```
+
+`"slot"` keeps panes in place for the life of the page: a drag then mounts the
+lifted pane afresh at the lift and again at the drop (state inside the tile does
+not carry over). `"stable"` uses the pool from the first render, so its server
+HTML carries empty pane slots. A change of the prop at run time remounts every
+pane once.
+
+```tsx
+<TilingRenderer /* paneIdentity: "auto" (default) | "stable" | "slot" */ />
 ```
 
 ### Overlay portal container (theme scoping)
@@ -620,7 +643,8 @@ function Dashboard() {
     what it repaired; `"ignore"` does neither. `mintLeafId?: (tileId) =>
     string` names a minted seat (default `` `leaf:${tileId}` ``).
   - `inactiveWorkspaces?: "unmount" | "keep-mounted"` (default
-    `"unmount"`) — with `paneIdentity: "stable"`, `"keep-mounted"` parks a
+    `"unmount"`) — with stable pane identity (the default; on a
+    server-rendered page from hydration on), `"keep-mounted"` parks a
     pane whose tile is seated only in an inactive workspace in the hidden
     pool (`display: none`) instead of unmounting it, so an iframe / video /
     editor survives a round trip. Cost: every retained pane's DOM and React

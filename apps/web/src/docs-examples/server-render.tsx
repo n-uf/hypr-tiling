@@ -1,20 +1,24 @@
-import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import {
   DEFAULT_TILING_LAYOUT_CONFIG,
   TilingRenderer,
   type TilingLayoutNode,
-  type TilingPaneIdentityMode,
   type TilingRenderTileProps,
   type TilingTile,
 } from "@n-uf/hypr-tiling";
 
-// A server-rendered page. "auto", the default, renders each pane's body in
-// its slot while the renderer hydrates server markup, so the HTML carries the
-// content and hydration matches it ("slot" mode). "stable" keeps one instance
-// per tile through every layout change (a drag keeps a pane's state), but its
-// HTML carries empty slots. So render "auto" on the server and while
-// hydrating, and "stable" from the render right after hydration: at the switch
-// each pane mounts once more, before the first input.
+// A server-rendered page needs no paneIdentity prop. The default, "auto",
+// renders each pane's body in its slot on the server and while hydrating, so
+// the HTML carries the content and hydration matches it. Inside the hydration
+// commit, before paint and before any input, it switches to stable identity,
+// so from then on a drag keeps a pane's state.
+//
+// The cost: each pane mounts twice at load. Its effects run twice, and what a
+// visitor did inside a pane before the script loaded (a scroll offset, typed
+// text, a selection) is lost at the switch. Keyboard focus inside a pane is
+// kept. A pane that must not do its work twice waits for the second mount:
+// the hook below reads false in the server-rendered mount and true in the one
+// that stays.
 
 const tiles: TilingTile[] = [
   { id: "doc", title: "Document" },
@@ -35,27 +39,39 @@ const initialLayout: TilingLayoutNode = {
   second: { kind: "leaf", id: "outline", tileId: "outline" },
 };
 
-// False on the server and while hydrating, true from the next render on (and
-// at once on a page that was never server-rendered).
 const noChange = (): (() => void) => (): void => {};
 function useHydrated(): boolean {
   return useSyncExternalStore(noChange, (): boolean => true, (): boolean => false);
 }
 
+function Pane({ tileId }: { tileId: string }): ReactElement {
+  const hydrated: boolean = useHydrated();
+  const [loads, setLoads] = useState<number>(0);
+  useEffect((): void => {
+    if (!hydrated) {
+      return; // the server-rendered mount: the one that goes at the switch
+    }
+    // Load once, in the mount that stays (a fetch, a subscription, an iframe).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- stands in for the result of a load
+    setLoads((count: number): number => count + 1);
+  }, [hydrated]);
+  return (
+    <div style={{ padding: 12, fontSize: 13 }}>
+      {bodies[tileId]}
+      <div style={{ opacity: 0.6 }}>loaded {loads} time(s)</div>
+    </div>
+  );
+}
+
 export function ServerRenderExample(): ReactElement {
   const [layout, setLayout] = useState<TilingLayoutNode>(initialLayout);
-  const identity: TilingPaneIdentityMode = useHydrated() ? "stable" : "auto";
-
   return (
     <TilingRenderer
       layout={layout}
       onLayoutChange={setLayout}
       tiles={tiles}
       config={DEFAULT_TILING_LAYOUT_CONFIG}
-      paneIdentity={identity}
-      renderTile={({ tile }: TilingRenderTileProps): ReactNode => (
-        <div style={{ padding: 12, fontSize: 13 }}>{bodies[tile.id]}</div>
-      )}
+      renderTile={({ tile }: TilingRenderTileProps): ReactNode => <Pane tileId={tile.id} />}
     />
   );
 }

@@ -18,7 +18,6 @@ import {
   type TilingPaneTab,
   type TilingLayoutConfig,
   type TilingLayoutNode,
-  type TilingPaneIdentityMode,
   type TilingRenderTileProps,
   type TilingStyleVariableValues,
   type TilingTheme,
@@ -722,14 +721,6 @@ export function HomePage({
   const commandHandleRef = React.useRef<TilingCommandHandle | null>(null);
   const hydratedStorageRef = React.useRef<boolean>(false);
   const [snapshotHeld, setSnapshotHeld] = React.useState<boolean>(false);
-  // SSR and the hydration pass must use `"slot"` so pane bodies land in the HTML;
-  // switch to `"stable"` after mount so tile-keyed state survives workspace changes.
-  const [paneIdentity, setPaneIdentity] =
-    React.useState<TilingPaneIdentityMode>("slot");
-  React.useEffect((): void => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- switches to stable pane identity after mount, as the comment above says
-    setPaneIdentity("stable");
-  }, []);
 
   const onWorkspaceSwitch = React.useCallback(
     (event: TilingWorkspaceSwitchEvent): void => {
@@ -1144,7 +1135,6 @@ export function HomePage({
               config={isMobile ? PHONE_LAYOUT_CONFIG : LAYOUT_CONFIG}
               interaction={interaction}
               orphanTiles="report"
-              paneIdentity={paneIdentity}
               inactiveWorkspaces="keep-mounted"
               // Canvas runs its full consumer-authored `TilingTheme` (the `theme`
               // prop takes precedence over `themeId`), so the renderer-owned

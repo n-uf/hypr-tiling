@@ -90,7 +90,6 @@ export function WorkspacesExample(): ReactElement {
         onWorkspacesChange={ctl.onWorkspacesChange}
         tiles={tiles}
         config={DEFAULT_TILING_LAYOUT_CONFIG}
-        paneIdentity="stable"
         interaction={{
           keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
           swipe: { modifier: "meta" },

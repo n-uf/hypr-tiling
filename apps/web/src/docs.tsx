@@ -1036,7 +1036,7 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
     title: "Render on the server",
     section: "howto",
     summary:
-      "Under server rendering, start at paneIdentity=\"auto\" (the default, which renders each pane's body in its slot while hydrating, so the HTML carries it and hydration matches), then pass \"stable\" from the render after hydration (useSyncExternalStore tells the two apart), so a drag keeps a pane's state from then on. Every pane mounts once more at the switch, before the first input. The fold layout can't be measured on the server: the page folds once it hydrates.",
+      "Under server rendering, pass nothing: paneIdentity=\"auto\" (the default) renders each pane's body in its slot on the server and while hydrating, so the HTML carries it and hydration matches, then switches to stable identity inside the hydration commit, before paint and before any input, so a drag keeps a pane's state from then on. The cost: each pane mounts twice at load, so its effects run twice, and a scroll offset, typed text or a selection inside a pane from before the script loaded is lost; keyboard focus inside a pane is kept. A pane that must not load twice waits for the mount that stays (useSyncExternalStore reads false in the first). The fold layout can't be measured on the server: the page folds once it hydrates.",
   },
   {
     id: "howto-page-stage",
