@@ -427,6 +427,104 @@ describe("useTilingWorkspaceSetController", (): void => {
     expect(rendered.commits[0].next.workspaces[0].layout).toBe(editedLayout);
   });
 
+  it("saves an edit made just before the tab closes: pagehide inside the debounce commits it once", (): void => {
+    const rendered: RenderedController = renderController();
+    const editedLayout: TilingLayoutNode = leaf("a-closing");
+    act((): void => {
+      rendered.result.current.onWorkspacesChange(
+        withWorkspaceLayout(rendered.result.current.set, "main", editedLayout),
+      );
+    });
+    act((): void => {
+      jest.advanceTimersByTime(100);
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(rendered.onCommit).toHaveBeenCalledTimes(1);
+    expect(rendered.commits[0].reason).toBe("tree");
+    expect(rendered.commits[0].next.workspaces[0].layout).toBe(editedLayout);
+    // Nothing pending: a second event, the debounce and the unmount commit nothing more.
+    act((): void => {
+      window.dispatchEvent(new Event("pagehide"));
+      jest.advanceTimersByTime(1000);
+      rendered.unmount();
+    });
+    expect(rendered.onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves pending edits when the page is hidden (a phone may end a background tab without pagehide)", (): void => {
+    const rendered: RenderedController = renderController();
+    const editedLayout: TilingLayoutNode = leaf("a-hidden");
+    act((): void => {
+      rendered.result.current.onWorkspacesChange(
+        withWorkspaceLayout(rendered.result.current.set, "main", editedLayout),
+      );
+    });
+    const visibility = jest.spyOn(document, "visibilityState", "get");
+    try {
+      visibility.mockReturnValue("visible");
+      act((): void => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(rendered.onCommit).not.toHaveBeenCalled();
+      visibility.mockReturnValue("hidden");
+      act((): void => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    } finally {
+      visibility.mockRestore();
+    }
+    expect(rendered.onCommit).toHaveBeenCalledTimes(1);
+    expect(rendered.commits[0].next.workspaces[0].layout).toBe(editedLayout);
+  });
+
+  it("keeps saving after the back-forward cache: a page restored after pagehide flushes its next edit too", (): void => {
+    const rendered: RenderedController = renderController({ applyCommits: true });
+    const first: TilingLayoutNode = leaf("a-before-cache");
+    const second: TilingLayoutNode = leaf("a-after-restore");
+    act((): void => {
+      rendered.result.current.onWorkspacesChange(withWorkspaceLayout(rendered.result.current.set, "main", first));
+    });
+    act((): void => {
+      const hide = new Event("pagehide");
+      Object.defineProperty(hide, "persisted", { value: true });
+      window.dispatchEvent(hide);
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    act((): void => {
+      rendered.result.current.onWorkspacesChange(withWorkspaceLayout(rendered.result.current.set, "main", second));
+    });
+    act((): void => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(rendered.commits.map((commit: CommitRecord): TilingLayoutNode | null => commit.next.workspaces[0].layout)).toEqual([
+      first,
+      second,
+    ]);
+  });
+
+  it("mints a workspace id by default: create() works without mintWorkspaceId", (): void => {
+    const value: TilingWorkspaceSet = twoWorkspaces();
+    const hook = renderHook(() =>
+      useTilingWorkspaceSetController({
+        value,
+        onCommit: (): void => undefined,
+        nextWorkspaceName: (existing: ReadonlyArray<TilingWorkspace>): string => `Workspace ${existing.length + 1}`,
+      }),
+    );
+    let first: string | null = null;
+    let second: string | null = null;
+    act((): void => {
+      first = hook.result.current.create();
+    });
+    act((): void => {
+      second = hook.result.current.create();
+    });
+    expect(first).toMatch(/^ws-/);
+    expect(second).toMatch(/^ws-/);
+    expect(second).not.toBe(first);
+  });
+
   it("flush commits pending trees now and same-ref engine ops do not commit", (): void => {
     const rendered: RenderedController = renderController();
     const editedLayout: TilingLayoutNode = leaf("a-flush");
