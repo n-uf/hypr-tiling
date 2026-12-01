@@ -10,8 +10,10 @@ the version number alone does not flag them.
 ## Unreleased
 
 On a server-rendered page each pane now mounts twice at load, and from then
-on keeps its state through every drag. A pane keeps its scroll offsets when it
-moves; an iframe in a pane still reloads when the pane moves. A workspace
+on keeps its state through every drag. A pane keeps its state while another is
+maximized or while it sits behind another tab, and keeps running there: pause
+it while `isHidden` is true. A pane keeps its scroll offsets when it moves; an
+iframe in a pane still reloads when the pane moves. A workspace
 comes back as you left it, for controlled hosts too: the focus and maximize
 callbacks now fire when a value goes stale and on a workspace switch, and say
 why. A custom pane the renderer can't find logs a development warning. With
@@ -40,6 +42,40 @@ can be given its fold floor nothing folds and pane drag stays on.
   chooses which side of a fold shows. A tap on a spine or a swipe changes the
   layout only inside the split it turns, and its preview plans only that
   split again.
+
+### Panes that aren't shown
+
+- **BREAKING (behaviour): a pane that isn't shown stays mounted and keeps
+  running.** In stable mode a pane hidden behind a maximized pane, or behind
+  another tab of its group, used to be unmounted. It now stays mounted in its
+  own place, hidden by `display: none`, and its effects, timers and media go
+  on: a playing video stays audible, a poll keeps polling. Pause them while the
+  new `isHidden` prop is `true`. A hidden pane has no layout box: a
+  `ResizeObserver` reports 0 × 0 and then its size when it shows, and an
+  `IntersectionObserver` reports it as not intersecting. The document holds the
+  DOM of every pane the layout holds and has shown, with no limit, so a query
+  such as `querySelectorAll("[data-leaf-id]")` in a host's tests now finds the
+  hidden ones too. `renderTile` is called for panes that aren't drawn (and
+  again only when what they show changes). In return a hidden pane comes back
+  as the same instance, with its state and scroll offsets, and an iframe in it
+  doesn't reload. Before, each came back as a new mount with its state lost,
+  although the docs said the instance survived. A pane never shown is still
+  not mounted, and a pane unmounts when its tile leaves the layout.
+- **BREAKING (behaviour): the renderer's tree is inside one more element.**
+  The tree is always rendered inside a `display: contents` element (hidden
+  while a pane is maximized, with the maximized pane drawn beside it), and a
+  stable group puts each tab in its own `display: contents` element. Nothing
+  is laid out differently, but host CSS or tests that select the tree by
+  structure (`>`, `:first-child`, `firstElementChild`) must change.
+- **New `isHidden` on `renderTile`'s props** (optional): `true` for every way a
+  mounted pane isn't visible (behind a maximized pane, an inactive tab, a
+  folded side, a kept-mounted inactive workspace, a dragged pane with no place
+  yet). A pane a fold swipe pulls in stays hidden until the swipe commits.
+- **Keyboard focus never stays in a pane as it is hidden.** It moves to the
+  pane shown in its place: the tab now shown, else the maximized pane.
+- **Docs corrected:** folding a pane into a group kept the instance of the pane
+  folded in, but the pane it joined became an inactive tab and unmounted. Both
+  are kept now.
 
 ### Scroll offsets across moves
 
