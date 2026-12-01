@@ -396,9 +396,10 @@ const EXAMPLE_LEAVES: ReadonlyArray<NavLeaf> = [
   { id: "examples-site-source", label: "This site's source" },
 ];
 
-/** A file of this site on GitHub (the repository is public). */
+/** A file or folder of this site on GitHub (the repository is public). */
 function sourceUrl(path: string): string {
-  return `${REPO_URL}/blob/main/${path}`;
+  const isFile: boolean = /\.[a-z]+$/.test(path);
+  return `${REPO_URL}/${isFile ? "blob" : "tree"}/main/${path}`;
 }
 
 /** The files that wire hypr-tiling into this site, with one line on each. */
