@@ -652,9 +652,13 @@ function inPlanOrder(layout: TilingLayoutNode, parts: PlanParts): PlanParts {
 }
 
 /**
- * {@link previewFoldFlip}, built from `plan` (the plan the tree is drawn with, of the same layout, container and
- * config): a flip changes the plan only inside the split it turns, so the preview is `plan` with that one split planned
- * again, its folded side opened and laid out in its box. Where `plan` doesn't hold `fold`, the whole plan is computed.
+ * The plan once `fold` has turned, built from `plan` (the plan the tree is drawn with, of the same layout, container
+ * and config): a flip changes the plan only inside the split it turns, so the preview is `plan` with that one split
+ * planned again, its folded side opened and laid out in its box. Inside the turned split it equals
+ * {@link previewFoldFlip}. Outside it, it is `plan` as drawn; that equals {@link previewFoldFlip} too where `plan`
+ * focused the latest entry of `history` and the push doesn't drop an entry, and elsewhere keeps what is drawn (the side
+ * a fold outside shows is chosen from the focus history, which the drawn plan may have read differently). Where `plan`
+ * doesn't hold `fold`, the whole plan is computed.
  */
 export function previewFoldFlipFrom(
   plan: TilingFoldPlan,

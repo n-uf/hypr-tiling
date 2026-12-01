@@ -22,7 +22,8 @@ can be given its fold floor nothing folds and pane drag stays on.
 
 - **Pane drag is on in many more folding layouts.** Drag is off while
   anything folds. A split used to fold in many layouts where every pane could
-  have had its fold floor; now nothing folds there, so drag stays on.
+  have had its fold floor; now nothing folds there (unless a resize floor
+  larger than the fold floor holds a divider back), so drag stays on.
 - **BREAKING (behaviour): a split with a split inside it needs more room to
   stay open.** With `config.fold` set, the layout keeps open the most panes it
   can keep on their fold floors, whichever pane is focused: a split folds only

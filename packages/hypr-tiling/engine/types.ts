@@ -1840,8 +1840,8 @@ export interface TilingFoldConfig {
   /**
    * The floor each pane needs along a split's axis while folding is on, as
    * one value for both axes or per axis. A split folds only when folding
-   * keeps more panes on their floors than keeping it, with the splits inside
-   * it folded as far as they go. Each pane's floor, most specific first: a
+   * keeps more panes on their floors than keeping it, counting what the
+   * splits inside it can fold. Each pane's floor, most specific first: a
    * static child's px pin along the axis (a collapsed leaf's title bar), a
    * leaf's own {@link TilingLeafNode.minBBoxPx}, the split's
    * {@link TilingSplitNode.minPaneSizePx}, this value, then
