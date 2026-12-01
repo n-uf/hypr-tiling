@@ -44,28 +44,43 @@ function sameKey(a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>): boolean 
  */
 export class PaneScrollKeeper extends React.Component<PaneScrollKeeperProps> {
   private readonly memory: PaneScrollMemory = createPaneScrollMemory({ isParked: isParkedInPool });
-  private listeningOn: HTMLElement | null = null;
+  private listeningOn: Document | null = null;
 
   private readonly onScroll = (event: Event): void => {
     const target: EventTarget | null = event.target;
-    if (target instanceof Element && target.closest(`[${STABLE_PANE_ATTRIBUTE}]`) != null) {
+    const root: HTMLElement | null = this.props.rootRef.current;
+    if (
+      target instanceof Element &&
+      root != null &&
+      root.contains(target) &&
+      target.closest(`[${STABLE_PANE_ATTRIBUTE}]`) != null
+    ) {
       this.memory.noteScroll(target);
     }
   };
 
+  /**
+   * One capture listener on the document (`scroll` doesn't bubble, capture reaches every scroller). The document, not
+   * the root: this mounts before the root element's ref is attached, and a scroll before the first update must count.
+   */
   private listen(): void {
-    const root: HTMLElement | null = this.props.rootRef.current;
-    if (root === this.listeningOn) return;
+    const doc: Document | null =
+      this.props.rootRef.current?.ownerDocument ?? (typeof document === "undefined" ? null : document);
+    if (doc === this.listeningOn) return;
     this.listeningOn?.removeEventListener("scroll", this.onScroll, { capture: true });
-    root?.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
-    this.listeningOn = root;
+    doc?.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
+    this.listeningOn = doc;
   }
 
   componentDidMount(): void {
     this.listen();
+    // The pool's first placements; nothing to keep yet.
+    this.props.relocated.clear();
   }
 
   getSnapshotBeforeUpdate(previous: PaneScrollKeeperProps): Snapshot {
+    // Relocations recorded before this commit (a commit of a pane host alone) are not this commit's.
+    this.props.relocated.clear();
     return { capture: this.memory.capture(), keyChanged: !sameKey(previous.moveKey, this.props.moveKey) };
   }
 
