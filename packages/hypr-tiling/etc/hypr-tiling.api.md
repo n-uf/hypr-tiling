@@ -1297,6 +1297,7 @@ export interface TilingRenderTileProps {
     isDropEligible: boolean;
     isDropTarget: boolean;
     isFocused: boolean;
+    isHidden?: boolean;
     isHoveringDropCandidate: boolean;
     isInvalidDrop: boolean;
     isMaximized: boolean;

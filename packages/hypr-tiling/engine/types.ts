@@ -1985,6 +1985,28 @@ export interface TilingRenderTileProps {
    * Keeps custom tile renderers aligned with the default drag/hidden semantics.
    */
   paneBodyRenderMode: TilingPaneBodyRenderMode;
+  /**
+   * `true` while the pane is mounted and not visible, whatever the cause:
+   * another pane is maximized, it is a group's inactive tab, its side of a
+   * split is folded, its workspace is inactive and kept mounted
+   * (`inactiveWorkspaces: "keep-mounted"`), or it is a dragged pane with no
+   * place drawn yet. A hidden pane keeps running (its effects, timers and
+   * media): pause what should not run unseen while this is `true`.
+   *
+   * It follows the committed layout. While a swipe pulls a folded pane in, the
+   * pane is drawn as a preview (inert, not focusable) and stays `true`; it
+   * turns `false` in the render that opens it, when the swipe commits.
+   *
+   * Under `paneIdentity: "slot"` (and on the server and in the hydration
+   * render of `"auto"`) only a folded side is hidden this way: a pane that
+   * isn't shown otherwise is not mounted at all.
+   *
+   * Not the same as {@link TilingRenderTileProps.isPaneContentVisible} (the
+   * host's own show / hide-content toggle, for every pane at once) or
+   * {@link TilingRenderTileProps.paneBodyRenderMode} (what the body of a
+   * visible pane draws during a drag). Absent counts as `false`.
+   */
+  isHidden?: boolean;
   /** Whether this pane is the source of the in-flight drag. */
   isDragSource: boolean;
   /** Whether this pane is the resolved drop target of the in-flight drag. */

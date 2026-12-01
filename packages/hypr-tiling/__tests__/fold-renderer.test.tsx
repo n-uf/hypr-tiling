@@ -19,7 +19,15 @@ import { SWIPE_LIFT_WAIT_MS } from "@n-uf/motion/browser";
 import { isFoldTurnRunningWithin } from "../react/fold-section-hold";
 import { foldStripsWithin } from "../react/fold-strip";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
+import type {
+  TilingGroupNode,
+  TilingLayoutConfig,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingRenderTileProps,
+  TilingSplitNode,
+  TilingTile,
+} from "../engine/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { withoutLayoutWrappers } from "./helpers/layout-wrappers";
 
@@ -667,6 +675,63 @@ function expectNoLeftovers(section: HTMLElement): void {
   expect(sideOf(section, "open").hasAttribute("inert")).toBe(false);
   expect(section.style.overflow).toBe("");
 }
+
+/** The `isHidden` each pane's last render received, by tile id. */
+function renderHomeRecordingHidden(seen: Map<string, boolean | undefined>): ReturnType<typeof render> {
+  return renderHome(SITE_FOLD, [], {
+    renderTile: (args: TilingRenderTileProps): React.ReactNode => {
+      seen.set(args.tile.id, args.isHidden);
+      return (
+        <article data-leaf-id={args.leafId} data-tile-id={args.tile.id}>
+          <header>{args.tile.title}</header>
+        </article>
+      );
+    },
+  });
+}
+
+/** Each pane by tile id: whether it sits in a folded side. */
+function foldedByTile(root: HTMLElement): Map<string, boolean> {
+  return new Map(
+    [...root.querySelectorAll<HTMLElement>("article[data-tile-id]")].map((article): [string, boolean] => [
+      article.getAttribute("data-tile-id") ?? "",
+      article.closest('[data-hpt-fold-side="folded"]') != null,
+    ]),
+  );
+}
+
+describe("isHidden on a folded side", () => {
+  it("a pane on a folded side gets isHidden, one on an open side doesn't", async () => {
+    const seen: Map<string, boolean | undefined> = new Map();
+    const { container } = renderHomeRecordingHidden(seen);
+    await act(async (): Promise<void> => undefined);
+    const folded: Map<string, boolean> = foldedByTile(container);
+    expect([...folded.values()]).toContain(true);
+    expect([...folded.values()]).toContain(false);
+    for (const [tileId, isFolded] of folded) {
+      expect({ tileId, isHidden: seen.get(tileId) === true }).toEqual({ tileId, isHidden: isFolded });
+    }
+  });
+
+  it("while a swipe pulls a folded pane in it stays hidden (a preview); the commit that opens it shows it", async () => {
+    const seen: Map<string, boolean | undefined> = new Map();
+    const { container } = renderHomeRecordingHidden(seen);
+    await act(async (): Promise<void> => undefined);
+    const before: Map<string, boolean> = foldedByTile(container);
+    await hold(leafElement(container, "intro"), [290, 270, 240, 200]);
+    // Drawn beside the open side, inert: still hidden as far as the pane knows.
+    for (const [tileId, isFolded] of before) {
+      expect({ tileId, isHidden: seen.get(tileId) === true }).toEqual({ tileId, isHidden: isFolded });
+    }
+    await lift(leafElement(container, "intro"), 80);
+    await turnsDone(container);
+    const after: Map<string, boolean> = foldedByTile(container);
+    expect(after).not.toEqual(before);
+    for (const [tileId, isFolded] of after) {
+      expect({ tileId, isHidden: seen.get(tileId) === true }).toEqual({ tileId, isHidden: isFolded });
+    }
+  });
+});
 
 describe("a swipe pulls the folded pane in", () => {
   it("from the first tracked frame, the folded pane is drawn beside the open side, one pane-width along, inert", async () => {
