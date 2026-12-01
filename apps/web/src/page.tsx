@@ -170,14 +170,6 @@ function activeWorkspaceLayout(
   return seated?.layout ?? null;
 }
 
-function firstLeafIdInLayout(layout: TilingLayoutNode | null): string | null {
-  if (layout == null) {
-    return null;
-  }
-  const leafIds: ReadonlyArray<string> = queryTilingLayout(layout).leafIds;
-  return leafIds[0] ?? null;
-}
-
 // Mosaic canvas: warm-graphite with a faint blueprint grid (a quiet nod to the
 // tiling geometry) plus two soft washes — a gold glow top-left and a cool depth
 // wash bottom-right. The renderer root + viewport are transparent (mosaic
@@ -871,25 +863,16 @@ export function HomePage({
     workspaceController.set,
   );
 
-  React.useEffect((): void => {
-    if (activeLayout == null) {
-      if (focusedLeafId != null) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- focus follows the active workspace's layout; the update is guarded
-        setFocusedLeafId(null);
-      }
-      if (maximizedLeafId != null) {
-        setMaximizedLeafId(null);
-      }
-      return;
-    }
-    const leafIds: ReadonlyArray<string> = queryTilingLayout(activeLayout).leafIds;
-    if (focusedLeafId == null || !leafIds.includes(focusedLeafId)) {
-      setFocusedLeafId(firstLeafIdInLayout(activeLayout));
-    }
-    if (maximizedLeafId != null && !leafIds.includes(maximizedLeafId)) {
-      setMaximizedLeafId(null);
-    }
-  }, [activeLayout, focusedLeafId, maximizedLeafId]);
+  // The renderer reports a focus or maximize that is stale in the workspace it
+  // shows (the first pane, or none), and the page applies it. An empty
+  // workspace mounts no renderer, so there the page's ids can be stale for a
+  // while: the shortcut strip reads only the ones in the active layout.
+  const activeLeafIds: ReadonlyArray<string> =
+    activeLayout == null ? [] : queryTilingLayout(activeLayout).leafIds;
+  const stripFocusedLeafId: string | null =
+    focusedLeafId != null && activeLeafIds.includes(focusedLeafId) ? focusedLeafId : null;
+  const stripMaximizedLeafId: string | null =
+    maximizedLeafId != null && activeLeafIds.includes(maximizedLeafId) ? maximizedLeafId : null;
 
   // Phone home mode: Tiles (the default, and the mode the prerendered phone
   // home ships in) is the same workspace set and renderer as the desktop,
@@ -1176,8 +1159,8 @@ export function HomePage({
             interaction={interaction}
             layout={activeLayout}
             workspaceSet={workspaceController.set}
-            focusedLeafId={focusedLeafId}
-            maximizedLeafId={maximizedLeafId}
+            focusedLeafId={stripFocusedLeafId}
+            maximizedLeafId={stripMaximizedLeafId}
             isCoarsePointer={isCoarsePointer}
             resetWorkspaceDisabled={resetWorkspaceDisabled}
             resetAllDisabled={resetAllDisabled}
