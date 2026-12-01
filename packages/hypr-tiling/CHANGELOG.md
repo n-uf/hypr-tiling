@@ -12,8 +12,9 @@ the version number alone does not flag them.
 On a server-rendered page each pane now mounts twice at load, and from then
 on keeps its state through every drag. A pane keeps its state while another is
 maximized or while it sits behind another tab, and keeps running there: pause
-it while `isHidden` is true. A pane keeps its scroll offsets when it moves; an
-iframe in a pane still reloads when the pane moves. A workspace
+it while `isHidden` is true. A pane keeps its scroll offsets when it moves, and
+where the browser has `moveBefore` (Chromium, Firefox) its iframes and keyboard
+focus too; in Safari an iframe in a pane still reloads when the pane moves. A workspace
 comes back as you left it, for controlled hosts too: the focus and maximize
 callbacks now fire when a value goes stale and on a workspace switch, and say
 why. A custom pane the renderer can't find logs a development warning. With
@@ -87,8 +88,17 @@ can be given its fold floor nothing folds and pane drag stays on.
   ones the move reset (`scrollTo` with `behavior: "instant"`, so a
   `scroll-behavior: smooth` scroller doesn't animate from the top). An offset
   the pane set itself is left alone. Measured in Chromium.
-- **Docs corrected:** an iframe in a pane reloads when the pane moves (the
-  browser restarts a moved iframe). Earlier notes said iframes were kept.
+- **An iframe and keyboard focus in a pane are kept through a move where the
+  browser has `Element.moveBefore`** (Chromium 133+, Firefox 144+). Every move
+  of a pane's node now goes through it: a drag's lift and drop, each slot the
+  snap preview settles the pane into and out of, a swap, a group fold, a
+  maximize. Where React deletes the element that holds a pane (the held layer
+  at the drop, a slot that goes), the pane is taken out first, so it is never
+  removed. Measured in Chromium, per held drag across three slots with the snap
+  preview: 6 iframe loads became 0, and focus in an input of the pane is kept.
+  Without `moveBefore` (Safari today) a moved pane is removed and inserted as
+  before: its iframes reload and focus goes to the document body. Earlier notes
+  said iframes were always kept, then always reloaded; this replaces both.
 
 ### Server-rendered pages
 
