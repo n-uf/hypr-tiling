@@ -4,7 +4,11 @@
  * A browser keeps an element's scroll offset in its layout box. An element that is removed from the document and
  * inserted again (an `insertBefore` / `appendChild` of a connected node, the removal of an ancestor, a trip through a
  * `display: none` parent) comes back at 0, and no `scroll` event says so. A `display: none` toggle with no move keeps
- * it, and so does `Element.moveBefore` where the browser has it (measured in Chromium).
+ * it (measured in Chromium).
+ *
+ * Only scrollers that have fired a `scroll` event are known. A scroller scrolled by code in the same frame as the move
+ * (its event not delivered yet), or hidden under a `display: none` ancestor of its own when the move happens, is not
+ * kept.
  *
  * Two users:
  * - the fold flip draws a clone of the pane that folds out: `scrollOffsetsWithin` / `restoreScrollOffsetsWithin` copy

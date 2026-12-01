@@ -462,7 +462,10 @@ What a move keeps and what it doesn't (measured in Chromium):
   pane scrolls to 0 in a layout effect, in a commit that rearranges panes, gets
   its earlier offset back. Scroll to the top in `useEffect` instead, which runs
   after the write-back. The pane's own layout effects in that commit read 0.
-  Not kept: scrollers inside a shadow root or an iframe.
+  Not kept: scrollers inside a shadow root or an iframe; a scroller scrolled
+  by code in the same frame as the move (the renderer knows a scroller from
+  its `scroll` events); a scroller hidden by a `display: none` of its own
+  when the pane moves.
 - **Iframes: reloaded.** The browser restarts an iframe that moves, so its page
   starts over; the renderer can't prevent it.
 - **Keyboard focus inside the pane: lost.** It goes to the document body when
