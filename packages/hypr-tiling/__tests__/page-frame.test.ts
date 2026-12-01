@@ -17,18 +17,23 @@ function rng(seed: number): () => number {
 
 const int = (random: () => number, lo: number, hi: number): number => lo + Math.floor(random() * (hi - lo + 1));
 
-/** The oracle: walk the screen's pixel rows and keep those that are inside the root and between the insets. */
+/**
+ * The oracle: walk the screen's pixel rows and keep those inside the root, inside the layer's box (a containing block
+ * may make it smaller than the screen) and between the screen's insets.
+ */
 function visibleRows(
   root: PageRectLike,
   viewport: PageRectLike,
+  screen: PageRectLike,
   inset: { top: number; bottom: number },
 ): { first: number; count: number } | null {
   let first: number | null = null;
   let count: number = 0;
-  for (let y = viewport.top; y < viewport.top + viewport.height; y += 1) {
+  for (let y = screen.top; y < screen.top + screen.height; y += 1) {
     const inRoot: boolean = y >= root.top && y < root.top + root.height;
-    const inBand: boolean = y >= viewport.top + inset.top && y < viewport.top + viewport.height - inset.bottom;
-    if (inRoot && inBand) {
+    const inLayer: boolean = y >= viewport.top && y < viewport.top + viewport.height;
+    const inBand: boolean = y >= screen.top + inset.top && y < screen.top + screen.height - inset.bottom;
+    if (inRoot && inLayer && inBand) {
       first ??= y;
       count += 1;
     }
@@ -41,21 +46,28 @@ describe("pageFrame", () => {
     const random = rng(20261201);
     let nulls = 0;
     let partial = 0;
+    let containingBlocks = 0;
     for (let i = 0; i < 2000; i += 1) {
-      // A viewport layer offset by a containing-block ancestor (or not), a page somewhere in a scrolled document.
-      const viewport: PageRectLike = {
-        top: random() < 0.6 ? 0 : int(random, -60, 60),
-        left: random() < 0.6 ? 0 : int(random, -40, 40),
-        width: int(random, 320, 1400),
-        height: int(random, 400, 900),
-      };
+      const screen: PageRectLike = { top: 0, left: 0, width: int(random, 320, 1400), height: int(random, 400, 900) };
+      // The layer the frame is drawn in: the screen, or the box of a containing-block ancestor (offset, and as tall
+      // as a whole scrolled page or as short as a panel).
+      const viewport: PageRectLike =
+        random() < 0.5
+          ? screen
+          : {
+              top: int(random, -3000, 200),
+              left: int(random, -40, 40),
+              width: screen.width,
+              height: int(random, 100, 5000),
+            };
+      if (viewport !== screen) containingBlocks += 1;
       const documentTop: number = int(random, 0, 400);
       const height: number = int(random, 0, 4000);
       const scroll: number = int(random, 0, 4000);
       const root: PageRectLike = { top: documentTop - scroll, left: int(random, -20, 60), width: int(random, 1, 900), height };
       const inset = { top: random() < 0.3 ? 0 : int(random, 0, 120), bottom: random() < 0.6 ? 0 : int(random, 0, 80) };
-      const frame = pageFrame(root, viewport, inset);
-      const oracle = visibleRows(root, viewport, inset);
+      const frame = pageFrame(root, viewport, screen, inset);
+      const oracle = visibleRows(root, viewport, screen, inset);
       if (oracle == null) {
         expect(frame).toBeNull();
         nulls += 1;
@@ -67,20 +79,30 @@ describe("pageFrame", () => {
       // Horizontally the root's own box, relative to the layer.
       expect(frame?.left).toBe(root.left - viewport.left);
       expect(frame?.width).toBe(root.width);
-      // Inside the screen, below the top inset, above the bottom one.
-      expect(frame?.top).toBeGreaterThanOrEqual(inset.top);
-      expect((frame?.top ?? 0) + (frame?.height ?? 0)).toBeLessThanOrEqual(viewport.height - inset.bottom);
-      if (oracle.count < viewport.height - inset.top - inset.bottom) partial += 1;
+      // On the screen (in its own coordinates), below the top inset, above the bottom one.
+      const onScreenTop: number = viewport.top + (frame?.top ?? 0);
+      expect(onScreenTop).toBeGreaterThanOrEqual(screen.top + inset.top);
+      expect(onScreenTop + (frame?.height ?? 0)).toBeLessThanOrEqual(screen.top + screen.height - inset.bottom);
+      if (oracle.count < screen.height - inset.top - inset.bottom) partial += 1;
     }
-    // The run covered pages wholly off screen and pages only partly on it.
+    // The run covered pages wholly off screen, pages only partly on it, and containing blocks.
     expect(nulls).toBeGreaterThan(50);
     expect(partial).toBeGreaterThan(200);
+    expect(containingBlocks).toBeGreaterThan(500);
+  });
+
+  it("under a containing block as tall as the page, is still only the part on screen", () => {
+    // The page's box from −466 to 4960 (scrolled 500 under a 36 px top), the layer the same box, the screen 812 tall.
+    const root: PageRectLike = { top: -466, left: 2, width: 371, height: 5426 };
+    const viewport: PageRectLike = { top: -500, left: 0, width: 375, height: 5462 };
+    const screen: PageRectLike = { top: 0, left: 0, width: 375, height: 812 };
+    expect(pageFrame(root, viewport, screen, { top: 30, bottom: 0 })).toEqual({ top: 530, left: 2, width: 371, height: 782 });
   });
 
   it("is null for a root with no width or no height", () => {
     const viewport: PageRectLike = { top: 0, left: 0, width: 400, height: 800 };
-    expect(pageFrame({ top: 10, left: 0, width: 0, height: 100 }, viewport, { top: 0, bottom: 0 })).toBeNull();
-    expect(pageFrame({ top: 10, left: 0, width: 400, height: 0 }, viewport, { top: 0, bottom: 0 })).toBeNull();
+    expect(pageFrame({ top: 10, left: 0, width: 0, height: 100 }, viewport, viewport, { top: 0, bottom: 0 })).toBeNull();
+    expect(pageFrame({ top: 10, left: 0, width: 400, height: 0 }, viewport, viewport, { top: 0, bottom: 0 })).toBeNull();
   });
 });
 

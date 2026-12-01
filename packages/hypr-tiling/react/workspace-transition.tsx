@@ -702,8 +702,16 @@ export interface WorkspaceTransitionStageViewProps extends Omit<WorkspaceTransit
   readonly rootRef?: React.Ref<HTMLDivElement>;
 }
 
+/**
+ * Not a production build. Bundlers replace `process.env.NODE_ENV` in place (Vite included, where `process` itself is
+ * undefined in the page); where nothing replaced it and there is no `process`, the read throws: no warnings then.
+ */
 function isDevelopment(): boolean {
-  return typeof process !== "undefined" && process.env != null && process.env.NODE_ENV !== "production";
+  try {
+    return process.env.NODE_ENV !== "production";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1022,7 +1030,17 @@ function drawPageFrame(
   }
   const viewport: DOMRect = layer.getBoundingClientRect();
   const rootRect: DOMRect = root.getBoundingClientRect();
-  if (!state.warned && (Math.abs(viewport.top) > 1 || Math.abs(viewport.left) > 1)) {
+  // The screen: what is visible of the page (the document element's client box). The layer's rect is it too, unless an
+  // ancestor makes a containing block for fixed elements.
+  const scrollingElement: Element = document.documentElement;
+  const screen = { top: 0, left: 0, width: scrollingElement.clientWidth, height: scrollingElement.clientHeight };
+  if (
+    !state.warned &&
+    (Math.abs(viewport.top) > 1 ||
+      Math.abs(viewport.left) > 1 ||
+      Math.abs(viewport.height - screen.height) > 1 ||
+      Math.abs(viewport.width - screen.width) > 1)
+  ) {
     state.warned = true;
     if (isDevelopment()) {
       // eslint-disable-next-line no-console -- a one-time note on a page the stage can't follow exactly
@@ -1031,8 +1049,8 @@ function drawPageFrame(
       );
     }
   }
-  state.inset ??= readPageInset(viewport.height);
-  const frame: PageFrameRect | null = pageFrame(rootRect, viewport, state.inset);
+  state.inset ??= readPageInset(screen.height);
+  const frame: PageFrameRect | null = pageFrame(rootRect, viewport, screen, state.inset);
   if (frame == null) {
     frameElement.style.display = "none";
     return;

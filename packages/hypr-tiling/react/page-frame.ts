@@ -29,13 +29,24 @@ export interface PageInset {
 }
 
 /**
- * The part of `root` on screen between the insets, relative to `viewport` (the fixed, `inset: 0` layer the frame is
- * drawn in; its rect is the screen the frame lays out against). Horizontally the frame is the root's box. Null when
- * no part of the root is between the insets.
+ * The part of `root` on screen between the insets, relative to `viewport`: the fixed, `inset: 0` layer the frame is
+ * drawn in, whose rect is the box fixed elements are laid out in. That is the screen itself, unless an ancestor makes
+ * a containing block for fixed elements (a transform, a filter): then it is that ancestor's box, and the frame is kept
+ * to the part of it that is on `screen` too. The insets are the screen's (a pinned bar covers the screen). Horizontally
+ * the frame is the root's box. Null when no part of the root is on screen between the insets.
  */
-export function pageFrame(root: PageRectLike, viewport: PageRectLike, inset: PageInset): PageFrameRect | null {
-  const top: number = Math.max(root.top, viewport.top + Math.max(0, inset.top));
-  const bottom: number = Math.min(root.top + root.height, viewport.top + viewport.height - Math.max(0, inset.bottom));
+export function pageFrame(
+  root: PageRectLike,
+  viewport: PageRectLike,
+  screen: PageRectLike,
+  inset: PageInset,
+): PageFrameRect | null {
+  const top: number = Math.max(root.top, viewport.top, screen.top + Math.max(0, inset.top));
+  const bottom: number = Math.min(
+    root.top + root.height,
+    viewport.top + viewport.height,
+    screen.top + screen.height - Math.max(0, inset.bottom),
+  );
   if (!(bottom > top) || !(root.width > 0)) {
     return null;
   }
@@ -46,7 +57,7 @@ const PX: RegExp = /^(-?(?:\d+\.?\d*|\.\d+))px$/;
 const PERCENT: RegExp = /^(-?(?:\d+\.?\d*|\.\d+))%$/;
 
 /**
- * A computed `scroll-padding-top` or `-bottom` in px: `"Npx"` → N; `"N%"` → N% of `viewportHeight`; `"auto"` or empty
+ * A computed `scroll-padding-top` or `-bottom` in px: `"Npx"` → N; `"N%"` → N% of `viewportHeight` (the screen's); `"auto"` or empty
  * → 0. Anything else (a `calc()` that keeps a percentage) is not read: 0, and `onUnreadable` is told. Never negative.
  */
 export function scrollPaddingPx(value: string, viewportHeight: number, onUnreadable?: (value: string) => void): number {
