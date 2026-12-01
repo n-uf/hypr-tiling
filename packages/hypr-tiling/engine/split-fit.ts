@@ -251,7 +251,8 @@ const FOLD_STEP_MEMOS: WeakMap<TilingLayoutNode, WeakMap<TilingLayoutConfig, Fol
 /**
  * The memo for `layout` under `config`. Steps read neither the container nor the focus, so every plan of one layout
  * and config (the drawn plan, the drag gate's, each fold preview) shares one memo. It holds nothing an answer depends
- * on beyond its inputs: a new layout or config object starts a new one.
+ * on beyond its inputs: a new layout or config object starts a new one. It is keyed by object identity, so a layout or
+ * config changed in place (rather than replaced) would read stale steps; the renderer and the engine never do that.
  */
 export function foldStepMemoFor(layout: TilingLayoutNode, config: TilingLayoutConfig): FoldStepMemo {
   let byConfig: WeakMap<TilingLayoutConfig, FoldStepMemo> | undefined = FOLD_STEP_MEMOS.get(layout);
