@@ -4656,6 +4656,16 @@ const TilingRendererComponent = React.forwardRef<
   // wrapper. Absent bridge (spring-load off / single-layout mode) → the effect
   // is a no-op and the channel ref is never written.
   const dragIdentity: TilingDragIdentity = dragIdentityOf(dragState);
+  // The pointer of the last drag (kept past its drop): a focus put back after
+  // a touch drag avoids opening the on-screen keyboard.
+  const lastDragPointerTypeRef = React.useRef<DragPointerType | null>(null);
+  if (dragIdentity.pointerType != null) {
+    lastDragPointerTypeRef.current = dragIdentity.pointerType;
+  }
+  // Set while the renderer puts focus back after a move, so the pane's
+  // `onFocus` (which takes focus as the user's choice: it sets the focused
+  // leaf and clears a multi-selection) leaves both alone.
+  const restoringFocusRef = React.useRef<boolean>(false);
   const onDragIdentityChangeRef = React.useRef<
     ((identity: TilingDragIdentity) => void) | undefined
   >(springLoad?.onDragIdentityChange);
@@ -9513,6 +9523,10 @@ const TilingRendererComponent = React.forwardRef<
           onGroupMultiSelection: groupMultiSelection,
           onClearMultiSelection: clearMultiSelection,
           onFocus: (event?: React.SyntheticEvent<HTMLElement>): void => {
+            // The renderer putting focus back after a move is not a choice.
+            if (restoringFocusRef.current) {
+              return;
+            }
             // Header-control guard: when a multi-selection is active and DOM
             // focus moves to a header CONTROL button (the Group button, the
             // maximize button), do NOTHING — neither clear the selection nor
@@ -10680,6 +10694,33 @@ const TilingRendererComponent = React.forwardRef<
     const active: Element | null = document.activeElement;
     const isInHiddenPlace = (element: Element): boolean =>
       element.closest(HIDDEN_PANE_PLACE_SELECTOR) != null;
+    // A move took focus: the element that had it is still here and shown, and
+    // focus fell to the body because its pane's node was removed and inserted
+    // (a browser without the keeping move, or a node React had detached). It
+    // gets focus back, without scrolling. After a touch drag an editable
+    // element would open the on-screen keyboard: its pane root takes focus.
+    if (
+      focusedBefore != null &&
+      focusedBefore instanceof HTMLElement &&
+      focusedBefore.isConnected &&
+      rootElement.contains(focusedBefore) &&
+      !isInHiddenPlace(focusedBefore) &&
+      (active == null || active === document.body)
+    ) {
+      const editable: boolean =
+        focusedBefore.isContentEditable || focusedBefore.matches("input, textarea, select");
+      const paneRoot: HTMLElement | null =
+        editable && lastDragPointerTypeRef.current === "touch"
+          ? (focusedBefore.closest<HTMLElement>("[data-leaf-id]") ?? null)
+          : null;
+      restoringFocusRef.current = true;
+      try {
+        (paneRoot ?? focusedBefore).focus({ preventScroll: true });
+      } finally {
+        restoringFocusRef.current = false;
+      }
+      return;
+    }
     // The element that had focus is still here, and this commit hid it; focus
     // stayed on it, or the browser already dropped it to the body.
     const hidden: boolean =

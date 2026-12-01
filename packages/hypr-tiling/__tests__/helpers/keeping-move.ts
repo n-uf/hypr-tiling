@@ -1,7 +1,7 @@
 /**
  * A stand-in for the browser's keeping move (`Element.prototype.moveBefore`, Chromium 133+, Firefox 144+), which jsdom
  * lacks. Like the browser, it throws a `HierarchyRequestError` unless the node and the new parent are both connected
- * (or both not) in one document; otherwise it moves the node. It records each move it made, and every plain
+ * (or both not) in one document; otherwise it moves the node, keeping focus inside it. It records each move it made, and every plain
  * `insertBefore` / `appendChild` / `removeChild` that took a watched node outside it, so a test can tell a kept move from
  * one where the node was removed and inserted (which, in a browser, reloads its iframes and drops focus).
  */
@@ -56,11 +56,17 @@ export function installKeepingMove(): KeepingMoveRecorder {
     if (this.isConnected !== node.isConnected || this.ownerDocument !== node.ownerDocument) {
       throw new DOMException("the node and the new parent are not both connected", "HierarchyRequestError");
     }
+    // jsdom drops focus when it removes and inserts; the browser's keeping move doesn't, so focus inside the node is
+    // put back here, as if it had never left.
+    const active: Element | null = node.ownerDocument?.activeElement ?? null;
     inKeepingMove = true;
     try {
       insertBefore.call(this, node, child);
     } finally {
       inKeepingMove = false;
+    }
+    if (active instanceof HTMLElement && node.contains(active) && node.ownerDocument?.activeElement !== active) {
+      active.focus({ preventScroll: true });
     }
     const target: Node | null = carries(node);
     if (target != null) kept.push(target);
