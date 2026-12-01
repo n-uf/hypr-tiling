@@ -9,10 +9,9 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A dragged pane now snaps into its slot by default, and the fade held look
-is kept for the drop indicator it shows through. Apps that want the drop
-indicator pass `dragPreview="indicator"`. A host's own command bar gets the
-renderer's command gates from one function, `resolveCommandGates`.
+A dragged pane now snaps into its slot by default. A saved workspace set comes
+back through one call, `createPersistedTilingWorkspaceSet`, and a host's own
+command bar gets the renderer's command gates from `resolveCommandGates`.
 
 ### Snap is the default drop preview (breaking)
 
@@ -28,7 +27,51 @@ renderer's command gates from one function, `resolveCommandGates`.
   renderer's `heldLook` or a tile's) falls back to `"auto"`. Under the
   indicator it is unchanged. `heldLookForPreview(look, preview)` (new,
   from the main and engine entries) gives the look a pane gets, for a
-  settings menu to offer only the looks that apply.
+  settings menu to offer only the looks that apply. Apps that want the drop
+  indicator pass `dragPreview="indicator"`.
+
+### Saved workspace sets
+
+- **`createPersistedTilingWorkspaceSet`**: the set sibling of
+  `createPersistedTilingLayout`. It takes your storage key, a version, your
+  seed (`defaults`) and your tiles. `load()` returns the saved set with a
+  status (`sound`, `repaired`, or your defaults when it is `absent`,
+  `unreadable` or `outdated`) and, when repaired, the reasons and details.
+  It never throws and never writes. `commit()` saves a set as given, and
+  removes the key when it equals your defaults. `clear()` removes the key.
+  `onError` hears about a failed save, which leaves storage as it was.
+- **`parseWorkspaceSet`**: reads an unknown value (parsed JSON) into a set,
+  a copy with only the known, type-checked fields, or `null`.
+- **`repairWorkspaceSet` `orphanTiles: "ignore"`**: a tile that no workspace
+  shows stays hidden instead of being shown again, and `workspaceSetIssues`
+  does not report it. The values are the renderer's `orphanTiles` words; the
+  default, `"seat-in-active"`, is today's behaviour.
+- **`repairWorkspaceSet` `geometry`**: also fits each tree's split sizes to a
+  container size (`config`, `containerWidthPx`, `containerHeightPx`). Which
+  tiles a tree shows does not change.
+- **`repairWorkspaceSet` `details`**: one entry per reason, naming the
+  workspace and, for a seat, its leaf and tile, so a host can say what changed
+  in its own words.
+- **The controller saves pending edits on `pagehide` and on
+  `visibilitychange` to hidden.** An edit made just before a tab closes is no
+  longer lost, and a host needs no listener of its own.
+- **`mintWorkspaceId` is optional.** The default id is `ws-` and
+  `crypto.randomUUID()`.
+- **BREAKING (type): `TilingWorkspaceSetRepairReason` gains
+  `"geometry-repaired"`**, between `"orphan-seated"` and `"active-reset"`. An
+  exhaustive `switch` over it fails the type check until it handles the new
+  case.
+- **BREAKING (type): `TilingWorkspaceSetRepairResult` has a required
+  `details` field.** Code that builds a result by hand, a test double for
+  example, adds `details`.
+- **BREAKING (behaviour): a tile seated from scratch by `repairWorkspaceSet`
+  gets the leaf id `leaf:<tileId>`** (was `leaf-<tileId>`), the same as the
+  renderer's `orphanTiles: "seat-in-active"`. Pass `mintLeafId` to keep the
+  old ids.
+- **BREAKING (behaviour): `createPersistedTilingLayout` checks a saved tree
+  more strictly.** A tab group must hold leaves only, and every optional field
+  present must have its documented type. A tree that fails loads as the
+  fallback. Unknown fields are dropped on load.
 
 ### Command gates
 
