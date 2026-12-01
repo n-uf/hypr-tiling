@@ -927,7 +927,9 @@ export function fitSavedLayout(
   if (size.containerWidthPx <= 1 || size.containerHeightPx <= 1) {
     return sound;
   }
-  const fitted: TilingLayoutNode = normalizeLayout(sound, { ...size, fallbackLayout: tiles.fallbackLayout ?? sound });
+  // The host's fallback serves the tile step only: at a size, a tree is never swapped for another one, so a tree that
+  // doesn't fit stays as saved rather than giving way to the fallback.
+  const fitted: TilingLayoutNode = normalizeLayout(sound, { ...size, fallbackLayout: sound });
   return fitted !== sound && assertLayoutIntegrity(fitted, size).ok ? fitted : sound;
 }
 
