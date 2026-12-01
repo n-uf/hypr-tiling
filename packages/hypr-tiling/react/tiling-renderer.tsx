@@ -4091,15 +4091,19 @@ const TilingRendererComponent = React.forwardRef<
       return;
     }
     const active: Element | null = document.activeElement;
-    const wrapper: Element | null = active?.closest("[data-hpt-leaf]") ?? null;
+    const root: HTMLDivElement | null = rootRef.current;
+    if (active == null || root == null || !root.contains(active)) {
+      return;
+    }
+    // This renderer's own wrapper around the focus: inside a renderer nested
+    // in one of our panes, climb out to the wrapper of OUR pane (the nested
+    // renderer remounts with it, so our pane root is where the focus can go).
+    let wrapper: Element | null = active.closest("[data-hpt-leaf]");
+    while (wrapper != null && wrapper.closest(".hpt-root") !== root) {
+      wrapper = wrapper.parentElement?.closest("[data-hpt-leaf]") ?? null;
+    }
     const tileId: string | null = wrapper?.getAttribute("data-hpt-leaf") ?? null;
-    if (
-      active == null ||
-      wrapper == null ||
-      tileId == null ||
-      rootRef.current == null ||
-      wrapper.closest(".hpt-root") !== rootRef.current
-    ) {
+    if (tileId == null) {
       return;
     }
     switchFocusRef.current = { tileId, element: active };

@@ -266,6 +266,32 @@ describe("paneIdentity \"auto\" on a server-rendered page", (): void => {
     expect(document.activeElement).toBe(inOne);
   });
 
+  it("with a renderer nested in a pane, keeps the focus on the outer pane's new root", async (): Promise<void> => {
+    // Pane "a" of the outer renderer holds a whole inner renderer (same tile ids).
+    const page = (): React.ReactElement =>
+      React.createElement(hypr.TilingRenderer, {
+        layout: defaultLayout(),
+        tiles: ["a", "b", "c", "d"].map((id: string) => ({ id, title: `outer ${id}` })),
+        config: { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 },
+        onLayoutChange: (): void => {},
+        renderTile: (args: { leafId: string; tile: { id: string } }): React.ReactNode =>
+          React.createElement(
+            "article",
+            { "data-leaf-id": args.leafId, "data-outer-pane": args.tile.id, tabIndex: -1 },
+            args.tile.id === "a" ? scene(React, hypr) : `outer body ${args.tile.id}`,
+          ),
+      });
+    const container: HTMLElement = serverContainer(page());
+    const innerField: HTMLInputElement | null = container.querySelector<HTMLInputElement>(
+      '[data-outer-pane="a"] [data-input="b"]',
+    );
+    innerField?.focus();
+    expect(document.activeElement).toBe(innerField);
+    hydrate(container, page());
+    await settle();
+    expect(document.activeElement).toBe(container.querySelector('article[data-outer-pane="a"]'));
+  });
+
   it("does not take the focus later: an explicit \"slot\" changed to \"stable\" leaves it where it is", async (): Promise<void> => {
     const outside: HTMLButtonElement = document.createElement("button");
     document.body.appendChild(outside);
