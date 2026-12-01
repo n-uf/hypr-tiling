@@ -10,9 +10,23 @@ the version number alone does not flag them.
 ## Unreleased
 
 On a server-rendered page each pane now mounts twice at load, and from then
-on keeps its state through every drag. A controlled focus or maximize the
-renderer cannot draw is reported once, and a custom pane the renderer can't
-find logs a development warning.
+on keeps its state through every drag. A pane keeps its scroll offsets when it
+moves; an iframe in a pane still reloads when the pane moves. A controlled
+focus or maximize the renderer cannot draw is reported once, and a custom pane
+the renderer can't find logs a development warning.
+
+### Scroll offsets across moves
+
+- **A pane keeps its scroll offsets through a drag and every other move.** The
+  browser resets the scroll offset of a node that is removed and inserted
+  again, and a stable pane's node is moved: into the lifted layer and back, to
+  another slot, into the hidden pool. The renderer now reads the offsets of
+  the pane's scrollers before each commit and writes back, before paint, the
+  ones the move reset (`scrollTo` with `behavior: "instant"`, so a
+  `scroll-behavior: smooth` scroller doesn't animate from the top). An offset
+  the pane set itself is left alone. Measured in Chromium.
+- **Docs corrected:** an iframe in a pane reloads when the pane moves (the
+  browser restarts a moved iframe). Earlier notes said iframes were kept.
 
 ### Server-rendered pages
 
