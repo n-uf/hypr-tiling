@@ -8,6 +8,7 @@ import {
   useTilingWorkspaceSetController,
   parseWorkspaceSet,
   useTilingWorkspaceTabs,
+  tilingStyleVariables,
   type TilingCommand,
   type TilingCommandHandle,
   type TilingDragPreview,
@@ -19,6 +20,7 @@ import {
   type TilingLayoutNode,
   type TilingPaneIdentityMode,
   type TilingRenderTileProps,
+  type TilingStyleVariableValues,
   type TilingTile,
   type TilingWorkspace,
   type TilingWorkspaceSet,
@@ -246,45 +248,45 @@ interface SkinChromeTokens {
 // name pill in the gap, drawn as the phone bar's active workspace tab
 // (`WORKSPACE_TAB_CHROME[skin].tabActive` on `PHONE_TAB_BASE[skin]`): the tab
 // the swipe leads to.
-const CHIP_TAB_TYPE = {
-  "--hpt-swipe-chip-font": '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
-  "--hpt-swipe-chip-transform": "uppercase",
-  "--hpt-swipe-chip-tracking": "0.04em",
-  "--hpt-swipe-chip-radius": "4px",
+const CHIP_TAB_TYPE: TilingStyleVariableValues = {
+  swipeChipFont: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+  swipeChipTransform: "uppercase",
+  swipeChipTracking: "0.04em",
+  swipeChipRadius: "4px",
 };
 const SKIN_SWIPE_STAGE: Record<HomeSkin, React.CSSProperties> = {
   // amber-300/10 fill, amber-300/55 border, amber-100 text.
-  mosaic: {
-    "--hpt-swipe-card-surface": "#121316",
-    "--hpt-swipe-card-text": "#d6d3d1",
+  mosaic: tilingStyleVariables({
+    swipeCardSurface: "#121316",
+    swipeCardText: "#d6d3d1",
     ...CHIP_TAB_TYPE,
-    "--hpt-swipe-chip-color": "rgb(252 211 77 / 0.1)",
-    "--hpt-swipe-chip-border": "1px solid rgb(252 211 77 / 0.55)",
-    "--hpt-swipe-chip-text": "#fef3c7",
-  } as React.CSSProperties,
+    swipeChipColor: "rgb(252 211 77 / 0.1)",
+    swipeChipBorder: "1px solid rgb(252 211 77 / 0.55)",
+    swipeChipText: "#fef3c7",
+  }),
   // The active tab has no fill: ink text over a 2px ink underline. The pill
   // takes the ink and no fill; an underline has no side to sit on in a
   // vertical pill, so it is left out.
-  editorial: {
-    "--hpt-swipe-card-surface": "#fbf9f2",
-    "--hpt-swipe-card-text": "#4b4335",
+  editorial: tilingStyleVariables({
+    swipeCardSurface: "#fbf9f2",
+    swipeCardText: "#4b4335",
     ...CHIP_TAB_TYPE,
-    "--hpt-swipe-chip-radius": "0",
-    "--hpt-swipe-chip-color": "transparent",
-    "--hpt-swipe-chip-text": "#241f17",
-  } as React.CSSProperties,
+    swipeChipRadius: "0",
+    swipeChipColor: "transparent",
+    swipeChipText: "#241f17",
+  }),
   // cyan-50 fill, cyan-300 border, cyan-700 text. Canvas's tab also takes
   // `CANVAS_THEME.workspaceTab`, whose rounded-md and 0.14em tracking win.
-  canvas: {
-    "--hpt-swipe-card-surface": "#ffffff",
-    "--hpt-swipe-card-text": "#475569",
+  canvas: tilingStyleVariables({
+    swipeCardSurface: "#ffffff",
+    swipeCardText: "#475569",
     ...CHIP_TAB_TYPE,
-    "--hpt-swipe-chip-radius": "6px",
-    "--hpt-swipe-chip-tracking": "0.14em",
-    "--hpt-swipe-chip-color": "#ecfeff",
-    "--hpt-swipe-chip-border": "1px solid #67e8f9",
-    "--hpt-swipe-chip-text": "#0e7490",
-  } as React.CSSProperties,
+    swipeChipRadius: "6px",
+    swipeChipTracking: "0.14em",
+    swipeChipColor: "#ecfeff",
+    swipeChipBorder: "1px solid #67e8f9",
+    swipeChipText: "#0e7490",
+  }),
 };
 
 const SKIN_CHROME: Record<HomeSkin, SkinChromeTokens> = {
