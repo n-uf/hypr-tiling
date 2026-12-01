@@ -112,6 +112,7 @@ export {
   moveGroupToWorkspace,
   moveLeafToWorkspace,
   normalizeWorkspaceName,
+  parseWorkspaceSet,
   queryWorkspaceSet,
   renameWorkspace,
   repairWorkspaceSet,
@@ -131,7 +132,9 @@ export {
   type TilingWorkspaceSet,
   type TilingWorkspaceSetIssue,
   type TilingWorkspaceSetIssueKind,
+  type TilingWorkspaceSetGeometry,
   type TilingWorkspaceSetQuery,
+  type TilingWorkspaceSetRepairDetail,
   type TilingWorkspaceSetRepairReason,
   type TilingWorkspaceSetRepairResult,
   type WorkspaceSetIntegrityOptions,
@@ -182,6 +185,14 @@ export {
   type TilingLayoutContainerSize,
   type TilingLayoutStorage,
 } from "./engine/persisted-layout";
+export {
+  createPersistedTilingWorkspaceSet,
+  type CreatePersistedTilingWorkspaceSetOptions,
+  type PersistedTilingWorkspaceSet,
+  type PersistedTilingWorkspaceSetGeometry,
+  type PersistedTilingWorkspaceSetLoad,
+  type PersistedTilingWorkspaceSetStatus,
+} from "./engine/persisted-workspace-set";
 
 // ── Layout tree — low-level read walkers (composed by `queryTilingLayout` on `.`) ─
 export {
