@@ -18,11 +18,11 @@ faq:
   - q: "Can a pane collapse?"
     a: "Yes, as an opt-in. Set interaction.paneTitleBarControls.collapse to true and the pane gets a collapse control that pins it to its title bar's extent. The README lists this as titlebar-only pane collapse, and onPaneCollapsedChange reports it. Dragging a divider stops at a pane's minimum size."
   - q: "Can I split vertically and horizontally?"
-    a: "Yes. Each split has an axis, horizontal or vertical, and splits nest, so a sidebar beside a column of stacked panes is a horizontal split whose second child is a vertical one. In the API reference a horizontal split puts its first child on the left."
+    a: "Yes. Each split has an axis, horizontal or vertical, and splits nest, so a sidebar beside a column of stacked panes is a horizontal split whose second child is a vertical one. A horizontal split puts its children side by side, the first on the left; a vertical one stacks them."
   - q: "Can users resize panes but not move them?"
-    a: "Yes. Every interaction is on by default and narrowed through the interaction prop: rearrange: false stops drags that move panes, while resize still works. resize also accepts horizontal, vertical or none to limit which dividers move."
+    a: "Yes. Every interaction is on by default and narrowed through the interaction prop: rearrange: false stops drags that move panes, while resize still works. resize also takes horizontal, vertical or none to limit which dividers move. TILING_DASHBOARD_PRESET goes further and also turns off focus, maximize and pane switching."
   - q: "Does it work on touch screens?"
-    a: "Partly. On a touch screen a pane drag starts with a long press (interaction.touchDrag, on by default). Since 26.11.13 config.fold can fold a split that doesn't fit into a spine you open by tap, the arrow keys or a sideways swipe, and moving panes is off while the layout folds. The changelog says no more about phones, so test on your own devices."
+    a: "Partly. On a touch screen a pane drag starts with a long press (interaction.touchDrag, on by default). Since 26.11.13, config.fold (off by default) folds a split that doesn't fit into a spine you open by tap, arrow keys or a sideways swipe, and moving panes is off while it folds. Test on your own devices."
   - q: "Do I need Tailwind and React 19?"
     a: "Yes to both. The peer range is React ^19, and the package ships no stylesheet: the renderer emits Tailwind utility classes, so Tailwind has to scan the package's dist folder (a content glob in v3, an @source line in v4). Without that the panes render unstyled."
 sources:
@@ -83,7 +83,7 @@ The layout is plain JSON with three node kinds. A `leaf` holds one tile, a `grou
 
 Between the children sits the divider. Its look and spacing come from the `config` prop. The ready-made `DEFAULT_TILING_LAYOUT_CONFIG` sets `gapPx: 6`, `handleSizePx: 4` and `minPaneSizePx: 96`; you can spread it and change a field.
 
-Every node needs a stable `id`, and a leaf's `tileId` points into your list of tiles. Nothing else is hidden inside the component: the tree is yours.
+Every node needs a stable `id`, and a leaf's `tileId` points into your list of tiles. The component keeps no layout of its own: the tree is yours.
 
 ## How do you build a react resizable split panel with two or three panes?
 
@@ -156,7 +156,7 @@ const nav = {
 
 A `TilingPaneSizing` has a `width` and a `height` mode, each `"static"` or `"flexible"`, plus `widthPx` and `heightPx` for the pinned size. A static pane is held to its measured pixel size instead of following the ratio. Users can pin a pane themselves from its title bar, through a sizing control that is on by default. From code, `setLeafSizing` on `@n-uf/hypr-tiling/engine` does the same to a tree. That entry is marked beta in the README, so pin your version.
 
-Two things come with a pinned pane. A drag that would move a statically sized pane is refused, the README says. And the minimum sizes still apply.
+A pinned pane changes what users can do with it: the README lists a statically sized pane among the places where a drag is refused. The minimum sizes still apply.
 
 For minimums, the order from most to least specific is: a leaf's `minBBoxPx` (`widthPx`, `heightPx`), the split's `minPaneSizePx`, then `config.minPaneSizePx`. A pane keeps at least that size while a divider is dragged, so the divider stops there. For example, `minPaneSizePx: 160` on the inner split above keeps the list and detail panes at 160 px or more.
 
@@ -188,7 +188,7 @@ import { updateSplitRatio } from "@n-uf/hypr-tiling/engine";
 setLayout((current) => updateSplitRatio(current, "main", 0.5));
 ```
 
-Those reducers are your own edits to your own tree, so nothing refuses them, the README says; only a move the user makes is judged by the drag rules. The engine entry is marked beta, so pin the version you tested.
+The README says these reducers are never refused, since they're your own edits to your own tree; only a move the user makes is judged by the drag rules.
 
 ## Keep the sizes
 
