@@ -1654,10 +1654,10 @@ export function DocsPage({
             <SectionLead>
               How a drag looks is set on the renderer, not in{" "}
               <Code>interaction</Code>. <Code>dragPreview</Code> picks how a
-              held drop is shown: <Code>&quot;indicator&quot;</Code> (the
-              default) keeps the layout as it was and marks the place,{" "}
-              <Code>&quot;snap&quot;</Code> draws the layout the release would
-              commit. It is more than a look: the drop zones are laid out once,
+              held drop is shown: <Code>&quot;snap&quot;</Code> (the default)
+              draws the layout the release would commit,{" "}
+              <Code>&quot;indicator&quot;</Code> keeps the layout as it was and
+              marks the place. It is more than a look: the drop zones are laid out once,
               at the lift, on the layout the preview draws, so the same pointer
               path can hold different places under the two (a release on a given
               place commits the same tree under either).{" "}
@@ -1665,8 +1665,11 @@ export function DocsPage({
               hides what it is over (<Code>&quot;auto&quot;</Code>,{" "}
               <Code>&quot;title-bar&quot;</Code>,{" "}
               <Code>&quot;thumbnail&quot;</Code>, <Code>&quot;fade&quot;</Code>{" "}
-              or <Code>&quot;none&quot;</Code>; a tile can set its own); it
-              changes drawing only. To let users drop a pane on your own UI
+              or <Code>&quot;none&quot;</Code>; a tile can set its own). The
+              fade shows the drop indicator through the pane, so under snap it
+              falls back to <Code>&quot;auto&quot;</Code>;{" "}
+              <Code>heldLookForPreview</Code> tells a settings menu which looks
+              apply. It changes drawing only. To let users drop a pane on your own UI
               outside the tiling (a tab, a side panel), report the hover with{" "}
               <Code>externalDragHover</Code> and take the pane in{" "}
               <Code>onExternalDrop</Code>; return <Code>false</Code> to refuse
