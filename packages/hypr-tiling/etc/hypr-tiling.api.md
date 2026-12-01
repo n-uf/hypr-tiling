@@ -1068,6 +1068,26 @@ export type TilingLeafPreviewMode = "swap" | "edge-insert" | "group-merge";
 export type TilingLeafPreviewRole = "drag-source-landing-shadow" | "drop-target-result-shadow";
 
 // @public
+export function TilingLinearView(props: TilingLinearViewProps): React_2.ReactElement;
+
+// @public
+export interface TilingLinearViewProps extends Omit<TilingWorkspacePageStageProps, "children" | "tiles"> {
+    readonly listClassName?: string;
+    readonly listStyle?: React_2.CSSProperties;
+    readonly omitTiles?: ReadonlyArray<string>;
+    readonly renderEmptyWorkspace?: (workspace: TilingWorkspace) => React_2.ReactNode;
+    readonly renderSection?: (section: TilingLinearViewSection) => React_2.ReactNode;
+    readonly tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>;
+}
+
+// @public
+export interface TilingLinearViewSection {
+    readonly count: number;
+    readonly index: number;
+    readonly tile: TilingTile;
+}
+
+// @public
 export type TilingMasterOrientation = "left" | "right" | "top" | "bottom";
 
 // @public
@@ -1542,6 +1562,22 @@ export interface TilingWorkspace {
 
 // @public
 export type TilingWorkspaceId = string;
+
+// @public
+export function TilingWorkspacePageStage(props: TilingWorkspacePageStageProps): React_2.ReactElement;
+
+// @public
+export interface TilingWorkspacePageStageProps {
+    readonly children?: React_2.ReactNode;
+    readonly className?: string;
+    readonly interaction?: Pick<TilingInteractionCapabilities, "swipe" | "workspaces">;
+    readonly onWorkspacesChange: (next: TilingWorkspaceSet) => void;
+    readonly style?: React_2.CSSProperties;
+    readonly theme?: TilingTheme;
+    readonly themeId?: TilingThemeId;
+    readonly tiles?: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>;
+    readonly workspaces: TilingWorkspaceSet;
+}
 
 // @public
 export interface TilingWorkspacePanelElementProps {

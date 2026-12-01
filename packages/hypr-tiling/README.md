@@ -1013,8 +1013,10 @@ outside a `TilingWorkspaceSwipeScope`. With a switch
 transition on, `phase` stays `"settling"` until the stage has finished
 sliding (commit or cancel); with `"none"` the settle is immediate.
 
-The same swipe works on any element over a workspace set controller, for a
-view of your own (a page listing the active workspace's panes, say):
+To draw something else with the same swipe, use the headless path:
+`useTilingWorkspaceSwipe` puts it on any element over a workspace set
+controller and hands `draw` a frame per sample. For a page that should look
+like the renderer's swipe, use the page stage below instead.
 
 ```tsx
 const pageRef = React.useRef<HTMLDivElement>(null);
@@ -1025,6 +1027,96 @@ useTilingWorkspaceSwipe(pageRef, controller, {
   },
 });
 ```
+
+### A page of your own: the page stage and the linear view
+
+`TilingWorkspacePageStage` wraps a page of your own, scrolled by the
+document, and swipes it between workspaces. It draws the swipe as the
+set-mode renderer draws it: the slide, the cues between workspaces, the card
+for the workspace ahead, the rubber band and the end cue, on the same timing
+and in the same theme. A switch your app makes (a tab in your bar) slides
+too. Pass it the renderer's `workspaces`, `onWorkspacesChange`,
+`interaction`, `theme` and `themeId`; `tiles` only feeds the card's titles.
+
+```tsx
+function Cards({ set, setSet, tiles, interaction }) {
+  // The stage never scrolls the document: start the new workspace at its top
+  // in a layout effect of the same commit as the switch.
+  React.useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [set.activeId]);
+  return (
+    <TilingWorkspacePageStage
+      workspaces={set}
+      onWorkspacesChange={setSet}
+      tiles={tiles}
+      interaction={interaction} // the renderer's object
+      className="min-h-svh" // the swipe area and the cues' bounds
+    >
+      <MyCardColumn workspaceId={set.activeId} />
+    </TilingWorkspacePageStage>
+  );
+}
+```
+
+Every set the stage hands to `onWorkspacesChange` is a committed swipe (the
+set cycled by one workspace); every other switch is your own. Of
+`interaction` it reads `swipe` and, in `workspaces`, `enable` and
+`switch` (`transition`, `cues`, `endLabels`, `touchSwipe`, `wheelSwipe`);
+`followMovedLeaf` and `springLoad` don't apply to a page. With the defaults
+(no swipe input, `transition: "none"`) it is a plain page.
+
+`TilingLinearView` is that stage with the active workspace's panes as one
+page, in reading order: each member of a tab group, every tile once. You draw
+each section and list the tiles to leave out:
+
+```tsx
+<TilingLinearView
+  workspaces={set}
+  onWorkspacesChange={setSet}
+  tiles={tiles}
+  interaction={interaction}
+  omitTiles={["terminal"]} // panes that only work inside the renderer
+  className="min-h-svh"
+  listClassName="flex flex-col gap-1"
+  renderSection={({ tile, index, count }) => (
+    <section aria-label={tile.title}>
+      <h2>{tile.title} ({index + 1}/{count})</h2>
+      {tile.content}
+    </section>
+  )}
+  renderEmptyWorkspace={(workspace) => <p>{workspace.name} has no panes yet.</p>}
+/>
+```
+
+A section takes its content's own height: the view gives it none, so a pane
+that fills its box in the renderer (a chart sized to its container) sets a
+height of its own here. The view reads the layout tree only: the renderer's
+maximized pane and folds don't apply, and a collapsed pane's content shows.
+Sections are keyed by tile id, so a tile in two workspaces keeps its state
+across a switch. It renders on the server; nothing is measured before a
+swipe.
+
+Limits:
+
+- **The document is the scroller.** A page inside a scrolling element of
+  your own is not covered.
+- **The stage's box is the swipe area and the bounds of the cues**, which
+  are drawn over its part on screen. Give it a minimum height (the screen
+  less your bars), so a short or empty workspace can still be swiped and its
+  end cue runs the screen's height.
+- **A pinned bar** over the page: set `scroll-padding-top` (a bottom bar
+  `scroll-padding-bottom`) on the document to its height, and the cues start
+  below it. `scroll-padding` set for scroll snapping gives a smaller area.
+- **The browser's back gesture** on a trackpad swipe: set
+  `overscroll-behavior-x: none` on the document.
+- **Fixed and sticky elements inside the page** move with the page while a
+  swipe is drawn, and the copy of the outgoing page shows them where they
+  sit in the page.
+- **An ancestor that makes a containing block for fixed elements**
+  (`transform`, `filter`, `contain: paint` and the like) can make the cues
+  lag while the page scrolls; in development the stage warns once.
+- **Reduced motion:** nothing is drawn, and a swipe still switches.
 
 ### Spring-loaded tab drop
 

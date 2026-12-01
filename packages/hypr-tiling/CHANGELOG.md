@@ -13,7 +13,9 @@ A dragged pane now snaps into its slot by default. A saved workspace set comes
 back through one call, `createPersistedTilingWorkspaceSet`, and a host's own
 command bar gets the renderer's command gates from `resolveCommandGates`.
 The CSS custom properties a host sets are typed by `tilingStyleVariables`
-and listed in the README's Styling contract.
+and listed in the README's Styling contract. A page of your own swipes
+between workspaces as the renderer does, through `TilingWorkspacePageStage`
+and `TilingLinearView`.
 
 ### Snap is the default drop preview (breaking)
 
@@ -109,6 +111,28 @@ and listed in the README's Styling contract.
   which a host changes through the strip theme.
 - **Docs:** compiled examples for phone folding, the drag look, server
   rendering and a custom theme.
+
+### A page of your own swipes like the renderer
+
+- **Added `TilingLinearView`:** the active workspace's panes as one page,
+  in reading order. The workspace swipe is drawn as the set-mode renderer
+  draws it: the slide, the cues between workspaces, the card for the
+  workspace ahead, the rubber band and the end cue, on the same timing and
+  theme. A switch your app makes slides too. You draw each section
+  (`renderSection`), list the tiles to leave out (`omitTiles`) and draw an
+  empty workspace (`renderEmptyWorkspace`).
+- **Added `TilingWorkspacePageStage`:** the same drawing around a page of
+  your own.
+- Both take the renderer's `interaction`, `theme` and `themeId`. The stage
+  never scrolls; scroll to the top in a layout effect of the switch if you
+  want that.
+- **Limits:** the document is the scroller, and the stage's box is the
+  swipe area. A pinned bar sets `scroll-padding-top`.
+  `overscroll-behavior-x: none` on the document stops the back gesture.
+  Fixed elements inside the page move with it during a swipe. Under reduced
+  motion nothing is drawn and a swipe still switches.
+- `useTilingWorkspaceSwipe` with `draw` stays, as the headless path for a
+  host that draws something else.
 
 ## 26.11.15 — 2026-11-30
 
