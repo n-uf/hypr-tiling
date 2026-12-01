@@ -446,8 +446,27 @@ stays dimmed in its slot), so the option changes nothing there.
 By default a pane's React instance survives every layout edit — drag → drop →
 settle, swaps, group folds — without remounting: panes render once in a hidden
 tile-keyed pool and their DOM node is relocated into whichever slot shows their
-tile. Hooks, state, refs, iframes, and scroll positions are preserved. A drag
-lifts the real pane: the same instance is held under the pointer and dropped.
+tile. The pane's React instance (hooks, state, refs, subscriptions) and its DOM
+nodes (an input's value) are the same objects after the move. A drag lifts the
+real pane: the same instance is held under the pointer and dropped.
+
+What a move keeps and what it doesn't (measured in Chromium):
+
+- **Scroll offsets: kept.** The browser resets the scroll offset of a node that
+  is removed and inserted again. The renderer reads the offsets of the pane's
+  scrollers (the pane's root and anything inside it that scrolls) before each
+  commit, and writes back, before the next paint, every offset the move reset.
+  The write is instant even under `scroll-behavior: smooth`. Like any scroll,
+  it fires `scroll` events at those scrollers, with the restored offset. An
+  offset the pane set itself is left alone, with one exception: a scroller the
+  pane scrolls to 0 in a layout effect, in a commit that rearranges panes, gets
+  its earlier offset back. Scroll to the top in `useEffect` instead, which runs
+  after the write-back. The pane's own layout effects in that commit read 0.
+  Not kept: scrollers inside a shadow root or an iframe.
+- **Iframes: reloaded.** The browser restarts an iframe that moves, so its page
+  starts over; the renderer can't prevent it.
+- **Keyboard focus inside the pane: lost.** It goes to the document body when
+  the pane is lifted (or moved), and stays there after the drop.
 
 **Server rendering.** The default, `"auto"`, renders each pane in place
 (`"slot"`) on the server and in the hydration render, so the HTML carries every
@@ -646,8 +665,9 @@ function Dashboard() {
     `"unmount"`) — with stable pane identity (the default; on a
     server-rendered page from hydration on), `"keep-mounted"` parks a
     pane whose tile is seated only in an inactive workspace in the hidden
-    pool (`display: none`) instead of unmounting it, so an iframe / video /
-    editor survives a round trip. Cost: every retained pane's DOM and React
+    pool (`display: none`) instead of unmounting it, so its state and scroll
+    offsets survive a round trip (an iframe in it reloads, as on any move).
+    Cost: every retained pane's DOM and React
     subtree stays alive (memory, hidden-subtree effects). A pane is
     retained only after its first paint; an empty active workspace still
     unmounts everything; no-op under `paneIdentity: "slot"`.
@@ -1448,7 +1468,8 @@ interaction={{
   claim-before-settle.
   In set mode a `kind: "workspace-tab"` hover is an engine-owned drop target.
 - **Stable pane identity** — host pane content survives drag → drop → settle
-  and every other tree edit without remounting (`paneIdentity`).
+  and every other tree edit without remounting, scroll offsets included; an
+  iframe in a pane reloads (`paneIdentity`).
 - **Persisted layout adapter** — `createPersistedTilingLayout` saves the tree
   (localStorage by default) and heals it through `assertLayoutIntegrity` /
   `repairLayout`.

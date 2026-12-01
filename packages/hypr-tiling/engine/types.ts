@@ -2585,10 +2585,21 @@ export type TilingChromeFocusOutline = "suppress" | "native";
  *   the pane content in-slot).
  * - `"stable"` — panes are rendered ONCE each in a hidden, tile-keyed pool and
  *   their DOM node is RELOCATED into whichever slot currently shows their tile
- *   (a layout-effect `appendChild`, never a React re-parent). The React instance
- *   — hooks, state, refs, subscriptions, iframes, scroll positions — is the
- *   same object through drag → drop → settle and every other tree edit; only
- *   the DOM parent changes. During a live drag the same node moves into the
+ *   (a layout-effect `insertBefore`, never a React re-parent). The React
+ *   instance — hooks, state, refs, subscriptions — is the same object through
+ *   drag → drop → settle and every other tree edit; only the DOM parent
+ *   changes. The browser resets the scroll offset of a node that is removed and
+ *   inserted again, so the renderer reads the offsets of the pane's scrollers
+ *   (its root and any scrollable descendant) before each commit and writes back,
+ *   before paint and instantly, every offset the move reset; the write fires
+ *   `scroll` events at those scrollers like any scroll. An offset the pane set
+ *   itself is left alone, except a scroller it scrolls to 0 in a layout effect
+ *   in a commit that rearranges panes (it gets its earlier offset back; scroll
+ *   in `useEffect` instead). The pane's own layout effects in that commit read
+ *   0. Not kept: scrollers inside a shadow root or an iframe. An iframe in the
+ *   pane reloads on a move (the browser restarts a moved iframe), and keyboard
+ *   focus inside the pane is lost (it goes to the document body). Measured in
+ *   Chromium. During a live drag the same node moves into the
  *   lifted wrapper the pointer holds and back into the tree on the drop.
  *   Passed explicitly to a server-rendered renderer, its server HTML carries
  *   EMPTY slots (content is placed on the client).
@@ -2789,7 +2800,9 @@ export interface TilingRendererWorkspaceSetProps extends TilingRendererCommonPro
    * active tree — the stable pane pool keeps that instance).
    * `"keep-mounted"`: every pool tile seated anywhere in the set keeps its
    * pane instance in the hidden stable pool while inactive, so host data
-   * hooks, subscriptions and scroll positions survive a round trip. Cost:
+   * hooks, subscriptions and scroll offsets survive a round trip (the offsets
+   * are written back when the pane is shown again; an iframe in the pane
+   * reloads, as on any move). Cost:
    * hidden panes keep rendering and running effects; a tile is mounted lazily
    * the first time its workspace is shown (never-shown tiles are not
    * pre-mounted). Requires stable pane identity: `paneIdentity: "stable"`, or
