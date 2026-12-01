@@ -255,11 +255,17 @@ interface SkinChromeTokens {
 
 // Each skin's pane colours, for the card hypr draws in place of the workspace
 // ahead while a swipe is held (it mounts no pane, so it can't take the tile's
-// own classes): the same background and text as that skin's tiles.
+// own classes): the same background and text as that skin's tiles. Also the
+// name pill's text where the page's own colour reads too faintly on it.
 const SKIN_SWIPE_CARD: Record<HomeSkin, React.CSSProperties> = {
   mosaic: { "--hpt-swipe-card-surface": "#121316", "--hpt-swipe-card-text": "#d6d3d1" } as React.CSSProperties,
   editorial: { "--hpt-swipe-card-surface": "#fbf9f2", "--hpt-swipe-card-text": "#4b4335" } as React.CSSProperties,
-  canvas: { "--hpt-swipe-card-surface": "#ffffff", "--hpt-swipe-card-text": "#475569" } as React.CSSProperties,
+  // Canvas's slate text falls under 4.5:1 on the grey name pill: the pill takes slate-900.
+  canvas: {
+    "--hpt-swipe-card-surface": "#ffffff",
+    "--hpt-swipe-card-text": "#475569",
+    "--hpt-swipe-chip-text": "#0f172a",
+  } as React.CSSProperties,
 };
 
 const SKIN_CHROME: Record<HomeSkin, SkinChromeTokens> = {

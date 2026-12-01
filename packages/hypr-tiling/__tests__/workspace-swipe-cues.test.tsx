@@ -258,15 +258,17 @@ describe("the incoming slot while a swipe is held", () => {
       expect(strip?.getAttribute("aria-hidden")).toBe("true");
       expect(strip?.style.width).toBe(between === "gap" ? "32px" : "44px");
       // The host's colour, with a default; flat: no edge line, shadow or gradient.
-      expect(strip?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-gap-color, rgb(127 127 127 / 0.18))");
+      expect(strip?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-gap-color, rgb(127 127 127 / 0.32))");
       expect(strip?.style.border ?? "").toBe("");
       expect(strip?.style.boxShadow ?? "").toBe("");
       expect(strip?.getAttribute("style") ?? "").not.toMatch(/gradient/);
       expect(strip?.textContent).toBe(between === "label" ? "Ops" : "");
       if (between === "label") {
         // The name pill is filled one step stronger than the strip, with no outline.
-        expect(chip(r)?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-chip-color, rgb(127 127 127 / 0.36))");
+        expect(chip(r)?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-chip-color, rgb(127 127 127 / 0.6))");
         expect(chip(r)?.style.border ?? "").toBe("");
+        // Its text: the host's pill colour where set, else the page's.
+        expect(chip(r)?.style.color).toBe("var(--hpt-swipe-chip-text, currentColor)");
       }
       cleanup();
     }
