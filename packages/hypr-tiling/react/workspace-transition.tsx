@@ -1018,6 +1018,8 @@ function drawPageFrame(
   root: HTMLDivElement | null,
   live: HTMLDivElement | null,
   clone: HTMLElement | null,
+  /** A drawn frame (not a scroll or resize between frames, where the layer's box can be caught mid-change). */
+  drawn: boolean,
 ): void {
   const layer: HTMLElement | null | undefined = root?.querySelector<HTMLElement>(
     `:scope > [${WORKSPACE_TRANSITION_VIEWPORT_ATTR}]`,
@@ -1034,13 +1036,8 @@ function drawPageFrame(
   // ancestor makes a containing block for fixed elements.
   const scrollingElement: Element = document.documentElement;
   const screen = { top: 0, left: 0, width: scrollingElement.clientWidth, height: scrollingElement.clientHeight };
-  if (
-    !state.warned &&
-    (Math.abs(viewport.top) > 1 ||
-      Math.abs(viewport.left) > 1 ||
-      Math.abs(viewport.height - screen.height) > 1 ||
-      Math.abs(viewport.width - screen.width) > 1)
-  ) {
+  // A containing block shows as an offset layer (its size alone may differ from the client box on a phone).
+  if (drawn && !state.warned && (Math.abs(viewport.top) > 1 || Math.abs(viewport.left) > 1)) {
     state.warned = true;
     if (isDevelopment()) {
       // eslint-disable-next-line no-console -- a one-time note on a page the stage can't follow exactly
@@ -1095,13 +1092,13 @@ function usePageFrame(
     cloneRef.current = outgoingNode;
   }, [outgoingNode]);
   const measure = React.useCallback((): void => {
-    drawPageFrame(stateRef.current, rootRef.current, liveRef.current, cloneRef.current);
+    drawPageFrame(stateRef.current, rootRef.current, liveRef.current, cloneRef.current, false);
   }, [stateRef, rootRef, liveRef]);
 
   // On every drawn frame while in flight (no dependency list on purpose).
   React.useLayoutEffect((): void => {
     if (active) {
-      measure();
+      drawPageFrame(stateRef.current, rootRef.current, liveRef.current, cloneRef.current, true);
     }
   });
 
