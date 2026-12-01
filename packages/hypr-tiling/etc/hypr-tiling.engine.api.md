@@ -286,6 +286,9 @@ export interface GroupLeavesOptions {
 export function hasAnyModifier(modifiers: ResolvedTilingKeyChordModifiers): boolean;
 
 // @public
+export function heldLookForPreview(look: TilingHeldLook, preview: TilingDragPreview): TilingHeldLook;
+
+// @public
 export function hideFromWorkspace(set: TilingWorkspaceSet, leafId: string, from: TilingWorkspaceId): TilingWorkspaceSet;
 
 // @public

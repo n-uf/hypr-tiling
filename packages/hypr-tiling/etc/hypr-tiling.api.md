@@ -107,6 +107,9 @@ export function findWorkspaceById(set: TilingWorkspaceSet, id: TilingWorkspaceId
 export function foldPendingTrees(set: TilingWorkspaceSet, pending: TilingWorkspaceTreeMap): TilingWorkspaceSet;
 
 // @public
+export function heldLookForPreview(look: TilingHeldLook, preview: TilingDragPreview): TilingHeldLook;
+
+// @public
 export function hideFromWorkspace(set: TilingWorkspaceSet, leafId: string, from: TilingWorkspaceId): TilingWorkspaceSet;
 
 // @public
