@@ -1,14 +1,14 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "@jest/globals";
-import type { TilingLayoutNode, TilingTile, TilingWorkspaceSetController } from "@n-uf/hypr-tiling";
-import { tileOrderByLeafId } from "@n-uf/hypr-tiling/engine";
+import type { TilingInteractionCapabilities, TilingTile, TilingWorkspaceSet } from "@n-uf/hypr-tiling";
 import { HOME_WORKSPACE_SEED } from "../home-workspaces";
-import { ReadStackMobile, readSectionId, readTileIds } from "./read-stack";
+import { READ_OMITTED_TILE_IDS, ReadStackMobile, readSectionId } from "./read-stack";
 
 // Read mode stacks the active workspace's panes as sections, in the layout's
 // reading order (every member of a tab group too), each under a thin title
-// strip with its place in the workspace.
+// strip with its place in the workspace. The library's linear view orders them;
+// the site leaves out the panes that need the renderer.
 
 const tile = (id: string): TilingTile => ({
   id,
@@ -17,51 +17,85 @@ const tile = (id: string): TilingTile => ({
   content: React.createElement("p", null, `body ${id}`),
 });
 
-const layoutOf = (id: string): TilingLayoutNode | null =>
-  HOME_WORKSPACE_SEED.workspaces.find((workspace) => workspace.id === id)?.layout ?? null;
+/** Every tile id the seed holds, plus one no workspace seats. */
+const POOL: ReadonlyArray<TilingTile> = [
+  ...new Set(
+    HOME_WORKSPACE_SEED.workspaces.flatMap((workspace): string[] => {
+      const ids: string[] = [];
+      const walk = (node: unknown): void => {
+        const n = node as { kind?: string; tileId?: string; members?: unknown[]; first?: unknown; second?: unknown } | null;
+        if (n == null) return;
+        if (n.kind === "leaf" && n.tileId != null) ids.push(n.tileId);
+        if (n.kind === "group") for (const member of n.members ?? []) walk(member);
+        if (n.kind === "split") {
+          walk(n.first);
+          walk(n.second);
+        }
+      };
+      walk(workspace.layout);
+      return ids;
+    }),
+  ),
+  "controls",
+]
+  .reverse()
+  .map(tile);
 
-describe("readTileIds", (): void => {
+const INTERACTION: TilingInteractionCapabilities = { workspaces: { switch: { touchSwipe: true, transition: "slide" } } };
+
+function sectionsOf(activeId: string): string[] {
+  const workspaces: TilingWorkspaceSet = { workspaces: HOME_WORKSPACE_SEED.workspaces, activeId };
+  const markup: string = renderToStaticMarkup(
+    React.createElement(ReadStackMobile, {
+      tiles: POOL,
+      workspaces,
+      onWorkspacesChange: (): void => {},
+      interaction: INTERACTION,
+      theme: undefined,
+      themeId: "mosaic",
+      skin: "mosaic",
+    }),
+  );
+  return [...markup.matchAll(/<section id="section-([^"]+)"/g)].map((match): string => match[1] as string);
+}
+
+describe("Read's sections", (): void => {
   it("Home reads hero, proof, SEO + LLM, features, install, use cases: the hero group's members in tab order", (): void => {
-    expect(readTileIds(layoutOf("ws-home"))).toEqual(["intro", "proof", "discoverability", "features", "install", "usecases"]);
+    expect(sectionsOf("ws-home")).toEqual(["intro", "proof", "discoverability", "features", "install", "usecases"]);
   });
 
   it("Workspaces and Changelog read their own panes", (): void => {
-    expect(readTileIds(layoutOf("ws-workspaces"))).toEqual(["workspaces", "set-inspector", "swipe-meter"]);
-    expect(readTileIds(layoutOf("ws-changelog"))).toEqual([
-      "release-timeline",
-      "latest-release",
-      "breaking-changes",
-      "version-install",
-    ]);
+    expect(sectionsOf("ws-workspaces")).toEqual(["workspaces", "set-inspector", "swipe-meter"]);
+    expect(sectionsOf("ws-changelog")).toEqual(["release-timeline", "latest-release", "breaking-changes", "version-install"]);
   });
 
-  it("is the library's reading order, every pane once, less Scenarios (it needs the renderer)", (): void => {
+  it("leaves out Scenarios (it needs the renderer) in every workspace, and lists every other pane once", (): void => {
+    expect(READ_OMITTED_TILE_IDS).toEqual(["scenarios"]);
     for (const workspace of HOME_WORKSPACE_SEED.workspaces) {
-      if (workspace.layout == null) continue;
-      const ids: ReadonlyArray<string> = readTileIds(workspace.layout);
-      expect(ids).toEqual(tileOrderByLeafId(workspace.layout).filter((id: string): boolean => id !== "scenarios"));
+      const ids: string[] = sectionsOf(workspace.id);
+      expect(ids).not.toContain("scenarios");
       expect(new Set(ids).size).toBe(ids.length);
     }
-    expect(readTileIds({ kind: "leaf", id: "scenarios", tileId: "scenarios" })).toEqual([]);
-  });
-
-  it("an empty workspace reads nothing", (): void => {
-    expect(readTileIds(null)).toEqual([]);
   });
 });
 
 describe("ReadStackMobile", (): void => {
-  const ids: ReadonlyArray<string> = readTileIds(layoutOf("ws-home"));
-  const tiles: ReadonlyArray<TilingTile> = [...ids].reverse().concat("controls").map(tile);
-  const controller = {
-    set: { workspaces: HOME_WORKSPACE_SEED.workspaces, activeId: "ws-home" },
-    onWorkspacesChange: (): void => {},
-  } as unknown as TilingWorkspaceSetController;
-  const markup: string = renderToStaticMarkup(React.createElement(ReadStackMobile, { tiles, controller, skin: "mosaic" }));
+  const workspaces: TilingWorkspaceSet = { workspaces: HOME_WORKSPACE_SEED.workspaces, activeId: "ws-home" };
+  const markup: string = renderToStaticMarkup(
+    React.createElement(ReadStackMobile, {
+      tiles: POOL,
+      workspaces,
+      onWorkspacesChange: (): void => {},
+      interaction: INTERACTION,
+      theme: undefined,
+      themeId: "mosaic",
+      skin: "mosaic",
+    }),
+  );
+  const ids: string[] = sectionsOf("ws-home");
 
-  it("renders the workspace's panes in reading order, and no other pane", (): void => {
-    const sections = [...markup.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]);
-    expect(sections).toEqual(ids.map(readSectionId));
+  it("gives each section its id, and no pane the workspace doesn't hold", (): void => {
+    expect([...markup.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1])).toEqual(ids.map(readSectionId));
     expect(markup).not.toContain("body controls");
   });
 
@@ -73,5 +107,20 @@ describe("ReadStackMobile", (): void => {
 
   it("has no per-pane links any more", (): void => {
     expect(markup).not.toContain("<a href=");
+  });
+
+  it("shows an empty workspace in the site's words", (): void => {
+    const empty: string = renderToStaticMarkup(
+      React.createElement(ReadStackMobile, {
+        tiles: POOL,
+        workspaces: { workspaces: [{ id: "new", name: "Notes", layout: null }], activeId: "new" },
+        onWorkspacesChange: (): void => {},
+        interaction: INTERACTION,
+        theme: undefined,
+        themeId: "mosaic",
+        skin: "mosaic",
+      }),
+    );
+    expect(empty).toContain("Notes has no panes yet.");
   });
 });
