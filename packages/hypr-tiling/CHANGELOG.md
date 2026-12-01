@@ -44,8 +44,8 @@ command bar gets the renderer's command gates from `resolveCommandGates`.
   a copy with only the known, type-checked fields, or `null`.
 - **`repairWorkspaceSet` `orphanTiles: "ignore"`**: a tile that no workspace
   shows stays hidden instead of being shown again, and `workspaceSetIssues`
-  does not report it. The values are the renderer's `orphanTiles` words; the
-  default, `"seat-in-active"`, is today's behaviour.
+  does not report it. The two values mean what they mean for the renderer's
+  `orphanTiles`; the default, `"seat-in-active"`, is today's behaviour.
 - **`repairWorkspaceSet` `geometry`**: also fits each tree's split sizes to a
   container size (`config`, `containerWidthPx`, `containerHeightPx`). Which
   tiles a tree shows does not change. A tree is replaced only by one that
@@ -73,7 +73,8 @@ command bar gets the renderer's command gates from `resolveCommandGates`.
 - **BREAKING (behaviour): `createPersistedTilingLayout` checks a saved tree
   more strictly.** A tab group must hold leaves only, and every optional field
   present must have its documented type. A tree that fails loads as the
-  fallback. Unknown fields are dropped on load.
+  fallback, and `commit()` of such a tree resets to the fallback. Unknown
+  fields are dropped on load.
 
 ### Command gates
 
