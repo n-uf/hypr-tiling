@@ -1703,8 +1703,11 @@ export function DocsPage({
                   <Code>between: &quot;label&quot; | &quot;gap&quot; | &quot;cards&quot; | &quot;none&quot;</Code>
                   ; <Code>label</Code> and <Code>gap</Code> draw a shaded band,
                   44 and 32 px, coloured by{" "}
-                  <Code>--hpt-swipe-gap-color</Code>) and past the first or
-                  last one (
+                  <Code>--hpt-swipe-gap-color</Code>; the held workspace&apos;s
+                  card takes the panes&apos; colours from{" "}
+                  <Code>--hpt-swipe-card-surface</Code> and{" "}
+                  <Code>--hpt-swipe-card-text</Code> where a host sets them) and
+                  past the first or last one (
                   <Code>ends: &quot;wall&quot; | &quot;hatch&quot; | &quot;band&quot;</Code>
                   , words from <Code>switch.endLabels</Code>), drawn only where
                   a transition is (<Code>slide</Code> or <Code>fade</Code>),{" "}

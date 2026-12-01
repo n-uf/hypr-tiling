@@ -20,7 +20,10 @@ wherever a switch transition is (`slide` or `fade`).
   switches only at the commit). It now shows a card with the workspace's
   name and its panes' titles, from the set; none of its panes mounts until
   the commit, and a swipe held and let go mounts nothing. At the commit the
-  real panes appear under the card, which fades out.
+  real panes appear under the card, which fades out. The card paints the
+  theme's pane surface; a host whose panes paint their own colours (in
+  `renderTile`) sets the CSS custom properties `--hpt-swipe-card-surface`
+  and `--hpt-swipe-card-text` to them, and the card takes those instead.
 - **`cues.between`**, under `slide`: what separates the two workspaces
   while they cross. `"label"` (default): a shaded band, 44 px, with the
   incoming workspace's name in it. `"gap"`: the gap between workspaces is a
