@@ -88,10 +88,23 @@ describe("the built package warns about a pane root it can't find", (): void => 
               : React.createElement("article", { "data-leaf-id": args.leafId }, args.tile.title),
         }),
       );
-      await new Promise<void>((done: () => void): void => {
-        setTimeout(done, 80);
-      });
-      return warn.mock.calls.map((call: unknown[]): string => String(call[0])).filter((text: string): boolean => text.includes("data-leaf-id"));
+      const rootWarnings = (): string[] =>
+        warn.mock.calls.map((call: unknown[]): string => String(call[0])).filter((text: string): boolean => text.includes("data-leaf-id"));
+      const pause = (ms: number): Promise<void> =>
+        new Promise<void>((done: () => void): void => {
+          setTimeout(done, ms);
+        });
+      // Wait on the condition, not a fixed time (a CI runner can be slow): the wrong pane placed in its slot,
+      // then a warning or 3 s; then a little longer, so a second warning would be seen too.
+      const deadline: number = Date.now() + 3000;
+      while (container.querySelector("[data-hpt-pane-slot] section") == null && Date.now() < deadline) {
+        await pause(20);
+      }
+      while (rootWarnings().length === 0 && Date.now() < deadline) {
+        await pause(20);
+      }
+      await pause(200);
+      return rootWarnings();
     } finally {
       warn.mockRestore();
       actFlag.IS_REACT_ACT_ENVIRONMENT = saved;
