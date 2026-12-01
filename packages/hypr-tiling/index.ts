@@ -122,6 +122,7 @@ export {
   moveGroupToWorkspace,
   moveLeafToWorkspace,
   normalizeWorkspaceName,
+  parseWorkspaceSet,
   queryWorkspaceSet,
   renameWorkspace,
   repairWorkspaceSet,
@@ -141,7 +142,9 @@ export {
   type TilingWorkspaceSet,
   type TilingWorkspaceSetIssue,
   type TilingWorkspaceSetIssueKind,
+  type TilingWorkspaceSetGeometry,
   type TilingWorkspaceSetQuery,
+  type TilingWorkspaceSetRepairDetail,
   type TilingWorkspaceSetRepairReason,
   type TilingWorkspaceSetRepairResult,
   type WorkspaceSetIntegrityOptions,
@@ -213,6 +216,15 @@ export {
   type TilingLayoutContainerSize,
   type TilingLayoutStorage,
 } from "./engine/persisted-layout";
+// The workspace-set sibling: load, repair and save a whole set.
+export {
+  createPersistedTilingWorkspaceSet,
+  type CreatePersistedTilingWorkspaceSetOptions,
+  type PersistedTilingWorkspaceSet,
+  type PersistedTilingWorkspaceSetGeometry,
+  type PersistedTilingWorkspaceSetLoad,
+  type PersistedTilingWorkspaceSetStatus,
+} from "./engine/persisted-workspace-set";
 
 // ── Public type surface ──────────────────────────────────────────────────────
 // The transitive type closure of the runtime symbols above (renderer props/ref,
