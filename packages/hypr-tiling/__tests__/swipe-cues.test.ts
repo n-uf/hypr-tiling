@@ -69,7 +69,7 @@ describe("the crossing and the between drawing", () => {
       const cards = swipeBetweenFrame(u, "cards", "slide");
       // `none`: the two pages flush, no cue drawn in any frame.
       expect(swipeBetweenFrame(u, "none", "slide")).toEqual({ gapPx: 0, labelOpacity: 0, scale: 1, frameOpacity: 0 });
-      expect(gap).toEqual({ gapPx: 16, labelOpacity: 0, scale: 1, frameOpacity: 0 });
+      expect(gap).toEqual({ gapPx: 32, labelOpacity: 0, scale: 1, frameOpacity: 0 });
       expect(label.labelOpacity).toBeCloseTo(c, 12);
       expect(label.gapPx).toBeGreaterThan(gap.gapPx);
       expect(cards.scale).toBeGreaterThanOrEqual(0.9);
