@@ -363,7 +363,7 @@ describe("stable pane identity across drag → drop → settle layout edits", ()
     expect(observations.get("a")?.instanceToken).not.toBe(tokenA);
   });
 
-  it("`auto` resolves to stable on a client-only mount (jsdom render) and to slot when hydrating", (): void => {
+  it("`auto` resolves to stable on the client (jsdom render) and to slot on the server and in the hydration render", (): void => {
     expect(resolvePaneIdentityMode("auto", true)).toBe("stable");
     expect(resolvePaneIdentityMode("auto", false)).toBe("slot");
     expect(resolvePaneIdentityMode("stable", false)).toBe("stable");

@@ -1354,7 +1354,8 @@ const GET_SERVER_SNAPSHOT = (): boolean => false;
 /**
  * `true` on a client-only render, `false` on the server AND during the
  * hydration render of server markup (React uses the server snapshot there).
- * The renderer locks its `"auto"` pane-identity mode on the FIRST value.
+ * The renderer's `"auto"` pane identity reads it, with the switch it makes
+ * itself in the hydration commit.
  */
 function useIsClientOnlyRender(): boolean {
   return React.useSyncExternalStore(
@@ -1553,8 +1554,8 @@ export function resolveStablePanePoolOrder(
 
 /**
  * Resolves a pane's DOM host element for the stable-mode relocation seam.
- * `"auto"` locks on the FIRST render: `"stable"` for a client-only mount,
- * `"slot"` when hydrating server markup (see {@link TilingPaneIdentityMode}).
+ * `"auto"` is `"stable"` on the client and `"slot"` on the server and while
+ * hydrating server markup (see {@link TilingPaneIdentityMode}).
  */
 export function resolvePaneIdentityMode(
   requested: TilingPaneIdentityMode,
@@ -3805,23 +3806,30 @@ const TilingRendererComponent = React.forwardRef<
     (): TilingThemeDragChromeTokens => resolveDragChrome(theme),
     [theme],
   );
-  // Pane identity binding (see `TilingPaneIdentityMode`). `"auto"` locks on the
-  // first render — a hydration render sees the server snapshot (`false`) and
-  // stays in slot mode for the life of the mount (switching later would remount
-  // every pane once); a client-only mount takes the stable pool + relocation
-  // seam. The registry / entries / pool-order refs are the seam's plumbing.
-  const isClientOnlyRender: boolean = useIsClientOnlyRender();
-  const lockedPaneIdentityRef = React.useRef<"stable" | "slot" | null>(null);
-  if (lockedPaneIdentityRef.current == null) {
-    lockedPaneIdentityRef.current = resolvePaneIdentityMode(
-      paneIdentity,
-      isClientOnlyRender,
-    );
-  }
-  const paneIdentityMode: "stable" | "slot" =
-    paneIdentity === "auto"
-      ? lockedPaneIdentityRef.current
-      : resolvePaneIdentityMode(paneIdentity, isClientOnlyRender);
+  // Pane identity binding (see `TilingPaneIdentityMode`). `"auto"` is slot mode
+  // on the server and in the hydration render (the server snapshot reads
+  // `false`), so the HTML carries each pane's body and hydration matches it; a
+  // client-only mount is stable from its first render. The switch to stable
+  // after hydration is a state update from a LAYOUT effect of the hydration
+  // commit: a sync update, rendered and committed inside the task that commits
+  // hydration, before paint and before any input event. (The store's own
+  // correction is a passive effect, a later task, so a press could land in
+  // between.) Every pane remounts once at the switch. The registry / entries /
+  // pool-order refs are the seam's plumbing.
+  const clientSnapshot: boolean = useIsClientOnlyRender();
+  const [hydrated, setHydrated] = React.useState<boolean>(false);
+  React.useLayoutEffect((): void => {
+    if (!clientSnapshot) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the switch to stable identity must land inside the hydration commit (see above)
+      setHydrated(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, in the first commit: only the hydration commit switches
+  }, []);
+  const isClientOnlyRender: boolean = clientSnapshot || hydrated;
+  const paneIdentityMode: "stable" | "slot" = resolvePaneIdentityMode(
+    paneIdentity,
+    isClientOnlyRender,
+  );
   const stablePaneSlotRegistryRef = React.useRef<StablePaneSlotRegistry>(
     new Map<string, HTMLElement>(),
   );
