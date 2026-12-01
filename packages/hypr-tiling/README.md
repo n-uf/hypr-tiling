@@ -480,7 +480,11 @@ moves to the pane shown in its place (the maximized pane, the tab now shown).
 A hidden pane has no layout box: a `ResizeObserver` reports 0 × 0 until it shows
 again, and an `IntersectionObserver` reports it as not intersecting. It is
 rendered again only when what it shows changes (its width is current again
-when it shows).
+when it shows): keep your tile objects' identity across renders, or every
+hidden pane is rendered again each time, and know that a `renderTile` closing
+over your own state reaches a hidden pane only when it shows. Hiding moves
+nothing; a drag does: dragging a whole group carries its hidden tabs along, so
+an iframe in one reloads at the lift and at the drop, as in the tab shown.
 
 What a move keeps and what it doesn't (measured in Chromium):
 
