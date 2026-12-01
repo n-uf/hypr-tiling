@@ -1,0 +1,298 @@
+#!/usr/bin/env node
+// The callbacks handed to the page run in the browser:
+/* global window, document, requestAnimationFrame, Element */
+// Browser spec: a stable pane keeps the scroll offsets of its scrollers when the renderer moves its node.
+//
+//   pnpm --filter hypr-tiling-web scroll:spec [-- --url http://localhost:5301]
+//
+// Needs the web app's vite dev server running (default http://localhost:5301:
+// `pnpm --filter hypr-tiling-web exec vite --port 5301 --strictPort`) and the Chromium playwright-core finds in
+// ~/Library/Caches/ms-playwright. NOT wired into CI: CI has no browser. Run it by hand after touching the stable pane
+// pool, the live drag's lift and drop, or react/scroll-offsets.ts.
+//
+// It loads the dev-only scene (scroll-move-spec.html) at 1440 × 900 and checks, in the browser, what jsdom can't:
+// - a drag by real mouse events, read after the lift, while held over the target and after the drop (the pool moves
+//   the node into the lifted layer, React deletes that layer at the drop): body 400, nested 300 down and 200 across;
+// - a master-stack reorder (React moves the keyed slot that holds the pane);
+// - a keep-mounted workspace round trip (the pane is parked in the hidden pool);
+// - a `scroll-behavior: smooth` body is back at its offset in the first frame after the drop (no animation from 0);
+// - a commit that changes the layout but moves no pane writes nothing, and a pane that scrolls itself in a layout
+//   effect in that commit keeps its own offset;
+// - where keyboard focus inside a pane is while it is held and after the drop (reported, not judged).
+
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+import { chromium } from "playwright-core";
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => {
+  const index = args.indexOf(`--${name}`);
+  return index >= 0 && index + 1 < args.length ? args[index + 1] : fallback;
+};
+const baseUrl = option("url", "http://localhost:5301");
+
+function findChromium() {
+  if (process.env.MOTION_SPEC_CHROMIUM) return process.env.MOTION_SPEC_CHROMIUM;
+  const cache = resolve(homedir(), "Library/Caches/ms-playwright");
+  if (!existsSync(cache)) return undefined;
+  const candidates = [
+    ["chromium_headless_shell-", "chrome-headless-shell-mac-arm64/chrome-headless-shell"],
+    ["chromium_headless_shell-", "chrome-headless-shell-mac-x64/chrome-headless-shell"],
+    ["chromium-", "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium"],
+    ["chromium-", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"],
+  ];
+  const dirs = readdirSync(cache).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop()));
+  for (const [prefix, binary] of candidates) {
+    for (const dir of dirs) {
+      const path = resolve(cache, dir, binary);
+      if (dir.startsWith(prefix) && existsSync(path)) return path;
+    }
+  }
+  return undefined;
+}
+
+let failures = 0;
+function check(name, ok, detail = "") {
+  if (!ok) failures += 1;
+  console.log(`${ok ? "pass" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+}
+function note(text) {
+  console.log(`note  ${text}`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// In the page.
+
+function installProbe() {
+  // Counts the library's scroll writes (scrollTo with behavior "instant"; the scene's own writes assign scrollTop).
+  window.__writes = 0;
+  const scrollTo = Element.prototype.scrollTo;
+  Element.prototype.scrollTo = function (...rest) {
+    const options = rest[0];
+    if (options != null && typeof options === "object" && options.behavior === "instant") window.__writes += 1;
+    return scrollTo.apply(this, rest);
+  };
+}
+
+const frames = (count = 2) =>
+  new Promise((done) => {
+    const step = (left) => (left <= 0 ? done() : requestAnimationFrame(() => step(left - 1)));
+    step(count);
+  });
+
+async function scrollPane(page, tileId) {
+  await page.evaluate(async (id) => {
+    const pane = document.querySelector(`[data-pane="${id}"]`);
+    const body = pane.querySelector('[data-scroller="body"]');
+    const nested = pane.querySelector('[data-scroller="nested"]');
+    body.scrollTo({ top: 400, behavior: "instant" });
+    nested.scrollTo({ top: 300, left: 200, behavior: "instant" });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  }, tileId);
+}
+
+function readPane(page, tileId) {
+  return page.evaluate((id) => {
+    const pane = document.querySelector(`[data-pane="${id}"]`);
+    if (pane == null) return null;
+    const body = pane.querySelector('[data-scroller="body"]');
+    const nested = pane.querySelector('[data-scroller="nested"]');
+    return {
+      body: Math.round(body.scrollTop),
+      nestedTop: Math.round(nested.scrollTop),
+      nestedLeft: Math.round(nested.scrollLeft),
+      parked: pane.closest("[data-hpt-pane-pool]") != null,
+    };
+  }, tileId);
+}
+
+const KEPT = { body: 400, nestedTop: 300, nestedLeft: 200 };
+const same = (read, want = KEPT) =>
+  read != null && read.body === want.body && read.nestedTop === want.nestedTop && read.nestedLeft === want.nestedLeft;
+const show = (read) => (read == null ? "gone" : `body ${read.body}, nested ${read.nestedTop}/${read.nestedLeft}`);
+
+async function center(page, selector) {
+  return page.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, selector);
+}
+
+async function freshPage(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(installProbe);
+  await page.goto(`${baseUrl}/scroll-move-spec.html`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => window.__scrollLab?.ready === true && document.querySelector('[data-pane="a"]') != null);
+  await page.evaluate(frames, 3);
+  return page;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+async function dragCase(browser) {
+  const page = await freshPage(browser);
+  await scrollPane(page, "a");
+  const from = await center(page, '[data-handle="a"]');
+  const to = await center(page, '[data-pane="c"]');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 30, from.y + 30, { steps: 3 });
+  await page.evaluate(frames, 2);
+  const lifted = await page.evaluate(() => document.querySelector("[data-hpt-lifted]") != null);
+  const afterLift = await readPane(page, "a");
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.evaluate(frames, 2);
+  const overTarget = await readPane(page, "a");
+  await page.mouse.up();
+  await page.evaluate(frames, 1);
+  const afterDrop = await readPane(page, "a");
+  await page.waitForTimeout(900);
+  const settled = await readPane(page, "a");
+  check("drag: the pane was lifted", lifted);
+  check("drag: offsets kept after the lift", same(afterLift), show(afterLift));
+  check("drag: offsets kept while held over the target", same(overTarget), show(overTarget));
+  check("drag: offsets kept right after the drop", same(afterDrop), show(afterDrop));
+  check("drag: offsets kept once settled", same(settled), show(settled));
+  await page.close();
+}
+
+// Where keyboard focus inside a pane goes when the pane is dragged. Measured on a pane that is not scrolled: with an
+// input focused, Chromium scrolls the input's caret back into view as soon as the pointer moves with the button down
+// (before any lift, and with no drag at all under the threshold), which is the browser's, not a move's.
+async function focusCase(browser) {
+  const page = await freshPage(browser);
+  await page.evaluate(() => document.querySelector('[data-input="b"]').focus({ preventScroll: true }));
+  const from = await center(page, '[data-handle="b"]');
+  const to = await center(page, '[data-pane="a"]');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.evaluate(frames, 2);
+  const whileHeld = await page.evaluate(() => document.activeElement?.tagName.toLowerCase() ?? "none");
+  await page.mouse.up();
+  await page.waitForTimeout(900);
+  const afterDrop = await page.evaluate(() => {
+    const active = document.activeElement;
+    if (active == null || active === document.body) return "the document body";
+    if (active.hasAttribute("data-input")) return `the input it was in (${active.getAttribute("data-input")})`;
+    return active.tagName.toLowerCase();
+  });
+  note(`focus in pane b's input before the drag: on ${whileHeld} while held, on ${afterDrop} after the drop`);
+  await page.close();
+}
+
+async function smoothCase(browser) {
+  const page = await freshPage(browser);
+  // Pane c's body is scroll-behavior: smooth.
+  await page.evaluate(async () => {
+    document.querySelector('[data-pane="c"] [data-scroller="body"]').scrollTo({ top: 400, behavior: "instant" });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  const from = await center(page, '[data-handle="c"]');
+  const to = await center(page, '[data-pane="a"]');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.evaluate(frames, 2);
+  await page.mouse.up();
+  const firstFrame = await page.evaluate(async () => {
+    await new Promise((done) => requestAnimationFrame(done));
+    return Math.round(document.querySelector('[data-pane="c"] [data-scroller="body"]').scrollTop);
+  });
+  check("smooth scroller: back at its offset in the first frame after the drop", firstFrame === 400, `${firstFrame}`);
+  await page.close();
+}
+
+async function masterCase(browser) {
+  const page = await freshPage(browser);
+  const master = (order) => ({
+    kind: "split",
+    id: "m",
+    axis: "horizontal",
+    ratio: 0.6,
+    layoutMode: "master",
+    first: { kind: "leaf", id: `L${order[0]}`, tileId: order[0] },
+    second: {
+      kind: "split",
+      id: "stack",
+      axis: "vertical",
+      ratio: 0.5,
+      first: { kind: "leaf", id: `L${order[1]}`, tileId: order[1] },
+      second: { kind: "leaf", id: `L${order[2]}`, tileId: order[2] },
+    },
+  });
+  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), master(["a", "b", "c"]));
+  await page.evaluate(frames, 3);
+  await scrollPane(page, "a");
+  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), master(["b", "c", "a"]));
+  await page.evaluate(frames, 1);
+  const once = await readPane(page, "a");
+  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), master(["c", "a", "b"]));
+  await page.evaluate(frames, 1);
+  const twice = await readPane(page, "a");
+  check("master-stack reorder: offsets kept", same(once), show(once));
+  check("master-stack reorder again: offsets kept", same(twice), show(twice));
+  await page.close();
+}
+
+async function roundTripCase(browser) {
+  const page = await freshPage(browser);
+  await scrollPane(page, "c");
+  await page.evaluate(() => window.__scrollLab.activate("ops"));
+  await page.evaluate(frames, 2);
+  const parked = await readPane(page, "c");
+  await page.evaluate(() => window.__scrollLab.activate("main"));
+  await page.evaluate(frames, 1);
+  const back = await readPane(page, "c");
+  check("keep-mounted round trip: the pane was parked", parked?.parked === true);
+  check("keep-mounted round trip: offsets kept when shown again", same(back) && back.parked === false, show(back));
+  await page.close();
+}
+
+async function noMoveCase(browser) {
+  const page = await freshPage(browser);
+  await scrollPane(page, "a");
+  await page.evaluate(async () => {
+    document.querySelector('[data-pane="b"] [data-scroller="body"]').scrollTo({ top: 120, behavior: "instant" });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    window.__writes = 0;
+  });
+  // A divider move: a new ratio, no pane moves; in the same commit pane b scrolls itself to its end.
+  const result = await page.evaluate(async () => {
+    const layout = window.__scrollLab.set().workspaces[0].layout;
+    window.__scrollLab.follow({ ...layout, ratio: 0.42 });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const body = document.querySelector('[data-pane="b"] [data-scroller="body"]');
+    return {
+      writes: window.__writes,
+      bAtEnd: Math.abs(body.scrollTop - (body.scrollHeight - body.clientHeight)) < 1,
+      bTop: Math.round(body.scrollTop),
+    };
+  });
+  const a = await readPane(page, "a");
+  check("a commit that moves no pane writes no offset", result.writes === 0, `${result.writes} writes`);
+  check("a pane that scrolls itself in that commit keeps its own offset", result.bAtEnd, `b at ${result.bTop}`);
+  check("the other panes keep theirs", same(a), show(a));
+  await page.close();
+}
+
+const executablePath = findChromium();
+if (executablePath == null) {
+  console.error("no Chromium found in ~/Library/Caches/ms-playwright (set MOTION_SPEC_CHROMIUM)");
+  process.exit(2);
+}
+const browser = await chromium.launch({ executablePath });
+try {
+  note(`Chromium ${browser.version()}, ${baseUrl}`);
+  await dragCase(browser);
+  await focusCase(browser);
+  await smoothCase(browser);
+  await masterCase(browser);
+  await roundTripCase(browser);
+  await noMoveCase(browser);
+} finally {
+  await browser.close();
+}
+console.log(failures === 0 ? "\nall passed" : `\n${failures} failed`);
+process.exit(failures === 0 ? 0 : 1);

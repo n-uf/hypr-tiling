@@ -11,6 +11,7 @@
     "icons": "node scripts/render-icons.mjs",
     "motion:spec": "node scripts/motion-spec.mjs",
     "page:spec": "node scripts/page-stage-spec.mjs",
+    "scroll:spec": "node scripts/scroll-move-spec.mjs",
     "predev": "node scripts/content-index.mjs --show-drafts",
     "dev": "vite",
     "pretypecheck": "node scripts/content-index.mjs",
