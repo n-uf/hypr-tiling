@@ -126,12 +126,13 @@ export type HomeSkin = "mosaic" | "editorial" | "canvas";
 // The pane floor, for resizing and for folding.
 const MIN_PANE_PX: number = 180;
 
-// One layout rule at every width: a split that can't give both sides
-// `MIN_PANE_PX` folds (the focused side stays open, the other becomes a spine
-// on its edge). At 1440×900 every split of the three seed workspaces fits, so
-// the desktop demo lays out exactly as without folding; a phone folds to one
-// column with spines, a phone on its side folds the stacked splits. Spines on
-// one edge share one rail, kept thin (20px) so the open pane gets the width.
+// One layout rule at every width: the layout keeps open the most panes that
+// fit at `MIN_PANE_PX`, and a split folds only when that shows more panes
+// (the focused side stays open, the other becomes a spine on its edge). At
+// 1440×900 every pane of the three seed workspaces fits, so the desktop demo
+// lays out exactly as without folding; a phone folds to one column with
+// spines, a phone on its side keeps as many columns as fit. Spines on one
+// edge share one rail, kept thin (20px) so the open pane gets the width.
 const LAYOUT_CONFIG: TilingLayoutConfig = {
   gapPx: 14,
   minPaneSizePx: MIN_PANE_PX,
