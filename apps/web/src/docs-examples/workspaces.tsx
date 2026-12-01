@@ -101,6 +101,8 @@ export function WorkspacesExample(): ReactElement {
               transition: "slide",
               wheelSwipe: true,
               touchSwipe: true,
+              cues: { between: "label", ends: "wall" },
+              endLabels: { first: "First", last: "Last" },
             },
             springLoad: { dwellMs: 500 },
           },

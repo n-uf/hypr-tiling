@@ -182,7 +182,7 @@ export const SEO_FAQ_ITEMS: ReadonlyArray<SeoFaqItem> = [
   {
     question: "Does hypr-tiling support multiple workspaces over one tile pool?",
     answer:
-      "Yes. Pass workspaces and onWorkspacesChange (a TilingWorkspaceSet) instead of layout and onLayoutChange, and each workspace keeps its own layout tree over one shared pool of tiles. Users switch with tabs, a swipe or Alt+1..9, or drop a pane onto a tab to move it there. The hooks ship on the public API.",
+      "Yes. Pass workspaces and onWorkspacesChange (a TilingWorkspaceSet) instead of layout and onLayoutChange, and each workspace keeps its own layout tree over one shared pool of tiles. Users switch with tabs, a swipe (opt in with interaction.workspaces.switch) or Alt+1..9 (with WORKSPACE_KEY_BINDINGS), or drop a pane onto a tab to move it there. The hooks ship on the public API.",
   },
   {
     question: "Does hypr-tiling render semantic HTML for docs pages?",
@@ -973,7 +973,7 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
     title: "Run multiple workspaces over one tile pool",
     section: "howto",
     summary:
-      "Swap layout + onLayoutChange for workspaces + onWorkspacesChange (TilingWorkspaceSet): one active tree at a time, the whole tile pool in tiles, useTilingWorkspaceTabs for tablist semantics and tab drop targets, optional WORKSPACE_KEY_BINDINGS, interaction.workspaces for swipe / slide transition / springLoad, and useTilingWorkspaceSetController when the set is persisted with debounced tree commits.",
+      "Swap layout + onLayoutChange for workspaces + onWorkspacesChange (TilingWorkspaceSet): one active tree at a time, the whole tile pool in tiles, useTilingWorkspaceTabs for tablist semantics and tab drop targets, optional WORKSPACE_KEY_BINDINGS, interaction.workspaces for swipe / slide transition / swipe cues / springLoad, and useTilingWorkspaceSetController when the set is persisted with debounced tree commits.",
   },
   {
     id: "howto-commands",
