@@ -2644,10 +2644,12 @@ export type TilingChromeFocusOutline = "suppress" | "native";
  *   0. Not kept: scrollers inside a shadow root or an iframe; a scroller
  *   scrolled by code in the same frame as the move (a scroller is known from
  *   its `scroll` events); a scroller hidden by a `display: none` of its own
- *   when the pane moves. An iframe in the
- *   pane reloads on a move (the browser restarts a moved iframe), and keyboard
- *   focus inside the pane is lost (it goes to the document body). Measured in
- *   Chromium. During a live drag the same node moves into the
+ *   when the pane moves. Where the browser has `Element.moveBefore`
+ *   (Chromium 133+, Firefox 144+) every move of a pane uses it, a pane is taken
+ *   out of an element React is about to delete before it is deleted, and so an
+ *   iframe in the pane keeps its page and keyboard focus inside it stays.
+ *   Elsewhere (Safari today) a moved iframe reloads and focus goes to the
+ *   document body. Measured in Chromium. During a live drag the same node moves into the
  *   lifted wrapper the pointer holds and back into the tree on the drop.
  *   A pane the frame doesn't show (another pane maximized, a group's inactive
  *   tab, a folded side) stays mounted in its own place, hidden by display, so
@@ -2860,8 +2862,8 @@ export interface TilingRendererWorkspaceSetProps extends TilingRendererCommonPro
    * `"keep-mounted"`: every pool tile seated anywhere in the set keeps its
    * pane instance in the hidden stable pool while inactive, so host data
    * hooks, subscriptions and scroll offsets survive a round trip (the offsets
-   * are written back when the pane is shown again; an iframe in the pane
-   * reloads, as on any move). Cost:
+   * are written back when the pane is shown again; an iframe in the pane is
+   * kept or reloads, as on any move: see {@link TilingPaneIdentityMode}). Cost:
    * hidden panes keep rendering and running effects; a tile is mounted lazily
    * the first time its workspace is shown (never-shown tiles are not
    * pre-mounted). Requires stable pane identity: `paneIdentity: "stable"`, or
