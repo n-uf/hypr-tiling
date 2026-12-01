@@ -400,6 +400,46 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     expect(document.activeElement).not.toBe(nodeA);
   });
 
+  it("a pane that blurs itself while a tile is inserted right after its slot stays blurred: a new neighbour is not a move", (): void => {
+    function BlurringPane({ args }: { args: TilingRenderTileProps }): React.ReactElement {
+      const ref = React.useRef<HTMLElement | null>(null);
+      React.useLayoutEffect((): void => {
+        if (args.tile.title === "blur") ref.current?.blur();
+      }, [args.tile.title]);
+      return <article ref={ref} data-leaf-id={args.leafId} data-tile-id={args.tile.id} tabIndex={0} />;
+    }
+    const master = (order: ReadonlyArray<string>): TilingLayoutNode => ({
+      kind: "split",
+      id: "m",
+      axis: "horizontal",
+      ratio: 0.6,
+      layoutMode: "master",
+      first: leaf(order[0]),
+      second: order.length === 2 ? leaf(order[1]) : split("stack", "vertical", leaf(order[1]), leaf(order[2])),
+    });
+    const blurView = (layout: TilingLayoutNode, tiles: ReadonlyArray<TilingTile>): React.ReactElement => (
+      <TilingRenderer
+        layout={layout}
+        tiles={tiles}
+        config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+        onLayoutChange={(): void => {}}
+        paneIdentity="stable"
+        renderTile={(args: TilingRenderTileProps): React.ReactNode => <BlurringPane key={args.tile.id} args={args} />}
+      />
+    );
+    const result: RenderResult = render(blurView(master(["a", "b"]), TILES));
+    const nodeA: HTMLElement = article(result.container, "a") as HTMLElement;
+    const slotA: Element | null = nodeA.closest("[data-hpt-pane-slot]");
+    act((): void => nodeA.focus());
+    const blurred: ReadonlyArray<TilingTile> = TILES.map((tile: TilingTile): TilingTile => (tile.id === "a" ? { ...tile, title: "blur" } : tile));
+    const nextBefore: Node | null = slotA?.parentElement?.nextSibling ?? null;
+    result.rerender(blurView(master(["a", "c", "b"]), blurred));
+    // The pane was not moved (same slot, same parents); only the next sibling of an element holding it changed.
+    expect(nodeA.closest("[data-hpt-pane-slot]")).toBe(slotA);
+    expect(slotA?.parentElement?.nextSibling).not.toBe(nextBefore);
+    expect(document.activeElement).not.toBe(nodeA);
+  });
+
   it("with the browser's keeping move, a swap (each slot changes tile) moves both panes kept", (): void => {
     const recorder: KeepingMoveRecorder = installKeepingMove();
     try {
@@ -414,6 +454,45 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
       expect(probes.get("b")).toMatchObject({ mounts: 1, unmounts: 0 });
     } finally {
       recorder.uninstall();
+    }
+  });
+
+  it("a master-stack reorder that moves a focused pane's keyed slot keeps focus there (React puts it back), with and without the keeping move", (): void => {
+    for (const keeping of [false, true]) {
+      const recorder: KeepingMoveRecorder | null = keeping ? installKeepingMove() : null;
+      try {
+        const probes: Map<string, Probe> = createProbes();
+        const master = (order: ReadonlyArray<string>): TilingLayoutNode => ({
+          kind: "split",
+          id: "m",
+          axis: "horizontal",
+          ratio: 0.6,
+          layoutMode: "master",
+          first: leaf(order[0]),
+          second: split("stack", "vertical", leaf(order[1]), leaf(order[2])),
+        });
+        const result: RenderResult = render(view(master(["a", "b", "c"]), null, probes));
+        const nodeB: HTMLElement = article(result.container, "b") as HTMLElement;
+        act((): void => nodeB.focus());
+        // The node holding b is removed and inserted by React (which drops focus), not by the renderer.
+        const observer: MutationObserver = new MutationObserver((): void => {});
+        observer.observe(result.container, { childList: true, subtree: true });
+        const slotB: Element | null = nodeB.closest("[data-hpt-pane-slot]");
+        result.rerender(view(master(["c", "a", "b"]), null, probes));
+        const removed: boolean = observer
+          .takeRecords()
+          .some((record: MutationRecord): boolean => Array.from(record.removedNodes).some((node: Node): boolean => node.contains(nodeB)));
+        observer.disconnect();
+        expect({ keeping, removed, sameSlot: nodeB.closest("[data-hpt-pane-slot]") === slotB }).toEqual({
+          keeping,
+          removed: true,
+          sameSlot: true,
+        });
+        expect({ keeping, focused: document.activeElement === nodeB }).toEqual({ keeping, focused: true });
+        cleanup();
+      } finally {
+        recorder?.uninstall();
+      }
     }
   });
 
