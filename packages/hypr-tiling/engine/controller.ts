@@ -60,7 +60,9 @@ export interface TilingControllerHost {
  * Slices:
  * - `drag` — the drag FSM (pickup → seat → commit).
  * - `focus` — the UNCONTROLLED focused-leaf id. The host resolves the
- *   controlled/uncontrolled merge itself (`focusedLeafId ?? state.focus`); the
+ *   controlled/uncontrolled merge itself (`focusedLeafId !== undefined ?
+ *   focusedLeafId : state.focus`, so a controlled `null` is honoured as
+ *   "nothing focused"); the
  *   controller owns only the internal fallback, so the prop-merge semantics
  *   stay host-side and unchanged.
  * - `maximize` — the UNCONTROLLED maximized-leaf id (host merge:
