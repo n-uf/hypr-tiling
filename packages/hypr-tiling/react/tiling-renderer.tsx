@@ -156,7 +156,6 @@ import {
   isStaticInDimension,
   isStaticOnCrossAxis,
   measuredStaticSizing,
-  resolveAlongAxisFloor,
   resolveBinarySplitDistribution,
   resolveEffectiveStaticAlong,
   resolveRatioSafetyBounds,
@@ -166,6 +165,7 @@ import {
   type RatioSafetyBounds,
   type SplitChildMainSizing,
 } from "../engine/pane-sizing";
+import { resolveSplitSideFloors } from "../engine/split-fit";
 import {
   advancePaneSwitcher,
   chordRequiresModifier,
@@ -9491,16 +9491,12 @@ const TilingRendererComponent = React.forwardRef<
       }
 
       const resolvedGapPx: number = node.gapPx ?? config.gapPx;
-      // Per-side along-axis floor (minimum box and resize floor): a
-      // direct-child leaf's own `minBBoxPx` wins over this split's
-      // `minPaneSizePx`, which wins over the config default — UNLESS that
-      // side opts into a "chrome" resize floor (size-out to the collapsed
-      // titlebar extent), which replaces the chain entirely. Resolved per
-      // side so an asymmetric floor (one side only) does not force the other
-      // side up to match. The divider drag (`beginResize`/
-      // `handleSeparatorKeyDown`) reuses these SAME two resolutions.
-      const firstFloor = resolveAlongAxisFloor(node.first, node.axis, node.minPaneSizePx, config);
-      const secondFloor = resolveAlongAxisFloor(node.second, node.axis, node.minPaneSizePx, config);
+      // Per-side floor along the split: what each side needs (a pane's
+      // resize floor, a nested split's panes' floors and gutters), from the
+      // one model the geometry and the repair use. The divider drag
+      // (`beginResize`/`handleSeparatorKeyDown`) reuses these SAME two
+      // resolutions.
+      const { first: firstFloor, second: secondFloor } = resolveSplitSideFloors(node, config);
       const firstMinPaneSizePx: number = firstFloor.floorPx;
       const secondMinPaneSizePx: number = secondFloor.floorPx;
       const ratioSafetyBounds = resolveRatioSafetyBounds(firstFloor, secondFloor);
