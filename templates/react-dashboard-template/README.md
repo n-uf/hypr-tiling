@@ -42,7 +42,8 @@ nothing in it imports from outside.
 ## What is inside
 
 Three workspaces switch with the tabs, or with `Alt+1`, `Alt+2`, `Alt+3`
-(`Alt+arrows` cycle through them).
+(`Alt+arrows` cycle through them). `Alt+Shift+arrows` send the focused pane to
+the previous or next workspace, except while the layout is locked.
 
 | Workspace | Panes |
 |---|---|
