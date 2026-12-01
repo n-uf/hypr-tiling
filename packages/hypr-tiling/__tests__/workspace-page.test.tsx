@@ -116,15 +116,15 @@ function threeWorkspaces(activeId: string = "main"): TilingWorkspaceSet {
 /** How many times each tile's content has mounted. */
 const mounts: Map<string, number> = new Map<string, number>();
 
-function Pane({ id, title }: { id: string; title: string }): React.ReactElement {
+function Pane({ id, title, leafId }: { id: string; title: string; leafId?: string }): React.ReactElement {
   React.useEffect((): void => {
     mounts.set(id, (mounts.get(id) ?? 0) + 1);
   }, [id]);
-  return React.createElement("article", { "data-tile-id": id }, title);
+  return React.createElement("article", { "data-tile-id": id, "data-leaf-id": leafId }, title);
 }
 
 function renderTile(args: TilingRenderTileProps): React.ReactNode {
-  return React.createElement(Pane, { id: args.tile.id, title: args.tile.title });
+  return React.createElement(Pane, { id: args.tile.id, title: args.tile.title, leafId: args.leafId });
 }
 
 const CONTENT_TILES: ReadonlyArray<TilingTile> = TILES.map(

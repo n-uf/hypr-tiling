@@ -49,7 +49,7 @@ function twoBursts(swipe: Partial<TilingSwipeConfig> | null): string[] {
           setSet(next);
         }}
         interaction={{ dragRecovery: { enable: false }, workspaces: { switch: { wheelSwipe: true } }, ...(swipe == null ? {} : { swipe }) }}
-        renderTile={(args): React.ReactNode => <div>{args.tile.id}</div>}
+        renderTile={(args): React.ReactNode => <div data-leaf-id={args.leafId}>{args.tile.id}</div>}
       />
     );
   }
