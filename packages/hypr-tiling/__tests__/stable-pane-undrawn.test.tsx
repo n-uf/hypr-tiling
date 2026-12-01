@@ -477,13 +477,13 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
           const probe: Probe | undefined = probes.get(tileId);
           expect({ where, tileId, live: (probe?.mounts ?? 0) - (probe?.unmounts ?? 0) }).toEqual({ where, tileId, live: 0 });
         }
+        record();
         // Never shown, never mounted.
         for (const id of TILE_IDS) {
           if (!seen.has(id) && !removed.has(id)) {
             expect({ where, id, mounts: probes.get(id)?.mounts }).toEqual({ where, id, mounts: 0 });
           }
         }
-        record();
       }
       cleanup();
     }
