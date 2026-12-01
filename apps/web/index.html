@@ -76,8 +76,11 @@
           transform: none;
         }
       }
+      /* Filled backwards only: once it ends nothing stays on the element. A
+         forwards fill keeps an identity transform, which makes the shell a
+         containing block for fixed elements (Read's swipe cues are fixed). */
       .mosaic-rise {
-        animation: mosaic-rise 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+        animation: mosaic-rise 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
       }
       @media (prefers-reduced-motion: reduce) {
         .mosaic-rise {
