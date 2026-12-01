@@ -209,6 +209,7 @@ function Host({
       tiles={TILES.filter((tile: TilingTile): boolean => !claimedTileIds.includes(tile.id))}
       config={CONFIG}
       paneIdentity="stable"
+      dragPreview="indicator"
       externalDragHover={externalDragHover}
       onExternalDrop={
         onClaim == null
@@ -657,6 +658,7 @@ describe("group drag — a host claim hands over the whole group", (): void => {
         tiles={TILES}
         config={CONFIG}
         paneIdentity="stable"
+        dragPreview="indicator"
         externalDragHover={HOVER}
         onExternalDrop={(): boolean => false}
         interaction={{

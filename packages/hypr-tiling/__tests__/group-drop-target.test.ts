@@ -185,6 +185,8 @@ function Host({
       onLayoutChange(next);
     },
     paneIdentity: "stable",
+    // The test reads the drop indicator; the default preview is "snap".
+    dragPreview: "indicator",
     interaction: {
       grouping: { enable: grouping, showGroupTabStrip: false },
       dragRecovery: { enable: false },

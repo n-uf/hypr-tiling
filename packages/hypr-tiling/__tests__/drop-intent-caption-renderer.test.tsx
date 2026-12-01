@@ -201,7 +201,14 @@ function captionsIn(container: HTMLElement): string[] {
 describe("the drop-intent diagnostic caption", (): void => {
   it("a plain renderer draws no caption during a drag", async (): Promise<void> => {
     const { container, captions } = await holdTwoOverThree(
-      <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} interaction={INTERACTION} onLayoutChange={(): void => undefined} />,
+      <TilingRenderer
+        layout={LAYOUT}
+        tiles={TILES}
+        config={CONFIG}
+        dragPreview="indicator"
+        interaction={INTERACTION}
+        onLayoutChange={(): void => undefined}
+      />,
     );
     // The drag is really held: 02's pane is lifted.
     expect(container.querySelector("[data-hpt-lifted]")).not.toBeNull();
