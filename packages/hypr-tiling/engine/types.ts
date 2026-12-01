@@ -3228,7 +3228,12 @@ export interface TilingRendererObservabilityProps {
   observabilityColorEnables?: TilingObservabilityColorEnableConfig;
   /** Whether the translucent drop-intent background tint is shown during a drag. */
   showDropIntentTranslucentBg?: boolean;
-  /** Whether the drop-intent debug overlay is shown. */
+  /**
+   * Whether the drop-intent debug overlay is shown: the "drop intent | action |
+   * axis path" caption over the target pane during a drag, the projected
+   * landing labels and the hit-zone partition readout. Off by default: a
+   * devtools aid, not app chrome.
+   */
   showDropIntentDebug?: boolean;
   /** Whether the five-region pane hit-zone debug overlay is shown. */
   showPaneHitZones?: boolean;
