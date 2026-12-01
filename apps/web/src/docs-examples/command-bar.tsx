@@ -1,41 +1,31 @@
 import { useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import {
   TilingRenderer,
+  resolveCommandGates,
   resolveInteractionCapabilities,
   isCommandEnabled,
   DEFAULT_TILING_LAYOUT_CONFIG,
   type TilingCommand,
   type TilingCommandGates,
   type TilingCommandHandle,
-  type TilingInteractionCapabilities,
   type TilingLayoutNode,
   type TilingTile,
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
 
-// ADVANCED: build your own command bar / keyboard shortcuts. isCommandEnabled is
-// the gate the renderer uses for its own shortcut chips — pass it a TilingCommand
-// plus the gates derived from your resolved capabilities and it tells you whether
-// the command would do anything. Use it to hide dead buttons and to keep a
-// keyboard binding browser-graceful (only preventDefault when the command runs).
+// ADVANCED: build your own command bar / keyboard shortcuts. resolveCommandGates
+// gives the gates the renderer itself checks before every dispatch, from your
+// resolved capabilities and the renderer's mode; isCommandEnabled then says
+// whether the capabilities allow a command. Use it to hide dead buttons and to
+// keep a keyboard binding browser-graceful (only preventDefault when the command
+// runs). Gates are necessary, not sufficient: the layout's state can still make
+// a command a no-op (no neighbour, nothing maximized).
 
-// Map resolved capabilities → the gate flags isCommandEnabled reads.
-function gatesFor(interaction?: TilingInteractionCapabilities): TilingCommandGates {
-  const caps = resolveInteractionCapabilities(interaction);
-  return {
-    maximizeEnabled: caps.maximize.enable,
-    paneSwitchingEnabled: caps.paneSwitching.enable,
-    focusEnabled: caps.focus,
-    rearrangeEnabled: caps.rearrange,
-    sizingEnabled: caps.paneTitleBarControls.sizing,
-    acquireSpaceEnabled: caps.paneTitleBarControls.acquireSpace,
-    collapseEnabled: caps.paneTitleBarControls.collapse,
-    resizeEnabled: caps.resize !== "none",
-    layoutEnabled: caps.masterLayout,
-    groupingEnabled: caps.grouping.enable,
-    workspacesEnabled: caps.workspaces.enable,
-  };
-}
+// This bar sits beside a single-layout renderer (a `layout` prop, no workspace set).
+const gates: TilingCommandGates = resolveCommandGates(
+  resolveInteractionCapabilities(undefined),
+  "single-layout",
+);
 
 interface BarEntry {
   readonly label: string;
@@ -66,7 +56,6 @@ const initialLayout: TilingLayoutNode = {
 export function CommandBarExample(): ReactElement {
   const [layout, setLayout] = useState<TilingLayoutNode>(initialLayout);
   const handle = useRef<TilingCommandHandle>(null);
-  const gates: TilingCommandGates = gatesFor();
 
   // Only surface commands that are actually enabled right now.
   const available: ReadonlyArray<BarEntry> = ENTRIES.filter((entry): boolean =>
