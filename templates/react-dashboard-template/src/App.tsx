@@ -30,7 +30,8 @@ const config: TilingLayoutConfig = { ...DEFAULT_TILING_LAYOUT_CONFIG, gapPx: 10,
 
 // What the user can do: drag a header to move a pane, drag a divider to resize,
 // maximize, and group panes behind tabs (Alt+click headers, then Group).
-// Alt+1..9 jumps to a workspace, Alt+arrows cycle through them.
+// Alt+1..9 jumps to a workspace, Alt+arrows cycle through them, and
+// Alt+Shift+arrows send the focused pane to the previous or next workspace.
 const OPEN: TilingInteractionCapabilities = {
   keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
   workspaces: { followMovedLeaf: true, switch: { transition: "fade" } },
@@ -42,8 +43,15 @@ const OPEN: TilingInteractionCapabilities = {
 };
 
 // The library's dashboard preset on top: panes can no longer be moved, grouped or
-// maximized, and only the vertical axis resizes. Workspaces still switch.
-const LOCKED: TilingInteractionCapabilities = { ...OPEN, ...TILING_DASHBOARD_PRESET, grouping: false };
+// maximized, and only the vertical axis resizes. Workspaces still switch, but the
+// Alt+Shift+arrow chords that send a pane to another workspace are dropped: the
+// preset does not gate them.
+const LOCKED: TilingInteractionCapabilities = {
+  ...OPEN,
+  ...TILING_DASHBOARD_PRESET,
+  grouping: false,
+  keyBindings: { bindings: WORKSPACE_KEY_BINDINGS.filter((binding) => binding.command.kind !== "move-leaf-to-workspace") },
+};
 
 function readLocked(): boolean {
   try {
