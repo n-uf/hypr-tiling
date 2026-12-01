@@ -904,10 +904,14 @@ function useCardHostColors(ref: React.RefObject<HTMLElement | null>): CardHostCo
 const SWIPE_GAP_COLOR_VAR: string = "--hpt-swipe-gap-color";
 /** One translucent grey: a step darker than a light page, a step lighter than a dark one. */
 const SWIPE_GAP_COLOR_DEFAULT: string = "rgb(127 127 127 / 0.18)";
+/** The CSS custom property a host sets to fill the name pill in the strip (`label`). */
+const SWIPE_CHIP_COLOR_VAR: string = "--hpt-swipe-chip-color";
+/** The strip's grey, one step stronger, so the pill stands out on it. */
+const SWIPE_CHIP_COLOR_DEFAULT: string = "rgb(127 127 127 / 0.36)";
 
 /**
  * The shaded strip between the two pages (`between: "gap"` and `"label"`): a flat tint, `--hpt-swipe-gap-color`. With
- * `label` it holds the incoming workspace's name, faded by the crossing.
+ * `label` it holds the incoming workspace's name in a filled pill, `--hpt-swipe-chip-color`, faded by the crossing.
  */
 function BetweenBand(props: {
   readonly name: string | null;
@@ -947,10 +951,11 @@ function BetweenBand(props: {
             transform: "rotate(180deg)",
             whiteSpace: "nowrap",
             fontSize: 12,
-            padding: "8px 2px",
+            padding: "10px 4px",
             borderRadius: 999,
-            border: "1px solid currentColor",
-            opacity: 0.8 * props.chipOpacity,
+            // A filled pill, no outline; the whole pill fades with the crossing, its text at full colour.
+            background: `var(${SWIPE_CHIP_COLOR_VAR}, ${SWIPE_CHIP_COLOR_DEFAULT})`,
+            opacity: props.chipOpacity,
           }}
         >
           {props.name}
