@@ -15,7 +15,8 @@ export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
  * The swipe cues (`interaction.workspaces.switch.cues`).
  *
  * - `between`: `"none"` (the two pages flush, nothing between them), `"gap"` (a shaded band, 32 px, between the two
- *   pages), `"label"` (a wider band, 44 px, with the incoming workspace's name in it, the default) or `"cards"` (both
+ *   pages), `"label"` (a wider band, 44 px, with the incoming workspace's name in a filled pill, the default; the
+ *   pill's fill is `--hpt-swipe-chip-color`, default `rgb(127 127 127 / 0.36)`) or `"cards"` (both
  *   pages shrink a little, framed, while they cross). The band is one flat tint, the CSS custom property
  *   `--hpt-swipe-gap-color` (default `rgb(127 127 127 / 0.18)`: a step darker than a light page, a step lighter than a
  *   dark one). Whichever it is, a held swipe's incoming slot shows the workspace's card.

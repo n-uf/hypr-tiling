@@ -26,7 +26,8 @@ wherever a switch transition is (`slide` or `fade`).
   and `--hpt-swipe-card-text` to them, and the card takes those instead.
 - **`cues.between`**, under `slide`: what separates the two workspaces
   while they cross. `"label"` (default): a shaded band, 44 px, with the
-  incoming workspace's name in it. `"gap"`: the gap between workspaces is a
+  incoming workspace's name in a filled pill, the band's grey one step
+  stronger (`--hpt-swipe-chip-color`, default `rgb(127 127 127 / 0.36)`). `"gap"`: the gap between workspaces is a
   shaded band, 32 px. The band is one flat tint, a step darker than a light
   page and a step lighter than a dark one; hosts set its colour with the
   CSS custom property `--hpt-swipe-gap-color` (default
