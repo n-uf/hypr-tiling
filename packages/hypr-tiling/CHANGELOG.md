@@ -14,7 +14,31 @@ on keeps its state through every drag. A pane keeps its scroll offsets when it
 moves; an iframe in a pane still reloads when the pane moves. A workspace
 comes back as you left it, for controlled hosts too: the focus and maximize
 callbacks now fire when a value goes stale and on a workspace switch, and say
-why. A custom pane the renderer can't find logs a development warning.
+why. A custom pane the renderer can't find logs a development warning. With
+folding on, the layout keeps open the most panes it can, so where every pane
+can be given its fold floor nothing folds and pane drag stays on.
+
+### Folding
+
+- **Pane drag is on in many more folding layouts.** Drag is off while
+  anything folds. A split used to fold in many layouts where every pane could
+  have had its fold floor; now nothing folds there, so drag stays on.
+- **BREAKING (behaviour): a split with a split inside it needs more room to
+  stay open.** With `config.fold` set, the layout keeps open the most panes it
+  can keep on their fold floors, whichever pane is focused: a split folds only
+  when that shows more panes than keeping it, counting what the splits inside
+  it can fold, and on a tie it stays open. So in some layouts one or more
+  panes fewer are open than before (most lose one), and in many more, more
+  panes are open. An open pane is no longer drawn under its fold floor because
+  a split inside its column folded.
+- Where every pane can be given its fold floor, nothing folds: a divider is
+  drawn moved as far as that needs, from where it is drawn, and the stored
+  ratio is unchanged. Resize floors larger than the fold floors can still hold
+  a divider back.
+- What folds still depends on the layout and the container only; focus
+  chooses which side of a fold shows. A tap on a spine or a swipe changes the
+  layout only inside the split it turns, and its preview plans only that
+  split again.
 
 ### Scroll offsets across moves
 
