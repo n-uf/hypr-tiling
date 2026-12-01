@@ -11,9 +11,10 @@ the version number alone does not flag them.
 
 On a server-rendered page each pane now mounts twice at load, and from then
 on keeps its state through every drag. A pane keeps its scroll offsets when it
-moves; an iframe in a pane still reloads when the pane moves. A controlled
-focus or maximize the renderer cannot draw is reported once, and a custom pane
-the renderer can't find logs a development warning.
+moves; an iframe in a pane still reloads when the pane moves. A workspace
+comes back as you left it, for controlled hosts too: the focus and maximize
+callbacks now fire when a value goes stale and on a workspace switch, and say
+why. A custom pane the renderer can't find logs a development warning.
 
 ### Scroll offsets across moves
 
@@ -47,17 +48,40 @@ the renderer can't find logs a development warning.
 
 ### Controlled focus and maximize
 
-- **BREAKING (behaviour): a stale controlled maximize is reported.** When
-  `maximizedLeafId` names no leaf of the layout, the renderer calls
-  `onMaximizedLeafChange(null)` once, before paint. Before, it drew nothing and
-  said nothing, so a host that set a maximize ahead of its pane now has it
-  cleared. An uncontrolled renderer clears its own stale maximize the same way.
+- **BREAKING (behaviour): `onFocusedLeafChange` and `onMaximizedLeafChange`
+  now fire when the renderer would draw something other than what you hold:
+  when a value goes stale, and on a workspace switch.** A host that logs, saves
+  or routes on them sees new calls, among them `onMaximizedLeafChange` with a
+  non-null id it did not ask for. Each call now says why (see below), so such
+  a host can tell these from a user's action.
+  - **A stale value.** When a held id can no longer be drawn (its pane left the
+    layout), the renderer draws none for it and reports a replacement once,
+    before paint: the first pane in reading order for focus, `null` for
+    maximize. In 26.12.0 the focus report repeated on every render, and a stale
+    maximize was not reported at all (a maximize set ahead of its pane stayed
+    set). An uncontrolled renderer clears its own stale maximize the same way.
+  - **A workspace switch (set mode): a workspace comes back as you left it.**
+    The renderer remembers what each workspace last drew, its focused pane and
+    its maximized pane or none, for controlled hosts too. A value you carried
+    in from the last workspace is replaced by what the new one remembers,
+    reported once before paint; a maximize is never carried in (a workspace
+    not left maximized comes back with nothing maximized, as an uncontrolled
+    renderer already did). In 26.12.0 a host that applied every report
+    came back to the workspace's first pane, and its maximize came back only
+    if it had never cleared it. A value you set in the same render as the
+    switch is kept; one you keep unchanged on purpose looks carried and is told
+    the remembered pane. An uncontrolled renderer now reports its own restore
+    too. The memory lasts while the renderer is mounted.
+  - Apply every report and you see what an uncontrolled renderer shows. While
+    a focus is stale the layout does not move, and a change that lands after a
+    switch but before the first frame of the new workspace is painted does not
+    animate (no glide, no fold slide), so the first frame shown is the last.
 - **BREAKING (behaviour): `focusedLeafId={null}` means nothing is focused**, as
   documented. It used to fall back to the first pane and report it.
-- A stale controlled focus (no pane on screen has that id) is reported once
-  through `onFocusedLeafChange`, with the first pane, before paint; it used to
-  repeat on every render. While it is stale the layout does not move: the fold
-  lays the panes out as it will once the report is applied.
+- **The change callbacks say why they fire.** A second argument,
+  `TilingControlledChangeReason`: `"input"` (a press, a key or a command),
+  `"stale"` or `"switch"`. One-argument callbacks still fit.
+- A press on the pane already focused no longer reports it again.
 
 ### Custom pane roots
 

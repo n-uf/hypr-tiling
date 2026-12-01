@@ -2721,12 +2721,18 @@ export interface TilingRendererProps extends TilingRendererCommonProps {
  * @remarks
  * Switching `workspaces.activeId` does NOT remount panes whose leaf exists in
  * both workspaces (stable pane identity keys on the leaf/tile id, not the
- * workspace). Uncontrolled focus and maximize are remembered PER WORKSPACE
- * (`_agent/workspace-set-concept.md` §5.3): switching away and back restores
- * that workspace's focused / maximized pane; a workspace never inherits the
- * previous one's maximize. A drag in flight when the active workspace changes
- * is cancelled. Pass `focusedLeafId` / `maximizedLeafId` to own that scoping
- * yourself.
+ * workspace). A workspace comes back as you left it: the renderer remembers
+ * what each workspace last drew, its focused pane and its maximized pane (or
+ * none), for both kinds of host (`_agent/workspace-set-concept.md`, decision
+ * 6). On arriving at a workspace, a held `focusedLeafId` / `maximizedLeafId`
+ * the host did not change in that render is replaced by what the workspace
+ * remembers, where that can still be drawn, and reported once, before paint,
+ * with the reason `"switch"`; where it remembers no focus, a focus that can be
+ * drawn there is kept (a stale one gets the first pane), and a maximize is
+ * never carried in from another workspace. A value set in the same
+ * render as the switch is the host's choice and wins. The memory lasts while
+ * the renderer is mounted. A drag in flight when the active workspace changes
+ * is cancelled.
  *
  * A {@link TilingWorkspaceTabDragHover} in `externalDragHover` settles the drag
  * natively: on release the renderer applies `moveLeafToWorkspace` and reports
@@ -3098,12 +3104,19 @@ export interface TilingRendererCommonProps {
    * gives its shown member, or the member a maximize shows) is stale. The
    * renderer draws no focus for it, lays the panes out as it will once the
    * report is applied, and reports once, before paint, through
-   * `onFocusedLeafChange` with the pane it would focus for itself: today the
-   * first pane in reading order. Once per stale id and workspace: a re-render
-   * with the same id reports nothing more, and a remount reports again. In set
-   * mode a host's id that is stale in the workspace switched to is reported
-   * there; on coming back the host gets that workspace's first pane, not the
-   * pane it had (the per-workspace memory is the uncontrolled renderer's).
+   * `onFocusedLeafChange` (reason `"stale"`) with the pane it would focus for
+   * itself: today the first pane in reading order. Once per stale id and
+   * workspace: a re-render with the same id reports nothing more, and a
+   * remount reports again.
+   *
+   * Set mode: a workspace comes back as you left it. On a switch, an id the
+   * host did not change in that render is replaced by the pane the workspace
+   * last drew focused, if it is still on screen, and reported once, before
+   * paint, with the reason `"switch"`. Where the workspace remembers no focus,
+   * an id on screen there (or `null`) is kept and a stale one gets the first
+   * pane. An id set in the same render as the switch is kept; one the host
+   * keeps unchanged on purpose looks the same as one it carried, and is told
+   * the remembered pane (the reason lets it decline).
    */
   focusedLeafId?: string | null;
   /**
@@ -3131,10 +3144,20 @@ export interface TilingRendererCommonProps {
    *
    * An id that names no leaf of the tree is stale (any group member counts:
    * maximizing a hidden member shows it). The renderer draws it as restored
-   * and reports once, before paint, `onMaximizedLeafChange(null)`: once per
-   * stale id and workspace, again after a remount. An uncontrolled renderer
-   * clears its own stale maximize the same way, so an id that comes back into
-   * the layout later is not maximized again.
+   * and reports once, before paint, `onMaximizedLeafChange(null, "stale")`:
+   * once per stale id and workspace, again after a remount. An uncontrolled
+   * renderer clears its own stale maximize the same way, so an id that comes
+   * back into the layout later is not maximized again.
+   *
+   * Set mode: a workspace comes back as you left it. On a switch, a value the
+   * host did not change in that render (`null` included) is replaced by the
+   * pane the workspace last drew maximized, or by `null` if it was left with
+   * nothing maximized, and reported once, before paint, with the reason
+   * `"switch"`. A maximize is never carried into a workspace: where it was
+   * never drawn, or its maximized pane left the tree, nothing is maximized
+   * there. The report lands before the first
+   * frame is painted, and nothing animates until then, so a host that applies
+   * it at once never shows the restored frame first.
    */
   maximizedLeafId?: string | null;
   /**
