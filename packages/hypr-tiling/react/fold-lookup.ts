@@ -1,5 +1,5 @@
 import type { FocusHistory } from "../engine/focus-history";
-import { previewFoldFlip, type TilingFold, type TilingFoldPlan } from "../engine/fold-plan";
+import { previewFoldFlipFrom, type TilingFold, type TilingFoldPlan } from "../engine/fold-plan";
 import type { TilingRect } from "../engine/leaf-geometry";
 import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
 
@@ -44,8 +44,9 @@ export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<
 }
 
 /**
- * The previews of a plan's sideways folds (the ones a swipe turns): for each, the plan once it has turned
- * ({@link previewFoldFlip}). One plan per sideways fold, each laying out the whole tree: nothing where nothing folds.
+ * The previews of a plan's sideways folds (the ones a swipe turns): for each, the plan once it has turned. A flip
+ * changes the plan only inside the split it turns, so each preview is `plan` with that one split planned again
+ * ({@link previewFoldFlipFrom}): nothing where nothing folds.
  */
 export function foldPreviewsOf(
   plan: TilingFoldPlan | null,
@@ -58,7 +59,7 @@ export function foldPreviewsOf(
   const previews: Map<string, FoldPreview> = new Map<string, FoldPreview>();
   for (const fold of plan.folds) {
     if (fold.axis !== "horizontal") continue;
-    const next: TilingFoldPlan | null = previewFoldFlip(layout, container, config, fold, history);
+    const next: TilingFoldPlan | null = previewFoldFlipFrom(plan, layout, container, config, fold, history);
     const turned: TilingFold | undefined = next?.folds.find((candidate: TilingFold): boolean => candidate.splitId === fold.splitId);
     if (next == null || turned == null || turned.openSide === fold.openSide) continue;
     previews.set(fold.splitId, { lookup: foldLookupOf(next), turned });
