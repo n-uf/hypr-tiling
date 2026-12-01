@@ -488,4 +488,37 @@ describe("a parked pane keeps its scroll offsets (keep-mounted workspaces)", ():
     expect(b.root.closest("[data-hpt-pane-pool]")).toBeNull();
     expectKept(b, "shown again");
   });
+
+  it("coming back to a maximized workspace: the restore moves b again before paint, and it keeps its offsets", (): void => {
+    restGeometry();
+    /** Holds the maximize and applies every report: back on main, the remembered maximize is restored in a second commit. */
+    function EchoHost({ activeId }: { activeId: string }): React.ReactElement {
+      const [maximized, setMaximized] = React.useState<string | null>("B");
+      return (
+        <TilingRenderer
+          workspaces={SET(activeId)}
+          onWorkspacesChange={(): void => undefined}
+          inactiveWorkspaces="keep-mounted"
+          tiles={TILES}
+          config={CONFIG}
+          paneIdentity="stable"
+          interaction={{ dragRecovery: { enable: false }, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+          maximizedLeafId={maximized}
+          onMaximizedLeafChange={setMaximized}
+        />
+      );
+    }
+    const shownTiles = (container: HTMLElement): string[] =>
+      [...container.querySelectorAll<HTMLElement>("[data-hpt-leaf]")]
+        .filter((wrapper: HTMLElement): boolean => wrapper.closest("[data-hpt-pane-pool]") == null)
+        .map((wrapper: HTMLElement): string => wrapper.getAttribute("data-hpt-leaf") ?? "");
+    const view = render(<EchoHost activeId="main" />);
+    expect(shownTiles(view.container)).toEqual(["b"]);
+    const b = scrollPane(view.container, "b");
+    view.rerender(<EchoHost activeId="ops" />);
+    expect(b.root.closest("[data-hpt-pane-pool]")).not.toBeNull();
+    view.rerender(<EchoHost activeId="main" />);
+    expect(shownTiles(view.container)).toEqual(["b"]);
+    expectKept(b, "shown again, maximized");
+  });
 });
