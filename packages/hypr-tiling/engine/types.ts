@@ -2644,9 +2644,9 @@ export type TilingChromeFocusOutline = "suppress" | "native";
  *   0. Not kept: scrollers inside a shadow root or an iframe; a scroller
  *   scrolled by code in the same frame as the move (a scroller is known from
  *   its `scroll` events); a scroller hidden by a `display: none` of its own
- *   when the pane moves. Where the browser has `Element.moveBefore` (desktop
- *   Chrome and Edge 133+, Firefox 144+, Chrome for Android 158+, Firefox for
- *   Android 161+) every move the renderer makes uses it, and a pane is taken out
+ *   when the pane moves. Where the browser has `Element.moveBefore` (Chrome and
+ *   Edge 133+, Firefox 144+, and their current Android versions) every move the
+ *   renderer makes uses it, and a pane is taken out
  *   of an element React is about to delete before it is deleted, so an iframe in
  *   the pane keeps its page and keyboard focus inside it stays. Not a reorder of
  *   keyed siblings React makes itself (a master-stack reorder): the iframe
