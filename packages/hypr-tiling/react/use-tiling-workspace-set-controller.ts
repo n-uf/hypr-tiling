@@ -46,9 +46,13 @@ export interface TilingWorkspaceSetControllerOptions {
   readonly treeDebounceMs?: number;
   /** When true: switches stay local, nothing commits (view-only board). Default false. */
   readonly readOnly?: boolean;
-  /** Host policy for `create()`. Engine never names. */
-  readonly mintWorkspaceId: () => string;
-  /** Host policy for `create()`. Receives the current workspaces (pending trees already folded). */
+  /**
+   * Id for a workspace `create()` makes. Default: `ws-` and
+   * `crypto.randomUUID()` (outside a secure context, such as a plain-HTTP dev
+   * server, `ws-` with the time and a random part).
+   */
+  readonly mintWorkspaceId?: () => string;
+  /** Name for a workspace `create()` makes: a name is the host's words. Receives the current workspaces (pending trees already folded). */
   readonly nextWorkspaceName: (existing: ReadonlyArray<TilingWorkspace>) => string;
   /** Optional cap for `create()` (host concern). Default `TILING_WORKSPACES_MAX`. */
   readonly maxWorkspaces?: number;
@@ -117,6 +121,14 @@ export interface TilingWorkspaceSetController {
 
 const DEFAULT_TREE_DEBOUNCE_MS: number = 400;
 
+/** The default `mintWorkspaceId`. */
+function defaultMintWorkspaceId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `ws-${crypto.randomUUID()}`;
+  }
+  return `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /**
  * Controlled workspace-set session: the host owns the persisted document
  * (`value` / `onCommit`); the controller owns the in-flight tree overlays,
@@ -125,7 +137,9 @@ const DEFAULT_TREE_DEBOUNCE_MS: number = 400;
  * Every mutation first folds pending trees into the base so a lifecycle
  * commit never drops a tree edit made a moment earlier. Same-reference
  * engine results are ignored (no commit). Unmount with pending trees
- * flushes synchronously via `onCommit`.
+ * flushes synchronously via `onCommit`, and so does the page being hidden or
+ * closed (`pagehide`, or `visibilitychange` to hidden): a host adds no
+ * listener of its own.
  *
  * @example
  * ```tsx
@@ -133,7 +147,6 @@ const DEFAULT_TREE_DEBOUNCE_MS: number = 400;
  *   value: persisted,
  *   onCommit: (next, reason) => persist(next, reason),
  *   readOnly,
- *   mintWorkspaceId: () => crypto.randomUUID(),
  *   nextWorkspaceName: (existing) => `Workspace ${existing.length + 1}`,
  * });
  * const tabs = useTilingWorkspaceTabs({
@@ -158,7 +171,7 @@ export function useTilingWorkspaceSetController(
     onCommit,
     treeDebounceMs = DEFAULT_TREE_DEBOUNCE_MS,
     readOnly = false,
-    mintWorkspaceId,
+    mintWorkspaceId = defaultMintWorkspaceId,
     nextWorkspaceName,
     maxWorkspaces = TILING_WORKSPACES_MAX,
     defaults,
@@ -497,6 +510,34 @@ export function useTilingWorkspaceSetController(
     const next: TilingWorkspaceSet = withPendingFlushed();
     emitFlushedIfChanged(original, next);
   }, [emitFlushedIfChanged, withPendingFlushed]);
+  const flushRef = React.useRef<() => void>(flush);
+  flushRef.current = flush;
+
+  // Leaving the page commits the edits still waiting for the debounce, so the
+  // last one is never lost. `pagehide` covers a close, a reload and a page
+  // going into the back-forward cache (the listeners stay, so a restored page
+  // keeps saving); `visibilitychange` to hidden covers a phone that ends a
+  // background tab without `pagehide`. A flush with nothing pending commits
+  // nothing, so an idle tab never overwrites what another tab saved.
+  React.useEffect((): (() => void) | undefined => {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return undefined;
+    }
+    const onPageHide = (): void => {
+      flushRef.current();
+    };
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === "hidden") {
+        flushRef.current();
+      }
+    };
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return (): void => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   React.useEffect((): void => {
     const lastCommitted: TilingWorkspaceSet = lastCommittedSetRef.current;
