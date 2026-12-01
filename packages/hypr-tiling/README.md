@@ -258,7 +258,11 @@ const [layout, setLayout] = useState<TilingLayoutNode>(() => persisted.load());
 
 `load()` reads → structurally validates → checks integrity → returns a repaired
 copy (or the fallback when nothing is stored / a saved tree fails hard
-integrity). `commit()` validates → repairs → persists the healed tree.
+integrity). `commit()` validates → repairs → persists the healed tree. A
+stored tree must have the documented shape: a tab group holds leaves only,
+and every optional field present has its documented type; anything else
+loads as the fallback. For a whole workspace set, see "Persist a workspace
+set" below: its `commit()` saves without repairing.
 
 ### Focus-outline handling (SDK-controlled)
 
@@ -594,8 +598,15 @@ Tree edits coalesce for `treeDebounceMs` (default 400) and commit as
 `changed !== "none"`. `readOnly` keeps switches local and commits nothing.
 `maxWorkspaces` caps `create()` (default `TILING_WORKSPACES_MAX`).
 `ctl.flush()` commits pending trees now; `ctl.pending` is `true` while a
-tree debounce is open. Pass `ctl.set` and `ctl.onWorkspacesChange` to both
-the renderer and the tab strip.
+tree debounce is open. The controller flushes by itself when the page is
+closed, reloaded or hidden (`pagehide`, and `visibilitychange` to hidden,
+which a phone may send alone before it ends a background tab), so an edit
+made just before is kept; a flush with nothing pending commits nothing. The
+listeners stay through the back-forward cache. `mintWorkspaceId` is
+optional: the default id is `ws-` and `crypto.randomUUID()` (which needs a
+secure context; on plain HTTP it falls back to the time and a random part).
+`nextWorkspaceName` is required: a name is your words. Pass `ctl.set` and
+`ctl.onWorkspacesChange` to both the renderer and the tab strip.
 
 ```tsx
 import {
@@ -609,7 +620,6 @@ function Dashboard({ persisted, persist, readOnly, tiles }) {
     value: persisted,
     onCommit: (next, reason) => persist(next, reason),
     readOnly,
-    mintWorkspaceId: () => crypto.randomUUID(),
     nextWorkspaceName: (existing) => `Workspace ${existing.length + 1}`,
   });
   const tabs = useTilingWorkspaceTabs({
@@ -665,7 +675,6 @@ const ctl = useTilingWorkspaceSetController({
   value: persisted,
   defaults: SEED,
   onCommit: persist,
-  mintWorkspaceId: () => crypto.randomUUID(),
   nextWorkspaceName: (existing) => `Workspace ${existing.length + 1}`,
 });
 
@@ -676,6 +685,77 @@ const ctl = useTilingWorkspaceSetController({
   tiles={tiles}
 />;
 ```
+
+### Persist a workspace set
+
+`createPersistedTilingWorkspaceSet` is the set sibling of
+`createPersistedTilingLayout`: one storage key, a version, your seed. The key,
+version, seed and tile list stay yours; reading, checking and repairing the
+saved set are the library's. It stores `JSON.stringify({ version, set })`.
+
+```tsx
+import {
+  createPersistedTilingWorkspaceSet,
+  useTilingWorkspaceSetController,
+} from "@n-uf/hypr-tiling";
+
+const saved = createPersistedTilingWorkspaceSet({
+  storageKey: "my-app.workspaces",
+  version: 1,
+  defaults: SEED,
+  expectedTileIds: tiles.map((tile) => tile.id),
+  orphanTiles: "ignore", // a tile someone closed stays closed
+  // geometry: { config, resolveContainerSize }, to fit split sizes on load
+  // storage, onError: any key/value store; called when a save fails
+});
+
+const [set, setSet] = useState(() => saved.load().set);
+const ctl = useTilingWorkspaceSetController({
+  value: set,
+  defaults: SEED,
+  onCommit: (next) => {
+    setSet(next);
+    saved.commit(next);
+  },
+  nextWorkspaceName: (existing) => `Workspace ${existing.length + 1}`,
+});
+```
+
+- `load()` never throws and never writes. It returns `{ set, status, reasons,
+  details }`. `status` is `"sound"` (the saved set as saved), `"repaired"`
+  (repaired by `repairWorkspaceSet`; `reasons` and `details` say what changed,
+  for your own words), or, with your `defaults`, `"absent"`, `"unreadable"`
+  (not JSON, no number `version`, not a set) or `"outdated"` (another
+  `version`). A repaired set is saved by the next `commit()`. A server-rendered
+  page loads after hydration, so the server HTML and the first client render
+  agree.
+- `commit(set)` saves the set as given, and removes the key when the set
+  equals `defaults`. Unlike `createPersistedTilingLayout`'s `commit()`, it does
+  not repair: the set operations keep a set sound, and a repair that shows
+  missing tiles again would undo a tile someone just closed. A failed save
+  leaves storage as it was and calls `onError`. `clear()` removes the key and
+  returns `defaults`.
+- Unknown and outdated values are left in storage until the next `commit()`:
+  a newer version of your app may have written them.
+- Tabs of one app share the key. They are not synchronised: the last save
+  wins. The controller saves only when edits are pending, so an idle tab does
+  not overwrite a busy one.
+- `geometry` fits each saved tree's split sizes to a container size
+  (default: the window's). A layout made on a desktop and loaded on a phone
+  would be fitted to the phone's width and saved that way at the next commit;
+  pass a fixed `resolveContainerSize` if that is not what you want.
+- The storage is looked up on every call, so a helper made during server
+  rendering uses `localStorage` once the page runs in a browser.
+
+`parseWorkspaceSet(value)` is the check `load()` runs: it reads an unknown
+value into a set (a copy with only the known, type-checked fields) or `null`.
+`repairWorkspaceSet(set, options)` then fixes what the shape allows but the
+set's rules don't (empty or repeated ids, bad names, a dangling `activeId`,
+seats of tiles outside `expectedTileIds`, a tile shown nowhere). With
+`orphanTiles: "ignore"` a tile shown nowhere stays hidden and is not an issue
+of `workspaceSetIssues`; with `geometry` each tree's sizes are also fitted.
+Its `details` carry the workspace, seat and tile of each fix beside the
+reason codes.
 
 ### Workspace commands & keymap
 
