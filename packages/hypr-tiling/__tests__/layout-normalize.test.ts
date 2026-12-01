@@ -101,8 +101,8 @@ function findLeaf(node: TilingLayoutNode, leafId: string): TilingLeafNode | null
 }
 
 describe("normalizeLayout", (): void => {
-  it("demotes an unfit outer pin after extreme resize (cases pin too wide)", (): void => {
-    // pin 900 + gutter 12 cannot fit in a 500px viewport.
+  it("keeps an unfit outer pin: placement lays the split out by its ratio until the room comes back", (): void => {
+    // pin 900 + gutter 12 cannot fit in a 500px viewport: placement doesn't honour it, so dropping it gains nothing.
     const input: TilingLayoutNode = annotateStyleLayout(900, 120, 0.9, 0.5);
     const normalized: TilingLayoutNode = normalizeLayout(input, {
       containerWidthPx: 500,
@@ -111,13 +111,16 @@ describe("normalizeLayout", (): void => {
     });
     const cases: TilingLeafNode | null = findLeaf(normalized, "leaf-cases");
     expect(cases).not.toBeNull();
-    expect(isStaticAlongSplitAxis(cases!, "horizontal")).toBe(false);
+    expect(isStaticAlongSplitAxis(cases!, "horizontal")).toBe(true);
+    // At a size where it fits, the same pin decides the split again.
+    const wide: TilingLayoutNode = normalizeLayout(normalized, { containerWidthPx: 1600, containerHeightPx: 800, config: CONFIG });
+    expect(isStaticAlongSplitAxis(findLeaf(wide, "leaf-cases")!, "horizontal")).toBe(true);
   });
 
-  it("demotes an unfit nested pin in the fill region (review in tight middle)", (): void => {
+  it("keeps an unfit nested pin in the fill region (review in tight middle)", (): void => {
     // Outer cases pin fits (256 + 12 < 1000). Inner fill ≈ 1000 - 256 - 12 = 732.
-    // Review pin 700 + gutter 12 = 712 fits; pin 720 + 12 = 732 does NOT (< requires
-    // pin + gutter < container → 732 < 732 is false).
+    // Review pin 720 + 12 = 732 does not fit (placement needs pin + gutter < extent), so the inner split is laid out
+    // by its ratio and the pin is kept for when the room comes back.
     const input: TilingLayoutNode = annotateStyleLayout(256, 720, 0.18, 0.9);
     const normalized: TilingLayoutNode = normalizeLayout(input, {
       containerWidthPx: 1000,
@@ -126,8 +129,7 @@ describe("normalizeLayout", (): void => {
     });
     const review: TilingLeafNode | null = findLeaf(normalized, "leaf-review");
     expect(review).not.toBeNull();
-    expect(isStaticAlongSplitAxis(review!, "horizontal")).toBe(false);
-    // Cases pin still fits and stays static.
+    expect(isStaticAlongSplitAxis(review!, "horizontal")).toBe(true);
     const cases: TilingLeafNode | null = findLeaf(normalized, "leaf-cases");
     expect(cases).not.toBeNull();
     expect(isStaticAlongSplitAxis(cases!, "horizontal")).toBe(true);
@@ -238,14 +240,16 @@ describe("normalizeLayout", (): void => {
     expect(normalized.ratio).toBeLessThanOrEqual(0.647);
   });
 
-  it("reports fill slack for an unfit declared pin (pre-normalize void)", (): void => {
+  it("measures an unfit declared pin as drawn: laid out by its ratio, so no slack", (): void => {
+    // Placement doesn't honour a pin that doesn't fit with its gutter; it lays the split out by its ratio, which
+    // fills the container. The slack walk judges the split as placement draws it.
     const input: TilingLayoutNode = annotateStyleLayout(990, 100, 0.9, 0.5);
     const slackPx: number = measureLayoutFillSlackPx(input, {
       containerWidthPx: 1000,
       containerHeightPx: 800,
       config: CONFIG,
     });
-    expect(slackPx).toBeGreaterThanOrEqual(LAYOUT_FILL_SLACK_TOLERANCE_PX);
+    expect(slackPx).toBeLessThan(LAYOUT_FILL_SLACK_TOLERANCE_PX);
   });
 
   it("rebuilds when a duplicate tileId leaves another expected tile unplaced", (): void => {
