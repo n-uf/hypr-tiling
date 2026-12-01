@@ -1341,6 +1341,18 @@ Maximize is a non-destructive render mode: the focused pane fills the tiling
 viewport and siblings are hidden; the layout tree is not rewritten. Restore
 with a second maximize, `Escape`, or the header control.
 
+**Controlled focus and maximize.** Pass `focusedLeafId` / `maximizedLeafId`
+with their change callbacks to hold them yourself; `null` is a value ("nothing
+focused", "nothing maximized"). When a value can no longer be drawn, because
+its pane left the layout (a focus must name a pane on screen, a maximize any
+leaf of the tree), the renderer draws none for it and reports a replacement
+once, before paint: the first pane in reading order for focus, `null` for
+maximize. Apply it and you see what an uncontrolled renderer shows; there is
+no need to repair the values in an effect. The report comes once per stale id
+and workspace, and again after a remount. In set mode the per-workspace memory
+belongs to the uncontrolled renderer: a controlled host that comes back to a
+workspace gets its first pane and no maximize.
+
 `maximize.keepGroupTabStrip` (default `true`) keeps the group's tab strip
 when the maximized leaf is a group member. The renderer paints the GROUP
 node at viewport size and overrides `activeMemberId` to the maximized leaf

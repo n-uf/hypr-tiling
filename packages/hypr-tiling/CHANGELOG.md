@@ -7,6 +7,52 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+On a server-rendered page each pane now mounts twice at load, and from then
+on keeps its state through every drag. A controlled focus or maximize the
+renderer cannot draw is reported once, and a custom pane the renderer can't
+find logs a development warning.
+
+### Server-rendered pages
+
+- **BREAKING (behaviour): on a server-rendered page each pane's effects run
+  twice at load.** `paneIdentity: "auto"` (the default) now switches from
+  in-place panes to stable identity inside the hydration commit, before paint
+  and before any input. So a fetch on mount is sent twice, an iframe loads
+  twice, and a scroll offset, typed text or a selection inside a pane from
+  before the script loaded is lost at that moment. Keyboard focus inside a
+  pane moves to the new pane's root. In return a drag, a swap or a group fold
+  keeps the pane's state from then on, as on a client-only page. The server
+  HTML is unchanged. A pane can tell its two mounts apart (the README's
+  server-rendering recipe). Pass `paneIdentity="slot"` for in-place panes;
+  pages that switched to `"stable"` after mount by hand can drop that code.
+- **BREAKING (behaviour): a change of `paneIdentity` at run time is
+  honoured**, and remounts every pane once. It used to be read on the first
+  render only.
+
+### Controlled focus and maximize
+
+- **BREAKING (behaviour): a stale controlled maximize is reported.** When
+  `maximizedLeafId` names no leaf of the layout, the renderer calls
+  `onMaximizedLeafChange(null)` once, before paint. Before, it drew nothing and
+  said nothing, so a host that set a maximize ahead of its pane now has it
+  cleared. An uncontrolled renderer clears its own stale maximize the same way.
+- **BREAKING (behaviour): `focusedLeafId={null}` means nothing is focused**, as
+  documented. It used to fall back to the first pane and report it.
+- A stale controlled focus (no pane on screen has that id) is reported once
+  through `onFocusedLeafChange`, with the first pane, before paint; it used to
+  repeat on every render. While it is stale the layout does not move: the fold
+  lays the panes out as it will once the report is applied.
+
+### Custom pane roots
+
+- A custom pane with no element carrying its `data-leaf-id` logs one
+  development warning naming `TilingPaneRoot`. The pane root may be any element
+  with the attribute: the drag used to look for an `<article>` only.
+- Docs: the `renderTile` example starts from the pane primitives and shows the
+  raw root once; the examples no longer pass `paneIdentity`.
+
 ## 26.12.0 — 2026-12-01
 
 A dragged pane now snaps into its slot by default. A saved workspace set comes
