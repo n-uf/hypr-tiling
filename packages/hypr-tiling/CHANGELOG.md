@@ -35,9 +35,9 @@ wherever a switch transition is (`slide` or `fade`).
   stronger with the page's text. `"gap"`: the gap between workspaces is a
   shaded band, 32 px. The band is one flat tint, a step darker than a light
   page and a step lighter than a dark one; hosts set its colour with
-  `--hpt-swipe-gap-color` (default `rgb(127 127 127 / 0.18)`). `"cards"`: both pages shrink a little,
-  framed, as they cross. `"none"`: the two pages flush, nothing
-  between them, as before. Apps using `slide` get the default after
+  `--hpt-swipe-gap-color` (default `rgb(127 127 127 / 0.18)`). `"cards"`:
+  both pages shrink a little, framed, as they cross. `"none"`: the two
+  pages flush, nothing between them, as before. Apps using `slide` get the default after
   upgrading; `between: "none"` with `ends: "band"` comes closest to the
   look before cues: it adds only the card and the band at the ends.
 - **`cues.ends`**, under `slide` and `fade`: a finger held past the first
