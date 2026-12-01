@@ -5,8 +5,8 @@
  * nodes are in the document, else a plain insert. jsdom has no `moveBefore`; `installKeepingMove` stands in for it with
  * the browser's rule (it throws unless both are connected).
  */
-import { afterEach, describe, expect, it } from "@jest/globals";
-import { canKeepOnMove, movePaneNode, panesWithin } from "../react/move-pane-node";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { canKeepOnMove, movePaneNode } from "../react/move-pane-node";
 import { installKeepingMove, type KeepingMoveRecorder } from "./helpers/keeping-move";
 
 let recorder: KeepingMoveRecorder | null = null;
@@ -78,11 +78,16 @@ describe("movePaneNode", (): void => {
     proto.moveBefore = (): void => {
       throw new DOMException("refused", "HierarchyRequestError");
     };
+    const warn = jest.spyOn(console, "warn").mockImplementation((): void => {});
     try {
       expect(movePaneNode(b, pane, null)).toBe("reinserted");
       expect(pane.parentElement).toBe(b);
+      // In development the refusal is said, once.
+      expect(movePaneNode(b, pane, null)).toBe("reinserted");
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       proto.moveBefore = keeping;
+      warn.mockRestore();
     }
   });
 
@@ -92,23 +97,5 @@ describe("movePaneNode", (): void => {
     const inner: HTMLElement = document.createElement("div");
     pane.appendChild(inner);
     expect(canKeepOnMove(inner, pane)).toBe(false);
-  });
-});
-
-describe("panesWithin", (): void => {
-  it("finds the outermost panes only: a pane of a renderer nested in one moves with it", (): void => {
-    document.body.innerHTML = `
-      <div id="box">
-        <div data-hpt-pane="a"><div data-hpt-pane="nested"></div></div>
-        <div><div data-hpt-pane="b"></div></div>
-      </div>`;
-    const box: HTMLElement = document.getElementById("box") as HTMLElement;
-    expect(panesWithin(box, "data-hpt-pane").map((pane: Element): string => pane.getAttribute("data-hpt-pane") ?? "")).toEqual(["a", "b"]);
-  });
-
-  it("a container inside a pane (a nested renderer's slot) still finds its own panes", (): void => {
-    document.body.innerHTML = `<div data-hpt-pane="outer"><div id="slot"><div data-hpt-pane="inner"></div></div></div>`;
-    const slot: HTMLElement = document.getElementById("slot") as HTMLElement;
-    expect(panesWithin(slot, "data-hpt-pane").map((pane: Element): string => pane.getAttribute("data-hpt-pane") ?? "")).toEqual(["inner"]);
   });
 });
