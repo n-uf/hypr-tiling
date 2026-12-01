@@ -7,6 +7,7 @@ import { foldStripOffsets } from "../engine/fold-swipe";
 import { captureViewClone, FOLD_FLIP_CLONE_ATTR } from "./dom-view-capture";
 import { beginFoldTurn, holdSection, releaseSection } from "./fold-section-hold";
 import { foldStripOf, foldStripsWithin, type FoldStrip } from "./fold-strip";
+import { restoreScrollOffsetsWithin, scrollOffsetsWithin } from "./scroll-offsets";
 
 /**
  * The fold flip, drawn like a workspace switch: when a fold's open side changes (a tapped segment, a swipe, a focus
@@ -140,28 +141,6 @@ function translateAlong(horizontal: boolean, px: number): string {
   return horizontal ? `translateX(${px}px)` : `translateY(${px}px)`;
 }
 
-function scrollOffsets(root: HTMLElement): Array<readonly [number, number, number]> {
-  const offsets: Array<readonly [number, number, number]> = [];
-  const all: HTMLElement[] = [root, ...root.querySelectorAll<HTMLElement>("*")];
-  all.forEach((element: HTMLElement, index: number): void => {
-    if (element.scrollTop !== 0 || element.scrollLeft !== 0) {
-      offsets.push([index, element.scrollTop, element.scrollLeft]);
-    }
-  });
-  return offsets;
-}
-
-function restoreScrollOffsets(root: HTMLElement, offsets: ReadonlyArray<readonly [number, number, number]>): void {
-  if (offsets.length === 0) return;
-  const all: HTMLElement[] = [root, ...root.querySelectorAll<HTMLElement>("*")];
-  for (const [index, top, left] of offsets) {
-    const element: HTMLElement | undefined = all[index];
-    if (element != null) {
-      element.scrollTop = top;
-      element.scrollLeft = left;
-    }
-  }
-}
 
 /** Puts a captured clone over its section where the outgoing side stood; returns how to take it away again. */
 function placeClone(flip: CapturedFlip, clone: HTMLElement): () => void {
@@ -182,7 +161,7 @@ function placeClone(flip: CapturedFlip, clone: HTMLElement): () => void {
   // clone sliding in it is gone (two flips may overlap).
   holdSection(section);
   section.appendChild(clone);
-  restoreScrollOffsets(clone, flip.scrolls);
+  restoreScrollOffsetsWithin(clone, flip.scrolls);
   let removed: boolean = false;
   return (): void => {
     if (removed) return;
@@ -225,7 +204,7 @@ export class FoldFlipCapture extends React.Component<FoldFlipCaptureProps> {
         top: box.top - sectionBox.top - section.clientTop - (horizontal ? 0 : followPx),
         width: box.width,
         height: box.height,
-        scrolls: scrollOffsets(outgoing),
+        scrolls: scrollOffsetsWithin(outgoing),
         strip,
       });
     }
