@@ -393,6 +393,9 @@ export type {
   TilingSwipePastEnd,
 } from "./engine/swipe-cues";
 export { heldLookForPreview } from "./engine/held-look";
+// The CSS custom properties a host sets, typed (the README's "Styling contract").
+export type { TilingStyleVariableValues } from "./engine/style-variables";
+export { tilingStyleVariables } from "./react/style-variables";
 export type {
   ResolvedTilingWorkspaceSwitchCapability,
   TilingWorkspaceSwitchCapability,

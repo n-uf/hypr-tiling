@@ -1354,6 +1354,24 @@ export interface TilingSpringLoadConfig {
 }
 
 // @public
+export function tilingStyleVariables(vars: TilingStyleVariableValues): React_2.CSSProperties;
+
+// @public
+export interface TilingStyleVariableValues {
+    swapColor?: string;
+    swipeCardSurface?: string;
+    swipeCardText?: string;
+    swipeChipBorder?: string;
+    swipeChipColor?: string;
+    swipeChipFont?: string;
+    swipeChipRadius?: string;
+    swipeChipText?: string;
+    swipeChipTracking?: string;
+    swipeChipTransform?: string;
+    swipeGapColor?: string;
+}
+
+// @public
 export interface TilingSwipeConfig {
     commitFraction: number;
     commitVelocityPxMs: number;
