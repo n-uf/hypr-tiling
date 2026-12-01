@@ -6,8 +6,8 @@ import {
   queryTilingLayout,
   resetWorkspaceLayout,
   useTilingWorkspaceSetController,
+  parseWorkspaceSet,
   useTilingWorkspaceTabs,
-  workspaceSetEquals,
   type TilingCommand,
   type TilingCommandHandle,
   type TilingDragPreview,
@@ -47,26 +47,17 @@ import {
 import { HomeShortcuts } from "./shortcuts";
 import { HomeWorkspaceTabStrip } from "./home-workspace-tabs";
 import {
-  loadHomeWorkspaceBlob,
-  type HomeLayoutHealOptions,
-  type HomeWorkspaceHealResult,
-} from "./home-layout-heal";
-import {
   clearHomeLayoutSnapshot,
   corruptHomeWorkspaceSet,
-  homeWorkspaceEnvelope,
+  describeHomeWorkspaceLoad,
   readHomeLayoutSnapshot,
   writeHomeLayoutSnapshot,
   type ScenarioHost,
 } from "./home-scenarios";
 import {
-  clearHomeWorkspaceSet,
+  createHomeWorkspaceStore,
   HOME_WORKSPACE_SEED,
-  HOME_WORKSPACE_STORAGE_KEY,
-  mintHomeWorkspaceId,
   nextHomeWorkspaceName,
-  parseHomeWorkspaceSetBlob,
-  writeHomeWorkspaceSet,
 } from "./home-workspaces";
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
@@ -159,15 +150,11 @@ const PHONE_LAYOUT_CONFIG: TilingLayoutConfig = {
   fold: { minPanePx: { width: 240, height: MIN_PANE_PX }, spineSizePx: 14 },
 };
 
-const HOME_HEAL_OPTIONS: HomeLayoutHealOptions = {
-  knownTileIds: [
-    ...DOC_PANES.map((pane): string => pane.id),
-    ...CHANGELOG_WIDGET_TILE_IDS,
-  ],
-  config: LAYOUT_CONFIG,
-  containerWidthPx: 1440,
-  containerHeightPx: 900,
-};
+// The saved set: loaded after hydration, written on every commit.
+const HOME_WORKSPACE_STORE = createHomeWorkspaceStore(
+  [...DOC_PANES.map((pane): string => pane.id), ...CHANGELOG_WIDGET_TILE_IDS],
+  LAYOUT_CONFIG,
+);
 
 const INITIAL_FOCUSED_LEAF_ID: string = "intro";
 
@@ -758,11 +745,7 @@ export function HomePage({
   const onWorkspaceCommit = React.useCallback(
     (next: TilingWorkspaceSet): void => {
       setWorkspaceDocument(next);
-      if (workspaceSetEquals(next, HOME_WORKSPACE_SEED)) {
-        clearHomeWorkspaceSet();
-      } else {
-        writeHomeWorkspaceSet(next);
-      }
+      HOME_WORKSPACE_STORE.commit(next);
     },
     [],
   );
@@ -771,7 +754,6 @@ export function HomePage({
     useTilingWorkspaceSetController({
       value: workspaceDocument,
       onCommit: onWorkspaceCommit,
-      mintWorkspaceId: mintHomeWorkspaceId,
       nextWorkspaceName: nextHomeWorkspaceName,
       maxWorkspaces: 4,
       defaults: HOME_WORKSPACE_SEED,
@@ -820,40 +802,12 @@ export function HomePage({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is read once after hydration so the server HTML and the first client render agree
       setSnapshotHeld(true);
     }
-    let raw: string | null;
-    try {
-      raw = window.localStorage.getItem(HOME_WORKSPACE_STORAGE_KEY);
-    } catch {
-      raw = null;
+    // A repaired set is shown now and saved by the next commit.
+    const loaded = HOME_WORKSPACE_STORE.load();
+    if (loaded.status === "sound" || loaded.status === "repaired") {
+      setWorkspaceDocument(loaded.set);
     }
-    if (raw == null) {
-      return;
-    }
-    const healed: HomeWorkspaceHealResult | null = loadHomeWorkspaceBlob(
-      raw,
-      HOME_HEAL_OPTIONS,
-    );
-    if (healed == null) {
-      return;
-    }
-    if (healed.lines.length > 0) {
-      onWorkspaceCommit(healed.set);
-      return;
-    }
-    setWorkspaceDocument(healed.set);
-  }, [onWorkspaceCommit]);
-
-  React.useEffect((): (() => void) => {
-    const flush = workspaceController.flush;
-    const onPageHide = (): void => {
-      flush();
-    };
-    window.addEventListener("pagehide", onPageHide);
-    return (): void => {
-      window.removeEventListener("pagehide", onPageHide);
-      flush();
-    };
-  }, [workspaceController.flush]);
+  }, []);
 
   const workspaceSetRef = React.useRef<TilingWorkspaceSet>(workspaceController.set);
   workspaceSetRef.current = workspaceController.set;
@@ -872,7 +826,12 @@ export function HomePage({
       setSnapshotHeld(false);
       return;
     }
-    const parsed: TilingWorkspaceSet | null = parseHomeWorkspaceSetBlob(raw);
+    let parsed: TilingWorkspaceSet | null;
+    try {
+      parsed = parseWorkspaceSet(JSON.parse(raw));
+    } catch {
+      parsed = null;
+    }
     if (parsed != null) {
       onWorkspaceCommit(parsed);
     }
@@ -892,41 +851,19 @@ export function HomePage({
       applyResetRef.current("all");
     },
     holdSnapshot: (): void => {
-      writeHomeLayoutSnapshot(homeWorkspaceEnvelope(workspaceSetRef.current));
+      writeHomeLayoutSnapshot(JSON.stringify(workspaceSetRef.current));
       setSnapshotHeld(true);
     },
     writeBrokenLayout: (): void => {
-      const broken: TilingWorkspaceSet = corruptHomeWorkspaceSet(
-        workspaceSetRef.current,
-      );
-      try {
-        window.localStorage.setItem(
-          HOME_WORKSPACE_STORAGE_KEY,
-          homeWorkspaceEnvelope(broken),
-        );
-      } catch {
-        // Quota / private-mode: the heal step reports an empty key.
-      }
+      HOME_WORKSPACE_STORE.commit(corruptHomeWorkspaceSet(workspaceSetRef.current));
     },
     loadAndHeal: (): ReadonlyArray<string> => {
-      let raw: string | null;
-      try {
-        raw = window.localStorage.getItem(HOME_WORKSPACE_STORAGE_KEY);
-      } catch {
-        raw = null;
+      // The same call as the page's own load after hydration.
+      const loaded = HOME_WORKSPACE_STORE.load();
+      if (loaded.status === "sound" || loaded.status === "repaired") {
+        commitRef.current(loaded.set);
       }
-      if (raw == null) {
-        return ["persistence key is empty"];
-      }
-      const healed: HomeWorkspaceHealResult | null = loadHomeWorkspaceBlob(
-        raw,
-        HOME_HEAL_OPTIONS,
-      );
-      if (healed == null) {
-        return ["persisted blob did not parse"];
-      }
-      commitRef.current(healed.set);
-      return healed.lines;
+      return describeHomeWorkspaceLoad(loaded, workspaceSetRef.current);
     },
   };
 
