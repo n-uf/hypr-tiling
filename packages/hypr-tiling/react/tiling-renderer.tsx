@@ -138,7 +138,7 @@ import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
-import { PaneScrollKeeper } from "./pane-scroll-keeper";
+import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
 import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
@@ -10660,12 +10660,23 @@ const TilingRendererComponent = React.forwardRef<
     // The pane shown in its place. A hidden pane: the tab now shown in its
     // group, else the maximized pane, else the focused pane. Across a fold:
     // the focused pane. Else the renderer itself.
-    const shownTabLeafId: string | null = hidden
-      ? (focusedBefore
-          ?.closest("[data-group-id]")
-          ?.querySelector(":scope > [data-hpt-group-content-box] > [data-hpt-group-member]:not([data-hpt-undrawn])")
-          ?.getAttribute("data-hpt-group-member") ?? null)
-      : null;
+    // This renderer's pane that held focus: the outermost pane wrapper under
+    // the root (a renderer nested inside a pane has its own, deeper ones).
+    let ownPane: Element | null = null;
+    for (
+      let at: Element | null = focusedBefore?.closest(`[${STABLE_PANE_ATTRIBUTE}]`) ?? null;
+      at != null && rootElement.contains(at);
+      at = at.parentElement?.closest(`[${STABLE_PANE_ATTRIBUTE}]`) ?? null
+    ) {
+      ownPane = at;
+    }
+    const shownTabLeafId: string | null =
+      hidden && ownPane != null
+        ? (ownPane
+            .closest("[data-group-id]")
+            ?.querySelector(":scope > [data-hpt-group-content-box] > [data-hpt-group-member]:not([data-hpt-undrawn])")
+            ?.getAttribute("data-hpt-group-member") ?? null)
+        : null;
     const candidateLeafIds: Array<string | null> = hidden
       ? [shownTabLeafId, activeMaximizedLeafId, activeFocusedLeafId]
       : [activeFocusedLeafId];
