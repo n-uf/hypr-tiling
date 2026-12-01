@@ -24,7 +24,7 @@ faq:
   - q: "Does Windows or macOS have a tiling window manager?"
     a: "Not by default. Microsoft's pages describe snap layouts and snap groups, and its PowerToys FancyZones snaps windows into zones you define. Apple's page describes placing a window in one half of the screen. yabai (macOS) calls itself a tiling window manager, and Wikipedia's list names komorebi and GlazeWM for Windows; you install them yourself."
   - q: "Is Hyprland a tiling window manager?"
-    a: "Its own page calls it a dynamic tiling Wayland compositor. On Wayland the compositor does the window manager's job, so in practice yes. Its README also lists floating and fullscreen windows next to tiling ones."
+    a: "Yes, in practice. Its README calls it a dynamic tiling Wayland compositor, and on Wayland the compositor does the window manager's job. The same README lists tiling, pseudotiling, floating and fullscreen windows, and its wiki names five layouts: Dwindle, Scrolling, Master, Monocle and custom ones."
 sources:
   - title: "Tiling window manager (Wikipedia)"
     url: "https://en.wikipedia.org/wiki/Tiling_window_manager"
@@ -86,9 +86,9 @@ related:
   - /use-cases/react-dockable-panels
 ---
 
-What is a tiling window manager? It's the part of a desktop that places application windows in frames that together fill the screen and never overlap, and re-flows them as windows open and close. Most people meet one on Linux (i3, Sway, Hyprland) and drive it from the keyboard. Windows and macOS only snap windows into halves or zones, and web apps with many panes borrow the same idea.
+What is a tiling window manager? It's the part of a desktop that places application windows in frames that together fill the screen and never overlap, and re-flows them as windows open and close. Most people meet one on Linux (i3, Sway, Hyprland) and drive it from the keyboard. Out of the box, Windows and macOS only snap windows into halves or preset layouts. Web apps with many panes borrow the same idea.
 
-This article answers the desktop question first, from each project's own pages, read on 30 November 2026. Then it covers what happens when the idea moves into a browser.
+The desktop side comes first below, from each project's own pages as read on 30 November 2026. Then the idea moves into the browser.
 
 ## What is a tiling window manager, and how is it unlike a floating one?
 
@@ -113,7 +113,7 @@ All three are mostly used on Linux. Their pages describe them like this.
 
 **Sway** calls itself a tiling Wayland compositor and a drop-in replacement for i3. Its page says it works with an existing i3 configuration, and that you can rearrange windows using only the keyboard. It's built on wlroots, a base other Wayland compositors use.
 
-**Hyprland** calls itself a dynamic tiling Wayland compositor "with the looks", and its page lists animations, live-reloading configuration, window groups, special workspaces and touchpad gestures. Its wiki names five layouts: Dwindle, Scrolling, Master, Monocle and custom ones. Dwindle keeps every window of a workspace in a binary tree, in the manner of BSPWM, and picks each split's direction from the width-to-height ratio of the parent node; an option makes a direction permanent. Master splits a workspace into a master area and a stack of other windows. By default the master sits on the left, and its share of the screen defaults to 0.55.
+**Hyprland**'s README calls it a dynamic tiling Wayland compositor "that doesn't sacrifice on its looks", and its home page lists animations, live-reloading configuration, window groups, special workspaces and touchpad gestures. Its wiki names five layouts: Dwindle, Scrolling, Master, Monocle and custom ones. Dwindle keeps every window of a workspace in a binary tree, in the manner of BSPWM, and picks each split's direction from the width-to-height ratio of the parent node; an option makes a direction permanent. Master splits a workspace into a master area and a stack of other windows. By default the master sits on the left, and its share of the screen defaults to 0.55.
 
 | | i3 | Sway | Hyprland |
 |---|---|---|---|
@@ -166,7 +166,7 @@ Here's how the desktop vocabulary lines up:
 | Move or swap windows | Drag a pane to swap it, insert it beside another or stack it into a group |
 | Fullscreen | Maximize a pane without rewriting the tree; Escape restores it |
 | Keyboard focus between windows | Directional focus, a pane switcher and a move mode, behind a remappable keymap |
-| Workspaces | Workspaces: several trees over one pool of panes, switched by tab, swipe or, once you opt in, Alt+1 to 9 |
+| Workspaces | Workspaces: several trees over one pool of panes, switched by tab or, once you opt in, by Alt+1 to 9 or a swipe |
 | Floating windows | None: every pane sits in the tree |
 
 The [dockable panels](/use-cases/react-dockable-panels) page builds the drag-beside and drag-into-tabs part, and the [drag-and-drop dashboard](/use-cases/react-drag-and-drop-dashboard) page builds a screen users rearrange and save.
@@ -177,7 +177,7 @@ Know the limits before you try it:
 - **React 19 and Tailwind.** The peer range is `^19`, and the package ships no stylesheet: the renderer emits Tailwind utility classes, so your app's Tailwind build has to scan the package.
 - **No floating windows.** There are no pop-out or free-positioned windows and no docking to the screen's edge.
 - **Source-available, not open source.** The licence is PolyForm Perimeter 1.0.1: internal and commercial use is fine, a product that competes with hypr-tiling is not.
-- **Phones.** On a touch screen a pane drag starts with a long press. Since 26.11.13, a split that doesn't fit can fold into a spine you open with a tap or a swipe, and moving panes is off while the layout folds.
+- **Phones.** On a touch screen a pane drag starts with a long press. Since 26.11.13, with `config.fold` set (it's off by default), a split that doesn't fit folds into a spine you open with a tap or a swipe, and moving panes is off while the layout folds.
 
 If that fits, the [quickstart](/docs#quickstart) is a single component to paste in.
 
