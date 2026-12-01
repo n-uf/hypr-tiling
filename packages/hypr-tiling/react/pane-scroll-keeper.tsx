@@ -33,8 +33,10 @@ function sameKey(a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>): boolean 
 
 /**
  * Keeps the scroll offsets of stable panes through the moves of a commit. The browser resets the offset of a node
- * that is removed and inserted again, and a stable pane's node is moved between slots, into the lifted layer and into
- * the pool; React may also delete the container that holds it, or move a keyed ancestor.
+ * that is removed and inserted again, and of one that passes through the `display: none` pool even when it keeps the
+ * move (`moveBefore`; a move straight from slot to slot keeps it). A stable pane's node is moved between slots, into
+ * the lifted layer and into the pool; React may also delete the container that holds it (the pane is taken out into
+ * the pool first), or move a keyed ancestor.
  *
  * Rendered after the pool, so in each commit:
  * - `getSnapshotBeforeUpdate` reads the pane scrollers' live offsets before any DOM work of the commit (every

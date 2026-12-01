@@ -489,7 +489,8 @@ with what a move keeps (below).
 What a move keeps and what it doesn't (measured in Chromium):
 
 - **Scroll offsets: kept.** The browser resets the scroll offset of a node that
-  is removed and inserted again. The renderer reads the offsets of the pane's
+  is removed and inserted again, and of one that passes through the hidden pool
+  (`display: none`) even when the browser keeps the move. The renderer reads the offsets of the pane's
   scrollers (the pane's root and anything inside it that scrolls) before each
   commit, and writes back, before the next paint, every offset the move reset.
   The write is instant even under `scroll-behavior: smooth`. Like any scroll,
@@ -502,16 +503,30 @@ What a move keeps and what it doesn't (measured in Chromium):
   by code in the same frame as the move (the renderer knows a scroller from
   its `scroll` events); a scroller hidden by a `display: none` of its own
   when the pane moves.
-- **Iframes and keyboard focus: kept where the browser can move a node without
-  removing it** (`Element.moveBefore`: Chromium 133+, Firefox 144+). Every move
-  of a pane goes through it: a drag's lift, each slot the snap preview settles
-  it into and out of, the drop, a swap, a group fold, a maximize. Where React
-  deletes the element that holds a pane (the held layer at the drop, a slot that
-  goes), the pane is taken out first, so nothing is removed. In browsers without
-  it (Safari today) a moved pane is removed and inserted: an iframe in it
-  reloads, and keyboard focus inside it goes to the document body. Hiding a pane
-  is not a move: an iframe in a pane hidden by a maximize or a tab switch keeps
-  its page in every browser.
+- **Iframes: kept where the browser can move a node without removing it**
+  (`Element.moveBefore`: desktop Chrome and Edge 133+, Firefox 144+, Chrome for
+  Android 158+, Firefox for Android 161+). Every move the renderer makes goes
+  through it: a drag's lift, each slot the snap preview settles the pane into
+  and out of, the drop, a swap, a group fold, a maximize. Where React deletes
+  the element that holds a pane (the held layer at the drop, a slot that goes),
+  the pane is taken out first, so it is never removed. Not covered: when React
+  itself reorders keyed siblings that hold panes (a master-stack reorder moves
+  the slots), the pane's node is moved by React and its iframe reloads in every
+  browser. In a browser without `moveBefore` (Safari, and every browser on iOS,
+  which are all WebKit; older Android Chrome and WebViews) a moved pane is
+  removed and inserted, and an iframe in it reloads. This is feature detection,
+  not an option: there is one behaviour, and the browser decides how much a
+  move keeps. Hiding a pane is not a move: an iframe in a pane hidden by a
+  maximize or a tab switch keeps its page in every browser.
+- **Keyboard focus inside the pane: kept.** Where the browser keeps the move,
+  focus never leaves. Where it doesn't, focus falls to the document body and the
+  renderer puts it back on the same element after the commit, without
+  scrolling; after a touch drag a text field's pane root takes it instead, so
+  the on-screen keyboard doesn't open. The pane's `onFocus` treats that as no
+  choice of the user's (the focused pane and a multi-selection stay as they
+  were). An app whose pane must not lose an iframe's page or a focus still has
+  to allow for a reload where the browser can't keep the move, and on a React
+  reorder of keyed siblings.
 
 **Server rendering.** The default, `"auto"`, renders each pane in place
 (`"slot"`) on the server and in the hydration render, so the HTML carries every
@@ -1532,9 +1547,9 @@ interaction={{
   claim-before-settle.
   In set mode a `kind: "workspace-tab"` hover is an engine-owned drop target.
 - **Stable pane identity** — host pane content survives drag → drop → settle
-  and every other tree edit without remounting, scroll offsets included; an
-  iframe and keyboard focus in a pane are kept too where the browser has
-  `moveBefore` (Chromium, Firefox). A pane hidden by a maximize, a
+  and every other tree edit without remounting, scroll offsets and keyboard
+  focus included; an iframe in a pane is kept too on the renderer's moves where
+  the browser has `moveBefore` (Chrome, Edge, Firefox; not Safari or iOS). A pane hidden by a maximize, a
   tab or a fold stays mounted in its place (`isHidden`), with nothing reloaded
   (`paneIdentity`).
 - **Persisted layout adapter** — `createPersistedTilingLayout` saves the tree

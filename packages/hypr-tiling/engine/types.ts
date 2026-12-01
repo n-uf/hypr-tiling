@@ -2644,12 +2644,16 @@ export type TilingChromeFocusOutline = "suppress" | "native";
  *   0. Not kept: scrollers inside a shadow root or an iframe; a scroller
  *   scrolled by code in the same frame as the move (a scroller is known from
  *   its `scroll` events); a scroller hidden by a `display: none` of its own
- *   when the pane moves. Where the browser has `Element.moveBefore`
- *   (Chromium 133+, Firefox 144+) every move of a pane uses it, a pane is taken
- *   out of an element React is about to delete before it is deleted, and so an
- *   iframe in the pane keeps its page and keyboard focus inside it stays.
- *   Elsewhere (Safari today) a moved iframe reloads and focus goes to the
- *   document body. Measured in Chromium. During a live drag the same node moves into the
+ *   when the pane moves. Where the browser has `Element.moveBefore` (desktop
+ *   Chrome and Edge 133+, Firefox 144+, Chrome for Android 158+, Firefox for
+ *   Android 161+) every move the renderer makes uses it, and a pane is taken out
+ *   of an element React is about to delete before it is deleted, so an iframe in
+ *   the pane keeps its page and keyboard focus inside it stays. Not a reorder of
+ *   keyed siblings React makes itself (a master-stack reorder): the iframe
+ *   reloads there in every browser. Without `moveBefore` (Safari, every browser
+ *   on iOS) a moved iframe reloads; focus falls to the body and the renderer
+ *   puts it back on the same element after the commit (a touch drag: on the
+ *   pane root). Feature detection, not an option. Measured in Chromium. During a live drag the same node moves into the
  *   lifted wrapper the pointer holds and back into the tree on the drop.
  *   A pane the frame doesn't show (another pane maximized, a group's inactive
  *   tab, a folded side) stays mounted in its own place, hidden by display, so
