@@ -57,6 +57,8 @@ beforeAll((): void => {
     return BOX;
   };
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: (): number => WIDTH });
+  // The screen (the document element's client box) is 800 × 600.
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: (): number => HEIGHT });
   // Once for the file: motion's frame loop (the band's spring) is made once and keeps the timers it was made with.
   jest.useFakeTimers();
 });
@@ -559,7 +561,11 @@ describe("the frame is measured where it is drawn", () => {
   it("follows the page on screen through a scroll, with what was on screen at begin kept in the clone", () => {
     const random = rng(4242);
     for (let i = 0; i < 40; i += 1) {
-      const vp = { top: random() < 0.5 ? 0 : Math.floor(random() * 80) - 40, left: random() < 0.5 ? 0 : Math.floor(random() * 40) - 20, height: 500 + Math.floor(random() * 300) };
+      // The layer: the screen, or a containing block's box (offset, as tall as a scrolled page or shorter than the screen).
+      const vp =
+        random() < 0.5
+          ? { top: 0, left: 0, height: HEIGHT }
+          : { top: Math.floor(random() * 1600) - 1500, left: Math.floor(random() * 40) - 20, height: 300 + Math.floor(random() * 3000) };
       const documentTop: number = Math.floor(random() * 300);
       const pageHeight: number = 300 + Math.floor(random() * 3000);
       let scroll: number = Math.floor(random() * 1500);
@@ -582,8 +588,9 @@ describe("the frame is measured where it is drawn", () => {
       const check = (): void => {
         const frame = r.container.querySelector<HTMLElement>("[data-hpt-workspace-transition-frame]") as HTMLElement;
         const rootTop: number = documentTop - scroll;
-        const top: number = Math.max(rootTop, vp.top + inset);
-        const bottom: number = Math.min(rootTop + pageHeight, vp.top + vp.height);
+        // The screen is 0..600; the layer (a containing block or the screen) is vp; the bar's inset is the screen's.
+        const top: number = Math.max(rootTop, vp.top, inset);
+        const bottom: number = Math.min(rootTop + pageHeight, vp.top + vp.height, HEIGHT);
         if (!(bottom > top)) {
           expect(frame.style.display).toBe("none");
           return;
