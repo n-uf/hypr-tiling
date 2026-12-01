@@ -96,7 +96,7 @@ export default defineConfig([
 
   // React: the hooks rules wherever React code lives.
   {
-    files: ["packages/hypr-tiling/**/*.{ts,tsx}", "apps/web/src/**/*.{ts,tsx}"],
+    files: ["packages/hypr-tiling/**/*.{ts,tsx}", "apps/web/src/**/*.{ts,tsx}", "templates/*/src/**/*.{ts,tsx}", "templates/_shared/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat["recommended-latest"]],
     rules: {
       "react-hooks/exhaustive-deps": "error",
