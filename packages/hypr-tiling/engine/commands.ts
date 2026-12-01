@@ -73,6 +73,7 @@ export interface TilingCommandGates {
  * do nothing because of the layout's state: the renderer refuses a move
  * command while the layout is folded, a reset without `workspaceDefaults`,
  * a directional focus with no neighbour, a move-mode step outside move mode.
+ * With `focus` off, pane switching moves only a maximized pane.
  *
  * @example
  * ```tsx
