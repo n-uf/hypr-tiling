@@ -4104,6 +4104,25 @@ const TilingRendererComponent = React.forwardRef<
     new Map<string, StablePaneEntry>(),
   );
   const stablePanePoolOrderRef = React.useRef<ReadonlyArray<string>>([]);
+  // Per group: its members' places in the order they first appeared (append
+  // and remove only, as the pool's), so a reorder of the tabs moves no place.
+  const memberPlaceOrderRef = React.useRef<Map<string, ReadonlyArray<string>>>(
+    new Map<string, ReadonlyArray<string>>(),
+  );
+  const memberPlacesInOrder = React.useCallback(
+    (group: TilingGroupNode): ReadonlyArray<TilingLeafNode> => {
+      const byId: Map<string, TilingLeafNode> = new Map<string, TilingLeafNode>(
+        group.members.map((member: TilingLeafNode): [string, TilingLeafNode] => [member.id, member]),
+      );
+      const order: ReadonlyArray<string> = resolveStablePanePoolOrder(
+        memberPlaceOrderRef.current.get(group.id) ?? [],
+        new Set<string>(byId.keys()),
+      );
+      memberPlaceOrderRef.current.set(group.id, order);
+      return order.map((id: string): TilingLeafNode => byId.get(id) as TilingLeafNode);
+    },
+    [],
+  );
   // The tiles the last committed pool held (mounted panes). A place the frame
   // does not draw keeps only these: a pane never shown is not mounted to be
   // hidden. Written after each commit, read by the next render.
@@ -9944,8 +9963,10 @@ const TilingRendererComponent = React.forwardRef<
             >
               {paneIdentityMode === "stable"
                 ? // Stable mode: every member keeps its own place, the inactive
-                  // ones hidden by display, so a tab switch moves no pane.
-                  groupNode.members.map((member: TilingLeafNode): React.ReactElement => {
+                  // ones hidden by display, so a tab switch moves no pane. The
+                  // places keep the order they first appeared in, never the tab
+                  // order: a reorder of the tabs moves no place either.
+                  memberPlacesInOrder(groupNode).map((member: TilingLeafNode): React.ReactElement => {
                     const isActiveMember: boolean = member.id === activeMember.id;
                     return (
                       <div
@@ -10537,6 +10558,7 @@ const TilingRendererComponent = React.forwardRef<
       interactionCapabilities,
       prefersReducedMotion,
       groupContextByActiveLeafId,
+      memberPlacesInOrder,
       isMultiSelectGroupingEnabled,
       multiSelectedLeafIds,
       canGroupMultiSelectionNow,
@@ -10938,6 +10960,13 @@ const TilingRendererComponent = React.forwardRef<
     for (const tileId of Array.from(lastEntries.keys())) {
       if (!committed.has(tileId)) {
         lastEntries.delete(tileId);
+      }
+    }
+    // Place orders of groups the layout no longer holds.
+    const groups: Set<string> = new Set<string>(collectGroups(layout).map((group: TilingGroupNode): string => group.id));
+    for (const groupId of Array.from(memberPlaceOrderRef.current.keys())) {
+      if (!groups.has(groupId)) {
+        memberPlaceOrderRef.current.delete(groupId);
       }
     }
   });
