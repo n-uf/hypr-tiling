@@ -33,6 +33,7 @@ import type {
   TilingTile,
 } from "../engine/types";
 import { installScrollBoxModel, type ScrollBoxModel } from "./helpers/scroll-box-model";
+import { installKeepingMove, type KeepingMoveRecorder } from "./helpers/keeping-move";
 
 beforeAll((): void => {
   const globalScope = globalThis as unknown as { ResizeObserver?: unknown };
@@ -347,6 +348,34 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
       expect(model.read(bodyA()).top).toBe(120);
     } finally {
       model.uninstall();
+    }
+  });
+
+  it("with the browser's keeping move, a layout edit that deletes a pane's slot takes the pane out first: kept", (): void => {
+    const recorder: KeepingMoveRecorder = installKeepingMove();
+    try {
+      const probes: Map<string, Probe> = createProbes();
+      let layout: TilingLayoutNode = baseLayout();
+      const result: RenderResult = render(view(layout, null, probes));
+      recorder.watch(Array.from(result.container.querySelectorAll("[data-hpt-pane]")));
+      // A leaf moved to another branch (its old slot goes), a fold into a group, an ungroup, a maximize and back.
+      for (const next of [
+        (l: TilingLayoutNode): TilingLayoutNode => insertLeafAdjacent(l, "leaf-a", "leaf-b", "bottom"),
+        (l: TilingLayoutNode): TilingLayoutNode => mergeDraggedLeafIntoTarget(l, "leaf-f", "leaf-b"),
+        (l: TilingLayoutNode): TilingLayoutNode => ungroupNode(l, groupsOf(l)[0]?.id ?? "none"),
+      ]) {
+        layout = next(layout);
+        result.rerender(view(layout, null, probes));
+      }
+      result.rerender(view(layout, "leaf-b", probes));
+      result.rerender(view(layout, null, probes));
+      expect(recorder.plain).toEqual([]);
+      expect(recorder.kept.length).toBeGreaterThan(0);
+      for (const id of ["a", "b", "f"]) {
+        expect(probes.get(id)).toMatchObject({ mounts: 1, unmounts: 0 });
+      }
+    } finally {
+      recorder.uninstall();
     }
   });
 

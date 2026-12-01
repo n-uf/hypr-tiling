@@ -17,6 +17,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { resolveTileRect } from "../engine/drag-landing";
+import { installKeepingMove, type KeepingMoveRecorder } from "./helpers/keeping-move";
 import type {
   TilingDragPreview,
   TilingExternalDragHover,
@@ -723,5 +724,118 @@ describe("held drag — clean-up", (): void => {
       await wait(50);
     });
     expect(a.style.transform).toBe("");
+  });
+});
+
+describe("held drag — with the browser's keeping move, the held pane's node is never removed", (): void => {
+  // A stand-in for `moveBefore` (jsdom has none) with the browser's rule. Every DOM op that carried the dragged pane's
+  // node outside it is recorded: in a browser such a move restarts the pane's iframes and drops its focus.
+  let recorder: KeepingMoveRecorder | null = null;
+  afterEach((): void => {
+    recorder?.uninstall();
+    recorder = null;
+  });
+  const HOVER: TilingExternalDragHover = { targetId: "ws:ops", point: { x: 320, y: 24 } };
+
+  function watchA(container: HTMLElement): HTMLElement {
+    const wrapper: HTMLElement | null = container.querySelector<HTMLElement>('[data-hpt-pane="a"]');
+    expect(wrapper).not.toBeNull();
+    recorder?.watch([wrapper as HTMLElement]);
+    return wrapper as HTMLElement;
+  }
+
+  it("snap preview: lift, settle into a slot, out, in again, release: every move kept", async (): Promise<void> => {
+    recorder = installKeepingMove();
+    restGeometry();
+    const { container } = render(<Host onLayoutReported={(): void => {}} dragPreview="snap" />);
+    const wrapper: HTMLElement = watchA(container);
+    await liftA(container, 140, 60);
+    GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 500, height: 600 });
+    await moveTo(700, 300);
+    liftedGeometry();
+    GEOMETRY.set("a", { x: 0, y: 0, width: 500, height: 600 });
+    await moveTo(300, 10);
+    GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 500, height: 600 });
+    await moveTo(800, 300);
+    await release(800, 300);
+    await act(async (): Promise<void> => {
+      await wait(50);
+    });
+    expect(recorder.plain).toEqual([]);
+    // The lift, the settle, the way out, the settle again and the drop all moved it, keeping it.
+    expect(recorder.kept.length).toBeGreaterThanOrEqual(4);
+    expect(wrapper.isConnected).toBe(true);
+    expect(container.querySelector('[data-hpt-pane="a"]')).toBe(wrapper);
+  });
+
+  it("indicator preview: lift and drop on another place: kept", async (): Promise<void> => {
+    recorder = installKeepingMove();
+    restGeometry();
+    const { container } = render(<Host onLayoutReported={(): void => {}} />);
+    const wrapper: HTMLElement = watchA(container);
+    await liftA(container, 140, 60);
+    await moveTo(960, 300);
+    await release(960, 300);
+    await act(async (): Promise<void> => {
+      await wait(50);
+    });
+    expect(recorder.plain).toEqual([]);
+    expect(recorder.kept.length).toBeGreaterThanOrEqual(2);
+    expect(wrapper.isConnected).toBe(true);
+  });
+
+  it("Escape while settled in a slot: back home, kept", async (): Promise<void> => {
+    recorder = installKeepingMove();
+    restGeometry();
+    const { container } = render(<Host onLayoutReported={(): void => {}} dragPreview="snap" />);
+    const wrapper: HTMLElement = watchA(container);
+    await liftA(container, 140, 60);
+    GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 500, height: 600 });
+    await moveTo(700, 300);
+    await act(async (): Promise<void> => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      await wait(50);
+    });
+    expect(recorder.plain).toEqual([]);
+    expect(wrapper.isConnected).toBe(true);
+  });
+
+  it("a claim the host handles itself: the layer goes with the pane in it, which is taken out first: kept", async (): Promise<void> => {
+    recorder = installKeepingMove();
+    restGeometry();
+    const after: TilingLayoutNode = { kind: "split", id: "root-after", axis: "vertical", ratio: 0.5, first: leaf("B", "b"), second: leaf("A", "a") };
+    const { container } = render(
+      <Host
+        onLayoutReported={(): void => {}}
+        externalDragHover={HOVER}
+        onExternalDrop={jest.fn<TilingOnExternalDrop>((): boolean => true)}
+        layoutAfterClaim={after}
+      />,
+    );
+    const wrapper: HTMLElement = watchA(container);
+    await liftA(container, 140, 60);
+    await moveTo(320, 24);
+    await release(320, 24);
+    await act(async (): Promise<void> => {
+      await wait(50);
+    });
+    expect(recorder.plain).toEqual([]);
+    expect(wrapper.isConnected).toBe(true);
+    expect(container.querySelector('[data-hpt-pane="a"]')).toBe(wrapper);
+  });
+
+  it("without the keeping move (Safari), the same drag still works: the node is removed and inserted", async (): Promise<void> => {
+    restGeometry();
+    const changes: TilingLayoutNode[] = [];
+    const { container } = render(<Host onLayoutReported={(next): void => void changes.push(next)} />);
+    const wrapper: HTMLElement | null = container.querySelector<HTMLElement>('[data-hpt-pane="a"]');
+    await liftA(container, 140, 60);
+    await moveTo(960, 300);
+    await release(960, 300);
+    expect(changes).toHaveLength(1);
+    expect(container.querySelector('[data-hpt-pane="a"]')).toBe(wrapper);
   });
 });
