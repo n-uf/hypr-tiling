@@ -3,9 +3,11 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import {
+  commandRequiredCapability,
   isCommandEnabled,
   isWorkspaceNavigationCommand,
   keyboardActionToCommand,
+  resolveCommandGates,
   tabDoubleClickMaximizeCommand,
   type TilingCommandGates,
 } from "../engine/commands";
@@ -175,6 +177,7 @@ import {
   resolveCycledPaneId,
   resolveJumpedPaneId,
   resolveMaximizeToggle,
+  type TilingKeymapActionGuards,
 } from "../engine/pane-switching";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
 import { resolveProjectedLandingOverlays } from "../engine/drag-landing";
@@ -4327,6 +4330,33 @@ const TilingRendererComponent = React.forwardRef<
         resolveInteractionCapabilities(interaction),
       [interaction],
     );
+  // The command gates, from the same function a host calls
+  // (`resolveCommandGates`). Both the keyboard path and the imperative
+  // `dispatch` consult them, so a command whose capability is off stays a safe
+  // no-op. The capability switches below read them too. Kept by value: equal
+  // gates are the same object, so a host passing an inline `interaction` does
+  // not make a new `dispatchCommand` (and new listeners) on every render.
+  const resolvedCommandGates: TilingCommandGates = resolveCommandGates(
+    interactionCapabilities,
+    workspaceCommandsEnabled ? "workspace-set" : "single-layout",
+  );
+  const commandGates: TilingCommandGates = React.useMemo(
+    (): TilingCommandGates => resolvedCommandGates,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the eleven values, so equal gates keep one identity
+    [
+      resolvedCommandGates.maximizeEnabled,
+      resolvedCommandGates.paneSwitchingEnabled,
+      resolvedCommandGates.focusEnabled,
+      resolvedCommandGates.rearrangeEnabled,
+      resolvedCommandGates.sizingEnabled,
+      resolvedCommandGates.acquireSpaceEnabled,
+      resolvedCommandGates.collapseEnabled,
+      resolvedCommandGates.resizeEnabled,
+      resolvedCommandGates.layoutEnabled,
+      resolvedCommandGates.groupingEnabled,
+      resolvedCommandGates.workspacesEnabled,
+    ],
+  );
   // PER-SUBTREE static drag gate. `isRearrangeEnabled`
   // is the capability master switch, off only while the layout folds (see
   // `isLayoutFolded` below) — it is no longer ANDed with a
@@ -4360,8 +4390,10 @@ const TilingRendererComponent = React.forwardRef<
       ).folds.length > 0,
     [config, layout, viewportSize.height, viewportSize.width],
   );
+  // The rearrange gate, off while the layout folds. The command router
+  // applies the same fold rule to the move commands.
   const isRearrangeEnabled: boolean =
-    interactionCapabilities.rearrange && !isLayoutFolded;
+    commandGates.rearrangeEnabled && !isLayoutFolded;
   const rearrangeGatedLeafIds: ReadonlySet<string> = React.useMemo(
     (): ReadonlySet<string> => collectStaticGatedLeafIds(layout),
     [layout],
@@ -4384,16 +4416,13 @@ const TilingRendererComponent = React.forwardRef<
     interactionCapabilities.dragRecovery.enable;
   const dragRecoveryMaxIdleMs: number =
     interactionCapabilities.dragRecovery.maxDraggingIdleMs;
-  const isFocusSelectionEnabled: boolean = interactionCapabilities.focus;
-  const isMaximizeEnabled: boolean = interactionCapabilities.maximize.enable;
-  const isTitleBarSizingEnabled: boolean =
-    interactionCapabilities.paneTitleBarControls.sizing;
+  const isFocusSelectionEnabled: boolean = commandGates.focusEnabled;
+  const isMaximizeEnabled: boolean = commandGates.maximizeEnabled;
+  const isTitleBarSizingEnabled: boolean = commandGates.sizingEnabled;
   const isTitleBarAcquireSpaceEnabled: boolean =
-    interactionCapabilities.paneTitleBarControls.acquireSpace;
-  const isCollapseEnabled: boolean =
-    interactionCapabilities.paneTitleBarControls.collapse;
-  const isPaneSwitchingEnabled: boolean =
-    interactionCapabilities.paneSwitching.enable;
+    commandGates.acquireSpaceEnabled;
+  const isCollapseEnabled: boolean = commandGates.collapseEnabled;
+  const isPaneSwitchingEnabled: boolean = commandGates.paneSwitchingEnabled;
   const showTabStripMode: boolean | "maximized" =
     interactionCapabilities.paneSwitching.showTabStrip;
   const paneTabStripOptions: ResolvedTilingPaneTabStripOptions =
@@ -4411,8 +4440,8 @@ const TilingRendererComponent = React.forwardRef<
     React.useState<boolean>(
       resolveInitialPaneContentVisible(showContentToggle),
     );
-  const isMasterLayoutEnabled: boolean = interactionCapabilities.masterLayout;
-  const isGroupingEnabled: boolean = interactionCapabilities.grouping.enable;
+  const isMasterLayoutEnabled: boolean = commandGates.layoutEnabled;
+  const isGroupingEnabled: boolean = commandGates.groupingEnabled;
   // Per-group tab strip governance (distinct from the TOP-LEVEL
   // `paneSwitching.showTabStrip`): with the strip suppressed a group renders
   // only its active member; the keyboard group commands stay live.
@@ -4437,42 +4466,14 @@ const TilingRendererComponent = React.forwardRef<
     isMaximizeEnabled &&
     interactionCapabilities.paneSwitching.tabDoubleClickMaximize;
   const keymap: ResolvedTilingKeymap = interactionCapabilities.keymap;
-  // Any divider resize is enabled unless the resize capability is `"none"`; the
-  // per-axis filter (`isResizeAxisEnabled`) still applies to a SPECIFIC split at
-  // execution time, so this gate only short-circuits a wholly-disabled resize.
-  const isResizeEnabled: boolean = interactionCapabilities.resize !== "none";
-  // Capability gates for the public command router (`commands.ts`). Both the
-  // keyboard path and the imperative `dispatch` consult these so a command
-  // targeting a disabled capability stays a safe no-op.
-  const commandGates: TilingCommandGates = React.useMemo(
-    (): TilingCommandGates => ({
-      maximizeEnabled: isMaximizeEnabled,
-      paneSwitchingEnabled: isPaneSwitchingEnabled,
-      focusEnabled: isFocusSelectionEnabled,
+  // The keyboard path's guards: the command gates, with the rearrange guard
+  // off while the layout folds (the rule the router applies to move commands).
+  const keymapActionGuards: TilingKeymapActionGuards = React.useMemo(
+    (): TilingKeymapActionGuards => ({
+      ...commandGates,
       rearrangeEnabled: isRearrangeEnabled,
-      sizingEnabled: isTitleBarSizingEnabled,
-      acquireSpaceEnabled: isTitleBarAcquireSpaceEnabled,
-      collapseEnabled: isCollapseEnabled,
-      resizeEnabled: isResizeEnabled,
-      layoutEnabled: interactionCapabilities.masterLayout,
-      groupingEnabled: isGroupingEnabled,
-      workspacesEnabled:
-        workspaceCommandsEnabled && interactionCapabilities.workspaces.enable,
     }),
-    [
-      isMaximizeEnabled,
-      isPaneSwitchingEnabled,
-      isFocusSelectionEnabled,
-      isRearrangeEnabled,
-      isTitleBarSizingEnabled,
-      isTitleBarAcquireSpaceEnabled,
-      isCollapseEnabled,
-      isResizeEnabled,
-      interactionCapabilities.masterLayout,
-      isGroupingEnabled,
-      workspaceCommandsEnabled,
-      interactionCapabilities.workspaces.enable,
-    ],
+    [commandGates, isRearrangeEnabled],
   );
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   // Callback ref so the set-mode wrapper's swipe driver learns the root
@@ -7038,6 +7039,14 @@ const TilingRendererComponent = React.forwardRef<
       if (!isCommandEnabled(command, commandGates)) {
         return false;
       }
+      // A folded layout refuses every move command: the same rule the
+      // keyboard guards and the drag apply (`isRearrangeEnabled`).
+      if (
+        isLayoutFolded &&
+        commandRequiredCapability(command) === "rearrangeEnabled"
+      ) {
+        return false;
+      }
       if (isWorkspaceNavigationCommand(command)) {
         return onWorkspaceCommand?.(command, via) ?? false;
       }
@@ -7451,6 +7460,7 @@ const TilingRendererComponent = React.forwardRef<
       controller,
       enterMoveMode,
       focusLeafElement,
+      isLayoutFolded,
       isLeafRearrangeEligible,
       layout,
       onWorkspaceCommand,
@@ -7650,12 +7660,7 @@ const TilingRendererComponent = React.forwardRef<
           shiftKey: event.shiftKey,
         },
         keymap,
-        {
-          maximizeEnabled: isMaximizeEnabled,
-          paneSwitchingEnabled: isPaneSwitchingEnabled,
-          focusEnabled: isFocusSelectionEnabled,
-          rearrangeEnabled: isRearrangeEnabled,
-        },
+        keymapActionGuards,
       );
       if (action == null) {
         return;
@@ -7759,10 +7764,7 @@ const TilingRendererComponent = React.forwardRef<
       controller,
       dispatchCommand,
       interactionCapabilities.keyBindings,
-      isFocusSelectionEnabled,
-      isMaximizeEnabled,
-      isPaneSwitchingEnabled,
-      isRearrangeEnabled,
+      keymapActionGuards,
       showSwitcherOverlay,
       keymap,
       leafIds,
@@ -11222,7 +11224,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
   warnWheelSwipeObject(rest.interaction);
-  const workspacesEnabled: boolean = interactionCapabilities.workspaces.enable;
+  // The workspace gate, as the inner renderer's command gates have it.
+  const workspacesEnabled: boolean = resolveCommandGates(
+    interactionCapabilities,
+    "workspace-set",
+  ).workspacesEnabled;
   const followMovedLeaf: boolean = interactionCapabilities.workspaces.followMovedLeaf;
   const workspacesEnabledRef = React.useRef<boolean>(workspacesEnabled);
   workspacesEnabledRef.current = workspacesEnabled;
