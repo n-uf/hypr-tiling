@@ -717,7 +717,7 @@ describe("workspace set — integrity walker", (): void => {
 describe("workspace set — repair", (): void => {
   it("returns a sound set by reference with no reasons", (): void => {
     const set: TilingWorkspaceSet = twoWorkspaces();
-    expect(repairWorkspaceSet(set, { expectedTileIds: ["a", "b", "c", "d"] })).toEqual({ set, reasons: [] });
+    expect(repairWorkspaceSet(set, { expectedTileIds: ["a", "b", "c", "d"] })).toEqual({ set, reasons: [], details: [] });
     expect(repairWorkspaceSet(set).set).toBe(set);
   });
 
@@ -741,7 +741,8 @@ describe("workspace set — repair", (): void => {
     expect(findLeafById(repaired.set.workspaces[0].layout as TilingLayoutNode, "leaf:x")).toEqual(leaf("x"));
     const named = repairWorkspaceSet(set, { expectedTileIds: ["a", "b", "c", "d", "x"], orphanWorkspaceId: "ops" });
     expect(tileIdsOf(named.set)[1]).toEqual(["c", "d", "x"]);
-    expect(findLeafById(named.set.workspaces[1].layout as TilingLayoutNode, "leaf-x")).not.toBeNull();
+    // The library's one default leaf id, the same as the renderer's.
+    expect(findLeafById(named.set.workspaces[1].layout as TilingLayoutNode, "leaf:x")).not.toBeNull();
     expect(workspaceSetIssues(named.set, { expectedTileIds: ["a", "b", "c", "d", "x"] })).toEqual([]);
   });
 

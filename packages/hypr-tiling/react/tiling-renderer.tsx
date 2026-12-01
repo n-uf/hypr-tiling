@@ -239,6 +239,7 @@ import {
   TILING_MAIN_WORKSPACE_ID,
   activeWorkspace,
   cycleWorkspace,
+  defaultWorkspaceMintLeafId,
   moveGroupToWorkspace,
   moveLeafToWorkspace,
   queryWorkspaceSet,
@@ -10592,11 +10593,6 @@ export function workspaceSetIssueFingerprint(
     .join("\n");
 }
 
-/** Default leaf id for a tile `orphanTiles: "seat-in-active"` seats from scratch. */
-export function defaultSetRendererMintLeafId(tileId: string): string {
-  return `leaf:${tileId}`;
-}
-
 /** Tab-order direction from `from` to `to` (`"next"` when either id is unknown). */
 export function workspaceSwitchDirection(
   set: TilingWorkspaceSet,
@@ -10813,7 +10809,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     const repaired = repairWorkspaceSet(workspaces, {
       expectedTileIds: poolTileIds,
       orphanPlacement: TILING_DEFAULT_WORKSPACE_PLACEMENT,
-      mintLeafId: mintLeafIdRef.current ?? defaultSetRendererMintLeafId,
+      mintLeafId: mintLeafIdRef.current ?? defaultWorkspaceMintLeafId,
     });
     if (repaired.set !== workspaces) {
       onWorkspacesChangeRef.current(repaired.set);

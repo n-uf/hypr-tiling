@@ -22,8 +22,16 @@ import {
   setActiveGroupMember,
   type ExtractedLeafResult,
 } from "./state";
+import {
+  assertLayoutIntegrity,
+  repairLayout,
+  type LayoutTileIntegrityReport,
+} from "./layout-normalize";
+import type { TilingLayoutContainerSize } from "./persisted-layout";
+import { readStoredLayoutNode } from "./persisted-shared";
 import type {
   TilingGroupNode,
+  TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
   TilingMinBBoxPx,
@@ -941,6 +949,21 @@ export interface WorkspaceSetIntegrityOptions {
    * unknown tile (`unknown-tile`). Omit to check structure only.
    */
   readonly expectedTileIds?: ReadonlyArray<string>;
+  /**
+   * What an expected tile that no workspace shows (an orphan) means. Read only
+   * with {@link WorkspaceSetIntegrityOptions.expectedTileIds}; the values are
+   * the renderer's `orphanTiles` words.
+   *
+   * - `"seat-in-active"` (default): an orphan is an `orphan-tile` issue, and
+   *   {@link repairWorkspaceSet} shows it in `orphanWorkspaceId` (default the
+   *   active workspace).
+   * - `"ignore"`: an orphan is allowed, for a host that lets people close
+   *   tiles: it is no issue and the repair leaves it hidden.
+   *
+   * Under both, a shown tile outside `expectedTileIds` is an `unknown-tile`
+   * issue, and the repair removes its seat.
+   */
+  readonly orphanTiles?: "seat-in-active" | "ignore";
 }
 
 /** Canonical leaf-id ↔ tile-id binding: the first seat in tab / reading order wins. */
@@ -1045,9 +1068,11 @@ export function workspaceSetIssues(
         }
       }
     }
-    for (const tileId of options.expectedTileIds) {
-      if (!seated.has(tileId)) {
-        issues.push({ kind: "orphan-tile", tileId, message: `tile ${tileId} is shown in no workspace` });
+    if (options.orphanTiles !== "ignore") {
+      for (const tileId of options.expectedTileIds) {
+        if (!seated.has(tileId)) {
+          issues.push({ kind: "orphan-tile", tileId, message: `tile ${tileId} is shown in no workspace` });
+        }
       }
     }
   }
@@ -1071,7 +1096,11 @@ export function workspaceSetIssues(
  *   seat was rewritten to the canonical id.
  * - `leaf-removed` — a mismatched seat that could not be rebound was removed.
  * - `unknown-tile-pruned` — a seat of a tile outside `expectedTileIds` was removed.
- * - `orphan-seated` — an expected tile shown nowhere was seated.
+ * - `orphan-seated` — an expected tile shown nowhere was seated (only under
+ *   `orphanTiles: "seat-in-active"`).
+ * - `geometry-repaired` — a tree's sizes were fitted to
+ *   {@link RepairWorkspaceSetOptions.geometry}: split ratios, fill slack,
+ *   static sizes that cannot fit. The tiles it shows do not change.
  * - `active-reset` — a dangling `activeId` now names the first workspace.
  */
 export type TilingWorkspaceSetRepairReason =
@@ -1083,7 +1112,14 @@ export type TilingWorkspaceSetRepairReason =
   | "leaf-removed"
   | "unknown-tile-pruned"
   | "orphan-seated"
+  | "geometry-repaired"
   | "active-reset";
+
+/** The container a set's trees are fitted to by {@link repairWorkspaceSet}. */
+export interface TilingWorkspaceSetGeometry extends TilingLayoutContainerSize {
+  /** Gap, minimum pane and handle sizes, as passed to the renderer. */
+  readonly config: TilingLayoutConfig;
+}
 
 /** Options for {@link repairWorkspaceSet}. */
 export interface RepairWorkspaceSetOptions extends WorkspaceSetIntegrityOptions {
@@ -1093,11 +1129,46 @@ export interface RepairWorkspaceSetOptions extends WorkspaceSetIntegrityOptions 
   readonly orphanPlacement?: TilingWorkspacePlacement;
   /**
    * Leaf id for a tile the repair has to seat from scratch (an orphan with no
-   * seat anywhere). Default `` `leaf-${tileId}` `` (the `buildDefaultDwindleLayout`
-   * convention); a host with its own scheme (DashAI `leaf:<itemId>`) passes it
-   * so repaired seats match the ids it mints.
+   * seat anywhere). Default `` `leaf:${tileId}` ``, the same as the renderer's
+   * `mintLeafId`; a host with its own scheme passes it so repaired seats match
+   * the ids it mints.
    */
   readonly mintLeafId?: (tileId: string) => string;
+  /**
+   * Also fit every tree's sizes to this container. For each workspace with a
+   * tree, in order: when `assertLayoutIntegrity(tree, { config, size })` is not
+   * `ok` (a collapsed ratio, fill slack, a zero-area or overlapping pane), the
+   * tree is replaced by `repairLayout(tree, { config, size, fallbackLayout: tree })`,
+   * unless that equals the tree. Neither call gets `expectedTileIds`, so the
+   * tiles a tree shows never change. Skipped when either side is 1 px or less.
+   * Omit it to repair structure and tiles only.
+   */
+  readonly geometry?: TilingWorkspaceSetGeometry;
+}
+
+/**
+ * One fix of {@link repairWorkspaceSet}, beside its reason code. The codes and
+ * ids are facts; a host turns them into its own sentences.
+ *
+ * | reason | `workspaceId` | `leafId` | `tileId` |
+ * |---|---|---|---|
+ * | `workspace-created` | the new workspace | – | – |
+ * | `workspace-dropped` | the dropped one (an input id, may be `""`) | – | – |
+ * | `workspace-renamed`, `tree-rebuilt`, `geometry-repaired` | that workspace | – | – |
+ * | `leaf-rebound` | that workspace | the seat's id before | the tile |
+ * | `leaf-removed`, `unknown-tile-pruned` | that workspace | the removed seat | the tile |
+ * | `orphan-seated` | where it was seated | the new seat | the tile |
+ * | `active-reset` | the new active workspace | – | – |
+ */
+export interface TilingWorkspaceSetRepairDetail {
+  /** The rule that fired. */
+  readonly reason: TilingWorkspaceSetRepairReason;
+  /** The workspace the fix is about: an id of the input or of the result. */
+  readonly workspaceId: TilingWorkspaceId;
+  /** The seat the fix is about, for the seat reasons. */
+  readonly leafId?: string;
+  /** The tile the fix is about, for the seat reasons. */
+  readonly tileId?: string;
 }
 
 /** The result of {@link repairWorkspaceSet}. */
@@ -1106,10 +1177,78 @@ export interface TilingWorkspaceSetRepairResult {
   readonly set: TilingWorkspaceSet;
   /** Every rule that fired, in application order, one entry per fix. */
   readonly reasons: ReadonlyArray<TilingWorkspaceSetRepairReason>;
+  /** One detail per entry of `reasons`, in the same order. */
+  readonly details: ReadonlyArray<TilingWorkspaceSetRepairDetail>;
 }
 
-function defaultMintLeafId(tileId: string): string {
-  return `leaf-${tileId}`;
+/**
+ * The library's one default leaf id for a tile it seats from scratch:
+ * `` `leaf:${tileId}` ``. Used by {@link repairWorkspaceSet} and by the
+ * renderer's `orphanTiles: "seat-in-active"`. Not exported from an entry.
+ */
+export function defaultWorkspaceMintLeafId(tileId: string): string {
+  return `leaf:${tileId}`;
+}
+
+/** One stored workspace as a checked copy, or `null` (see {@link parseWorkspaceSet}). */
+function readWorkspace(value: unknown): TilingWorkspace | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as { readonly id?: unknown; readonly name?: unknown; readonly layout?: unknown };
+  if (typeof record.id !== "string" || typeof record.name !== "string") {
+    return null;
+  }
+  if (record.layout === null) {
+    return { id: record.id, name: record.name, layout: null };
+  }
+  const layout: TilingLayoutNode | null = readStoredLayoutNode(record.layout);
+  if (layout === null) {
+    return null;
+  }
+  return { id: record.id, name: record.name, layout };
+}
+
+/**
+ * Read an unknown value (for example parsed JSON from storage) as a workspace
+ * set: a copy holding only the known fields, every one type-checked, or `null`.
+ *
+ * Accepted: an object with `activeId` (a string) and `workspaces`, an array of
+ * 1 to {@link TILING_WORKSPACES_MAX} objects `{ id: string, name: string,
+ * layout: null | tree }`. A tree is a leaf, a split (both children present) or
+ * a tab group whose members are leaves; every optional field present must
+ * have its documented type, and trees deeper than 64 levels are rejected.
+ *
+ * Shape only: an empty or duplicate id, a bad name, a ratio outside [0, 1], a
+ * dangling `activeId` or a tile outside the host's list parse fine, and
+ * {@link repairWorkspaceSet} fixes them. Never throws.
+ */
+export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null {
+  try {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return null;
+    }
+    const record = value as { readonly activeId?: unknown; readonly workspaces?: unknown };
+    if (typeof record.activeId !== "string" || !Array.isArray(record.workspaces)) {
+      return null;
+    }
+    const entries: ReadonlyArray<unknown> = record.workspaces;
+    if (entries.length < 1 || entries.length > TILING_WORKSPACES_MAX) {
+      return null;
+    }
+    const workspaces: TilingWorkspace[] = [];
+    for (const entry of entries) {
+      const workspace: TilingWorkspace | null = readWorkspace(entry);
+      if (workspace === null) {
+        return null;
+      }
+      workspaces.push(workspace);
+    }
+    return { activeId: record.activeId, workspaces };
+  } catch {
+    // A getter that throws, or a value too deep for the stack.
+    return null;
+  }
 }
 
 /** Rebuild an invalid tree from its distinct leaves in reading order (first occurrence of a leaf id / tile id wins). */
@@ -1171,6 +1310,15 @@ export function repairWorkspaceSet(
   options: RepairWorkspaceSetOptions = {},
 ): TilingWorkspaceSetRepairResult {
   const reasons: TilingWorkspaceSetRepairReason[] = [];
+  const details: TilingWorkspaceSetRepairDetail[] = [];
+  const fix = (
+    reason: TilingWorkspaceSetRepairReason,
+    workspaceId: TilingWorkspaceId,
+    leaf?: { readonly leafId: string; readonly tileId: string },
+  ): void => {
+    reasons.push(reason);
+    details.push(leaf == null ? { reason, workspaceId } : { reason, workspaceId, leafId: leaf.leafId, tileId: leaf.tileId });
+  };
   let workspaces: TilingWorkspace[] = [...set.workspaces];
   let activeId: TilingWorkspaceId = set.activeId;
 
@@ -1178,7 +1326,7 @@ export function repairWorkspaceSet(
   if (workspaces.length === 0) {
     workspaces = [{ id: TILING_MAIN_WORKSPACE_ID, name: TILING_MAIN_WORKSPACE_NAME, layout: null }];
     activeId = TILING_MAIN_WORKSPACE_ID;
-    reasons.push("workspace-created");
+    fix("workspace-created", TILING_MAIN_WORKSPACE_ID);
   }
 
   // 2. Empty / duplicate ids → drop, moving leaves shown only there into the kept workspace.
@@ -1196,7 +1344,7 @@ export function repairWorkspaceSet(
   if (dropped.length > 0) {
     if (kept.length === 0) {
       kept.push({ id: TILING_MAIN_WORKSPACE_ID, name: TILING_MAIN_WORKSPACE_NAME, layout: null });
-      reasons.push("workspace-created");
+      fix("workspace-created", TILING_MAIN_WORKSPACE_ID);
     }
     for (const workspace of dropped) {
       const sink: TilingWorkspace =
@@ -1217,7 +1365,7 @@ export function repairWorkspaceSet(
         }
       }
       kept[sinkIndex] = { ...sink, layout: sinkTree };
-      reasons.push("workspace-dropped");
+      fix("workspace-dropped", workspace.id);
     }
     workspaces = kept;
   }
@@ -1228,7 +1376,7 @@ export function repairWorkspaceSet(
     if (normalized === workspace.name) {
       return workspace;
     }
-    reasons.push("workspace-renamed");
+    fix("workspace-renamed", workspace.id);
     const name: string =
       normalized ?? (workspace.name.trim().length === 0
         ? `Workspace ${index + 1}`
@@ -1241,7 +1389,7 @@ export function repairWorkspaceSet(
     if (workspace.layout == null || isStructurallyValidLayout(workspace.layout)) {
       return workspace;
     }
-    reasons.push("tree-rebuilt");
+    fix("tree-rebuilt", workspace.id);
     return { ...workspace, layout: rebuildTree(workspace.layout) };
   });
 
@@ -1260,14 +1408,14 @@ export function repairWorkspaceSet(
       }
       if (canonical != null && findLeafById(tree, canonical.leafId) == null) {
         tree = rebindLeafId(tree, leaf.id, canonical.leafId);
-        reasons.push("leaf-rebound");
+        fix("leaf-rebound", workspace.id, { leafId: leaf.id, tileId: leaf.tileId });
         continue;
       }
       // The tile's canonical leaf id is already in this tree, or this leaf id
       // is canonically bound to another tile: the seat is a duplicate → remove.
       if (canonical != null || byLeaf.get(leaf.id)?.tileId !== leaf.tileId) {
         tree = removeLeafFromTree(tree, leaf.id);
-        reasons.push("leaf-removed");
+        fix("leaf-removed", workspace.id, { leafId: leaf.id, tileId: leaf.tileId });
       }
     }
     working = replaceLayoutAt(working, workspace.id, tree);
@@ -1281,7 +1429,7 @@ export function repairWorkspaceSet(
       for (const leaf of collectLeaves(workspace.layout)) {
         if (!expected.has(leaf.tileId)) {
           tree = removeLeafFromTree(tree, leaf.id);
-          reasons.push("unknown-tile-pruned");
+          fix("unknown-tile-pruned", workspace.id, { leafId: leaf.id, tileId: leaf.tileId });
         }
       }
       working = replaceLayoutAt(working, workspace.id, tree);
@@ -1298,8 +1446,9 @@ export function repairWorkspaceSet(
       options.orphanWorkspaceId != null && workspaceById(working, options.orphanWorkspaceId) != null
         ? options.orphanWorkspaceId
         : workspaceById(working, working.activeId)?.id ?? working.workspaces[0].id;
-    const mint: (tileId: string) => string = options.mintLeafId ?? defaultMintLeafId;
-    for (const tileId of options.expectedTileIds) {
+    const mint: (tileId: string) => string = options.mintLeafId ?? defaultWorkspaceMintLeafId;
+    const orphansToSeat: ReadonlyArray<string> = options.orphanTiles === "ignore" ? [] : options.expectedTileIds;
+    for (const tileId of orphansToSeat) {
       if (seated.has(tileId)) {
         continue;
       }
@@ -1321,18 +1470,44 @@ export function repairWorkspaceSet(
           options.orphanPlacement ?? TILING_DEFAULT_WORKSPACE_PLACEMENT,
         ),
       );
-      reasons.push("orphan-seated");
+      fix("orphan-seated", orphanWorkspaceId, { leafId, tileId });
     }
   }
 
-  // 8. Dangling active id.
+  // 8. Geometry: each tree's sizes fitted to the container (tiles never change).
+  const geometry: TilingWorkspaceSetGeometry | undefined = options.geometry;
+  if (geometry != null && geometry.containerWidthPx > 1 && geometry.containerHeightPx > 1) {
+    const size = {
+      config: geometry.config,
+      containerWidthPx: geometry.containerWidthPx,
+      containerHeightPx: geometry.containerHeightPx,
+    };
+    for (const workspace of working.workspaces) {
+      const tree: TilingLayoutNode | null = workspace.layout;
+      if (tree == null) {
+        continue;
+      }
+      const report: LayoutTileIntegrityReport = assertLayoutIntegrity(tree, size);
+      if (report.ok) {
+        continue;
+      }
+      const fitted: TilingLayoutNode = repairLayout(tree, { ...size, fallbackLayout: tree });
+      if (layoutsEqual(fitted, tree)) {
+        continue;
+      }
+      working = replaceLayoutAt(working, workspace.id, fitted);
+      fix("geometry-repaired", workspace.id);
+    }
+  }
+
+  // 9. Dangling active id.
   if (workspaceById(working, working.activeId) == null) {
     working = { ...working, activeId: working.workspaces[0].id };
-    reasons.push("active-reset");
+    fix("active-reset", working.activeId);
   }
 
   if (reasons.length === 0) {
-    return { set, reasons };
+    return { set, reasons, details };
   }
-  return { set: working, reasons };
+  return { set: working, reasons, details };
 }
