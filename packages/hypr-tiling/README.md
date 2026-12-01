@@ -749,6 +749,50 @@ host that animates its own viewport (call `begin` before updating
 `activeId`, `scrub(progress)` while tracking, `finish("commit" | "cancel")`
 to settle; the viewport needs `position: relative; overflow: hidden`).
 
+### Swipe cues
+
+`interaction.workspaces.switch.cues` sets what a workspace swipe draws:
+`between` under `slide`, `ends` under `slide` and `fade`. With
+`transition: "none"`, the default, nothing is drawn.
+
+- **While a swipe is held**, the incoming side shows a card with the
+  workspace's name and up to four pane titles (then "+N"). None of its
+  panes mounts until the commit.
+- **`between`**: what separates the two workspaces as they cross.
+  - `"label"` (default): a 44 px shaded band, with the incoming
+    workspace's name in a pill.
+  - `"gap"`: a 32 px shaded band.
+  - `"cards"`: both pages shrink a little, framed, 28 px apart.
+  - `"none"`: the two pages flush.
+- **`ends`**: what a finger held past the first or last workspace shows.
+  - `"wall"` (default): a rubber band, a hatched strip and the word from
+    `endLabels`.
+  - `"hatch"`: a rubber band and a hatched strip.
+  - `"band"`: a rubber band alone.
+- **`endLabels: { first, last }`**: the wall's words, in your language.
+  The library has none, so without them a wall shows no word.
+
+```tsx
+interaction={{
+  workspaces: {
+    switch: {
+      transition: "slide",
+      touchSwipe: true,
+      cues: { between: "label", ends: "wall" },
+      endLabels: { first: "Start", last: "End" },
+    },
+  },
+}}
+```
+
+The cues take their colours from CSS custom properties on any ancestor:
+
+| Property | What it colours | Without it |
+|---|---|---|
+| `--hpt-swipe-gap-color` | the band | `rgb(127 127 127 / 0.18)` |
+| `--hpt-swipe-chip-color`, `-text`, `-border`, `-radius`, `-font`, `-transform`, `-tracking` | the name pill: set them to your active workspace tab's look | the band's grey one step stronger, with the page's text |
+| `--hpt-swipe-card-surface`, `--hpt-swipe-card-text` | the card: set them when your panes paint their own colours in `renderTile` | the theme's pane surface |
+
 ### Swipe between workspaces
 
 Opt in per input with `interaction.workspaces.switch` (both off by default):
@@ -760,8 +804,9 @@ goes to the nearest thing that way** — content under the finger that can
 still scroll that way, else the folded pane on that side (a fold's open side
 swipes towards its rail, as a tap on the rail does), else the neighbouring
 workspace, else nothing (at the first or last workspace a finger gets a
-small rubber band; `wrap: true` wraps). The owner is chosen once, when the
-swipe starts, and never changes.
+rubber band where a switch transition is on, see [Swipe cues](#swipe-cues);
+`wrap: true` wraps). The owner is chosen once, when the swipe starts, and
+never changes.
 
 - It never starts while a pane drag is in flight, with `Ctrl` held
   (pinch-zoom), for a mostly vertical movement (`|dx| > 2·|dy|` decides),
@@ -788,7 +833,7 @@ flicking). When enabled the root gets `overscroll-behavior-x: contain` (and
 
 ```tsx
 <TilingWorkspaceSwipeScope>
-  <TabStrip />   {/* const { progress, target, phase } = useWorkspaceSwipe(); */}
+  <TabStrip />   {/* const { progress, position, target, phase } = useWorkspaceSwipe(); */}
   <TilingRenderer
     workspaces={set}
     onWorkspacesChange={setSet}
@@ -802,8 +847,12 @@ flicking). When enabled the root gets `overscroll-behavior-x: contain` (and
 ```
 
 `useWorkspaceSwipe()` is headless — `progress` is `-1..1` (negative =
-towards the previous workspace) so a tab indicator can follow the finger; it
-reads the idle snapshot outside a `TilingWorkspaceSwipeScope`. With a switch
+towards the previous workspace) so a tab indicator can follow the finger;
+`position` is where the swipe is across the set (the start index plus the
+progress, continuous through the commit); `pastEnd` is `"first"` or
+`"last"` while a finger is held past an end, else `null` (always `null`
+under `wrap`, for a wheel and for a fold swipe). It reads the idle snapshot
+outside a `TilingWorkspaceSwipeScope`. With a switch
 transition on, `phase` stays `"settling"` until the stage has finished
 sliding (commit or cancel); with `"none"` the settle is immediate.
 

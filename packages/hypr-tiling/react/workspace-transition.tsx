@@ -86,9 +86,9 @@ export interface UseWorkspaceTransitionOptions {
 export interface TilingWorkspaceTransitionCard {
   /** The workspace's name. */
   readonly name: string;
-  /** Its panes' titles, the first few. */
+  /** Its panes' titles, up to four. */
   readonly titles: ReadonlyArray<string>;
-  /** How many more panes it has than `titles` lists. */
+  /** How many more panes it has than `titles` lists (shown as "+N"). */
   readonly more: number;
 }
 
