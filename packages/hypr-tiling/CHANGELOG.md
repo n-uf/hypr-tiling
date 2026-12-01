@@ -10,8 +10,8 @@ the version number alone does not flag them.
 ## Unreleased
 
 A workspace swipe now shows the workspace ahead while it is held, and says
-where the set begins and ends: `interaction.workspaces.switch.cues`, drawn
-wherever a switch transition is (`slide` or `fade`).
+where the set begins and ends: `interaction.workspaces.switch.cues`,
+`between` under `slide` and `ends` under `slide` and `fade`.
 
 ### Swipe cues
 

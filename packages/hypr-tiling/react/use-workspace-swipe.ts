@@ -116,8 +116,10 @@ function readIdleSnapshot(): TilingWorkspaceSwipeSnapshot {
 }
 
 /**
- * Headless read of the workspace swipe in progress: `{ progress, target, phase }`. `progress` is `-1..1` (negative =
- * towards the previous workspace), `target` the side the swipe heads to. Live only under a
+ * Headless read of the workspace swipe in progress: `{ progress, position, pastEnd, target, phase }`. `progress` is
+ * `-1..1` (negative = towards the previous workspace), `position` where the swipe is across the set (the start index
+ * plus the progress, continuous through the commit), `pastEnd` `"first"` or `"last"` while a finger is held past an
+ * end (else `null`), `target` the side the swipe heads to. Live only under a
  * {@link TilingWorkspaceSwipeScope} that also holds the swipe; elsewhere it is the idle snapshot. Use it to move a tab
  * indicator in step with the gesture.
  */
