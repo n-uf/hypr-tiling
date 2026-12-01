@@ -171,6 +171,7 @@ function Host({
   paneIdentity = "stable",
   externalDragHover,
   onExternalDrop,
+  layoutAfterClaim,
 }: {
   onLayoutReported: (next: TilingLayoutNode) => void;
   dragPreview?: TilingDragPreview;
@@ -178,8 +179,18 @@ function Host({
   paneIdentity?: "stable" | "slot";
   externalDragHover?: TilingExternalDragHover | null;
   onExternalDrop?: TilingOnExternalDrop;
+  /** A host that handles the claim itself: this layout lands a tick after the claim. */
+  layoutAfterClaim?: TilingLayoutNode;
 }): React.ReactElement {
   const [layout, setLayout] = React.useState<TilingLayoutNode>(LAYOUT);
+  const claim: TilingOnExternalDrop | undefined =
+    onExternalDrop == null || layoutAfterClaim == null
+      ? onExternalDrop
+      : (...args: Parameters<TilingOnExternalDrop>): ReturnType<TilingOnExternalDrop> => {
+          const claimed = onExternalDrop(...args);
+          setTimeout((): void => setLayout(layoutAfterClaim), 0);
+          return claimed;
+        };
   return (
     <TilingRenderer
       layout={layout}
@@ -192,7 +203,7 @@ function Host({
       // held-look-renderer.test.tsx's.
       heldLook="none"
       externalDragHover={externalDragHover}
-      onExternalDrop={onExternalDrop}
+      onExternalDrop={claim}
       interaction={{
         dragRecovery: { enable: false },
         customCursor: false,
@@ -630,6 +641,42 @@ describe("held drag — host claim (onExternalDrop)", (): void => {
     // Later events do not claim again.
     await release(320, 24);
     expect(onExternalDrop).toHaveBeenCalledTimes(1);
+  });
+
+  it("a claim the host handles itself keeps the pane's instance from the release until the host's layout lands", async (): Promise<void> => {
+    restGeometry();
+    const onExternalDrop = jest.fn<TilingOnExternalDrop>((): boolean => true);
+    // The host puts a below b (same workspace), a tick after the claim.
+    const after: TilingLayoutNode = {
+      kind: "split",
+      id: "root-after",
+      axis: "vertical",
+      ratio: 0.5,
+      first: leaf("B", "b"),
+      second: leaf("A", "a"),
+    };
+    const { container } = render(
+      <Host
+        onLayoutReported={(): void => undefined}
+        externalDragHover={HOVER}
+        onExternalDrop={onExternalDrop}
+        layoutAfterClaim={after}
+      />,
+    );
+    const pane = (): Element | null => container.querySelector('[data-hpt-pane="a"]')?.firstElementChild ?? null;
+    const before: Element | null = pane();
+    expect(before).not.toBeNull();
+    await liftA(container, 140, 60);
+    await moveTo(320, 24);
+    await release(320, 24);
+    expect(onExternalDrop).toHaveBeenCalledTimes(1);
+    // Settling, before the host's layout: the pane has no place drawn and waits in the pool, mounted.
+    expect(pane()).toBe(before);
+    await act(async (): Promise<void> => {
+      await wait(20);
+    });
+    expect(pane()).toBe(before);
+    expect(pane()?.closest('[data-hpt-pane-slot="a"]')).not.toBeNull();
   });
 
   it("without a hover the release never calls onExternalDrop, and the pane settles home", async (): Promise<void> => {
