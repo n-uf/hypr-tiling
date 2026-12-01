@@ -25,9 +25,12 @@ import {
   WORKSPACE_TRANSITION_CARD_ATTR,
   WORKSPACE_TRANSITION_END_ATTR,
   WORKSPACE_TRANSITION_LABEL_ATTR,
+  WORKSPACE_TRANSITION_FRAME_ATTR,
   WORKSPACE_TRANSITION_LAYER_ATTR,
+  WORKSPACE_TRANSITION_VIEWPORT_ATTR,
 } from "./dom-view-capture";
 import { leafMotionFrameLoop } from "./leaf-motion-dom";
+import { pageFrame, scrollPaddingPx, type PageFrameRect, type PageInset } from "./page-frame";
 import { resolveWorkspaceTransition, useTilingTheme } from "./theme";
 import {
   DEFAULT_WORKSPACE_TRANSITION_DURATION_MS,
@@ -644,6 +647,65 @@ const INCOMING_BASE_STYLE: React.CSSProperties = {
   zIndex: 0,
 };
 
+/** A page stage's root: in the document's flow, clipped sideways without becoming a scroll container. */
+const PAGE_ROOT_STYLE: React.CSSProperties = {
+  position: "relative",
+  overflowX: "clip",
+};
+
+/** A page stage's live layer: in flow; the host's page. */
+const PAGE_LIVE_BASE_STYLE: React.CSSProperties = {
+  position: "relative",
+};
+
+/** The layer a page stage's frame is drawn in: the screen, whatever the page's scroll. */
+const PAGE_VIEWPORT_LAYER_STYLE: React.CSSProperties = {
+  position: "fixed",
+  inset: 0,
+  pointerEvents: "none",
+  zIndex: 1,
+};
+
+/** The frame: the part of the page on screen. It clips every cue. */
+const PAGE_FRAME_BASE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  overflow: "hidden",
+  pointerEvents: "none",
+};
+
+/** The frame's stand-in for the live page: the card and the `cards` outline move with it. */
+const PAGE_INCOMING_SLOT_STYLE: React.CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  zIndex: 0,
+};
+
+/** `style` without the outline a `cards` cue draws (the frame's slot carries it in a page stage, not the live page). */
+function withoutOutline(style: React.CSSProperties): React.CSSProperties {
+  const { outline: _outline, outlineOffset: _offset, borderRadius: _radius, ...rest } = style;
+  return rest;
+}
+
+/** Where a stage draws: in its own box (the renderer's viewport), or over the part of a document page on screen. */
+export type WorkspaceTransitionGeometry = "box" | "page";
+
+/** Props of {@link WorkspaceTransitionStageView} (internal). */
+export interface WorkspaceTransitionStageViewProps extends Omit<WorkspaceTransitionStageProps, "viewportRef"> {
+  readonly geometry: WorkspaceTransitionGeometry;
+  /** `"box"`: the viewport cloned on `begin`. `"page"`: unused (the stage captures its own live layer). */
+  readonly viewportRef?: React.RefObject<HTMLElement | null>;
+  /** `"page"`: the root's style, after the stage's own. */
+  readonly style?: React.CSSProperties;
+  /** `"page"`: a touch swipe runs on the root (it keeps vertical pan and pinch zoom for the browser). */
+  readonly touchSwipe?: boolean;
+  /** `"page"`: the root element, for the swipe that runs on it. */
+  readonly rootRef?: React.Ref<HTMLDivElement>;
+}
+
+function isDevelopment(): boolean {
+  return typeof process !== "undefined" && process.env != null && process.env.NODE_ENV !== "production";
+}
+
 /**
  * Visual workspace-switch stage: an absolutely positioned overlay (the
  * frozen outgoing clone) over the live incoming tree. Drive it through the
@@ -656,8 +718,25 @@ export const WorkspaceTransitionStage = React.forwardRef<
   props: WorkspaceTransitionStageProps,
   ref: React.ForwardedRef<UseWorkspaceTransitionResult>,
 ): React.ReactElement {
+  return <WorkspaceTransitionStageView {...props} geometry="box" ref={ref} />;
+});
+
+/**
+ * The stage, in either geometry (internal). `"box"` is {@link WorkspaceTransitionStage}. `"page"` wraps a page the
+ * document scrolls: the live page stays in flow, and while a swipe or a switch is in flight the clone, the card, the
+ * band and the end cue are drawn in a fixed frame over the part of the page on screen, measured on every drawn frame.
+ */
+export const WorkspaceTransitionStageView = React.forwardRef<
+  UseWorkspaceTransitionResult,
+  WorkspaceTransitionStageViewProps
+>(function WorkspaceTransitionStageView(
+  props: WorkspaceTransitionStageViewProps,
+  ref: React.ForwardedRef<UseWorkspaceTransitionResult>,
+): React.ReactElement {
+  const page: boolean = props.geometry === "page";
+  const incomingRef = React.useRef<HTMLDivElement | null>(null);
   const transition = useWorkspaceTransition({
-    viewportRef: props.viewportRef,
+    viewportRef: page ? incomingRef : (props.viewportRef ?? incomingRef),
     mode: props.mode,
     durationMs: props.durationMs,
     easing: props.easing,
@@ -668,9 +747,23 @@ export const WorkspaceTransitionStage = React.forwardRef<
     onProgress: props.onProgress,
   });
 
-  React.useImperativeHandle(ref, (): UseWorkspaceTransitionResult => transition, [
-    transition,
-  ]);
+  // A page records where its root was on screen at `begin`: the clone keeps what was on screen there, whatever the
+  // host scrolls afterwards.
+  const pageRootRef = React.useRef<HTMLDivElement | null>(null);
+  const pageFrameStateRef = React.useRef<PageFrameState>(newPageFrameState());
+  const transitionBegin: UseWorkspaceTransitionResult["begin"] = transition.begin;
+  const pageBegin: UseWorkspaceTransitionResult["begin"] = React.useCallback(
+    (input: Parameters<UseWorkspaceTransitionResult["begin"]>[0]): void => {
+      pageFrameStateRef.current.beginRootTop = pageRootRef.current?.getBoundingClientRect().top ?? null;
+      transitionBegin(input);
+    },
+    [transitionBegin],
+  );
+  React.useImperativeHandle(
+    ref,
+    (): UseWorkspaceTransitionResult => (page ? { ...transition, begin: pageBegin } : transition),
+    [page, transition, pageBegin],
+  );
   const theme = useTilingTheme();
 
   const progress: number | null | undefined = props.progress;
@@ -721,7 +814,6 @@ export const WorkspaceTransitionStage = React.forwardRef<
   const treeHidden: boolean = transition.treeHidden === true;
 
   // Hiding the live tree can take focus from it (a hidden element is blurred). A swipe that is let go gives it back.
-  const incomingRef = React.useRef<HTMLDivElement | null>(null);
   const focusedRef = React.useRef<HTMLElement | null>(null);
   React.useLayoutEffect((): void => {
     if (treeHidden) {
@@ -739,6 +831,105 @@ export const WorkspaceTransitionStage = React.forwardRef<
       before.focus({ preventScroll: true });
     }
   }, [treeHidden, card]);
+
+  const cardElement: React.ReactElement | null =
+    card != null ? (
+      <WorkspaceCard
+        card={card}
+        showName={!chipName}
+        opacity={transition.cardOpacity ?? 1}
+        frame={treeHidden && between != null ? cueFrameStyle(between.frameOpacity) : null}
+        enteringEdge={transition.direction === "prev" ? "end" : "start"}
+        theme={theme}
+      />
+    ) : null;
+  const bandElement: React.ReactElement | null =
+    bandShown && card != null && between != null && transition.direction != null ? (
+      <BetweenBand
+        name={chipName ? card.name : null}
+        direction={transition.direction}
+        unitProgress={transition.unitProgress}
+        gapPx={between.gapPx}
+        chipOpacity={between.labelOpacity}
+      />
+    ) : null;
+  const endElement: React.ReactElement | null =
+    pulled != null && transition.phase === "idle" && cues != null && cues.ends !== "band" && pulled.offsetPx !== 0 ? (
+      <EndArea
+        pastEnd={pulled.pastEnd}
+        widthPx={Math.abs(pulled.offsetPx)}
+        label={cues.ends === "wall" ? (props.endLabels?.[pulled.pastEnd] ?? null) : null}
+      />
+    ) : null;
+  const overlayElement: React.ReactElement = showOverlay ? (
+    <div
+      ref={overlayRef}
+      aria-hidden="true"
+      {...{ [WORKSPACE_TRANSITION_LAYER_ATTR]: "" }}
+      style={{
+        ...LAYER_BASE_STYLE,
+        ...transition.outgoingStyle,
+        ...motionStyle,
+      }}
+    />
+  ) : (
+    <div ref={overlayRef} hidden data-hpt-workspace-transition-slot="" />
+  );
+
+  // A page: from `begin` or the first pull until the settle ends or the band's spring rests.
+  const inFlight: boolean = transition.phase !== "idle" || pulled != null || outgoingNode != null;
+  usePageFrame(page && inFlight, pageRootRef, incomingRef, pageFrameStateRef, outgoingNode);
+
+  if (page) {
+    const setRoot = (element: HTMLDivElement | null): void => {
+      pageRootRef.current = element;
+      assignRef(props.rootRef, element);
+    };
+    return (
+      <div
+        ref={setRoot}
+        className={props.className}
+        data-hpt-workspace-transition=""
+        data-hpt-workspace-transition-geometry="page"
+        style={{
+          ...PAGE_ROOT_STYLE,
+          ...(props.touchSwipe === true ? { touchAction: "pan-y pinch-zoom" } : null),
+          ...props.style,
+        }}
+      >
+        <div
+          ref={incomingRef}
+          data-hpt-workspace-transition-incoming=""
+          style={{
+            ...PAGE_LIVE_BASE_STYLE,
+            // The live page moves and scales with the incoming side; the outline is the frame's. At rest: no style.
+            ...(inFlight ? withoutOutline(transition.incomingStyle) : null),
+            ...pulledStyle,
+            ...motionStyle,
+            // Held, before the commit: the live page is still the outgoing workspace. The card stands in for it.
+            ...(treeHidden ? { visibility: "hidden" } : null),
+          }}
+        >
+          {props.children}
+        </div>
+        {inFlight ? (
+          <div aria-hidden="true" {...{ [WORKSPACE_TRANSITION_VIEWPORT_ATTR]: "" }} style={PAGE_VIEWPORT_LAYER_STYLE}>
+            <div {...{ [WORKSPACE_TRANSITION_FRAME_ATTR]: "" }} style={PAGE_FRAME_BASE_STYLE}>
+              <div
+                data-hpt-workspace-transition-slot-incoming=""
+                style={{ ...PAGE_INCOMING_SLOT_STYLE, ...transition.incomingStyle, ...motionStyle }}
+              >
+                {cardElement}
+              </div>
+              {bandElement}
+              {endElement}
+              {overlayElement}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -759,50 +950,156 @@ export const WorkspaceTransitionStage = React.forwardRef<
         }}
       >
         {props.children}
-        {card != null ? (
-          <WorkspaceCard
-            card={card}
-            showName={!chipName}
-            opacity={transition.cardOpacity ?? 1}
-            frame={treeHidden && between != null ? cueFrameStyle(between.frameOpacity) : null}
-            enteringEdge={transition.direction === "prev" ? "end" : "start"}
-            theme={theme}
-          />
-        ) : null}
+        {cardElement}
       </div>
-      {bandShown && card != null && between != null && transition.direction != null ? (
-        <BetweenBand
-          name={chipName ? card.name : null}
-          direction={transition.direction}
-          unitProgress={transition.unitProgress}
-          gapPx={between.gapPx}
-          chipOpacity={between.labelOpacity}
-        />
-      ) : null}
-      {pulled != null && transition.phase === "idle" && cues != null && cues.ends !== "band" && pulled.offsetPx !== 0 ? (
-        <EndArea
-          pastEnd={pulled.pastEnd}
-          widthPx={Math.abs(pulled.offsetPx)}
-          label={cues.ends === "wall" ? (props.endLabels?.[pulled.pastEnd] ?? null) : null}
-        />
-      ) : null}
-      {showOverlay ? (
-        <div
-          ref={overlayRef}
-          aria-hidden="true"
-          {...{ [WORKSPACE_TRANSITION_LAYER_ATTR]: "" }}
-          style={{
-            ...LAYER_BASE_STYLE,
-            ...transition.outgoingStyle,
-            ...motionStyle,
-          }}
-        />
-      ) : (
-        <div ref={overlayRef} hidden data-hpt-workspace-transition-slot="" />
-      )}
+      {bandElement}
+      {endElement}
+      {overlayElement}
     </div>
   );
 });
+
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T): void {
+  if (typeof ref === "function") {
+    ref(value);
+  } else if (ref != null) {
+    (ref as React.RefObject<T>).current = value;
+  }
+}
+
+/** The insets a pinned bar covers, read from the document's `scroll-padding` (the platform's word for it). */
+function readPageInset(viewportHeight: number): PageInset {
+  if (typeof document === "undefined") {
+    return { top: 0, bottom: 0 };
+  }
+  const scroller: Element = document.scrollingElement ?? document.documentElement;
+  const computed: CSSStyleDeclaration = getComputedStyle(scroller);
+  const warn = (value: string): void => {
+    if (isDevelopment()) {
+      // eslint-disable-next-line no-console -- a one-line note on a value the stage cannot read
+      console.warn(`[hypr-tiling] scroll-padding "${value}" can't be read as px; the page stage uses 0 for it.`);
+    }
+  };
+  return {
+    top: scrollPaddingPx(computed.getPropertyValue("scroll-padding-top"), viewportHeight, warn),
+    bottom: scrollPaddingPx(computed.getPropertyValue("scroll-padding-bottom"), viewportHeight, warn),
+  };
+}
+
+/** What a page stage keeps between drawn frames of one flight. */
+interface PageFrameState {
+  /** The root's on-screen top when the outgoing page was captured (`begin`). */
+  beginRootTop: number | null;
+  /** The insets, read once per flight. */
+  inset: PageInset | null;
+  /** The development warning was given (once per mount). */
+  warned: boolean;
+}
+
+function newPageFrameState(): PageFrameState {
+  return { beginRootTop: null, inset: null, warned: false };
+}
+
+/**
+ * Draw one frame of a page stage, measured where it is drawn: the viewport layer's rect (the screen the fixed layer
+ * lays out against), the root's rect and the insets place the frame; the live page scales about the frame's centre; the
+ * clone keeps what was on screen at `begin`, by a shift on the cloned node (its layer keeps the slide's transform).
+ */
+function drawPageFrame(
+  state: PageFrameState,
+  root: HTMLDivElement | null,
+  live: HTMLDivElement | null,
+  clone: HTMLElement | null,
+): void {
+  const layer: HTMLElement | null | undefined = root?.querySelector<HTMLElement>(
+    `:scope > [${WORKSPACE_TRANSITION_VIEWPORT_ATTR}]`,
+  );
+  const frameElement: HTMLElement | null | undefined = layer?.querySelector<HTMLElement>(
+    `:scope > [${WORKSPACE_TRANSITION_FRAME_ATTR}]`,
+  );
+  if (root == null || live == null || layer == null || frameElement == null) {
+    return;
+  }
+  const viewport: DOMRect = layer.getBoundingClientRect();
+  const rootRect: DOMRect = root.getBoundingClientRect();
+  if (!state.warned && (Math.abs(viewport.top) > 1 || Math.abs(viewport.left) > 1)) {
+    state.warned = true;
+    if (isDevelopment()) {
+      // eslint-disable-next-line no-console -- a one-time note on a page the stage can't follow exactly
+      console.warn(
+        "[hypr-tiling] An ancestor of the page stage makes a containing block for fixed elements (a transform, filter, contain or the like), so the swipe's cues can lag while the page scrolls.",
+      );
+    }
+  }
+  state.inset ??= readPageInset(viewport.height);
+  const frame: PageFrameRect | null = pageFrame(rootRect, viewport, state.inset);
+  if (frame == null) {
+    frameElement.style.display = "none";
+    return;
+  }
+  frameElement.style.display = "";
+  frameElement.style.top = `${frame.top}px`;
+  frameElement.style.left = `${frame.left}px`;
+  frameElement.style.width = `${frame.width}px`;
+  frameElement.style.height = `${frame.height}px`;
+  // The live page's own box, unaffected by its transform: the root's plus its layout offset.
+  const liveTop: number = rootRect.top + live.offsetTop - viewport.top;
+  const liveLeft: number = rootRect.left + live.offsetLeft - viewport.left;
+  live.style.transformOrigin = `${frame.left + frame.width / 2 - liveLeft}px ${frame.top + frame.height / 2 - liveTop}px`;
+  if (clone != null) {
+    const beginTop: number = (state.beginRootTop ?? rootRect.top) - viewport.top;
+    clone.style.position = "absolute";
+    clone.style.top = "0px";
+    clone.style.left = `${live.offsetLeft}px`;
+    clone.style.margin = "0px";
+    clone.style.width = `${live.offsetWidth}px`;
+    clone.style.transform = `translateY(${beginTop + live.offsetTop - frame.top}px)`;
+  }
+}
+
+/** The end of a flight: the live page keeps no origin; the next flight reads the insets again. */
+function clearPageFrame(state: PageFrameState, live: HTMLDivElement | null): void {
+  state.inset = null;
+  state.beginRootTop = null;
+  live?.style.removeProperty("transform-origin");
+}
+
+/** A page stage's frame on every drawn frame while `active`, and on a scroll or resize between them. */
+function usePageFrame(
+  active: boolean,
+  rootRef: React.RefObject<HTMLDivElement | null>,
+  liveRef: React.RefObject<HTMLDivElement | null>,
+  stateRef: React.RefObject<PageFrameState>,
+  outgoingNode: HTMLElement | null,
+): void {
+  const cloneRef = React.useRef<HTMLElement | null>(outgoingNode);
+  React.useLayoutEffect((): void => {
+    cloneRef.current = outgoingNode;
+  }, [outgoingNode]);
+  const measure = React.useCallback((): void => {
+    drawPageFrame(stateRef.current, rootRef.current, liveRef.current, cloneRef.current);
+  }, [stateRef, rootRef, liveRef]);
+
+  // On every drawn frame while in flight (no dependency list on purpose).
+  React.useLayoutEffect((): void => {
+    if (active) {
+      measure();
+    }
+  });
+
+  React.useEffect((): (() => void) | void => {
+    if (!active) {
+      clearPageFrame(stateRef.current, liveRef.current);
+      return;
+    }
+    window.addEventListener("scroll", measure, { passive: true, capture: true });
+    window.addEventListener("resize", measure, { passive: true });
+    return (): void => {
+      window.removeEventListener("scroll", measure, { capture: true });
+      window.removeEventListener("resize", measure);
+    };
+  }, [active, measure, stateRef, liveRef]);
+}
 
 
 /**
