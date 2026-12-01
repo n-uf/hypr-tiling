@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { TilingDragPreview, TilingHeldLook } from "@n-uf/hypr-tiling";
+import { heldLookForPreview, type TilingDragPreview, type TilingHeldLook } from "@n-uf/hypr-tiling";
 import { useIsHydrating } from "./home-first-paint";
 
 /** The held pane's looks while dragged, in the order the switch shows them, with what each does. */
@@ -46,15 +46,6 @@ function isHeldLook(value: string): value is TilingHeldLook {
   return HELD_LOOK_OPTIONS.some((option): boolean => option.id === value);
 }
 
-/**
- * Whether a look suits a drop preview. Snap to slot draws the landing itself,
- * with no outline for a faded pane to show through, so the fade (a see-through
- * pane over live content) is the indicator's alone.
- */
-export function heldLookFits(look: TilingHeldLook, preview: TilingDragPreview): boolean {
-  return preview !== "snap" || look !== "fade";
-}
-
 /** Read the persisted held look, falling back to the default when unset or invalid. */
 export function readStoredHeldLook(): TilingHeldLook {
   if (typeof window === "undefined") {
@@ -85,9 +76,10 @@ function writeStoredHeldLook(look: TilingHeldLook): void {
 /**
  * The home's held look and its setter (which persists the choice). The
  * prerendered home starts at the default; the stored choice applies right
- * after hydration. A look that doesn't suit the drop preview
- * ({@link heldLookFits}) falls back to the default, and that is stored: so
- * switching to snap with the fade picked leaves "auto".
+ * after hydration. The look returned is the one the library gives under the
+ * drop preview (`heldLookForPreview`: no fade under snap); the visitor's
+ * choice stays stored, so switching back to the indicator brings a picked
+ * fade back.
  */
 export function useHomeHeldLook(preview: TilingDragPreview): readonly [
   TilingHeldLook,
@@ -105,13 +97,7 @@ export function useHomeHeldLook(preview: TilingDragPreview): readonly [
     setLook(next);
     writeStoredHeldLook(next);
   }, []);
-  React.useEffect((): void => {
-    if (!heldLookFits(look, preview)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- a look the preview mode cannot show falls back to the default, and the fallback is stored
-      changeLook(DEFAULT_HOME_HELD_LOOK);
-    }
-  }, [look, preview, changeLook]);
-  return [heldLookFits(look, preview) ? look : DEFAULT_HOME_HELD_LOOK, changeLook];
+  return [heldLookForPreview(look, preview), changeLook];
 }
 
 /**
@@ -152,7 +138,7 @@ export function HeldLookSwitch({
         }}
         className={selectClassName}
       >
-        {HELD_LOOK_OPTIONS.filter((option): boolean => heldLookFits(option.id, preview)).map(
+        {HELD_LOOK_OPTIONS.filter((option): boolean => heldLookForPreview(option.id, preview) === option.id).map(
           (option): React.ReactElement => (
             <option key={option.id} value={option.id}>
               {option.label}

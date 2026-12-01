@@ -2,7 +2,8 @@ import { describe, expect, it } from "@jest/globals";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TilingDragPreview, TilingHeldLook } from "@n-uf/hypr-tiling";
-import { DEFAULT_HOME_HELD_LOOK, HELD_LOOK_OPTIONS, HeldLookSwitch, heldLookFits } from "./held-look-switch";
+import { heldLookForPreview } from "@n-uf/hypr-tiling";
+import { DEFAULT_HOME_HELD_LOOK, HELD_LOOK_OPTIONS, HeldLookSwitch } from "./held-look-switch";
 
 const PREVIEWS: ReadonlyArray<TilingDragPreview> = ["indicator", "snap"];
 
@@ -26,13 +27,15 @@ describe("home held look — the looks and which suit a drop preview", (): void 
     expect(HELD_LOOK_OPTIONS.find((option) => option.id === "none")?.label).toBe("Full size");
   });
 
-  it("every look suits the indicator; in snap to slot the fade does not (it falls back to the default, auto)", (): void => {
-    for (const option of HELD_LOOK_OPTIONS) {
-      expect(heldLookFits(option.id, "indicator")).toBe(true);
-      expect(heldLookFits(option.id, "snap")).toBe(option.id !== "fade");
-    }
+  it("the home's default look applies under both previews (the library drops only the fade under snap)", (): void => {
     expect(DEFAULT_HOME_HELD_LOOK).toBe("auto");
-    expect(heldLookFits(DEFAULT_HOME_HELD_LOOK, "snap")).toBe(true);
+    for (const preview of PREVIEWS) {
+      expect(heldLookForPreview(DEFAULT_HOME_HELD_LOOK, preview)).toBe(DEFAULT_HOME_HELD_LOOK);
+    }
+  });
+
+  it("with the fade picked, the switch under snap shows the look the library gives (auto)", (): void => {
+    expect(markup(heldLookForPreview("fade", "snap"), "snap")).toContain('value="auto"');
   });
 
   it("the switch's menu lists only the looks that suit the preview", (): void => {
