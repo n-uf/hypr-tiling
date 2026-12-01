@@ -101,8 +101,9 @@ function swipeTickStyle(
   }
   const widthPercent: number = 100 / tabs.length;
   // The swipe's position: continuous through the commit (the active index
-  // changes mid-settle; the position never jumps a whole workspace).
-  const shift: number = swipe.position ?? activeIndex + swipe.progress;
+  // changes mid-settle; the position never jumps a whole workspace). It is set
+  // whenever a swipe is not idle; at rest the active index is the position.
+  const shift: number = swipe.position ?? activeIndex;
   return {
     width: `${widthPercent}%`,
     transform: `translateX(${shift * 100}%)`,
