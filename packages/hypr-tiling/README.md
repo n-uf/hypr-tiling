@@ -444,11 +444,43 @@ stays dimmed in its slot), so the option changes nothing there.
 ### Stable pane identity (`paneIdentity`)
 
 By default a pane's React instance survives every layout edit — drag → drop →
-settle, swaps, group folds — without remounting: panes render once in a hidden
+settle, swaps, group folds (the pane folded in and the one it joins, which
+becomes a hidden tab) — without remounting: panes render once in a hidden
 tile-keyed pool and their DOM node is relocated into whichever slot shows their
 tile. The pane's React instance (hooks, state, refs, subscriptions) and its DOM
 nodes (an input's value) are the same objects after the move. A drag lifts the
 real pane: the same instance is held under the pointer and dropped.
+
+**A pane that isn't shown stays mounted.** Behind a maximized pane, behind
+another tab of its group, or on a folded side, a pane keeps its place in the
+layout, hidden by `display: none`, and nothing moves: its state, its scroll
+offsets and an iframe in it are as you left them when it shows again.
+`renderTile` gets `isHidden: true` meanwhile. A hidden pane keeps running (its
+effects, timers and media go on: a playing video stays audible), so pause what
+shouldn't run unseen:
+
+```tsx
+function VideoPane({ isHidden }: TilingRenderTileProps) {
+  const ref = useRef<HTMLVideoElement>(null);
+  // A hidden pane's effects keep running: this effect is the only pause.
+  useEffect(() => {
+    if (isHidden) ref.current?.pause();
+  }, [isHidden]);
+  return <video ref={ref} src="…" />;
+}
+```
+
+A pane never shown (a tab not yet opened) is not mounted, and a pane unmounts
+when its tile leaves the layout. There is no limit in between: the bound is the
+layout. A group whose 20 tabs have all been opened holds 20 mounted panes. To
+free a heavy one while it's hidden, draw something light instead
+(`isHidden ? null : <Heavy />`; that subtree's state is then lost, as before),
+or remove the tile. Keyboard focus never stays in a pane as it is hidden: it
+moves to the pane shown in its place (the maximized pane, the tab now shown).
+A hidden pane has no layout box: a `ResizeObserver` reports 0 × 0 until it shows
+again, and an `IntersectionObserver` reports it as not intersecting. It is
+rendered again only when what it shows changes (its width is current again
+when it shows).
 
 What a move keeps and what it doesn't (measured in Chromium):
 
@@ -467,7 +499,10 @@ What a move keeps and what it doesn't (measured in Chromium):
   its `scroll` events); a scroller hidden by a `display: none` of its own
   when the pane moves.
 - **Iframes: reloaded.** The browser restarts an iframe that moves, so its page
-  starts over; the renderer can't prevent it.
+  starts over; the renderer can't prevent it. Hiding a pane is not a move: an
+  iframe in a pane hidden by a maximize or a tab switch keeps its page. The pane
+  being maximized does move (into the maximized view and back), so an iframe in
+  it reloads on maximize and on restore.
 - **Keyboard focus inside the pane: lost.** It goes to the document body when
   the pane is lifted (or moved), and stays there after the drop.
 
@@ -674,7 +709,12 @@ function Dashboard() {
     Cost: every retained pane's DOM and React
     subtree stays alive (memory, hidden-subtree effects). A pane is
     retained only after its first paint; an empty active workspace still
-    unmounts everything; no-op under `paneIdentity: "slot"`.
+    unmounts everything; no-op under `paneIdentity: "slot"`. A pane leaves
+    the layout when its tile has no leaf in the active workspace's tree and
+    isn't retained: under `"unmount"` a pane hidden by a maximize in one
+    workspace unmounts on a switch to a workspace that doesn't seat it; under
+    `"keep-mounted"` it is retained. A tile seated in both keeps one instance
+    through the switch.
   - `renderTile` receives `workspaceId` (the workspace the pane is painted
     in) and `seatCount` (how many workspaces seat the tile) — single-layout
     mode reports `TILING_MAIN_WORKSPACE_ID` / `1`.
@@ -1485,7 +1525,9 @@ interaction={{
   In set mode a `kind: "workspace-tab"` hover is an engine-owned drop target.
 - **Stable pane identity** — host pane content survives drag → drop → settle
   and every other tree edit without remounting, scroll offsets included; an
-  iframe in a pane reloads (`paneIdentity`).
+  iframe in a pane reloads when the pane moves. A pane hidden by a maximize, a
+  tab or a fold stays mounted in its place (`isHidden`), with nothing reloaded
+  (`paneIdentity`).
 - **Persisted layout adapter** — `createPersistedTilingLayout` saves the tree
   (localStorage by default) and heals it through `assertLayoutIntegrity` /
   `repairLayout`.
