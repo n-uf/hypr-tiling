@@ -138,6 +138,7 @@ import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
+import { PaneScrollKeeper } from "./pane-scroll-keeper";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
@@ -1325,10 +1326,12 @@ function HeldSlotReservation({
 // every pane is rendered exactly once, keyed by TILE id, inside a hidden pool
 // that sits OUTSIDE the tree; each leaf slot in the tree renders an empty
 // registered target; and a layout effect physically moves the pane's DOM node
-// (`appendChild`) into whichever slot currently shows its tile. React never
+// (`insertBefore`) into whichever slot currently shows its tile. React never
 // re-parents anything — the fiber stays under the pool, so hooks / state / refs
-// / subscriptions / scroll positions are the same objects through drag → drop →
-// settle. React only ever sees its own pool children being APPENDED (new tiles
+// / subscriptions are the same objects through drag → drop → settle. The
+// browser resets the scroll offset of a node that is removed and inserted
+// again; `PaneScrollKeeper` (after the pool) writes back the offsets each move
+// reset. React only ever sees its own pool children being APPENDED (new tiles
 // go to the end of the pool order) or REMOVED (the host returns its node to the
 // pool in its layout cleanup, before React's `removeChild`), so the reconciler's
 // DOM ops never target a node that has been moved away.
@@ -1388,6 +1391,7 @@ function StablePaneHost({
   leafId,
   slotRegistry,
   poolRef,
+  relocated,
   onPlaced,
   children,
 }: {
@@ -1395,6 +1399,8 @@ function StablePaneHost({
   leafId: string;
   slotRegistry: React.RefObject<StablePaneSlotRegistry>;
   poolRef: React.RefObject<HTMLDivElement | null>;
+  /** Wrappers moved in this commit, read by `PaneScrollKeeper` after the pool. */
+  relocated: Set<Element>;
   /** The commit in which the pane's children first mounted in a real slot. */
   onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
   children: React.ReactNode;
@@ -1427,6 +1433,7 @@ function StablePaneHost({
     const target: HTMLElement | null = slot ?? pool;
     if (target != null && wrapper.parentNode !== target) {
       target.insertBefore(wrapper, target.firstChild);
+      relocated.add(wrapper);
     }
     if (!placed && slot != null) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- set once, when the slot first exists after a commit
@@ -1469,6 +1476,7 @@ function StablePanePool({
   order,
   poolRef,
   slotRegistry,
+  relocated,
   renderTile,
   onPlaced,
 }: {
@@ -1476,6 +1484,7 @@ function StablePanePool({
   order: ReadonlyArray<string>;
   poolRef: React.RefObject<HTMLDivElement | null>;
   slotRegistry: React.RefObject<StablePaneSlotRegistry>;
+  relocated: Set<Element>;
   renderTile: ((args: TilingRenderTileProps) => React.ReactNode) | undefined;
   onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
 }): React.ReactElement {
@@ -1498,6 +1507,7 @@ function StablePanePool({
             leafId={entry.tileArgs.leafId}
             slotRegistry={slotRegistry}
             poolRef={poolRef}
+            relocated={relocated}
             onPlaced={onPlaced}
           >
             {renderTile == null ? (
@@ -3882,6 +3892,8 @@ const TilingRendererComponent = React.forwardRef<
     new Map<string, HTMLElement>(),
   );
   const stablePanePoolRef = React.useRef<HTMLDivElement | null>(null);
+  // Pane wrappers the pool moved in the current commit (see `PaneScrollKeeper`).
+  const stablePaneRelocatedRef = React.useRef<Set<Element>>(new Set<Element>());
   const stablePaneEntriesRef = React.useRef<Map<string, StablePaneEntry>>(
     new Map<string, StablePaneEntry>(),
   );
@@ -10619,8 +10631,25 @@ const TilingRendererComponent = React.forwardRef<
             order={stablePanePoolOrder}
             poolRef={stablePanePoolRef}
             slotRegistry={stablePaneSlotRegistryRef}
+            relocated={stablePaneRelocatedRef.current}
             renderTile={renderTile}
             onPlaced={onStablePanePlaced}
+          />
+        ) : null}
+        {paneIdentityMode === "stable" ? (
+          // After the pool: its relocation effects (and the panes' own layout
+          // effects) have run when this writes back the scroll offsets a move
+          // reset; it reads them before the commit's first DOM op.
+          <PaneScrollKeeper
+            rootRef={rootRef}
+            relocated={stablePaneRelocatedRef.current}
+            moveKey={[
+              displayLayout,
+              displayFoldPlan,
+              activeMaximizedLeafId,
+              liftedSourceLeaf?.id ?? null,
+              dragSubjectGroup?.id ?? null,
+            ]}
           />
         ) : null}
       </div>
