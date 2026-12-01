@@ -586,6 +586,21 @@ export type TilingWorkspaceSwitchVia =
   | "spring-load"
   | "reveal";
 
+/**
+ * Why the renderer calls `onFocusedLeafChange` or `onMaximizedLeafChange`.
+ * Each call names the value the renderer would now draw; this says what
+ * brought it about, so a host can tell a user's action from the renderer's
+ * own request.
+ *
+ * - `"input"`: a press, a key or a command (the user's action, or a
+ *   `dispatch`).
+ * - `"stale"`: the held value can no longer be drawn (its pane left the
+ *   layout); the value is the replacement.
+ * - `"switch"`: a workspace switch (set mode); the value is what the
+ *   workspace switched to comes back with.
+ */
+export type TilingControlledChangeReason = "input" | "stale" | "switch";
+
 /** Semantic event beside `onWorkspacesChange` when `activeId` changes. */
 export interface TilingWorkspaceSwitchEvent {
   /** Workspace id that was active before the switch. */
@@ -3092,10 +3107,13 @@ export interface TilingRendererCommonProps {
    */
   focusedLeafId?: string | null;
   /**
-   * Notified whenever the focused leaf changes, and once when a controlled
-   * `focusedLeafId` is stale (see there).
+   * Called when the renderer would now draw another focused pane. Uncontrolled,
+   * the focus has changed; controlled, nothing changes until you apply it. The
+   * second argument says why ({@link TilingControlledChangeReason}): `"input"`
+   * (a press, a key or a command), `"stale"` (the held id can no longer be
+   * drawn; see `focusedLeafId`) or `"switch"` (a workspace switch in set mode).
    */
-  onFocusedLeafChange?: (leafId: string) => void;
+  onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
   /**
    * When provided, the top-bar tab strip surfaces an accent palette picker
    * (the enumerable `TILING_TILE_ACCENTS` swatches) that recolors the
@@ -3120,10 +3138,17 @@ export interface TilingRendererCommonProps {
    */
   maximizedLeafId?: string | null;
   /**
-   * Notified whenever the maximized pane changes (`null` on restore), and with
-   * `null` once when the maximized id is stale (see `maximizedLeafId`).
+   * Called when the renderer would now draw another maximized pane (`null`:
+   * none). Uncontrolled, the maximize has changed; controlled, nothing changes
+   * until you apply it. The second argument says why
+   * ({@link TilingControlledChangeReason}): `"input"` (a press, a key or a
+   * command), `"stale"` (the held id names no leaf of the tree; see
+   * `maximizedLeafId`) or `"switch"` (a workspace switch in set mode).
    */
-  onMaximizedLeafChange?: (leafId: string | null) => void;
+  onMaximizedLeafChange?: (
+    leafId: string | null,
+    reason: TilingControlledChangeReason,
+  ) => void;
   /**
    * Notified whenever a pane's COLLAPSE state changes —
    * fired on every `toggle-collapse` / `set-collapsed` that actually flips a
