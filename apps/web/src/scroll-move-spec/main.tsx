@@ -15,7 +15,8 @@ import "../index.css";
  * (`main` and `ops`, panes of inactive workspaces kept mounted) whose panes scroll. Each pane has a scrolling body
  * (`[data-scroller="body"]`), a nested block that scrolls both ways (`[data-scroller="nested"]`) and an input. Pane
  * `c`'s body is `scroll-behavior: smooth`. Pane `b` follows its bottom: on every `__scrollLab.follow()` it scrolls its
- * body to the end in a layout effect, in the same commit as the layout change passed with it.
+ * body to the end in a layout effect, in the same commit as the layout change passed with it. Each pane also holds a
+ * small iframe: `window.__frameLoads` counts its `load` events and `window.__paneMounts` its mounts.
  */
 
 const LINES: ReadonlyArray<string> = Array.from(
@@ -51,12 +52,22 @@ interface ScrollLab {
   activate(workspaceId: string): void;
   /** Pane `b` scrolls itself to its end in a layout effect, in the commit that applies `next` (if given). */
   follow(next?: TilingLayoutNode): void;
+  /** Maximize a leaf (controlled), or restore with `null`. */
+  maximize(leafId: string | null): void;
 }
 
 declare global {
   interface Window {
     __scrollLab?: ScrollLab;
+    /** Per tile: how many times its pane mounted, and how many `load` events its iframe fired. */
+    __paneMounts?: Record<string, number>;
+    __frameLoads?: Record<string, number>;
   }
+}
+
+function count(record: "__paneMounts" | "__frameLoads", id: string): void {
+  const counts: Record<string, number> = (window[record] ??= {});
+  counts[id] = (counts[id] ?? 0) + 1;
 }
 
 const FollowContext = React.createContext<number>(0);
@@ -69,10 +80,15 @@ function Pane(args: TilingRenderTileProps): React.ReactElement {
     const body: HTMLDivElement | null = bodyRef.current;
     if (id === "b" && follow > 0 && body != null) body.scrollTop = body.scrollHeight;
   }, [id, follow]);
+  React.useEffect((): void => {
+    count("__paneMounts", id);
+  }, [id]);
   return (
     <article
       data-leaf-id={args.leafId}
       data-pane={id}
+      // A pane root takes focus (as `TilingPaneRoot` does), so the renderer can hand it focus.
+      tabIndex={-1}
       onFocus={args.onFocus}
       style={{
         boxSizing: "border-box",
@@ -102,6 +118,13 @@ function Pane(args: TilingRenderTileProps): React.ReactElement {
         style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 12px", scrollBehavior: id === "c" ? "smooth" : "auto" }}
       >
         <input data-input={id} defaultValue={`typed in ${id}`} style={{ margin: "6px 0" }} />
+        <iframe
+          data-frame={id}
+          title={`frame ${id}`}
+          srcDoc={`<p style="margin:0;font:12px sans-serif;color:#94a3b8">frame ${id}</p>`}
+          onLoad={(): void => count("__frameLoads", id)}
+          style={{ display: "block", height: 28, width: "100%", border: 0 }}
+        />
         <pre data-scroller="nested" style={{ height: 90, overflow: "auto", margin: "6px 0", background: "#0c0f14" }}>
           {LINES.slice(0, 30).map((line: string): string => `${line} ${WIDE}`).join("\n")}
         </pre>
@@ -131,6 +154,7 @@ function ScrollScene(): React.ReactElement {
     activeId: "main",
   });
   const [follow, setFollow] = React.useState<number>(0);
+  const [maximizedLeafId, setMaximizedLeafId] = React.useState<string | null>(null);
   const setRef = React.useRef<TilingWorkspaceSet>(set);
   setRef.current = set;
 
@@ -144,6 +168,7 @@ function ScrollScene(): React.ReactElement {
         setFollow((count: number): number => count + 1);
         if (next != null) setSet((current) => setLayoutOf(current, next));
       },
+      maximize: (leafId: string | null): void => setMaximizedLeafId(leafId),
     };
   }, []);
 
@@ -157,6 +182,8 @@ function ScrollScene(): React.ReactElement {
           tiles={TILES}
           config={DEFAULT_TILING_LAYOUT_CONFIG}
           dragPreview="indicator"
+          maximizedLeafId={maximizedLeafId}
+          onMaximizedLeafChange={setMaximizedLeafId}
           renderTile={(args: TilingRenderTileProps): React.ReactNode => <Pane {...args} />}
         />
       </FollowContext.Provider>

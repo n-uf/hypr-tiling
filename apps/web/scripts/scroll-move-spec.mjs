@@ -18,7 +18,9 @@
 // - a `scroll-behavior: smooth` body is back at its offset in the first frame after the drop (no animation from 0);
 // - a commit that changes the layout but moves no pane writes nothing, and a pane that scrolls itself in a layout
 //   effect in that commit keeps its own offset;
-// - where keyboard focus inside a pane is while it is held and after the drop (reported, not judged).
+// - where keyboard focus inside a pane is while it is held and after the drop (reported, not judged);
+// - a pane hidden in its place, by a maximize and by a group's tab switch: the same node, its typed text, one mount,
+//   its iframe not reloaded, its offsets kept, focus moved to the pane shown in its place, every rect back on restore.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -277,6 +279,122 @@ async function noMoveCase(browser) {
   await page.close();
 }
 
+// A pane hidden in its place (another pane maximized, or another tab of its group shown) keeps its node, state,
+// offsets and iframe: no move, so no reload. Marks the pane's node, scrolls it, types into it, focuses the input.
+async function prepareHidden(page, tileId) {
+  await scrollPane(page, tileId);
+  await page.evaluate((id) => {
+    const pane = document.querySelector(`[data-pane="${id}"]`);
+    pane.__specMark = "same node";
+    const input = pane.querySelector("[data-input]");
+    input.value = `kept in ${id}`;
+    input.focus({ preventScroll: true });
+  }, tileId);
+}
+
+function readHidden(page, tileId) {
+  return page.evaluate((id) => {
+    const pane = document.querySelector(`[data-pane="${id}"]`);
+    if (pane == null) return null;
+    const active = document.activeElement;
+    return {
+      mark: pane.__specMark ?? null,
+      displayed: pane.getClientRects().length > 0,
+      input: pane.querySelector("[data-input]").value,
+      mounts: window.__paneMounts?.[id] ?? 0,
+      loads: window.__frameLoads?.[id] ?? 0,
+      focusIn:
+        active == null || active === document.body
+          ? "body"
+          : (active.closest("[data-pane]")?.getAttribute("data-pane") ?? active.tagName.toLowerCase()),
+    };
+  }, tileId);
+}
+
+const paneRects = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll("[data-pane]")]
+        .filter((pane) => pane.getClientRects().length > 0)
+        .map((pane) => {
+          const r = pane.getBoundingClientRect();
+          return [pane.getAttribute("data-pane"), [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2).join(",")];
+        }),
+    ),
+  );
+
+async function maximizeCase(browser) {
+  const page = await freshPage(browser);
+  const restBefore = await paneRects(page);
+  await prepareHidden(page, "b");
+  const before = await readHidden(page, "b");
+  await page.evaluate(() => window.__scrollLab.maximize("leaf-a"));
+  await page.evaluate(frames, 3);
+  const hidden = await readHidden(page, "b");
+  await page.evaluate(() => window.__scrollLab.maximize(null));
+  await page.evaluate(frames, 3);
+  const shown = await readHidden(page, "b");
+  const offsets = await readPane(page, "b");
+  // At rest: the panes shown again settle in (the leaf motion), as on any restore.
+  await page.waitForTimeout(1000);
+  const restAfter = await paneRects(page);
+  check("maximize: the other pane stays mounted, not displayed", hidden?.mark === "same node" && hidden.displayed === false);
+  check("maximize: focus left the hidden pane for the maximized one", hidden?.focusIn === "a", `in ${hidden?.focusIn}`);
+  check("maximize: its iframe did not reload while hidden", hidden?.loads === before.loads, `${before.loads} -> ${hidden?.loads}`);
+  check(
+    "restore: the same node, its typed text, one mount, no iframe reload",
+    shown?.mark === "same node" && shown.input === "kept in b" && shown.mounts === 1 && shown.loads === before.loads,
+    JSON.stringify(shown),
+  );
+  check("restore: offsets kept", same(offsets), show(offsets));
+  check(
+    "restore: every pane back at its rect",
+    JSON.stringify(restAfter) === JSON.stringify(restBefore),
+    `before ${JSON.stringify(restBefore)}, after ${JSON.stringify(restAfter)}`,
+  );
+  await page.close();
+}
+
+async function tabCase(browser) {
+  const page = await freshPage(browser);
+  const grouped = (active) => ({
+    kind: "split",
+    id: "main-root",
+    axis: "horizontal",
+    ratio: 0.5,
+    first: { kind: "leaf", id: "leaf-a", tileId: "a" },
+    second: {
+      kind: "group",
+      id: "g",
+      members: [
+        { kind: "leaf", id: "leaf-b", tileId: "b" },
+        { kind: "leaf", id: "leaf-c", tileId: "c" },
+      ],
+      activeMemberId: active,
+    },
+  });
+  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), grouped("leaf-b"));
+  await page.evaluate(frames, 3);
+  await prepareHidden(page, "b");
+  const before = await readHidden(page, "b");
+  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), grouped("leaf-c"));
+  await page.evaluate(frames, 3);
+  const hidden = await readHidden(page, "b");
+  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), grouped("leaf-b"));
+  await page.evaluate(frames, 3);
+  const shown = await readHidden(page, "b");
+  const offsets = await readPane(page, "b");
+  check("tab switch: the inactive tab stays mounted, not displayed", hidden?.mark === "same node" && hidden.displayed === false);
+  check("tab switch: focus went to the tab shown in its place", hidden?.focusIn === "c", `in ${hidden?.focusIn}`);
+  check(
+    "tab back: the same node, its typed text, one mount, no iframe reload",
+    shown?.mark === "same node" && shown.input === "kept in b" && shown.mounts === 1 && shown.loads === before.loads,
+    JSON.stringify(shown),
+  );
+  check("tab back: offsets kept", same(offsets), show(offsets));
+  await page.close();
+}
+
 const executablePath = findChromium();
 if (executablePath == null) {
   console.error("no Chromium found in ~/Library/Caches/ms-playwright (set MOTION_SPEC_CHROMIUM)");
@@ -291,6 +409,8 @@ try {
   await masterCase(browser);
   await roundTripCase(browser);
   await noMoveCase(browser);
+  await maximizeCase(browser);
+  await tabCase(browser);
 } finally {
   await browser.close();
 }
