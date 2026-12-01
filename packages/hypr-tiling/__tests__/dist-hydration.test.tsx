@@ -55,7 +55,7 @@ function serverHtml(): string {
 }
 
 describe("the built package warns about a pane root it can't find", (): void => {
-  async function mountWrongRoot(): Promise<string[]> {
+  async function mountWrongRoot(expectWarning: boolean): Promise<string[]> {
     const warn = jest.spyOn(console, "warn").mockImplementation((): void => {});
     const saved: boolean | undefined = actFlag.IS_REACT_ACT_ENVIRONMENT;
     actFlag.IS_REACT_ACT_ENVIRONMENT = false;
@@ -94,16 +94,18 @@ describe("the built package warns about a pane root it can't find", (): void => 
         new Promise<void>((done: () => void): void => {
           setTimeout(done, ms);
         });
-      // Wait on the condition, not a fixed time (a CI runner can be slow): the wrong pane placed in its slot,
-      // then a warning or 3 s; then a little longer, so a second warning would be seen too.
+      // Wait on the condition, not a fixed time (a CI runner can be slow): the wrong pane placed in its slot, then
+      // (where a warning is expected) the warning, 3 s at most; then a margin, so a second warning, or in production
+      // one that should not come, would be seen.
       const deadline: number = Date.now() + 3000;
       while (container.querySelector("[data-hpt-pane-slot] section") == null && Date.now() < deadline) {
         await pause(20);
       }
-      while (rootWarnings().length === 0 && Date.now() < deadline) {
+      expect(container.querySelector("[data-hpt-pane-slot] section")).not.toBeNull();
+      while (expectWarning && rootWarnings().length === 0 && Date.now() < deadline) {
         await pause(20);
       }
-      await pause(200);
+      await pause(expectWarning ? 200 : 500);
       return rootWarnings();
     } finally {
       warn.mockRestore();
@@ -112,21 +114,21 @@ describe("the built package warns about a pane root it can't find", (): void => 
   }
 
   it("in development: one warning, naming the pane and TilingPaneRoot", async (): Promise<void> => {
-    const warnings: string[] = await mountWrongRoot();
+    const warnings: string[] = await mountWrongRoot(true);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('pane "a"');
     expect(warnings[0]).toContain("TilingPaneRoot");
-  });
+  }, 15000);
 
   it("in production: none", async (): Promise<void> => {
     const env: string | undefined = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     try {
-      expect(await mountWrongRoot()).toEqual([]);
+      expect(await mountWrongRoot(false)).toEqual([]);
     } finally {
       process.env.NODE_ENV = env;
     }
-  });
+  }, 15000);
 });
 
 describe("the built package hydrates a real server render", (): void => {
