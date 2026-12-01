@@ -1,0 +1,491 @@
+/**
+ * @jest-environment jsdom
+ *
+ * A pane the layout holds but the frame does not show (another pane is maximized, it is a group's inactive tab) stays
+ * mounted in stable mode, in its own place, hidden by display. It comes back as the same instance (hooks, state, DOM
+ * node, scroll offsets), and hiding it moves nothing. A pane never shown is not mounted to be hidden, and a tile that
+ * leaves the layout unmounts.
+ *
+ * Per tile the probe records mounts and unmounts (`useEffect([])`), a `useRef` instance token and a `useState` value
+ * the test sets once the pane is first shown. The property runs seeded sequences (mulberry32) of maximize, restore, tab
+ * switch, swap, insert, fold into a group, eject, ungroup, group move and tile removal, and checks every committed frame.
+ */
+import { afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import * as React from "react";
+import { act, cleanup, render, type RenderResult } from "@testing-library/react";
+import { TilingRenderer } from "../react/tiling-renderer";
+import {
+  insertGroupAdjacent,
+  insertLeafAdjacent,
+  mergeDraggedLeafIntoTarget,
+  removeLeafTile,
+  removeMemberFromGroup,
+  swapLeafTiles,
+  ungroupNode,
+} from "../engine/state";
+import type {
+  TilingGroupNode,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingMovePlacement,
+  TilingRenderTileProps,
+  TilingSplitNode,
+  TilingTile,
+} from "../engine/types";
+import { installScrollBoxModel, type ScrollBoxModel } from "./helpers/scroll-box-model";
+
+beforeAll((): void => {
+  const globalScope = globalThis as unknown as { ResizeObserver?: unknown };
+  if (typeof globalScope.ResizeObserver === "undefined") {
+    class StubResizeObserver {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    globalScope.ResizeObserver = StubResizeObserver;
+  }
+});
+
+afterEach((): void => {
+  cleanup();
+});
+
+// ── Fixtures ────────────────────────────────────────────────────────────────
+
+const TILE_IDS: ReadonlyArray<string> = ["a", "b", "c", "d", "e", "f"];
+const TILES: ReadonlyArray<TilingTile> = TILE_IDS.map(
+  (id: string): TilingTile => ({ id, title: id, accent: "amber" }),
+);
+
+function leaf(tileId: string): TilingLeafNode {
+  return { kind: "leaf", id: `leaf-${tileId}`, tileId };
+}
+
+function split(
+  id: string,
+  axis: "horizontal" | "vertical",
+  first: TilingLayoutNode,
+  second: TilingLayoutNode,
+  ratio: number = 0.5,
+): TilingSplitNode {
+  return { kind: "split", id, axis, ratio, first, second };
+}
+
+function group(id: string, tileIds: ReadonlyArray<string>, activeTileId: string): TilingGroupNode {
+  return { kind: "group", id, members: tileIds.map(leaf), activeMemberId: `leaf-${activeTileId}` };
+}
+
+/** (a / f) | (b / [c d e]) */
+function baseLayout(): TilingLayoutNode {
+  return split(
+    "root",
+    "horizontal",
+    split("left", "vertical", leaf("a"), leaf("f")),
+    split("right", "vertical", leaf("b"), group("g", ["c", "d", "e"], "c")),
+  );
+}
+
+function leavesOf(node: TilingLayoutNode): TilingLeafNode[] {
+  if (node.kind === "leaf") return [node];
+  if (node.kind === "group") return [...node.members];
+  return [...leavesOf(node.first), ...leavesOf(node.second)];
+}
+
+function groupsOf(node: TilingLayoutNode): TilingGroupNode[] {
+  if (node.kind === "leaf") return [];
+  if (node.kind === "group") return [node];
+  return [...groupsOf(node.first), ...groupsOf(node.second)];
+}
+
+function withActiveMember(node: TilingLayoutNode, groupId: string, memberId: string): TilingLayoutNode {
+  if (node.kind === "leaf") return node;
+  if (node.kind === "group") return node.id === groupId ? { ...node, activeMemberId: memberId } : node;
+  return { ...node, first: withActiveMember(node.first, groupId, memberId), second: withActiveMember(node.second, groupId, memberId) };
+}
+
+function mulberry32(seed: number): () => number {
+  let state: number = seed >>> 0;
+  return (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t: number = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ── Probe ───────────────────────────────────────────────────────────────────
+
+interface Probe {
+  mounts: number;
+  unmounts: number;
+  token: object | null;
+  counter: number;
+  setCounter: ((next: number) => void) | null;
+}
+
+function createProbes(ids: ReadonlyArray<string> = TILE_IDS): Map<string, Probe> {
+  return new Map<string, Probe>(
+    ids.map((id: string): [string, Probe] => [id, { mounts: 0, unmounts: 0, token: null, counter: 0, setCounter: null }]),
+  );
+}
+
+function ObservedPane({ args, probes }: { args: TilingRenderTileProps; probes: Map<string, Probe> }): React.ReactElement {
+  const tokenRef = React.useRef<object>({});
+  const [counter, setCounter] = React.useState<number>(0);
+  const probe: Probe | undefined = probes.get(args.tile.id);
+  // eslint-disable-next-line react-hooks/immutability -- test instrumentation: the probe counts mounts on a shared object
+  React.useEffect((): (() => void) => {
+    if (probe != null) probe.mounts += 1;
+    return (): void => {
+      if (probe != null) probe.unmounts += 1;
+    };
+  }, [probe]);
+  if (probe != null) {
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation
+    probe.token = tokenRef.current;
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation
+    probe.counter = counter;
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation
+    probe.setCounter = setCounter;
+  }
+  return (
+    <article data-leaf-id={args.leafId} data-tile-id={args.tile.id} data-surface="pane" tabIndex={0}>
+      <div data-body="" style={{ overflow: "auto" }}>
+        <div data-counter={counter}>{String(counter)}</div>
+      </div>
+    </article>
+  );
+}
+
+function view(
+  layout: TilingLayoutNode,
+  maximizedLeafId: string | null,
+  probes: Map<string, Probe>,
+  tiles: ReadonlyArray<TilingTile> = TILES,
+): React.ReactElement {
+  return (
+    <TilingRenderer
+      layout={layout}
+      tiles={tiles}
+      config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+      onLayoutChange={(): void => {}}
+      paneIdentity="stable"
+      maximizedLeafId={maximizedLeafId}
+      onMaximizedLeafChange={(): void => {}}
+      renderTile={(args: TilingRenderTileProps): React.ReactNode => (
+        <ObservedPane key={args.tile.id} args={args} probes={probes} />
+      )}
+    />
+  );
+}
+
+function article(container: HTMLElement, tileId: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`article[data-tile-id="${tileId}"]`);
+}
+
+/** Shown: no ancestor (inline styles, as the renderer writes them) is `display: none`. */
+function isDisplayed(element: Element): boolean {
+  for (let at: Element | null = element; at != null; at = at.parentElement) {
+    if (at instanceof HTMLElement && at.style.display === "none") return false;
+  }
+  return true;
+}
+
+function wrapperOf(container: HTMLElement, tileId: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`[data-hpt-pane="${tileId}"]`);
+}
+
+// ── Cases ───────────────────────────────────────────────────────────────────
+
+describe("a pane the layout holds keeps its place, hidden", (): void => {
+  it("maximize hides every other pane in its own place; restore shows the same node and state", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+    const result: RenderResult = render(view(layout, null, probes));
+    const nodeB: HTMLElement | null = article(result.container, "b");
+    const parentB: Node | null = wrapperOf(result.container, "b")?.parentNode ?? null;
+    act((): void => probes.get("b")?.setCounter?.(7));
+
+    result.rerender(view(layout, "leaf-a", probes));
+    expect(article(result.container, "b")).toBe(nodeB);
+    expect(wrapperOf(result.container, "b")?.parentNode).toBe(parentB);
+    expect(isDisplayed(nodeB!)).toBe(false);
+    expect(isDisplayed(article(result.container, "a")!)).toBe(true);
+
+    result.rerender(view(layout, null, probes));
+    expect(article(result.container, "b")).toBe(nodeB);
+    expect(isDisplayed(nodeB!)).toBe(true);
+    expect(probes.get("b")).toMatchObject({ mounts: 1, unmounts: 0, counter: 7 });
+  });
+
+  it("a group's inactive tab stays in its own place across a tab switch", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const result: RenderResult = render(view(baseLayout(), null, probes));
+    const nodeC: HTMLElement | null = article(result.container, "c");
+    const parentC: Node | null = wrapperOf(result.container, "c")?.parentNode ?? null;
+    act((): void => probes.get("c")?.setCounter?.(3));
+
+    result.rerender(view(withActiveMember(baseLayout(), "g", "leaf-d"), null, probes));
+    expect(wrapperOf(result.container, "c")?.parentNode).toBe(parentC);
+    expect(isDisplayed(nodeC!)).toBe(false);
+
+    result.rerender(view(baseLayout(), null, probes));
+    expect(article(result.container, "c")).toBe(nodeC);
+    expect(probes.get("c")).toMatchObject({ mounts: 1, unmounts: 0, counter: 3 });
+  });
+
+  it("a maximized group keeps its other tabs in their places (the strip kept), not beside the maximized pane", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const layout: TilingLayoutNode = baseLayout();
+    const result: RenderResult = render(view(layout, null, probes));
+    // Show d once so it is mounted, then come back to c.
+    result.rerender(view(withActiveMember(layout, "g", "leaf-d"), null, probes));
+    result.rerender(view(layout, null, probes));
+    const parentD: Node | null = wrapperOf(result.container, "d")?.parentNode ?? null;
+    const nodeD: HTMLElement | null = article(result.container, "d");
+
+    result.rerender(view(layout, "leaf-c", probes));
+    expect(article(result.container, "d")).toBe(nodeD);
+    expect(wrapperOf(result.container, "d")?.parentNode).toBe(parentD);
+    expect(nodeD?.closest("[data-hpt-maximized]")).toBeNull();
+    expect(probes.get("d")).toMatchObject({ mounts: 1, unmounts: 0 });
+  });
+
+  it("folding a pane into a group keeps both instances: the target too, though it becomes an inactive tab", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+    const result: RenderResult = render(view(layout, null, probes));
+    const tokens = new Map<string, object | null>(["a", "b"].map((id: string) => [id, probes.get(id)?.token ?? null]));
+    act((): void => probes.get("b")?.setCounter?.(5));
+
+    result.rerender(view(mergeDraggedLeafIntoTarget(layout, "leaf-a", "leaf-b"), null, probes));
+    for (const id of ["a", "b"]) {
+      expect(probes.get(id)).toMatchObject({ mounts: 1, unmounts: 0 });
+      expect(probes.get(id)?.token).toBe(tokens.get(id));
+    }
+    expect(probes.get("b")?.counter).toBe(5);
+  });
+
+  it("a pane scrolled before it is hidden reads the same offset when shown again", (): void => {
+    const model: ScrollBoxModel = installScrollBoxModel();
+    try {
+      const probes: Map<string, Probe> = createProbes();
+      const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+      const result: RenderResult = render(view(layout, null, probes));
+      const bodyB = (): Element => article(result.container, "b")!.querySelector("[data-body]")!;
+      const bodyA = (): Element => article(result.container, "a")!.querySelector("[data-body]")!;
+      act((): void => model.userScroll(bodyB(), 400));
+      result.rerender(view(layout, "leaf-a", probes));
+      // The visible neighbour scrolls while b is hidden; unrelated commits follow.
+      act((): void => model.userScroll(bodyA(), 120));
+      result.rerender(view(layout, "leaf-a", probes));
+      result.rerender(view(layout, null, probes));
+      expect(model.read(bodyB()).top).toBe(400);
+      expect(model.read(bodyA()).top).toBe(120);
+    } finally {
+      model.uninstall();
+    }
+  });
+
+  it("no leak: a tile removed while hidden unmounts in that commit; a pane never shown is not mounted", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const both: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+    const result: RenderResult = render(view(both, null, probes));
+    result.rerender(view(both, "leaf-a", probes));
+    result.rerender(view(leaf("a"), "leaf-a", probes));
+    expect(article(result.container, "b")).toBeNull();
+    expect(probes.get("b")?.unmounts).toBe(1);
+    cleanup();
+
+    const lazy: Map<string, Probe> = createProbes();
+    const lazyView: RenderResult = render(view(baseLayout(), "leaf-a", lazy));
+    for (const id of ["b", "c", "d", "e", "f"]) {
+      expect(lazy.get(id)?.mounts).toBe(0);
+    }
+    // d and e: never the active tab, so never mounted, even once the group is shown.
+    lazyView.rerender(view(baseLayout(), null, lazy));
+    expect(lazy.get("d")?.mounts).toBe(0);
+    expect(lazy.get("c")?.mounts).toBe(1);
+  });
+
+  it("uncapped, measured: a 20-tab group with every tab visited holds 20 mounted panes; removing 10 leaves 10", (): void => {
+    const ids: string[] = Array.from({ length: 20 }, (_: unknown, index: number): string => `t${index}`);
+    const tiles: TilingTile[] = ids.map((id: string): TilingTile => ({ id, title: id, accent: "amber" }));
+    const probes: Map<string, Probe> = createProbes(ids);
+    const tabs = (active: string, members: ReadonlyArray<string> = ids): TilingLayoutNode =>
+      split("root", "horizontal", group("g", members, active), group("h", ["x"], "x"));
+    tiles.push({ id: "x", title: "x", accent: "amber" });
+    probes.set("x", { mounts: 0, unmounts: 0, token: null, counter: 0, setCounter: null });
+    const result: RenderResult = render(view(tabs("t0"), null, probes, tiles));
+    for (const id of ids) {
+      result.rerender(view(tabs(id), null, probes, tiles));
+    }
+    const mounted = (): number => ids.filter((id: string): boolean => {
+      const probe: Probe | undefined = probes.get(id);
+      return probe != null && probe.mounts - probe.unmounts === 1;
+    }).length;
+    expect(mounted()).toBe(20);
+    expect(result.container.querySelectorAll("article").length).toBe(21);
+    result.rerender(view(tabs("t0", ids.slice(0, 10)), null, probes, tiles));
+    expect(mounted()).toBe(10);
+  });
+
+  it("set mode with keep-mounted: a pane hidden by a maximize keeps its instance through a workspace round trip", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const set = (activeId: string) => ({
+      workspaces: [
+        { id: "one", name: "One", layout: split("one-root", "horizontal", leaf("a"), leaf("b")) },
+        { id: "two", name: "Two", layout: split("two-root", "horizontal", leaf("a"), leaf("c")) },
+      ],
+      activeId,
+    });
+    const setView = (activeId: string, maximized: string | null): React.ReactElement => (
+      <TilingRenderer
+        workspaces={set(activeId)}
+        onWorkspacesChange={(): void => {}}
+        inactiveWorkspaces="keep-mounted"
+        tiles={TILES}
+        config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+        paneIdentity="stable"
+        maximizedLeafId={maximized}
+        onMaximizedLeafChange={(): void => {}}
+        renderTile={(args: TilingRenderTileProps): React.ReactNode => (
+          <ObservedPane key={args.tile.id} args={args} probes={probes} />
+        )}
+      />
+    );
+    const result: RenderResult = render(setView("one", null));
+    act((): void => probes.get("b")?.setCounter?.(9));
+    const tokenA: object | null = probes.get("a")?.token ?? null;
+    result.rerender(setView("one", "leaf-a"));
+    result.rerender(setView("two", null));
+    result.rerender(setView("one", "leaf-a"));
+    result.rerender(setView("one", null));
+    expect(probes.get("b")).toMatchObject({ mounts: 1, unmounts: 0, counter: 9 });
+    // The tile seated in both workspaces keeps one instance through the switches.
+    expect(probes.get("a")).toMatchObject({ mounts: 1, unmounts: 0 });
+    expect(probes.get("a")?.token).toBe(tokenA);
+  });
+
+  it("StrictMode: maximize and restore keep one instance and its state", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
+    const strict = (maximized: string | null): React.ReactElement => (
+      <React.StrictMode>{view(layout, maximized, probes)}</React.StrictMode>
+    );
+    const result: RenderResult = render(strict(null));
+    const nodeB: HTMLElement | null = article(result.container, "b");
+    const before: Probe = { ...probes.get("b")! };
+    act((): void => probes.get("b")?.setCounter?.(4));
+    result.rerender(strict("leaf-a"));
+    result.rerender(strict(null));
+    expect(article(result.container, "b")).toBe(nodeB);
+    expect(probes.get("b")).toMatchObject({ mounts: before.mounts, unmounts: before.unmounts, counter: 4 });
+  });
+
+  it("property: one instance while in the layout, and hiding moves nothing (200 seeded runs × 12 steps)", (): void => {
+    for (let run: number = 0; run < 200; run += 1) {
+      const random: () => number = mulberry32(0x5eed + run);
+      const pick = <T,>(items: ReadonlyArray<T>): T => items[Math.floor(random() * items.length)];
+      const probes: Map<string, Probe> = createProbes();
+      let layout: TilingLayoutNode = baseLayout();
+      let maximized: string | null = null;
+      const result: RenderResult = render(view(layout, maximized, probes));
+      // Tiles first shown in this run, with what was recorded then.
+      const seen: Map<string, { node: HTMLElement; token: object | null; counter: number }> = new Map();
+      const removed: Set<string> = new Set<string>();
+      const record = (): void => {
+        for (const leafNode of leavesOf(layout)) {
+          const node: HTMLElement | null = article(result.container, leafNode.tileId);
+          if (node != null && !seen.has(leafNode.tileId) && isDisplayed(node)) {
+            const value: number = 1 + Math.floor(random() * 50);
+            act((): void => probes.get(leafNode.tileId)?.setCounter?.(value));
+            seen.set(leafNode.tileId, { node, token: probes.get(leafNode.tileId)?.token ?? null, counter: value });
+          }
+        }
+      };
+      record();
+      for (let step: number = 0; step < 12; step += 1) {
+        const leaves: TilingLeafNode[] = leavesOf(layout);
+        const groups: TilingGroupNode[] = groupsOf(layout);
+        const kind: number = Math.floor(random() * 10);
+        let hideOnly: boolean = false;
+        let label: string = "";
+        if (kind <= 2) {
+          maximized = maximized == null ? pick(leaves).id : random() < 0.5 ? null : pick(leaves).id;
+          hideOnly = true;
+          label = `maximize ${maximized}`;
+        } else if (kind === 3 && groups.length > 0) {
+          const target: TilingGroupNode = pick(groups);
+          layout = withActiveMember(layout, target.id, pick(target.members).id);
+          hideOnly = true;
+          label = `tab ${target.id}`;
+        } else if (kind === 4 && leaves.length >= 2) {
+          const [x, y] = [pick(leaves), pick(leaves)];
+          layout = swapLeafTiles(layout, x.id, y.id);
+          label = `swap ${x.id} ${y.id}`;
+        } else if (kind === 5 && leaves.length >= 2) {
+          const [x, y] = [pick(leaves), pick(leaves)];
+          const placement: TilingMovePlacement = pick(["left", "right", "top", "bottom"] as const);
+          layout = insertLeafAdjacent(layout, x.id, y.id, placement);
+          label = `insert ${x.id} ${placement} of ${y.id}`;
+        } else if (kind === 6 && leaves.length >= 2) {
+          const [x, y] = [pick(leaves), pick(leaves)];
+          layout = mergeDraggedLeafIntoTarget(layout, x.id, y.id);
+          label = `fold ${x.id} into ${y.id}`;
+        } else if (kind === 7 && groups.length > 0) {
+          const target: TilingGroupNode = pick(groups);
+          layout = random() < 0.5 ? removeMemberFromGroup(layout, target.id, pick(target.members).id) : ungroupNode(layout, target.id);
+          label = `eject/ungroup ${target.id}`;
+        } else if (kind === 8 && groups.length > 0) {
+          const target: TilingGroupNode = pick(groups);
+          const outside: TilingLeafNode[] = leaves.filter((l: TilingLeafNode): boolean => !target.members.some((m) => m.id === l.id));
+          if (outside.length > 0) {
+            layout = insertGroupAdjacent(layout, target.id, pick(outside).id, pick(["left", "right", "top", "bottom"] as const));
+          }
+          label = `move group ${target.id}`;
+        } else if (kind === 9 && leaves.length > 3) {
+          const gone: TilingLeafNode = pick(leaves);
+          layout = removeLeafTile(layout, gone.id);
+          removed.add(gone.tileId);
+          seen.delete(gone.tileId);
+          label = `remove ${gone.id}`;
+        }
+        if (maximized != null && !leavesOf(layout).some((l: TilingLeafNode): boolean => l.id === maximized)) {
+          maximized = null;
+        }
+        const parents: Map<string, Node | null> = new Map(
+          [...seen.keys()].map((id: string): [string, Node | null] => [id, wrapperOf(result.container, id)?.parentNode ?? null]),
+        );
+        const maximizedTileBefore: string | null =
+          [...seen.keys()].find((id: string): boolean => article(result.container, id)?.closest("[data-hpt-maximized]") != null) ?? null;
+        result.rerender(view(layout, maximized, probes));
+        const maximizedTile: string | null = leavesOf(layout).find((l) => l.id === maximized)?.tileId ?? null;
+        const where = `run ${run} step ${step} (${label})`;
+        for (const [tileId, before] of seen) {
+          const probe: Probe | undefined = probes.get(tileId);
+          expect({ where, tileId, live: (probe?.mounts ?? 0) - (probe?.unmounts ?? 0), token: probe?.token === before.token, counter: probe?.counter })
+            .toEqual({ where, tileId, live: 1, token: true, counter: before.counter });
+          expect({ where, tileId, same: article(result.container, tileId) === before.node }).toEqual({ where, tileId, same: true });
+          if (hideOnly && tileId !== maximizedTile && tileId !== maximizedTileBefore) {
+            expect({ where, tileId, moved: wrapperOf(result.container, tileId)?.parentNode !== parents.get(tileId) })
+              .toEqual({ where, tileId, moved: false });
+          }
+        }
+        for (const tileId of removed) {
+          const probe: Probe | undefined = probes.get(tileId);
+          expect({ where, tileId, live: (probe?.mounts ?? 0) - (probe?.unmounts ?? 0) }).toEqual({ where, tileId, live: 0 });
+        }
+        // Never shown, never mounted.
+        for (const id of TILE_IDS) {
+          if (!seen.has(id) && !removed.has(id)) {
+            expect({ where, id, mounts: probes.get(id)?.mounts }).toEqual({ where, id, mounts: 0 });
+          }
+        }
+        record();
+      }
+      cleanup();
+    }
+  });
+});
