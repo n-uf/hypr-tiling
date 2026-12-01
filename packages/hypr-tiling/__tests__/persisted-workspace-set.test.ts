@@ -9,6 +9,7 @@ import { describe, expect, it } from "@jest/globals";
 import { seeded, randomTree } from "./golden/cases";
 import { assertLayoutIntegrity } from "../engine/layout-normalize";
 import { createPersistedTilingLayout, type TilingLayoutStorage } from "../engine/persisted-layout";
+import { readStoredLayoutNode } from "../engine/persisted-shared";
 import { createPersistedTilingWorkspaceSet } from "../engine/persisted-workspace-set";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "../engine/types";
 import {
@@ -205,17 +206,19 @@ describe("parseWorkspaceSet", (): void => {
     expect(parseWorkspaceSet(value)).toBeNull();
   });
 
-  it("rejects a tree deeper than 64 levels", (): void => {
+  it("rejects a tree deeper than 1024 levels, and keeps a deep real layout", (): void => {
     let tree: TilingLayoutNode = leaf("t0");
-    for (let depth = 1; depth < 70; depth += 1) {
+    for (let depth = 1; depth < 1030; depth += 1) {
       tree = split(`s${depth}`, 0.5, tree, leaf(`t${depth}`));
     }
     expect(parseWorkspaceSet({ activeId: "a", workspaces: [{ id: "a", name: "A", layout: tree }] })).toBeNull();
-    let shallow: TilingLayoutNode = leaf("t0");
-    for (let depth = 1; depth < 60; depth += 1) {
-      shallow = split(`s${depth}`, 0.5, shallow, leaf(`t${depth}`));
+    // A dwindle of 120 tiles is 120 levels deep: the shared check (both helpers, load and commit) keeps it.
+    let deep: TilingLayoutNode = leaf("t0");
+    for (let depth = 1; depth < 120; depth += 1) {
+      deep = split(`s${depth}`, 0.5, deep, leaf(`t${depth}`));
     }
-    expect(parseWorkspaceSet({ activeId: "a", workspaces: [{ id: "a", name: "A", layout: shallow }] })).not.toBeNull();
+    expect(parseWorkspaceSet({ activeId: "a", workspaces: [{ id: "a", name: "A", layout: deep }] })).not.toBeNull();
+    expect(readStoredLayoutNode(deep)).toEqual(deep);
   });
 
   it("round-trips the rich trees the library builds (every optional field)", (): void => {

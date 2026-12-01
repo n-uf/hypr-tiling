@@ -13,8 +13,12 @@ import type {
 } from "./types";
 import type { TilingLayoutContainerSize, TilingLayoutStorage } from "./persisted-layout";
 
-/** Deepest tree a stored value may hold; deeper values are rejected, not walked. */
-export const STORED_LAYOUT_MAX_DEPTH: number = 64;
+/**
+ * Deepest tree a stored value may hold; deeper values are rejected, not
+ * walked. Far above any real layout (a dwindle of n tiles is n levels deep),
+ * low enough that a hostile value cannot exhaust the stack.
+ */
+export const STORED_LAYOUT_MAX_DEPTH: number = 1024;
 
 const DEFAULT_CONTAINER_WIDTH_PX: number = 1280;
 const DEFAULT_CONTAINER_HEIGHT_PX: number = 800;
