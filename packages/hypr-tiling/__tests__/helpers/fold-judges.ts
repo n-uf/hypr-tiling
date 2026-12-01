@@ -78,8 +78,8 @@ export const judgeLeastOnly: FoldJudge = (input) => {
 };
 
 /**
- * Focus side: the council's first formula read with the focus, the smaller of "both sides open" and "the side the
- * focus opens, plus the spine", each side's need the same, recursively. The plan's rule takes no focus; this one does.
+ * Focus side: a need read with the focus, the smaller of "both sides open" and "the side the focus opens, plus the
+ * spine", each side's need the same, recursively. The plan's rule takes no focus; this one does.
  */
 export function judgeFocusSide(preferred: readonly string[]): FoldJudge {
   const openSide = (split: TilingSplitNode): "first" | "second" => {

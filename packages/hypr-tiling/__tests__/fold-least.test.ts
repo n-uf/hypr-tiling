@@ -38,8 +38,21 @@ import {
 
 // The fold plan keeps open the most panes it can guarantee, whichever pane is focused: a split folds only when that
 // shows more panes than keeping it, and on a tie it stays open. Every property runs against an independent witness
-// (helpers/fold-witness.ts) that shares only the fold floor chain with the plan, and the other rules
-// (helpers/fold-judges.ts) must each fail at least one of them.
+// (helpers/fold-witness.ts: an exhaustive search over fold sets, which shares the fold floor chain and the gutter with
+// the plan but not its need), and the other rules (helpers/fold-judges.ts) must each fail at least one of them.
+//
+// The properties, as the tally names them:
+// - sound: every open pane and spine inside the box, none overlapping;
+// - rails: a spine joins a rail in the drawing exactly where the need counts it free;
+// - drag gate: pane drag is off whenever anything folds, so a fold where all fits costs the drag;
+// - focus: what folds never depends on focus, and the drag gate asks with none;
+// - flip: a flip changes the plan only inside the split it turns;
+// - healthy: a layout already drawn with every pane on its floor is the plain geometry;
+// - squeeze: no open pane under its fold floor where the layout fits;
+// - all fits: nothing folds where every pane can be given its floor;
+// - fewest folds: panes below the witness's optimum, and fewer panes than the previous rule;
+// - fold gain: a fold guarantees strictly more panes than keeping the split; one objective: a kept split guarantees at
+//   least as many as folding it.
 
 const SITE: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: 180, spineSizePx: 20 } };
 const SITE_PHONE: TilingLayoutConfig = { gapPx: 2, minPaneSizePx: 180, handleSizePx: 2, fold: { minPanePx: { width: 240, height: 180 }, spineSizePx: 14 } };
@@ -64,7 +77,7 @@ function enrich(r: () => number, node: TilingLayoutNode): TilingLayoutNode {
   return out;
 }
 
-const READ_CONFIG: TilingLayoutConfig = { gapPx: 10, handleSizePx: 0, minPaneSizePx: 10, fold: { minPanePx: 10, spineSizePx: 20 } };
+const TWO_ROWS_CONFIG: TilingLayoutConfig = { gapPx: 10, handleSizePx: 0, minPaneSizePx: 10, fold: { minPanePx: 10, spineSizePx: 20 } };
 const twoRowsSide = (a: string, b: string, c: string, id: string): TilingLayoutNode =>
   S(`${id}0`, "horizontal", 0.5, L(a, { minBBoxPx: { widthPx: 100 } }), S(`${id}1`, "horizontal", 0.5, L(b, { minBBoxPx: { widthPx: 100 } }), L(c, { minBBoxPx: { widthPx: 50 } })));
 /** Two rows of three: at 350 px folding the root shows three panes where keeping it shows two. */
@@ -88,17 +101,18 @@ function population(): Case[] {
     out.push({ tree: rich && seed % 2 === 0 ? enrich(r, tree) : tree, plain: !rich, configs: CONFIGS, sizes: SIZES, family: "seeded" });
   }
   const row3 = (ratio: number): TilingLayoutNode => S("r", "horizontal", ratio, L("A"), S("s", "horizontal", 0.5, L("B"), L("C")));
-  // A row of three at three floors and two gutters, ratio 0.5: every pane fits once the boundary moves (LF1).
+  // A row of three at three floors and two gutters, ratio 0.5: every pane fits once the boundary moves (all fits).
   out.push({ tree: row3(0.5), plain: true, configs: [SITE], sizes: [box(3 * 180 + 2 * 22, 800)], family: "all-fit" });
-  // The outer split that moves its boundary for one floor and squeezes the folded inner split today (LF2).
+  // The outer split that moves its boundary for one floor and, under the previous rule, squeezes the folded inner
+  // split (squeeze).
   out.push({ tree: row3(0.2), plain: true, configs: [SITE], sizes: [box(2 * 180 + 22 + 60, 800), box(500, 800)], family: "outer-squeeze" });
-  // The council's row of three at the two-pane width, both orientations (LF3, one objective).
+  // A row of three at the two-pane width, both orientations: the inner split folds, the outer stays (fold gain).
   out.push({ tree: row3(0.5), plain: true, configs: [SITE], sizes: [box(2 * 180 + 22 + 50, 800)], family: "row-of-three" });
   out.push({ tree: S("r", "horizontal", 0.5, S("s", "horizontal", 0.5, L("A"), L("B")), L("C")), plain: true, configs: [SITE], sizes: [box(2 * 180 + 22 + 50, 800)], family: "row-of-three" });
-  // Nested folds on one edge: rails joined (flip locality, rails).
+  // Nested folds on one edge: rails joined (flip, rails).
   out.push({ tree: S("r", "horizontal", 0.5, L("A"), S("s", "horizontal", 0.5, L("B"), S("t", "horizontal", 0.5, L("C"), L("D")))), plain: true, configs: [SITE, SITE_PHONE], sizes: [box(390, 844), box(844, 390)], family: "one-rail" });
-  // Read 1's two rows: count-based folds the root, fit-based keeps it (the mutant arm).
-  out.push({ tree: TWO_ROWS, plain: false, configs: [READ_CONFIG], sizes: [box(330, 400), box(350, 400), box(400, 400), box(410, 400)], family: "two-rows" });
+  // Two rows of three: this rule folds the root and shows three panes; a rule that stays open whenever it fits shows two.
+  out.push({ tree: TWO_ROWS, plain: false, configs: [TWO_ROWS_CONFIG], sizes: [box(330, 400), box(350, 400), box(400, 400), box(410, 400)], family: "two-rows" });
   return out;
 }
 
@@ -132,7 +146,7 @@ const outermost = (plan: TilingFoldPlan, tree: TilingLayoutNode, id: string): bo
   return leaves.every((leaf) => (plan.leafFolds.get(leaf) ?? []).every((foldId) => insideOf(tree, id).has(foldId)));
 };
 
-/** Whether a split with a static pin sits inside `split` (the plan honours the pin; a pin yields only with i686). */
+/** Whether a split with a static pin sits inside `split` (the plan honours the pin, even where what it holds doesn't fit). */
 const holdsPinnedSplit = (split: TilingSplitNode): boolean =>
   foldableSplits(split).some((inner) => inner.id !== split.id && (inner.sizing?.width === "static" || inner.sizing?.height === "static"));
 
@@ -160,14 +174,14 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
         const plan = planner(tree, area, config, focus, recent);
         const today = resolveFoldPlanWith(judgeToday, tree, area, config, focus, recent);
         add("cases");
-        // S1: sound at every size, fitting or not.
+        // Sound: at every size, fitting or not.
         if (!soundPlan(plan, area)) add(hasPin(tree) ? "unsound, a pin across drawn larger than its box" : "unsound, unexplained");
-        // R1: the drawn rails are the rails the need counts.
+        // Rails: the drawn rails are the rails the need counts.
         if (!railsAgree(tree, plan)) add("rails disagree");
-        // D1: the drag gate (pane drag is off whenever anything folds).
+        // Drag gate: pane drag is off whenever anything folds.
         if (today.folds.length > 0 && plan.folds.length === 0) add("drag back");
         if (today.folds.length === 0 && plan.folds.length > 0) add("drag lost");
-        // LF4: what folds never depends on focus; the drag gate asks with none.
+        // Focus: what folds never depends on focus; the drag gate asks with none.
         for (const other of [null, ...ids.slice(0, 2)]) {
           const h2 = other == null ? history : pushFocusHistory(history, other);
           const p2 = planner(tree, area, config, other, other == null ? [] : [...h2.entries].reverse());
@@ -176,13 +190,13 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
           for (const [id, d] of a) {
             const e = b.get(id);
             if (e != null && (e === "kept") !== (d === "kept")) {
-              add("LF4 focus decides a fold");
+              add("focus decides a fold");
               break;
             }
           }
-          if ((plan.folds.length > 0) !== (p2.folds.length > 0)) add("LF4 drag gate depends on focus");
+          if ((plan.folds.length > 0) !== (p2.folds.length > 0)) add("the drag gate depends on focus");
         }
-        // LF5: a flip changes the plan only inside the split it turns.
+        // Flip: a flip changes the plan only inside the split it turns.
         if (options.flips) {
           for (const fold of plan.folds) {
             const turned = flipOf(planner, tree, area, config, fold, history);
@@ -199,10 +213,10 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
               const q = turned.leaves.get(id);
               if (q == null || Math.abs(q.x - rect.x) + Math.abs(q.y - rect.y) + Math.abs(q.width - rect.width) + Math.abs(q.height - rect.height) > 0.01) local = false;
             }
-            if (!local) add("LF5 a flip changes something outside its split");
+            if (!local) add("a flip changes something outside its split");
           }
         }
-        // H1: a healthy layout is the plain geometry.
+        // Healthy: a layout already drawn with every pane on its floor is the plain geometry.
         if (geometryHealthy(tree, area, config) && (plan.folds.length > 0 || plan.fittedRatios.size > 0)) {
           add(JSON.stringify(tree).includes('"activeMemberId":"none"') ? "healthy moved, a group with no active member" : "healthy moved, unexplained");
         }
@@ -211,15 +225,15 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
         add("fitting");
         const squeezed = squeezedPanes(tree, plan, config);
         const clamped = clampedByResizeFloors(tree, plan);
-        // LF2: no squeeze where the layout fits, but for named causes.
+        // Squeeze: none where the layout fits, but for named causes.
         if (squeezed.length > 0) {
           if (clamped) add("squeezed, the resize clamp");
           else if (squeezed.some((id) => insidePinnedSplit(tree, id))) add("squeezed, inside a pinned split");
           else add(plain ? "squeezed, plain, unexplained" : "squeezed, unexplained");
         }
-        // LF1: nothing folds where every pane can be given its floor.
-        if (allOpenFits(tree, area, config) && plan.folds.length > 0) add(clamped ? "LF1 folds where all fits, the resize clamp" : "LF1 folds where all fits, unexplained");
-        // LF6: fewest folds, against the witness and against today.
+        // All fits: nothing folds where every pane can be given its floor.
+        if (allOpenFits(tree, area, config) && plan.folds.length > 0) add(clamped ? "folds where all fits, the resize clamp" : "folds where all fits, unexplained");
+        // Fewest folds: against the witness's optimum and against the previous rule.
         if (plan.leaves.size < best) {
           add("below the optimum");
           add("below the optimum, panes", best - plan.leaves.size);
@@ -229,15 +243,15 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
           add(`fewer than today by ${lost === 4 ? "4+" : lost}, today ${squeezedPanes(tree, today, config).length > 0 ? "squeezed" : "fine"}`);
         }
         if (plan.leaves.size > today.leaves.size) add("more than today");
-        // LF3 and one objective, on splits no rail reaches, with up to 4 splits inside.
+        // Fold gain and one objective, on splits no rail reaches, with up to 4 splits inside.
         if (options.witness3) {
           for (const fold of plan.folds) {
             const split = findSplit(tree, fold.splitId);
             if (fold.parentSplitId != null || split == null || foldableSplits(split).length > 5) continue;
             const kept = guaranteed(split, fold.rect.width, fold.rect.height, config, false);
             const folded = guaranteed(split, fold.rect.width, fold.rect.height, config, true);
-            add("LF3 checked");
-            if (kept >= 0 && kept >= folded) add(holdsSplitAcross(split) ? "LF3 fold without a gain, a split across inside" : "LF3 fold without a gain, unexplained");
+            add("fold gain checked");
+            if (kept >= 0 && kept >= folded) add(holdsSplitAcross(split) ? "fold without a gain, a split across inside" : "fold without a gain, unexplained");
           }
           for (const [id, geometry] of plan.splits) {
             const split = findSplit(tree, id);
@@ -300,18 +314,16 @@ function growth(planner: Planner, cases: ReadonlyArray<Case>): Tally {
 const PLAN: Planner = (tree, area, config, focus, recent) => resolveFoldPlan(tree, area, config, focus, recent);
 
 /**
- * The recorded bounds, each exact: a bound with a named cause counts only cases of that cause and names the item that
- * removes it; when that item lands the count drops and the test goes red, so the bound is lowered, never left behind.
+ * The recorded bounds, each exact: a bound with a named cause counts only cases of that cause and says what removes
+ * it; when that lands the count drops and the test goes red, so the bound is lowered, never left behind.
  */
 const BOUNDS: ReadonlyArray<{ key: string; recorded: number; why: string }> = [
-  { key: "unsound, a pin across drawn larger than its box", recorded: 11, why: "placement draws a pin across larger than its box; goes to 0 when hypr-tiling takes placement's floor rules (i686)" },
-  { key: "squeezed, the resize clamp", recorded: 27, why: "resize floors re-clamp a moved boundary; goes to 0 with one floor per pane (i751)" },
-  { key: "squeezed, inside a pinned split", recorded: 20, why: "a split pinned smaller than what it holds; goes when a pin yields before a fold (i686)" },
-  { key: "LF1 folds where all fits, the resize clamp", recorded: 0, why: "goes to 0 with one floor per pane (i751); none in this population (8 in the full harness)" },
-  { key: "LF3 fold without a gain, a split across inside", recorded: 1, why: "a split across the axis is counted as unfolded (stated limit)" },
-  { key: "kept although folding gains, a split across inside folds", recorded: 14, why: "a split across the axis is counted as unfolded (stated limit)" },
-  { key: "kept although folding gains, a pinned split inside", recorded: 13, why: "a split pinned smaller than what it holds is honoured; goes when a pin yields before a fold (i686)" },
-  { key: "healthy moved, a group with no active member", recorded: 0, why: "a group with no active member keeps its floor (accepted, in the TSDoc of minPanePx); none in this population (4 in the full harness)" },
+  { key: "unsound, a pin across drawn larger than its box", recorded: 11, why: "placement draws a pin across larger than its box; goes to 0 when hypr-tiling takes placement's floor rules for splits" },
+  { key: "squeezed, the resize clamp", recorded: 27, why: "resize floors re-clamp a boundary the plan moved; goes to 0 when a pane has one floor while folding is on" },
+  { key: "squeezed, inside a pinned split", recorded: 20, why: "a split pinned smaller than what it holds; goes when a pin yields before a fold (placement's floor rules for splits)" },
+  { key: "fold without a gain, a split across inside", recorded: 1, why: "a split across the axis is counted as unfolded (a stated limit)" },
+  { key: "kept although folding gains, a split across inside folds", recorded: 14, why: "a split across the axis is counted as unfolded (a stated limit)" },
+  { key: "kept although folding gains, a pinned split inside", recorded: 13, why: "a split pinned smaller than what it holds is honoured; goes when a pin yields before a fold (placement's floor rules for splits)" },
   { key: "below the optimum", recorded: 72, why: "split by split from the root, for the larger side of every fold (accepted)" },
   { key: "fewer than today by 1, today fine", recorded: 7, why: "the price of stable folds" },
   { key: "fewer than today by 2, today fine", recorded: 2, why: "the price of stable folds" },
@@ -324,15 +336,19 @@ const BOUNDS: ReadonlyArray<{ key: string; recorded: number; why: string }> = [
 const NEVER: ReadonlyArray<string> = [
   "unsound, unexplained",
   "rails disagree",
-  "LF4 focus decides a fold",
-  "LF4 drag gate depends on focus",
-  "LF5 a flip changes something outside its split",
+  "focus decides a fold",
+  "the drag gate depends on focus",
+  "a flip changes something outside its split",
   "healthy moved, unexplained",
   "squeezed, plain, unexplained",
   "squeezed, unexplained",
-  "LF1 folds where all fits, unexplained",
-  "LF3 fold without a gain, unexplained",
+  "folds where all fits, unexplained",
+  "fold without a gain, unexplained",
   "kept although folding gains, unexplained",
+  // None in this population; a resize floor larger than the fold floor can cause either (one floor per pane removes
+  // that), and a group with no active member keeps its floor (in the TSDoc of `minPanePx`).
+  "folds where all fits, the resize clamp",
+  "healthy moved, a group with no active member",
 ];
 
 const GROWTH_BOUNDS: ReadonlyArray<{ key: string; recorded: number; why: string }> = [
@@ -349,7 +365,7 @@ describe("fold plan: the layout keeps open the most panes it can guarantee", () 
     expect(tally.cases).toBeGreaterThan(3_000);
     expect(tally.fitting).toBeGreaterThan(3_000);
     expect(tally.flips).toBeGreaterThan(2_500);
-    expect(tally["LF3 checked"]).toBeGreaterThan(1_500);
+    expect(tally["fold gain checked"]).toBeGreaterThan(1_500);
     expect(tally["one objective checked"]).toBeGreaterThan(4_000);
   });
 
@@ -373,15 +389,16 @@ describe("fold plan: the layout keeps open the most panes it can guarantee", () 
     const row = resolveFoldPlan(S("r", "horizontal", 0.5, L("A"), S("s", "horizontal", 0.5, L("B"), L("C"))), box(2 * 180 + 22 + 50, 800), SITE, "A", []);
     expect(row.folds.map((f) => f.splitId)).toEqual(["s"]);
     expect([...row.leaves.keys()]).toEqual(["A", "B"]);
-    const rows = resolveFoldPlan(TWO_ROWS, box(350, 400), READ_CONFIG, "a", []);
+    const rows = resolveFoldPlan(TWO_ROWS, box(350, 400), TWO_ROWS_CONFIG, "a", []);
     expect(rows.folds.map((f) => f.splitId)).toEqual(["root"]);
     expect([...rows.leaves.keys()]).toEqual(["a", "b", "c"]);
-    expect(resolveFoldPlanWith(judgeFitBased, TWO_ROWS, box(350, 400), READ_CONFIG, "a", []).leaves.size).toBe(2);
+    expect(resolveFoldPlanWith(judgeFitBased, TWO_ROWS, box(350, 400), TWO_ROWS_CONFIG, "a", []).leaves.size).toBe(2);
   });
 });
 
 describe("fold plan: a preview is the drawn plan with one split planned again", () => {
-  it("previewFoldFlipFrom equals the whole plan once the fold has turned, every map in order", () => {
+  // Every map compared in order, except the set of folded leaves, which is compared sorted (`planText`).
+  it("where the drawn plan's focus is the latest focus of the history, previewFoldFlipFrom equals the whole plan once the fold has turned", () => {
     let checked = 0;
     POPULATION.forEach(({ tree, configs, sizes }, index) => {
       const history = historyOf(tree, index);
@@ -404,6 +421,28 @@ describe("fold plan: a preview is the drawn plan with one split planned again", 
       }
     });
     expect(checked).toBeGreaterThan(1_500);
+  });
+
+  it("elsewhere (a focus the history doesn't end with, or a full history) it equals the whole plan inside the turned split and the drawn plan outside it", () => {
+    // Two rows of two side by side, stacked: the other row's fold is outside the turned split.
+    const row = (a: string, b: string, id: string): TilingLayoutNode => S(id, "horizontal", 0.5, L(a), L(b));
+    const tree = S("v", "vertical", 0.5, row("A", "B", "top"), row("C", "D", "bottom"));
+    const area = box(390, 844);
+    const outside = (plan: TilingFoldPlan): string => JSON.stringify(plan.folds.filter((f) => f.splitId !== "top").map((f) => [f.splitId, f.openSide]));
+    const inside = (plan: TilingFoldPlan): string => JSON.stringify([...plan.leaves].filter(([id]) => id === "A" || id === "B"));
+    // The drawn plan shows D, but the history ends with C (as when the renderer draws a stale focus's replacement).
+    let history: FocusHistory = pushFocusHistory(pushFocusHistory(EMPTY_FOCUS_HISTORY, "D"), "C");
+    const drawn = resolveFoldPlan(tree, area, SITE_PHONE, "D", ["D", "C"]);
+    const top = drawn.folds.find((f) => f.splitId === "top") as TilingFold;
+    const fast = previewFoldFlipFrom(drawn, tree, area, SITE_PHONE, top, history) as TilingFoldPlan;
+    const full = previewFoldFlip(tree, area, SITE_PHONE, top, history) as TilingFoldPlan;
+    expect(inside(fast)).toBe(inside(full));
+    expect(outside(fast)).toBe(outside(drawn));
+    // A full history: the push drops its oldest entry.
+    for (let i = 0; i < 40; i += 1) history = pushFocusHistory(history, i % 2 === 0 ? "C" : "D");
+    const fastFull = previewFoldFlipFrom(drawn, tree, area, SITE_PHONE, top, history) as TilingFoldPlan;
+    expect(inside(fastFull)).toBe(inside(previewFoldFlip(tree, area, SITE_PHONE, top, history) as TilingFoldPlan));
+    expect(outside(fastFull)).toBe(outside(drawn));
   });
 });
 
@@ -437,7 +476,9 @@ describe("fold plan: the other rules each fail a property", () => {
   // optimum.
   const failures = (t: Tally): string[] => [
     ...NEVER.filter((key) => (t[key] ?? 0) > 0),
-    ...BOUNDS.filter(({ key }) => key.startsWith("squeezed") || key.startsWith("LF")).filter(({ key }) => (t[key] ?? 0) > (own[key] ?? 0)).map(({ key }) => key),
+    ...BOUNDS.filter(({ key }) => key.startsWith("squeezed") || key.startsWith("fold without") || key.startsWith("kept although"))
+      .filter(({ key }) => (t[key] ?? 0) > (own[key] ?? 0))
+      .map(({ key }) => key),
     ...((t["below the optimum"] ?? 0) > (own["below the optimum"] ?? 0) ? ["below the optimum"] : []),
   ];
   const rules: ReadonlyArray<[string, Planner]> = [

@@ -1,7 +1,8 @@
 /**
- * The fold plan's independent witness and the readers its properties use. The witness shares only the fold floor
- * chain (`foldPaneFloorPx`) with the plan: for a set of folded splits and a choice of the side each shows, it computes
- * the exact length the tree needs with free ratios, with its own copy of the rail rule.
+ * The fold plan's independent witness and the readers its properties use. For a set of folded splits and a choice of
+ * the side each shows, the witness computes the exact length the tree needs with free ratios, with its own copy of the
+ * rail rule. It shares with the plan the fold floor chain (`foldPaneFloorPx`), the gutter (`splitGutterPx`) and the
+ * axis helper, never the need or the step list; `geometryHealthy` reads the drawn geometry (`resolveLayoutGeometry`).
  */
 import { resolveLayoutGeometry, type TilingRect } from "../../engine/leaf-geometry";
 import type { TilingFoldPlan } from "../../engine/fold-plan";
