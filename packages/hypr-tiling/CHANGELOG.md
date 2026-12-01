@@ -7,6 +7,24 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### Snap is the default drop preview (breaking)
+
+- **`dragPreview` now defaults to `"snap"`** (it was `"indicator"`). Apps
+  that didn't choose now see the layout move into place while a pane is
+  dragged, instead of a drop indicator over the unchanged layout. Pass
+  `dragPreview="indicator"` to keep the old look. Where each place's zone
+  lies follows the preview (it is laid out on the layout the preview
+  draws), so the same pointer path can hold different places than before;
+  what a release on a given place commits is unchanged.
+- **No fade under snap.** The `"fade"` held look shows the drop indicator
+  through the pane, and snap draws no indicator, so under snap a fade (the
+  renderer's `heldLook` or a tile's) falls back to `"auto"`. Under the
+  indicator it is unchanged. `heldLookForPreview(look, preview)` (new,
+  from the main and engine entries) gives the look a pane gets, for a
+  settings menu to offer only the looks that apply.
+
 ## 26.11.15 — 2026-11-30
 
 A workspace swipe now shows the workspace ahead while it is held, and says
