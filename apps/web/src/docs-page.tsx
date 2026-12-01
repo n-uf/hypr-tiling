@@ -2127,6 +2127,47 @@ export function DocsPage({
               }
               symbols={["TilingPaneIdentityMode", "TilingRendererProps"]}
             />
+
+            <HowTo
+              id="howto-page-stage"
+              title="Swipe a page of your own"
+              goal={
+                <>
+                  Swipe between workspaces on a page the document scrolls,
+                  drawn as the renderer draws it, or show the active
+                  workspace&apos;s panes as one page.
+                </>
+              }
+              exampleId="page-stage"
+              knobs={
+                <>
+                  <Code>TilingWorkspacePageStage</Code> wraps your page; pass
+                  the renderer&apos;s <Code>interaction</Code>,{" "}
+                  <Code>theme</Code> and <Code>themeId</Code>, so the slide, the
+                  cues, the card for the workspace ahead and the timing are the
+                  renderer&apos;s. A tab of yours slides too. Every set it hands
+                  to <Code>onWorkspacesChange</Code> is a committed swipe.{" "}
+                  <Code>TilingLinearView</Code> is that stage with the active
+                  workspace&apos;s panes in reading order: you draw each
+                  section (<Code>renderSection</Code>; it takes its
+                  content&apos;s own height), list the tiles to leave out
+                  (<Code>omitTiles</Code>) and draw an empty workspace. The
+                  stage never scrolls: start a new workspace at its top in a
+                  layout effect. Its box is the swipe area, so give it a
+                  minimum height. A pinned bar sets{" "}
+                  <Code>scroll-padding-top</Code> on the document, and{" "}
+                  <Code>overscroll-behavior-x: none</Code> there stops the back
+                  gesture.
+                </>
+              }
+              symbols={[
+                "TilingWorkspacePageStage",
+                "TilingWorkspacePageStageProps",
+                "TilingLinearView",
+                "TilingLinearViewProps",
+                "TilingLinearViewSection",
+              ]}
+            />
           </GuideSection>
 
           {/* 4. CONCEPTS — only what unblocks the recipes. */}

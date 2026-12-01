@@ -29,6 +29,7 @@ import customThemeSource from "./custom-theme.tsx?raw";
 import phoneFoldSource from "./phone-fold.tsx?raw";
 import dragLookSource from "./drag-look.tsx?raw";
 import serverRenderSource from "./server-render.tsx?raw";
+import pageStageSource from "./page-stage.tsx?raw";
 
 // The set of compiled examples, keyed by a stable id. `as const` keeps the key
 // union exact so a docs page cannot reference a missing example.
@@ -51,6 +52,7 @@ export const EXAMPLE_SOURCES = {
   "phone-fold": phoneFoldSource,
   "drag-look": dragLookSource,
   "server-render": serverRenderSource,
+  "page-stage": pageStageSource,
 } as const;
 
 export type ExampleId = keyof typeof EXAMPLE_SOURCES;

@@ -1039,6 +1039,13 @@ export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
       "Under server rendering, start at paneIdentity=\"auto\" (the default, which renders each pane's body in its slot while hydrating, so the HTML carries it and hydration matches), then pass \"stable\" from the render after hydration (useSyncExternalStore tells the two apart), so a drag keeps a pane's state from then on. Every pane mounts once more at the switch, before the first input. The fold layout can't be measured on the server: the page folds once it hydrates.",
   },
   {
+    id: "howto-page-stage",
+    title: "Swipe a page of your own",
+    section: "howto",
+    summary:
+      "TilingWorkspacePageStage wraps a page the document scrolls and swipes it between workspaces, drawn as the set-mode renderer draws it (the slide, the cues, the card for the workspace ahead, the end cue, the timing); a tab of yours slides too. Pass the renderer's interaction, theme and themeId. TilingLinearView is that stage with the active workspace's panes in reading order: renderSection draws each, omitTiles leaves some out, renderEmptyWorkspace draws an empty one. The stage never scrolls; its box is the swipe area (give it a minimum height); a pinned bar sets scroll-padding-top on the document.",
+  },
+  {
     id: "concepts",
     title: "Concepts",
     section: "concepts",
