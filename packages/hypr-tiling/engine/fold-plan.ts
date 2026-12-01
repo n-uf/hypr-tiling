@@ -1,7 +1,7 @@
 import { pushFocusHistory, type FocusHistory } from "./focus-history";
 import { collectMasterSlots, resolveLayoutGeometry, type TilingLayoutGeometry, type TilingRect, type TilingSplitGeometry } from "./leaf-geometry";
 import { isStaticAlongSplitAxis, splitAxisDimension } from "./pane-sizing";
-import { foldPaneFloorPx } from "./split-fit";
+import { foldPaneFloorPx, splitGutterPx } from "./split-fit";
 import {
   TILING_DEFAULT_FOLD_SPINE_PX,
   type TilingDimension,
@@ -157,7 +157,7 @@ const FLOOR_EPSILON_PX: number = 1e-6;
  */
 function judgeSplit(split: TilingSplitNode, rect: TilingRect, config: TilingLayoutConfig, fold: TilingFoldConfig): "fold" | number | null {
   const extentPx: number = Math.max(0, split.axis === "horizontal" ? rect.width : rect.height);
-  const gutterPx: number = Math.max(0, split.gapPx ?? config.gapPx) + Math.max(0, config.handleSizePx);
+  const gutterPx: number = splitGutterPx(split, config);
   const dimension: TilingDimension = splitAxisDimension(split.axis);
   const firstFloorPx: number = foldPaneFloorPx(split.first, dimension, split, config, fold);
   const secondFloorPx: number = foldPaneFloorPx(split.second, dimension, split, config, fold);
