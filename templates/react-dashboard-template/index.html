@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Dashboard template · hypr-tiling</title>
+    <meta name="description" content="A tiled analytics dashboard template on hypr-tiling, with simulated sample data." />
+    <link rel="icon" href="data:," />
+    <script>
+      // Sets the light or dark scheme before first paint (the key matches src/App.tsx).
+      (function () {
+        try {
+          var saved = localStorage.getItem("dashboard-template.scheme");
+          var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+        } catch (_) {
+          document.documentElement.dataset.theme = "dark";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

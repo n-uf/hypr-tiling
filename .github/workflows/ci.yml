@@ -79,3 +79,33 @@ jobs:
       # The web app's own tests (content checks, first-paint, page rendering).
       - name: Web app tests
         run: pnpm --filter hypr-tiling-web test
+
+  templates:
+    name: templates / copies match / each builds alone
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The shared helpers committed into each template are identical to
+      # templates/_shared, and no template imports from outside its own folder.
+      - name: Shared copies match
+        run: node templates/check-shared.mjs
+
+      # A template is copied out with degit and run with npm, not pnpm: do the
+      # same, from a copy of the folder, with the package from the npm registry.
+      - name: Type-check and build each template from a copy
+        run: |
+          for dir in templates/*/; do
+            name="$(basename "$dir")"
+            case "$name" in _*) continue ;; esac
+            copy="$RUNNER_TEMP/template-$name"
+            rm -rf "$copy"
+            cp -R "$dir" "$copy"
+            (cd "$copy" && npm ci --no-audit --no-fund && npm run build)
+          done
