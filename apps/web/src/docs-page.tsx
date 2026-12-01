@@ -1981,15 +1981,16 @@ export function DocsPage({
                 ))}
               </ul>
               <p className="text-[14px] leading-[1.6] text-stone-400">
-                Setting up the library takes about 570 lines here, 300 of them
-                in page.tsx: the workspace controller and tabs, the renderer&rsquo;s
-                props and interaction settings, the seed layouts, the tile props
-                each skin&rsquo;s pane reads, and the swipe-cue colours. The rest
-                of the site&rsquo;s roughly 16,000 lines is its own chrome and
-                demos: three skins (about 1,100 lines), the shortcut strip (750),
-                the demo settings menus (610), the scenarios and layout heal
-                (870), the phone bar and Read mode (480), persistence and reset
-                (300), and this documentation.
+                Setting up the library takes about 570 lines here: the workspace
+                controller and tabs, the renderer&rsquo;s props and interaction
+                settings, the seed layouts, the tile props each skin&rsquo;s pane
+                reads, and the swipe-cue colours. About 300 of them are in
+                page.tsx. The rest of the site&rsquo;s roughly 16,000 lines is
+                mostly its own chrome, demos and content, including three skins
+                (about 1,100 lines), the shortcut strip (750), the demo settings
+                menus (610), the sample scenarios and the repair of a corrupt
+                saved layout (870), the phone bar and Read mode (480), saving and
+                resetting the layout (300), and this documentation.
               </p>
             </div>
           </GuideSection>
