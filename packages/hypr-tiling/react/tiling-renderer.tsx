@@ -337,6 +337,16 @@ import {
 import { createDomMeasurementPort } from "./dom-measurement-port";
 import { createDomPointerCapturePort } from "./dom-pointer-capture-port";
 import { WORKSPACE_TRANSITION_LAYER_ATTR } from "./dom-view-capture";
+import { isDevelopment } from "./development";
+import {
+  createPaneRootCheckState,
+  disposePaneRootCheck,
+  findPaneRoot,
+  paneRootFromElement,
+  paneRootIn,
+  reviewPaneRoots,
+  type PaneRootCheckState,
+} from "./pane-root";
 import {
   clearLeafMotion,
   leafMotionFrameLoop,
@@ -1375,17 +1385,33 @@ function useIsClientOnlyRender(): boolean {
  */
 function StablePaneHost({
   tileId,
+  leafId,
   slotRegistry,
   poolRef,
+  onPlaced,
   children,
 }: {
   tileId: string;
+  leafId: string;
   slotRegistry: React.RefObject<StablePaneSlotRegistry>;
   poolRef: React.RefObject<HTMLDivElement | null>;
+  /** The commit in which the pane's children first mounted in a real slot. */
+  onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
   children: React.ReactNode;
 }): React.ReactElement {
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
   const [placed, setPlaced] = React.useState<boolean>(false);
+  // Runs in the commit the children mounted in (this host's own commit; the
+  // renderer does not render then). Reads the latest props through a ref.
+  const placedArgsRef = React.useRef({ tileId, leafId, onPlaced });
+  placedArgsRef.current = { tileId, leafId, onPlaced };
+  React.useLayoutEffect((): void => {
+    const wrapper: HTMLDivElement | null = wrapperRef.current;
+    if (placed && wrapper != null) {
+      const args = placedArgsRef.current;
+      args.onPlaced(args.tileId, args.leafId, wrapper);
+    }
+  }, [placed]);
 
   // Every commit: seat the wrapper in its slot (or park it). Runs AFTER the
   // slots' callback refs registered (the pool is a later sibling of the
@@ -1444,12 +1470,14 @@ function StablePanePool({
   poolRef,
   slotRegistry,
   renderTile,
+  onPlaced,
 }: {
   entries: ReadonlyMap<string, StablePaneEntry>;
   order: ReadonlyArray<string>;
   poolRef: React.RefObject<HTMLDivElement | null>;
   slotRegistry: React.RefObject<StablePaneSlotRegistry>;
   renderTile: ((args: TilingRenderTileProps) => React.ReactNode) | undefined;
+  onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
 }): React.ReactElement {
   return (
     <div
@@ -1467,8 +1495,10 @@ function StablePanePool({
           <StablePaneHost
             key={tileId}
             tileId={tileId}
+            leafId={entry.tileArgs.leafId}
             slotRegistry={slotRegistry}
             poolRef={poolRef}
+            onPlaced={onPlaced}
           >
             {renderTile == null ? (
               <DefaultTilingTile {...entry.defaultTileArgs} />
@@ -3818,13 +3848,38 @@ const TilingRendererComponent = React.forwardRef<
   // pool-order refs are the seam's plumbing.
   const clientSnapshot: boolean = useIsClientOnlyRender();
   const [hydrated, setHydrated] = React.useState<boolean>(false);
+  // Keyboard focus inside a pane at the switch: the element that had it and
+  // its pane's tile. When the pool places that tile's new pane, and the switch
+  // removed the old element (so it was this renderer's pane), the new pane
+  // root takes the focus (`onStablePanePlaced`).
+  const switchFocusRef = React.useRef<{ tileId: string; element: Element } | null>(null);
   React.useLayoutEffect((): void => {
     if (!clientSnapshot) {
+      const active: Element | null =
+        typeof document === "undefined" ? null : document.activeElement;
+      const tileId: string | null =
+        active?.closest("[data-hpt-leaf]")?.getAttribute("data-hpt-leaf") ?? null;
+      if (active != null && tileId != null) {
+        switchFocusRef.current = { tileId, element: active };
+      }
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the switch to stable identity must land inside the hydration commit (see above)
       setHydrated(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, in the first commit: only the hydration commit switches
   }, []);
+  const onStablePanePlaced = React.useCallback(
+    (tileId: string, leafId: string, wrapper: HTMLElement): void => {
+      const pending = switchFocusRef.current;
+      if (pending == null || pending.tileId !== tileId) {
+        return;
+      }
+      switchFocusRef.current = null;
+      if (!pending.element.isConnected) {
+        paneRootIn(wrapper, leafId)?.focus({ preventScroll: true });
+      }
+    },
+    [],
+  );
   const isClientOnlyRender: boolean = clientSnapshot || hydrated;
   const paneIdentityMode: "stable" | "slot" = resolvePaneIdentityMode(
     paneIdentity,
@@ -4427,10 +4482,10 @@ const TilingRendererComponent = React.forwardRef<
       }
       // Pin the LAYOUT size: mid-glide the box can be popping in (scaled), so
       // prefer the element's offset size, which no transform changes.
-      const paneElement: HTMLElement | null =
-        rootRef.current?.querySelector<HTMLElement>(
-          `[data-leaf-id="${targetLeafId}"]`,
-        ) ?? null;
+      const paneElement: HTMLElement | null = findPaneRoot(
+        rootRef.current,
+        targetLeafId,
+      );
       const measuredWidthPx: number = Math.round(
         paneElement != null && paneElement.offsetWidth > 0
           ? paneElement.offsetWidth
@@ -4557,6 +4612,28 @@ const TilingRendererComponent = React.forwardRef<
     (): ReadonlyArray<string> => readLeafNodeIds(layoutForPaneTabs),
     [layoutForPaneTabs],
   );
+  // The drawn leaf of each tile (a wrapper carries its TILE id).
+  const drawnLeafOfTile: ReadonlyMap<string, string> = React.useMemo(
+    (): ReadonlyMap<string, string> => {
+      const byTile: Map<string, string> = new Map<string, string>();
+      for (const leafId of paneTabLeafIds) {
+        const drawnLeaf: TilingLeafNode | null = findLeafById(layoutForPaneTabs, leafId);
+        if (drawnLeaf != null) {
+          byTile.set(drawnLeaf.tileId, leafId);
+        }
+      }
+      return byTile;
+    },
+    [layoutForPaneTabs, paneTabLeafIds],
+  );
+  // Development check of custom pane roots: one state per mount.
+  const paneRootCheckRef = React.useRef<PaneRootCheckState>(createPaneRootCheckState());
+  React.useEffect((): (() => void) => {
+    const state: PaneRootCheckState = paneRootCheckRef.current;
+    return (): void => {
+      disposePaneRootCheck(state);
+    };
+  }, []);
   // A focus is stale when it names no pane on screen. The replacement is what
   // the renderer focuses for itself: the first pane in reading order. While a
   // focus is stale (or, uncontrolled, not chosen yet) the fold plan reads the
@@ -5543,6 +5620,11 @@ const TilingRendererComponent = React.forwardRef<
         wrappers.set(leafId, element);
       }
     }
+    // Development only: a custom pane whose root the renderer can't find
+    // warns once (see `reviewPaneRoots`). The same walk, no second query.
+    if (renderTile != null && isDevelopment()) {
+      reviewPaneRoots(paneRootCheckRef.current, wrappers, drawnLeafOfTile);
+    }
     // A wrapper element now showing another leaf (or gone) drops what was
     // drawn on it for the previous one.
     for (const [leafId, element] of previousWrappers) {
@@ -6498,11 +6580,7 @@ const TilingRendererComponent = React.forwardRef<
   // focus-within engagement check keeps holding after keyboard focus nav (no
   // dependence on the pointer staying over the instance).
   const focusLeafElement = React.useCallback((leafId: string): void => {
-    const rootElement: HTMLDivElement | null = rootRef.current;
-    const paneElement: HTMLElement | null =
-      rootElement?.querySelector<HTMLElement>(`[data-leaf-id="${leafId}"]`) ??
-      null;
-    paneElement?.focus({ preventScroll: true });
+    findPaneRoot(rootRef.current, leafId)?.focus({ preventScroll: true });
   }, []);
 
   // --- One move rule ---------------------------------------------------------
@@ -7525,10 +7603,10 @@ const TilingRendererComponent = React.forwardRef<
       return;
     }
     if (activeMaximizedLeafId != null) {
-      const maximizedPaneElement: HTMLElement | null =
-        rootElement.querySelector<HTMLElement>(
-          `[data-leaf-id="${activeMaximizedLeafId}"]`,
-        );
+      const maximizedPaneElement: HTMLElement | null = findPaneRoot(
+        rootElement,
+        activeMaximizedLeafId,
+      );
       if (maximizedPaneElement != null) {
         maximizedPaneElement.focus({ preventScroll: true });
         return;
@@ -8125,13 +8203,7 @@ const TilingRendererComponent = React.forwardRef<
     // mounts one commit after its slot registered — the registered slot
     // wrapper itself (`display: contents` host, so the two boxes coincide).
     const seatElement: HTMLElement | null =
-      Array.from(
-        viewportRef.current?.querySelectorAll<HTMLElement>(
-          `[data-leaf-id="${request.leafId}"]`,
-        ) ?? [],
-      ).find(
-        (element: HTMLElement): boolean => element.closest("[data-hpt-pane-pool]") == null,
-      ) ??
+      findPaneRoot(viewportRef.current, request.leafId) ??
       stablePaneSlotRegistryRef.current.get(leaf.tileId) ??
       null;
     if (seatElement == null) {
@@ -9078,7 +9150,7 @@ const TilingRendererComponent = React.forwardRef<
             setFocusedLeaf(node.id);
             onLiveHitLogChange?.(null);
             const sourcePaneElement: HTMLElement =
-              event.currentTarget.closest("article[data-leaf-id]") ??
+              paneRootFromElement(event.currentTarget, node.id) ??
               event.currentTarget;
             // Pick the pane up where it is DRAWN: mid-glide the article's own
             // box is its layout size at a translated origin, so ask the leaf
@@ -10518,6 +10590,7 @@ const TilingRendererComponent = React.forwardRef<
             poolRef={stablePanePoolRef}
             slotRegistry={stablePaneSlotRegistryRef}
             renderTile={renderTile}
+            onPlaced={onStablePanePlaced}
           />
         ) : null}
       </div>

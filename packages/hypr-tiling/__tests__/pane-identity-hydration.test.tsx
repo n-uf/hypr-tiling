@@ -38,6 +38,7 @@ interface SceneOptions {
   paneIdentity?: TilingPaneIdentityMode;
   observations?: Map<string, Observation>;
   after?: React.ReactNode;
+  root?: "article" | "div" | "primitive";
 }
 
 /** The tiles a's, b's and c's panes are drawn; d is a hidden group member. */
@@ -223,6 +224,21 @@ describe("paneIdentity \"auto\" on a server-rendered page", (): void => {
     expect(structure(container)).toEqual(structure(clientContainer));
     expect(hydrationErrors()).toEqual([]);
   });
+
+  for (const root of ["div", "primitive"] as const) {
+    it(`keeps keyboard focus inside a pane across the switch, on its new root (${root === "div" ? "a raw <div tabindex>" : "TilingPaneRoot"})`, async (): Promise<void> => {
+      const container: HTMLElement = serverContainer(scene(React, hypr, { root }));
+      const field: HTMLInputElement | null = container.querySelector<HTMLInputElement>('[data-input="b"]');
+      field?.focus();
+      expect(document.activeElement).toBe(field);
+      hydrate(container, scene(React, hypr, { root }));
+      await settle();
+      const paneRoot: Element | null = container.querySelector('[data-hpt-pane-slot="b"] [data-leaf-id="b"]');
+      expect(paneRoot).not.toBeNull();
+      expect(field?.isConnected).toBe(false);
+      expect(document.activeElement).toBe(paneRoot);
+    });
+  }
 
   it("keeps an explicit \"slot\" in slot mode through hydration: one mount each", async (): Promise<void> => {
     const observations: Map<string, Observation> = observationsFor();

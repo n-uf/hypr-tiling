@@ -54,6 +54,68 @@ function serverHtml(): string {
   return report.html ?? "";
 }
 
+describe("the built package warns about a pane root it can't find", (): void => {
+  async function mountWrongRoot(): Promise<string[]> {
+    const warn = jest.spyOn(console, "warn").mockImplementation((): void => {});
+    const saved: boolean | undefined = actFlag.IS_REACT_ACT_ENVIRONMENT;
+    actFlag.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const container: HTMLElement = document.createElement("div");
+      document.body.appendChild(container);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- the client entry, loaded next to the dist build
+      const { createRoot } = require("react-dom/client") as typeof import("react-dom/client");
+      const client = createRoot(container);
+      root = client;
+      client.render(
+        React.createElement(dist.TilingRenderer, {
+          layout: {
+            kind: "split",
+            id: "root",
+            axis: "horizontal",
+            ratio: 0.5,
+            first: { kind: "leaf", id: "a", tileId: "a" },
+            second: { kind: "leaf", id: "b", tileId: "b" },
+          },
+          tiles: [
+            { id: "a", title: "alpha" },
+            { id: "b", title: "bravo" },
+          ],
+          config: dist.DEFAULT_TILING_LAYOUT_CONFIG,
+          onLayoutChange: (): void => {},
+          renderTile: (args: { leafId: string; tile: { title: string } }): React.ReactNode =>
+            args.leafId === "a"
+              ? React.createElement("section", null, args.tile.title)
+              : React.createElement("article", { "data-leaf-id": args.leafId }, args.tile.title),
+        }),
+      );
+      await new Promise<void>((done: () => void): void => {
+        setTimeout(done, 80);
+      });
+      return warn.mock.calls.map((call: unknown[]): string => String(call[0])).filter((text: string): boolean => text.includes("data-leaf-id"));
+    } finally {
+      warn.mockRestore();
+      actFlag.IS_REACT_ACT_ENVIRONMENT = saved;
+    }
+  }
+
+  it("in development: one warning, naming the pane and TilingPaneRoot", async (): Promise<void> => {
+    const warnings: string[] = await mountWrongRoot();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('pane "a"');
+    expect(warnings[0]).toContain("TilingPaneRoot");
+  });
+
+  it("in production: none", async (): Promise<void> => {
+    const env: string | undefined = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      expect(await mountWrongRoot()).toEqual([]);
+    } finally {
+      process.env.NODE_ENV = env;
+    }
+  });
+});
+
 describe("the built package hydrates a real server render", (): void => {
   it("logs no hydration error and mounts each drawn pane twice (slot, then stable)", async (): Promise<void> => {
     const html: string = serverHtml();

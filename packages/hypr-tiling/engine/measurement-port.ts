@@ -17,7 +17,7 @@
 export interface MeasurementPort {
   /** The drag viewport's client rect, or `null` if the viewport is unmounted. */
   measureViewportRect(): DOMRect | null;
-  /** A leaf pane's client rect (`[data-leaf-id="<leafId>"]`), or `null` if absent. */
+  /** A leaf's pane root's client rect (the first drawn `[data-leaf-id="<leafId>"]`), or `null` if absent. */
   measureLeafRect(leafId: string): DOMRect | null;
   /** A group's tab-strip client rect, or `null` if the strip is unmounted. */
   measureGroupTabStripRect(groupId: string): DOMRect | null;

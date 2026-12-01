@@ -10,8 +10,9 @@ import type { TilingRenderTileProps } from "../engine/types";
 // prose-only conventions a custom pane can silently get wrong:
 //
 //   • TilingPaneRoot   — spreads `data-leaf-id` + the focus/hover handlers on
-//                        the pane root (the renderer resolves the drag source
-//                        through the `[data-leaf-id]` attribute).
+//                        the pane root (the renderer finds the pane, for the
+//                        drag, the focus and the measure, by that attribute;
+//                        in development it warns once for a pane without it).
 //   • TilingDragHandle — wires the drag pickup (`onHandlePointerDown`) with
 //                        `touch-action: none`, plus the Alt/Opt+click
 //                        multi-select toggle that must not steal focus.
@@ -43,10 +44,19 @@ export interface TilingPaneRootProps extends Omit<
 
 /**
  * The root element of a custom pane. Renders an `<article data-leaf-id>` (the
- * attribute the renderer resolves the drag source from) and wires the pane's
+ * attribute the renderer finds the pane by: its pane root is the first element
+ * with the leaf's id under the leaf's slot, any tag) and wires the pane's
  * `onFocus` (on both focus and click), `onPointerMove`, and `onPointerLeave`
  * handlers, so focus, resize, and pre-drag hover telemetry keep working. Bring
- * your own `className` / `style` / children; defaults `tabIndex` to `-1`.
+ * your own `className` / `style` / children; defaults `tabIndex` to `-1`, so
+ * the root can take keyboard focus (as it does after a server-rendered page
+ * hydrates).
+ *
+ * Keep the root outside any Suspense boundary: put the boundary inside it.
+ * While a fallback shows in place of the root, the renderer cannot find the
+ * pane (and warns in development). A pane that contains another tiling
+ * renderer with the same leaf ids must carry its own root, or the inner one is
+ * taken for it.
  *
  * @param props - {@link TilingPaneRootProps}
  */
