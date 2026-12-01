@@ -1793,6 +1793,7 @@ export function DocsPage({
                 "useTilingWorkspaceSetController",
                 "useWorkspaceSwipe",
                 "useTilingWorkspaceSwipe",
+                "resolveCommandGates",
                 "TilingCommandGates",
                 "TilingWorkspaceSwitchVia",
               ]}
@@ -1832,24 +1833,32 @@ export function DocsPage({
                     advanced
                   </span>
                   Wire your own command bar or key bindings that only surface — and
-                  only fire — when the target command would actually do something.
+                  only fire — when the capabilities allow the target command.
                 </>
               }
               exampleId="command-bar"
               demo={<CommandBarExample />}
               knobs={
                 <>
-                  Derive <Code>TilingCommandGates</Code> from{" "}
-                  <Code>resolveInteractionCapabilities</Code>, then call{" "}
+                  Get the gates with{" "}
+                  <Code>resolveCommandGates(capabilities, mode)</Code>, from{" "}
+                  <Code>resolveInteractionCapabilities</Code> and the renderer&rsquo;s
+                  mode (<Code>&quot;single-layout&quot;</Code> or{" "}
+                  <Code>&quot;workspace-set&quot;</Code>), then call{" "}
                   <Code>isCommandEnabled(command, gates)</Code> to hide dead
                   controls and keep a keyboard binding browser-graceful (only{" "}
-                  <Code>preventDefault</Code> when the command runs). This is the
-                  same gate the renderer uses for its built-in shortcut chips.
+                  <Code>preventDefault</Code> when the command runs). These are
+                  the gates the renderer checks before every dispatch. They are
+                  necessary, not sufficient: the layout&rsquo;s state can still
+                  make a command a no-op (a folded layout for moves, no
+                  neighbour, nothing maximized).
                 </>
               }
               symbols={[
+                "resolveCommandGates",
                 "isCommandEnabled",
                 "TilingCommandGates",
+                "TilingRendererMode",
                 "resolveInteractionCapabilities",
                 "resolveJumpedPaneId",
               ]}

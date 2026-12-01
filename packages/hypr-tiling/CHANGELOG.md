@@ -11,7 +11,8 @@ the version number alone does not flag them.
 
 A dragged pane now snaps into its slot by default, and the fade held look
 is kept for the drop indicator it shows through. Apps that want the drop
-indicator pass `dragPreview="indicator"`.
+indicator pass `dragPreview="indicator"`. A host's own command bar gets the
+renderer's command gates from one function, `resolveCommandGates`.
 
 ### Snap is the default drop preview (breaking)
 
@@ -28,6 +29,21 @@ indicator pass `dragPreview="indicator"`.
   indicator it is unchanged. `heldLookForPreview(look, preview)` (new,
   from the main and engine entries) gives the look a pane gets, for a
   settings menu to offer only the looks that apply.
+
+### Command gates
+
+- **`resolveCommandGates(capabilities, mode)`**: the command gates the
+  renderer checks before every dispatch, from resolved capabilities and the
+  renderer's mode. A host's command bar or key-binding layer calls it in
+  place of building `TilingCommandGates` by hand, and gets the renderer's
+  rules: workspace commands are off in single-layout mode.
+- **`TilingRendererMode`**: `"single-layout"` (a `layout` prop) or
+  `"workspace-set"` (a `workspaces` prop).
+- **No behaviour change.** `isCommandEnabled` still means "the capabilities
+  allow this command", and the renderer's refusals on the layout's state
+  (a folded layout for move commands, no `workspaceDefaults` for resets, no
+  neighbour) are unchanged. The docs now say that gates are necessary, not
+  sufficient.
 
 ## 26.11.15 — 2026-11-30
 

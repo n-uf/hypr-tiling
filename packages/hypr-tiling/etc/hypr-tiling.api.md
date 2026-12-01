@@ -189,6 +189,9 @@ export function resetWorkspaceLayout(set: TilingWorkspaceSet, defaults: TilingWo
 export function resetWorkspaceSet(set: TilingWorkspaceSet, defaults: TilingWorkspaceSet): TilingWorkspaceSet;
 
 // @public
+export function resolveCommandGates(capabilities: ResolvedTilingInteractionCapabilities, mode: TilingRendererMode): TilingCommandGates;
+
+// @public
 export function resolveDragChrome(theme: TilingTheme): TilingThemeDragChromeTokens;
 
 // @public
@@ -1175,6 +1178,9 @@ export interface TilingRendererCommonProps {
     themeId?: TilingThemeId;
     tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>;
 }
+
+// @public
+export type TilingRendererMode = "single-layout" | "workspace-set";
 
 // @public
 export type TilingRendererModeProps = TilingRendererProps | TilingRendererWorkspaceSetProps;
