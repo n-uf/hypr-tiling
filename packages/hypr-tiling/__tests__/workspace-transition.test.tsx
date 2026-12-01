@@ -192,6 +192,25 @@ describe("captureViewClone", (): void => {
       restore();
     }
   });
+
+  it("leaves hidden panes out: a place the frame doesn't draw and the pool give no canvas copy and no iframe", (): void => {
+    const spy: DrawImageSpy = { calls: 0, lastSource: null };
+    const restore: () => void = installCanvasContextMock({ spy });
+    try {
+      const root: HTMLElement = viewportFixture(
+        `<canvas width="4" height="4" id="shown"></canvas>` +
+          `<div data-hpt-undrawn="" style="display: none"><canvas width="4" height="4"></canvas><iframe src="about:blank"></iframe></div>` +
+          `<div data-hpt-pane-pool="" style="display: none"><canvas width="4" height="4"></canvas><iframe src="about:blank"></iframe></div>`,
+      );
+      const captured = captureViewClone(root);
+      expect(captured.degraded).toBe(false);
+      expect(spy.calls).toBe(1);
+      expect(captured.node.querySelectorAll("canvas").length).toBe(1);
+      expect(captured.node.querySelectorAll("iframe").length).toBe(0);
+    } finally {
+      restore();
+    }
+  });
 });
 
 describe("resolveWorkspaceTransition theme tokens", (): void => {

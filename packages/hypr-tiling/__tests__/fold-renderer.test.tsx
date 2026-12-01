@@ -21,6 +21,7 @@ import { foldStripsWithin } from "../react/fold-strip";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
+import { withoutLayoutWrappers } from "./helpers/layout-wrappers";
 
 const VIEWPORT: { width: number; height: number } = { width: 390, height: 844 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];
@@ -317,7 +318,8 @@ describe("folding in the renderer", () => {
  * attributes and subtree left out. What a person sees and what assistive tech reads come from this part only.
  */
 function visibleMarkup(root: Element): string {
-  const copy: Element = root.cloneNode(true) as Element;
+  // The recording predates the tree's and a stable group's `display: contents` wrappers (see the helper).
+  const copy: Element = withoutLayoutWrappers(root);
   for (const hidden of [...copy.querySelectorAll<HTMLElement>("*")].filter((element) => element.style.display === "none")) {
     if (copy.contains(hidden)) hidden.replaceWith(document.createElement("hidden"));
   }

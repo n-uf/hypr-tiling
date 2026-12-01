@@ -204,7 +204,8 @@ function placedTileIds(container: HTMLElement): ReadonlyArray<string> {
   return Array.from(
     container.querySelectorAll<HTMLElement>('article[data-surface="pane"]'),
   )
-    .filter((article: HTMLElement): boolean => article.closest("[data-hpt-pane-pool]") == null)
+    // Shown: not in the pool, and not in a place the frame doesn't draw.
+    .filter((article: HTMLElement): boolean => article.closest("[data-hpt-pane-pool], [data-hpt-undrawn]") == null)
     .map((article: HTMLElement): string => article.getAttribute("data-tile-id") ?? "")
     .sort();
 }
@@ -395,7 +396,7 @@ describe("TilingRenderer workspace-set mode — per-workspace maximize scope", (
       handleRef.current?.dispatch({ kind: "maximize", leafId: "leaf:a" });
     });
     expect(onMaximizedLeafChange).toHaveBeenLastCalledWith("leaf:a", "input");
-    // Only the maximized pane is placed; `b` parks in the stable pool.
+    // Only the maximized pane is shown; `b` stays mounted in its own place, hidden.
     expect(placedTileIds(view.container)).toEqual(["a"]);
     expect(placedPane(view.container, "a")?.getAttribute("data-maximized")).toBe("true");
 

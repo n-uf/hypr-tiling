@@ -195,8 +195,13 @@ function Harness(props: HarnessProps): React.ReactElement {
   });
 }
 
+/** The first shown match: a stable renderer keeps a group's inactive tabs mounted, under `[data-hpt-undrawn]`. */
 function query(container: HTMLElement, selector: string): HTMLElement | null {
-  return container.querySelector(selector);
+  return (
+    Array.from(container.querySelectorAll<HTMLElement>(selector)).find(
+      (element: HTMLElement): boolean => element.closest("[data-hpt-undrawn]") == null,
+    ) ?? null
+  );
 }
 
 function requireEl(container: HTMLElement, selector: string): HTMLElement {

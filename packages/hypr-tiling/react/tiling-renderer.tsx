@@ -1355,6 +1355,67 @@ function HeldSlotReservation({
 /** The relocation registry a stable-mode leaf slot writes to and a pane host reads. */
 type StablePaneSlotRegistry = Map<string, HTMLElement>;
 
+/**
+ * Whether a subtree the renderer draws is seen, and where a pane's place is.
+ * - `"shown"`: drawn, visible.
+ * - `"maximized"`: the maximized node, drawn beside the tree; a maximized
+ *   group's other tabs are `"elsewhere"` there (their places are in the tree).
+ * - `"folded"`: a fold's folded side, drawn under `display: none`.
+ * - `"undrawn"`: a place the frame does not draw, under `display: none` (a
+ *   group's inactive tab).
+ * - `"behind-maximize"`: the tree under a maximized pane, under
+ *   `display: none`; the maximized pane's own place stays empty.
+ * - `"elsewhere"`: not this pane's place; always empty.
+ */
+type PaneHiddenMode = "shown" | "maximized" | "folded" | "undrawn" | "behind-maximize" | "elsewhere";
+
+/** A place the frame does not draw: it keeps an already mounted pane, hidden, or stays empty. */
+function isUndrawnPlace(hidden: PaneHiddenMode): boolean {
+  return hidden === "undrawn" || hidden === "behind-maximize" || hidden === "elsewhere";
+}
+
+/** Whether a pane in a subtree drawn as `hidden` is visible. */
+function isShownMode(hidden: PaneHiddenMode): boolean {
+  return hidden === "shown" || hidden === "maximized";
+}
+
+/** The mode of a group's inactive member drawn inside a subtree drawn as `hidden`. */
+function inactiveMemberMode(hidden: PaneHiddenMode): PaneHiddenMode {
+  if (hidden === "maximized" || hidden === "elsewhere") return "elsewhere";
+  if (hidden === "behind-maximize") return "behind-maximize";
+  return "undrawn";
+}
+
+/**
+ * Marks an element whose subtree the frame does not draw (the tree under a
+ * maximized pane, a group's inactive tab). Nothing under it is a drawn pane:
+ * the leaf motion, the pane-root lookups and the focus rule skip it.
+ */
+const UNDRAWN_PLACE_ATTRIBUTE: string = "data-hpt-undrawn";
+
+const EMPTY_TILE_IDS: ReadonlySet<string> = new Set<string>();
+
+function tileIdsOfNode(node: TilingLayoutNode): string[] {
+  if (node.kind === "leaf") return [node.tileId];
+  if (node.kind === "group") return node.members.map((member: TilingLeafNode): string => member.tileId);
+  return [...tileIdsOfNode(node.first), ...tileIdsOfNode(node.second)];
+}
+
+/**
+ * The group context a pane reads: a drawn pane only as its group's active
+ * member (a tab torn off and held is a loose pane), a hidden one as any member.
+ */
+function groupContextForLeaf(
+  contexts: ReadonlyMap<string, TilingRenderTileGroupContext>,
+  leafId: string,
+  isHidden: boolean,
+): TilingRenderTileGroupContext | null {
+  const context: TilingRenderTileGroupContext | undefined = contexts.get(leafId);
+  if (context == null) return null;
+  if (isHidden) return context;
+  return context.members.some((member): boolean => member.leafId === leafId && member.isActive) ? context : null;
+}
+
 /** One tile's pane render inputs, collected during the tree render pass. */
 export interface StablePaneEntry {
   readonly tileId: string;
@@ -3951,6 +4012,13 @@ const TilingRendererComponent = React.forwardRef<
     new Map<string, StablePaneEntry>(),
   );
   const stablePanePoolOrderRef = React.useRef<ReadonlyArray<string>>([]);
+  // The tiles the last committed pool held (mounted panes). A place the frame
+  // does not draw keeps only these: a pane never shown is not mounted to be
+  // hidden. Written after each commit, read by the next render.
+  const mountedPoolTilesRef = React.useRef<ReadonlySet<string>>(EMPTY_TILE_IDS);
+  // The tiles the maximized node draws this render (their places in the hidden
+  // tree stay empty). Set right before the tree pass.
+  const maximizedTileIdsRef = React.useRef<ReadonlySet<string>>(EMPTY_TILE_IDS);
   // Last in-tree render props per tile — the resting source for panes the
   // pool keeps mounted while their workspace is inactive (H6 keep-mounted).
   const lastStablePaneEntriesRef = React.useRef<Map<string, StablePaneEntry>>(
@@ -5774,6 +5842,11 @@ const TilingRendererComponent = React.forwardRef<
       // A workspace-transition snapshot (a clone of the old view inside the
       // viewport) is a picture, not panes.
       if (element.closest(`[${WORKSPACE_TRANSITION_LAYER_ATTR}]`) != null) {
+        continue;
+      }
+      // A place the frame does not draw (behind a maximized pane, an inactive
+      // tab) is not a leaf the motion moves: it shows up as new when drawn.
+      if (element.closest(`[${UNDRAWN_PLACE_ATTRIBUTE}]`) != null) {
         continue;
       }
       const leafId: string | null = element.getAttribute("data-hpt-leaf");
@@ -8746,14 +8819,9 @@ const TilingRendererComponent = React.forwardRef<
             isActive: member.id === groupNode.activeMemberId,
           }),
         );
-      // Key by the member the group arm actually renders: `activeMemberId`,
-      // with the same first-member fallback the group arm applies.
-      const renderedMember: TilingLeafNode =
-        groupNode.members.find(
-          (member: TilingLeafNode): boolean =>
-            member.id === groupNode.activeMemberId,
-        ) ?? groupNode.members[0];
-      contexts.set(renderedMember.id, {
+      // Every member reads the same context: the active one drawn, and the
+      // inactive ones a stable renderer keeps mounted behind it.
+      const context: TilingRenderTileGroupContext = {
         groupId: groupNode.id,
         members,
         activateMember: (memberNumber: number): void => {
@@ -8773,7 +8841,10 @@ const TilingRendererComponent = React.forwardRef<
         ungroup: (): void => {
           dispatchCommand({ kind: "ungroup", groupId: groupNode.id });
         },
-      });
+      };
+      for (const member of groupNode.members) {
+        contexts.set(member.id, context);
+      }
     }
     return contexts;
   }, [layout, tiles, dispatchCommand]);
@@ -8907,10 +8978,14 @@ const TilingRendererComponent = React.forwardRef<
         pinPermission: LeafPinPermission | undefined,
         isLiftedPane: boolean,
         lookup: FoldLookup,
+        hidden: PaneHiddenMode,
       ) => React.ReactElement,
       overflowVisible: boolean,
       lookup: FoldLookup,
+      hidden: PaneHiddenMode,
     ): React.ReactElement => {
+      // A folded side is hidden; inside a place the frame does not draw it stays undrawn.
+      const foldedHidden: PaneHiddenMode = isUndrawnPlace(hidden) ? hidden : "folded";
       const railMembersBySplitId: FoldLookup["railMembersBySplitId"] = lookup.railMembersBySplitId;
       const isHorizontal: boolean = node.axis === "horizontal";
       const gapPx: number = Math.max(0, node.gapPx ?? config.gapPx);
@@ -8979,6 +9054,7 @@ const TilingRendererComponent = React.forwardRef<
                   fillPin,
                   false,
                   lookup,
+                  hidden,
                 )
               : preview != null
                 ? renderChild(
@@ -8988,8 +9064,9 @@ const TilingRendererComponent = React.forwardRef<
                     fillPin,
                     false,
                     preview.lookup,
+                    foldedHidden,
                   )
-                : renderChild(child, fold.rect.width, fold.rect.height, undefined, false, lookup)}
+                : renderChild(child, fold.rect.width, fold.rect.height, undefined, false, lookup, foldedHidden)}
           </div>
         );
       };
@@ -9137,8 +9214,24 @@ const TilingRendererComponent = React.forwardRef<
       // The plan this subtree is drawn with: the tree's, or inside a fold's
       // folded side, that fold's preview.
       lookup: FoldLookup = displayFoldLookup,
+      // Whether this subtree is seen: shown, on a folded side (drawn under
+      // `display: none`), or a place the frame does not draw (the tree under
+      // a maximized pane, a group's inactive tab), also hidden by display.
+      hidden: PaneHiddenMode = "shown",
     ): React.ReactElement => {
       if (node.kind === "leaf") {
+        // A place the frame does not draw keeps a pane only in stable mode and
+        // only one that is mounted already: a pane never shown is not mounted
+        // to be hidden. The maximized pane's own place is drawn elsewhere.
+        if (
+          isUndrawnPlace(hidden) &&
+          (hidden === "elsewhere" ||
+            paneIdentityMode !== "stable" ||
+            !mountedPoolTilesRef.current.has(node.tileId) ||
+            (hidden === "behind-maximize" && maximizedTileIdsRef.current.has(node.tileId)))
+        ) {
+          return <div data-hpt-undrawn-leaf={node.id} />;
+        }
         const tile: TilingTile | undefined = resolveTile(tiles, node.tileId);
         const tileForDisplay: TilingTile = tile ?? {
           id: `missing-${node.tileId}`,
@@ -9249,7 +9342,9 @@ const TilingRendererComponent = React.forwardRef<
             dragSourceLeafId,
             dropState,
           ),
-          group: groupContextByActiveLeafId.get(node.id) ?? null,
+          // A drawn pane reads its group only as the active member (a tab torn
+          // off and held is a loose pane); a hidden tab reads its own group.
+          group: groupContextForLeaf(groupContextByActiveLeafId, node.id, !isShownMode(hidden)),
           groupDropTargetRef: groupDropTargetRefFor(node.id),
           isMultiSelectGroupingEnabled,
           isMultiSelected: multiSelectedLeafIds.has(node.id),
@@ -9753,15 +9848,40 @@ const TilingRendererComponent = React.forwardRef<
                     : "100%",
               }}
             >
-              {/* eslint-disable-next-line react-hooks/immutability -- a recursive call, made when the callback runs, after its declaration */}
-              {renderBranch(
-                activeMember,
-                containerWidthPx,
-                memberHeightPx,
-                undefined,
-                isLiftedPane,
-                lookup,
-              )}
+              {paneIdentityMode === "stable"
+                ? // Stable mode: every member keeps its own place, the inactive
+                  // ones hidden by display, so a tab switch moves no pane.
+                  groupNode.members.map((member: TilingLeafNode): React.ReactElement => {
+                    const isActiveMember: boolean = member.id === activeMember.id;
+                    return (
+                      <div
+                        key={member.id}
+                        data-hpt-group-member={member.id}
+                        style={{ display: isActiveMember ? "contents" : "none" }}
+                        {...(isActiveMember ? {} : { [UNDRAWN_PLACE_ATTRIBUTE]: "" })}
+                      >
+                        {/* eslint-disable-next-line react-hooks/immutability -- a recursive call, made when the callback runs, after its declaration */}
+                        {renderBranch(
+                          member,
+                          containerWidthPx,
+                          memberHeightPx,
+                          undefined,
+                          isLiftedPane,
+                          lookup,
+                          isActiveMember ? hidden : inactiveMemberMode(hidden),
+                        )}
+                      </div>
+                    );
+                  })
+                : renderBranch(
+                    activeMember,
+                    containerWidthPx,
+                    memberHeightPx,
+                    undefined,
+                    isLiftedPane,
+                    lookup,
+                    hidden,
+                  )}
             </div>
             {groupStripPlacement === "bottom" ? groupStrip : null}
           </section>
@@ -9840,6 +9960,7 @@ const TilingRendererComponent = React.forwardRef<
                       undefined,
                       false,
                       lookup,
+                      hidden,
                     )}
                   </div>
                 );
@@ -9961,7 +10082,7 @@ const TilingRendererComponent = React.forwardRef<
         ratioSafetyBounds,
       );
       if (fold != null) {
-        return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow, lookup);
+        return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow, lookup, hidden);
       }
       const isDividerResizeEnabled: boolean = isResizeAxisEnabled(
         interactionCapabilities.resize,
@@ -10114,6 +10235,7 @@ const TilingRendererComponent = React.forwardRef<
               firstPinPermission,
               false,
               lookup,
+              hidden,
             )}
           </div>
 
@@ -10256,6 +10378,7 @@ const TilingRendererComponent = React.forwardRef<
               secondPinPermission,
               false,
               lookup,
+              hidden,
             )}
           </div>
         </section>
@@ -10428,8 +10551,18 @@ const TilingRendererComponent = React.forwardRef<
   // second. The entries map is reset per render so a StrictMode double render
   // or a bailed-out render never leaks stale tiles into the pool.
   stablePaneEntriesRef.current = new Map<string, StablePaneEntry>();
+  // The tile the maximized node shows: its place in the hidden tree stays
+  // empty. A maximized group's other tabs keep their places in the tree.
+  maximizedTileIdsRef.current =
+    maximizedRenderNode == null || maximizedLeaf == null ? EMPTY_TILE_IDS : new Set<string>([maximizedLeaf.tileId]);
+  // Slot mode keeps nothing hidden, so it draws no tree under a maximized pane
+  // (the server HTML carries only what is shown).
+  const drawsTree: boolean = maximizedRenderNode == null || paneIdentityMode === "stable";
   // The fold flip slides the pane that folds out and the one that opens in
   // (`FoldFlipCapture`); it must wrap the tree to capture before the commit.
+  // The tree is always rendered, in the same element: while a pane is
+  // maximized it is hidden by display, so every other pane keeps its place and
+  // nothing moves; the maximized node is drawn beside it.
   const treeElement: React.ReactElement = (
     <FoldFlipCapture
       plan={displayFoldPlan}
@@ -10439,9 +10572,36 @@ const TilingRendererComponent = React.forwardRef<
       // Before a switched-to workspace's first paint the flip slides nothing.
       reducedMotion={(): boolean => unpaintedArrival.isOpen() || readPrefersReducedMotion()()}
     >
-      {maximizedRenderNode != null
-        ? renderBranch(maximizedRenderNode, viewportSize.width, viewportSize.height)
-        : renderBranch(displayLayout, viewportSize.width, viewportSize.height)}
+      <div
+        data-hpt-tree=""
+        style={{ display: maximizedRenderNode != null ? "none" : "contents" }}
+        {...(maximizedRenderNode != null ? { [UNDRAWN_PLACE_ATTRIBUTE]: "" } : {})}
+      >
+        {drawsTree
+          ? renderBranch(
+              displayLayout,
+              viewportSize.width,
+              viewportSize.height,
+              undefined,
+              false,
+              displayFoldLookup,
+              maximizedRenderNode != null ? "behind-maximize" : "shown",
+            )
+          : null}
+      </div>
+      {maximizedRenderNode != null ? (
+        <div data-hpt-maximized="" style={{ display: "contents" }}>
+          {renderBranch(
+            maximizedRenderNode,
+            viewportSize.width,
+            viewportSize.height,
+            undefined,
+            false,
+            displayFoldLookup,
+            "maximized",
+          )}
+        </div>
+      ) : null}
     </FoldFlipCapture>
   );
   // The lifted pane: the REAL pane (same render path; the same mount when
@@ -10586,29 +10746,22 @@ const TilingRendererComponent = React.forwardRef<
         );
       }
     }
-    // A live drag holds the source in its lifted wrapper; when it is in
-    // neither that nor the tree (a claimed external drop settling, a move
-    // into another workspace) keep the pane parked in the pool through
-    // `dragging` and `settling`, so the release reseats the SAME mount instead
-    // of remounting it with fresh local state.
-    const parkedSourceLeafId: string | null =
-      dragState.phase === "dragging" || dragState.phase === "settling"
-        ? dragState.sourceLeafId
-        : null;
-    const parkedSourceTileId: string | null =
-      parkedSourceLeafId == null
-        ? null
-        : (findLeafById(layout, parkedSourceLeafId)?.tileId ?? null);
-    if (parkedSourceTileId != null && !stablePaneEntries.has(parkedSourceTileId)) {
-      const last: StablePaneEntry | undefined = lastEntries.get(parkedSourceTileId);
+    // A mounted pane lives as long as its tile is in the layout. One the frame
+    // draws no place for (a dragged pane over empty space or a tab, a claimed
+    // drop settling before the host's layout lands) waits in the pool.
+    for (const tileId of tileIdsOfNode(layout)) {
+      if (stablePaneEntries.has(tileId)) {
+        continue;
+      }
+      const last: StablePaneEntry | undefined = lastEntries.get(tileId);
       if (last != null) {
         stablePaneEntries.set(
-          parkedSourceTileId,
+          tileId,
           restingRetainedPaneEntry(
             last,
-            { tileId: parkedSourceTileId, workspaceId: last.tileArgs.workspaceId },
-            resolveTile(tiles, parkedSourceTileId),
-            tileSeatCounts?.get(parkedSourceTileId) ?? last.tileArgs.seatCount,
+            { tileId, workspaceId: last.tileArgs.workspaceId },
+            resolveTile(tiles, tileId),
+            tileSeatCounts?.get(tileId) ?? last.tileArgs.seatCount,
           ),
         );
       }
@@ -10627,6 +10780,10 @@ const TilingRendererComponent = React.forwardRef<
         )
       : [];
   stablePanePoolOrderRef.current = stablePanePoolOrder;
+  // What the next render may keep hidden: the panes this commit mounted.
+  React.useLayoutEffect((): void => {
+    mountedPoolTilesRef.current = new Set<string>(stablePanePoolOrder);
+  });
 
   return (
     <OverlayPortalContainerContext.Provider value={overlayPortalContainer}>

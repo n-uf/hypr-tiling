@@ -146,6 +146,21 @@ export const WORKSPACE_TRANSITION_VIEWPORT_ATTR = "data-hpt-workspace-transition
 export const WORKSPACE_TRANSITION_FRAME_ATTR = "data-hpt-workspace-transition-frame" as const;
 
 /**
+ * The panes a picture of the view never shows: places the frame does not draw
+ * (behind a maximized pane, a group's inactive tab) and the stable pane pool.
+ * They stay mounted while hidden; a capture leaves them out, so no canvas is
+ * copied and no iframe is cloned for them.
+ */
+export const HIDDEN_PANES_SELECTOR: string = "[data-hpt-undrawn], [data-hpt-pane-pool]";
+
+/** Remove the hidden panes ({@link HIDDEN_PANES_SELECTOR}) from a clone, before it is inserted anywhere. */
+export function removeHiddenPanes(root: HTMLElement): void {
+  for (const hidden of Array.from(root.querySelectorAll(HIDDEN_PANES_SELECTOR))) {
+    hidden.remove();
+  }
+}
+
+/**
  * Canvases under `root` that are not inside a transition overlay. A
  * mid-flight second `begin` captures the live view; pairing must ignore
  * bitmaps that belong to the outgoing clone already in the overlay.
@@ -154,10 +169,10 @@ export function liveCanvases(root: HTMLElement): HTMLCanvasElement[] {
   const all: NodeListOf<HTMLCanvasElement> = root.querySelectorAll("canvas");
   const live: HTMLCanvasElement[] = [];
   for (let i: number = 0; i < all.length; i += 1) {
-    // Same exclusions as `removeTransitionLayers`, so source and clone counts match.
+    // Same exclusions as `removeTransitionLayers` and `removeHiddenPanes`, so source and clone counts match.
     if (
       all[i].closest(
-        `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}], [${WORKSPACE_TRANSITION_VIEWPORT_ATTR}]`,
+        `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}], [${WORKSPACE_TRANSITION_VIEWPORT_ATTR}], ${HIDDEN_PANES_SELECTOR}`,
       ) == null
     ) {
       live.push(all[i]);
@@ -238,6 +253,7 @@ export function captureViewClone(root: HTMLElement): CapturedViewClone {
     return emptyDegradedClone();
   }
   removeTransitionLayers(cloned);
+  removeHiddenPanes(cloned);
   const degraded: boolean = copyCanvasBitmaps(root, cloned);
   stripCloneIdentity(cloned);
   markCloneInert(cloned);
