@@ -3,6 +3,11 @@ import {
   repairLayout,
   type LayoutTileIntegrityReport,
 } from "./layout-normalize";
+import {
+  readStoredLayoutNode,
+  resolveDefaultContainerSize,
+  resolveDefaultStorage,
+} from "./persisted-shared";
 import type { TilingLayoutConfig, TilingLayoutNode } from "./types";
 
 /**
@@ -99,94 +104,6 @@ export interface PersistedTilingLayout {
   reset(): TilingLayoutNode;
 }
 
-const DEFAULT_CONTAINER_WIDTH_PX: number = 1280;
-const DEFAULT_CONTAINER_HEIGHT_PX: number = 800;
-
-/** In-memory fallback store when no DOM `localStorage` is available. */
-function createMemoryStorage(): TilingLayoutStorage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key: string): string | null => map.get(key) ?? null,
-    setItem: (key: string, value: string): void => {
-      map.set(key, value);
-    },
-    removeItem: (key: string): void => {
-      map.delete(key);
-    },
-  };
-}
-
-function resolveDefaultStorage(): TilingLayoutStorage {
-  if (typeof window !== "undefined" && window.localStorage != null) {
-    return window.localStorage;
-  }
-  return createMemoryStorage();
-}
-
-function resolveDefaultContainerSize(): TilingLayoutContainerSize {
-  if (typeof window !== "undefined") {
-    const width: number = window.innerWidth;
-    const height: number = window.innerHeight;
-    return {
-      containerWidthPx: width > 1 ? width : DEFAULT_CONTAINER_WIDTH_PX,
-      containerHeightPx: height > 1 ? height : DEFAULT_CONTAINER_HEIGHT_PX,
-    };
-  }
-  return {
-    containerWidthPx: DEFAULT_CONTAINER_WIDTH_PX,
-    containerHeightPx: DEFAULT_CONTAINER_HEIGHT_PX,
-  };
-}
-
-/**
- * Defensive structural guard for arbitrary parsed JSON, so the engine walkers
- * (which assume a well-formed {@link TilingLayoutNode}) are never handed a
- * malformed tree. This is shape validation only — tile coverage and geometry
- * are the job of `assertLayoutIntegrity`.
- */
-function isPlausibleLayoutNode(value: unknown): value is TilingLayoutNode {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const kind: unknown = (value as { kind?: unknown }).kind;
-  if (kind === "leaf") {
-    const leaf = value as { id?: unknown; tileId?: unknown };
-    return typeof leaf.id === "string" && typeof leaf.tileId === "string";
-  }
-  if (kind === "split") {
-    const split = value as {
-      id?: unknown;
-      axis?: unknown;
-      ratio?: unknown;
-      first?: unknown;
-      second?: unknown;
-    };
-    return (
-      typeof split.id === "string" &&
-      (split.axis === "horizontal" || split.axis === "vertical") &&
-      typeof split.ratio === "number" &&
-      Number.isFinite(split.ratio) &&
-      isPlausibleLayoutNode(split.first) &&
-      isPlausibleLayoutNode(split.second)
-    );
-  }
-  if (kind === "group") {
-    const group = value as {
-      id?: unknown;
-      members?: unknown;
-      activeMemberId?: unknown;
-    };
-    return (
-      typeof group.id === "string" &&
-      typeof group.activeMemberId === "string" &&
-      Array.isArray(group.members) &&
-      group.members.length > 0 &&
-      group.members.every(isPlausibleLayoutNode)
-    );
-  }
-  return false;
-}
-
 /**
  * Build a {@link PersistedTilingLayout} — a thin persist adapter over the
  * engine's `assertLayoutIntegrity` / `repairLayout`. The storage key, expected
@@ -238,10 +155,13 @@ export function createPersistedTilingLayout(
   }
 
   function commit(layout: TilingLayoutNode): TilingLayoutNode {
+    if (readStoredLayoutNode(layout) === null) {
+      return reset();
+    }
     const integrity: LayoutTileIntegrityReport = assertLayoutIntegrity(layout, {
       expectedTileIds,
     });
-    if (integrity.requiresRebuild || !isPlausibleLayoutNode(layout)) {
+    if (integrity.requiresRebuild) {
       return reset();
     }
     const healed: TilingLayoutNode = heal(layout);
@@ -249,7 +169,7 @@ export function createPersistedTilingLayout(
       healed,
       { expectedTileIds },
     );
-    if (healedIntegrity.requiresRebuild || !isPlausibleLayoutNode(healed)) {
+    if (healedIntegrity.requiresRebuild || readStoredLayoutNode(healed) === null) {
       return reset();
     }
     storage.setItem(storageKey, JSON.stringify(healed));
@@ -262,8 +182,9 @@ export function createPersistedTilingLayout(
       if (raw === null) {
         return fallbackLayout;
       }
-      const parsed: unknown = JSON.parse(raw);
-      if (!isPlausibleLayoutNode(parsed)) {
+      // A copy holding only the known, type-checked fields (or null).
+      const parsed: TilingLayoutNode | null = readStoredLayoutNode(JSON.parse(raw));
+      if (parsed === null) {
         return reset();
       }
       const integrity: LayoutTileIntegrityReport = assertLayoutIntegrity(
