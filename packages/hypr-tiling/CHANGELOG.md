@@ -22,9 +22,13 @@ wherever a switch transition is (`slide` or `fade`).
   the commit, and a swipe held and let go mounts nothing. At the commit the
   real panes appear under the card, which fades out.
 - **`cues.between`**, under `slide`: what separates the two workspaces
-  while they cross. `"label"` (default): a wider gap with the incoming
-  workspace's name. `"gap"`: a plain gap. `"cards"`: both pages shrink a
-  little, framed, as they cross. `"none"`: the two pages flush, nothing
+  while they cross. `"label"` (default): a shaded band, 44 px, with the
+  incoming workspace's name in it. `"gap"`: the gap between workspaces is a
+  shaded band, 32 px. The band is one flat tint, a step darker than a light
+  page and a step lighter than a dark one; hosts set its colour with the
+  CSS custom property `--hpt-swipe-gap-color` (default
+  `rgb(127 127 127 / 0.18)`). `"cards"`: both pages shrink a little,
+  framed, as they cross. `"none"`: the two pages flush, nothing
   between them, as before. Apps using `slide` get the default after
   upgrading; `between: "none"` with `ends: "band"` comes closest to the
   look before cues: it adds only the card and the band at the ends.
