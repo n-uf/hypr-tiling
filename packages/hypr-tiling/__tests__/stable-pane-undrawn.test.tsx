@@ -126,6 +126,8 @@ interface Probe {
   isHidden?: boolean;
   /** How many times the pane rendered. */
   renders?: number;
+  /** `paneWidthPx` as the pane's last render received it. */
+  width?: number;
 }
 
 function createProbes(ids: ReadonlyArray<string> = TILE_IDS): Map<string, Probe> {
@@ -156,6 +158,8 @@ function ObservedPane({ args, probes }: { args: TilingRenderTileProps; probes: M
     probe.isHidden = args.isHidden;
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation
     probe.renders = (probe.renders ?? 0) + 1;
+    // eslint-disable-next-line react-hooks/immutability -- test instrumentation
+    probe.width = args.paneWidthPx;
   }
   return (
     <article data-leaf-id={args.leafId} data-tile-id={args.tile.id} data-surface="pane" tabIndex={0}>
@@ -202,6 +206,56 @@ function isDisplayed(element: Element): boolean {
 
 function wrapperOf(container: HTMLElement, tileId: string): HTMLElement | null {
   return container.querySelector<HTMLElement>(`[data-hpt-pane="${tileId}"]`);
+}
+
+/**
+ * Runs `step` and returns the tiles whose pane wrapper a DOM op moved (inserted, appended or removed, itself or an
+ * element holding it): a moved node reloads its iframes and drops focus, even when it lands back where it was.
+ */
+function panesMovedBy(container: HTMLElement, step: () => void): string[] {
+  const moved: Set<string> = new Set<string>();
+  const wrappers: HTMLElement[] = Array.from(container.querySelectorAll<HTMLElement>("[data-hpt-pane]"));
+  const note = (node: Node): void => {
+    for (const wrapper of wrappers) {
+      if (node === wrapper || node.contains(wrapper)) moved.add(wrapper.getAttribute("data-hpt-pane") ?? "");
+    }
+  };
+  // The originals, called back with their own `this` below.
+  /* eslint-disable @typescript-eslint/unbound-method */
+  const insertBefore = Node.prototype.insertBefore;
+  const appendChild = Node.prototype.appendChild;
+  const removeChild = Node.prototype.removeChild;
+  /* eslint-enable @typescript-eslint/unbound-method */
+  Node.prototype.insertBefore = function <T extends Node>(this: Node, node: T, child: Node | null): T {
+    note(node);
+    return insertBefore.call(this, node, child) as T;
+  };
+  Node.prototype.appendChild = function <T extends Node>(this: Node, node: T): T {
+    note(node);
+    return appendChild.call(this, node) as T;
+  };
+  Node.prototype.removeChild = function <T extends Node>(this: Node, node: T): T {
+    note(node);
+    return removeChild.call(this, node) as T;
+  };
+  try {
+    step();
+  } finally {
+    Node.prototype.insertBefore = insertBefore;
+    Node.prototype.appendChild = appendChild;
+    Node.prototype.removeChild = removeChild;
+  }
+  return [...moved].sort();
+}
+
+function withMembers(node: TilingLayoutNode, groupId: string, order: ReadonlyArray<string>): TilingLayoutNode {
+  if (node.kind === "leaf") return node;
+  if (node.kind === "group") {
+    if (node.id !== groupId) return node;
+    const byId = new Map(node.members.map((member: TilingLeafNode): [string, TilingLeafNode] => [member.id, member]));
+    return { ...node, members: order.map((id: string): TilingLeafNode => byId.get(id) as TilingLeafNode) };
+  }
+  return { ...node, first: withMembers(node.first, groupId, order), second: withMembers(node.second, groupId, order) };
 }
 
 // ── Cases ───────────────────────────────────────────────────────────────────
@@ -410,25 +464,60 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
   });
 
   it("a hidden pane is not rendered again while what it shows is unchanged: not by a live resize, nor a new renderTile", (): void => {
-    const probes: Map<string, Probe> = createProbes();
-    const at = (ratio: number): TilingLayoutNode => split("root", "horizontal", leaf("a"), leaf("b"), ratio);
-    const result: RenderResult = render(view(at(0.5), null, probes));
-    result.rerender(view(at(0.5), "leaf-a", probes));
-    const rendersHidden: number = probes.get("b")?.renders ?? 0;
-    // A divider dragged while a is maximized: b's width in the hidden tree changes every frame; `view` also hands a
-    // new renderTile each time.
-    for (let frame: number = 0; frame < 20; frame += 1) {
-      result.rerender(view(at(0.3 + frame * 0.02), "leaf-a", probes));
+    // jsdom lays nothing out: give the viewport a size, so a divider move changes the panes' widths.
+    const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];
+    for (const [name, value] of [["clientWidth", 1000], ["clientHeight", 600]] as const) {
+      stubbed.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: (): number => value });
     }
-    expect(probes.get("b")?.renders).toBe(rendersHidden);
-    // A tile payload update reaches it.
-    const retitled: TilingTile[] = TILES.map((tile: TilingTile): TilingTile => (tile.id === "b" ? { ...tile, title: "B!" } : tile));
-    result.rerender(view(at(0.7), "leaf-a", probes, retitled));
-    expect(probes.get("b")?.renders).toBe(rendersHidden + 1);
-    // Shown again: rendered with what is current.
-    result.rerender(view(at(0.7), null, probes, retitled));
-    expect(probes.get("b")?.renders).toBeGreaterThan(rendersHidden + 1);
-    expect(probes.get("b")?.isHidden).toBe(false);
+    try {
+      const probes: Map<string, Probe> = createProbes();
+      // a | [b c]: b is shown once, then hidden behind c.
+      const at = (ratio: number, active: string): TilingLayoutNode =>
+        split("root", "horizontal", leaf("a"), group("g", ["b", "c"], active), ratio);
+      const result: RenderResult = render(view(at(0.5, "b"), null, probes));
+      result.rerender(view(at(0.5, "c"), null, probes));
+      const rendersHidden: number = probes.get("b")?.renders ?? 0;
+      // A divider dragged: the shown tab's width changes every frame; `view` also hands a new renderTile each time.
+      const shownWidths: Set<number | undefined> = new Set();
+      for (let frame: number = 0; frame < 20; frame += 1) {
+        result.rerender(view(at(0.3 + frame * 0.02, "c"), null, probes));
+        shownWidths.add(probes.get("c")?.width);
+      }
+      expect(shownWidths.size).toBeGreaterThan(10);
+      expect(probes.get("b")?.renders).toBe(rendersHidden);
+      // A tile payload update reaches it.
+      const retitled: TilingTile[] = TILES.map((tile: TilingTile): TilingTile => (tile.id === "b" ? { ...tile, title: "B!" } : tile));
+      result.rerender(view(at(0.7, "c"), null, probes, retitled));
+      expect(probes.get("b")?.renders).toBe(rendersHidden + 1);
+      // Shown again: rendered with what is current, its width included.
+      result.rerender(view(at(0.7, "b"), null, probes, retitled));
+      expect(probes.get("b")?.isHidden).toBe(false);
+      expect(probes.get("b")?.width).toBe(probes.get("c")?.width);
+    } finally {
+      for (const [name, descriptor] of stubbed) {
+        if (descriptor == null) Reflect.deleteProperty(HTMLElement.prototype, name);
+        else Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      }
+    }
+  });
+
+  it("reordering a group's tabs moves no pane: neither the shown tab nor the hidden ones", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const result: RenderResult = render(view(baseLayout(), null, probes));
+    // Show d and e once, then come back to c: three mounted tabs.
+    result.rerender(view(withActiveMember(baseLayout(), "g", "leaf-d"), null, probes));
+    result.rerender(view(withActiveMember(baseLayout(), "g", "leaf-e"), null, probes));
+    result.rerender(view(baseLayout(), null, probes));
+    for (const order of [["leaf-e", "leaf-c", "leaf-d"], ["leaf-d", "leaf-e", "leaf-c"], ["leaf-c", "leaf-d", "leaf-e"]]) {
+      const moved: string[] = panesMovedBy(result.container, (): void => {
+        result.rerender(view(withMembers(baseLayout(), "g", order), null, probes));
+      });
+      expect({ order, moved }).toEqual({ order, moved: [] });
+    }
+    for (const id of ["c", "d", "e"]) {
+      expect(probes.get(id)).toMatchObject({ mounts: 1, unmounts: 0 });
+    }
   });
 
   it("focus is never left in a hidden pane: a maximize moves it to the maximized pane", (): void => {
@@ -474,7 +563,7 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
       for (let step: number = 0; step < 12; step += 1) {
         const leaves: TilingLeafNode[] = leavesOf(layout);
         const groups: TilingGroupNode[] = groupsOf(layout);
-        const kind: number = Math.floor(random() * 10);
+        const kind: number = Math.floor(random() * 11);
         let hideOnly: boolean = false;
         let label: string = "";
         if (kind <= 2) {
@@ -516,16 +605,25 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
           removed.add(gone.tileId);
           seen.delete(gone.tileId);
           label = `remove ${gone.id}`;
+        } else if (kind === 10 && groups.length > 0) {
+          const target: TilingGroupNode = pick(groups);
+          const order: string[] = target.members.map((m: TilingLeafNode): string => m.id);
+          for (let i: number = order.length - 1; i > 0; i -= 1) {
+            const j: number = Math.floor(random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+          }
+          layout = withMembers(layout, target.id, order);
+          hideOnly = true;
+          label = `reorder ${target.id} ${order.join(",")}`;
         }
         if (maximized != null && !leavesOf(layout).some((l: TilingLeafNode): boolean => l.id === maximized)) {
           maximized = null;
         }
-        const parents: Map<string, Node | null> = new Map(
-          [...seen.keys()].map((id: string): [string, Node | null] => [id, wrapperOf(result.container, id)?.parentNode ?? null]),
-        );
         const maximizedTileBefore: string | null =
           [...seen.keys()].find((id: string): boolean => article(result.container, id)?.closest("[data-hpt-maximized]") != null) ?? null;
-        result.rerender(view(layout, maximized, probes));
+        const moved: string[] = panesMovedBy(result.container, (): void => {
+          result.rerender(view(layout, maximized, probes));
+        });
         const maximizedTile: string | null = leavesOf(layout).find((l) => l.id === maximized)?.tileId ?? null;
         const where = `run ${run} step ${step} (${label})`;
         for (const [tileId, before] of seen) {
@@ -534,8 +632,8 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
             .toEqual({ where, tileId, live: 1, token: true, counter: before.counter });
           expect({ where, tileId, same: article(result.container, tileId) === before.node }).toEqual({ where, tileId, same: true });
           if (hideOnly && tileId !== maximizedTile && tileId !== maximizedTileBefore) {
-            expect({ where, tileId, moved: wrapperOf(result.container, tileId)?.parentNode !== parents.get(tileId) })
-              .toEqual({ where, tileId, moved: false });
+            // Hiding, showing or reordering tabs moves no pane: no DOM op took its node, not even back in place.
+            expect({ where, tileId, moved: moved.includes(tileId) }).toEqual({ where, tileId, moved: false });
           }
           // The prop is the fact, in every committed frame.
           expect({ where, tileId, isHidden: probe?.isHidden === true })
