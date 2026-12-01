@@ -1,5 +1,6 @@
 import type { ElementRef } from "../engine/element-ref";
 import type { MeasurementPort } from "../engine/measurement-port";
+import { findPaneRoot } from "./pane-root";
 
 /**
  * Refs the {@link createDomMeasurementPort} adapter reads through — the same
@@ -18,8 +19,8 @@ export interface DomMeasurementRefs {
  * — byte-for-byte — the inline read it replaces in the renderer:
  *
  *   - `measureViewportRect` ← `viewportRef.current?.getBoundingClientRect()`
- *   - `measureLeafRect` ← `rootRef.current?.querySelector('[data-leaf-id="…"]')`
- *     (root-scoped, matching `setLeafSizingFromBbox`'s out-of-viewport-safe path)
+ *   - `measureLeafRect` ← the leaf's pane root in `rootRef.current` (`findPaneRoot`,
+ *     root-scoped, matching `setLeafSizingFromBbox`'s out-of-viewport-safe path)
  *   - `measureGroupTabStripRect` ← `groupTabStripRefs.current.get(groupId)`
  *   - `measureGroupDropTargetRects` ← `groupDropTargetRefs.current.get(leafId)`
  *   - `readComputedTransform` ← `getComputedStyle(leafEl).transform`
@@ -33,9 +34,7 @@ export function createDomMeasurementPort(refs: DomMeasurementRefs): MeasurementP
     measureViewportRect: (): DOMRect | null =>
       viewportRef.current?.getBoundingClientRect() ?? null,
     measureLeafRect: (leafId: string): DOMRect | null =>
-      rootRef.current
-        ?.querySelector<HTMLElement>(`[data-leaf-id="${leafId}"]`)
-        ?.getBoundingClientRect() ?? null,
+      findPaneRoot(rootRef.current, leafId)?.getBoundingClientRect() ?? null,
     measureGroupTabStripRect: (groupId: string): DOMRect | null =>
       groupTabStripRefs.current.get(groupId)?.getBoundingClientRect() ?? null,
     measureGroupTabMemberRects: (
@@ -87,10 +86,7 @@ export function createDomMeasurementPort(refs: DomMeasurementRefs): MeasurementP
       return rects;
     },
     readComputedTransform: (leafId: string): string | null => {
-      const element: HTMLElement | null =
-        rootRef.current?.querySelector<HTMLElement>(
-          `[data-leaf-id="${leafId}"]`,
-        ) ?? null;
+      const element: HTMLElement | null = findPaneRoot(rootRef.current, leafId);
       return element == null ? null : window.getComputedStyle(element).transform;
     },
   };

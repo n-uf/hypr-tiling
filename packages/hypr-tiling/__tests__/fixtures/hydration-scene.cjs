@@ -45,22 +45,31 @@ function tiles() {
 const paneTypes = new Map();
 const NO_OBSERVATIONS = {};
 
-function paneType(React, observations) {
+function paneType(React, hypr, observations, root) {
   const key = observations || NO_OBSERVATIONS;
   let byReact = paneTypes.get(key);
   if (byReact == null) {
     byReact = new Map();
     paneTypes.set(key, byReact);
   }
-  let Pane = byReact.get(React);
+  let byRoot = byReact.get(React);
+  if (byRoot == null) {
+    byRoot = new Map();
+    byReact.set(React, byRoot);
+  }
+  let Pane = byRoot.get(root);
   if (Pane == null) {
-    Pane = definePane(React, observations);
-    byReact.set(React, Pane);
+    Pane = definePane(React, hypr, observations, root);
+    byRoot.set(root, Pane);
   }
   return Pane;
 }
 
-function definePane(React, observations) {
+/**
+ * `root`: "article" (a raw `<article data-leaf-id tabIndex={-1}>`, the default), "div" (a raw `<div data-leaf-id
+ * tabIndex={-1}>`) or "primitive" (`TilingPaneRoot`).
+ */
+function definePane(React, hypr, observations, root) {
   return function Pane(props) {
     const args = props.args;
     const token = React.useRef({});
@@ -72,24 +81,30 @@ function definePane(React, observations) {
         observations.set(args.tile.id, entry);
       }
     }, []);
+    const children = [
+      React.createElement("header", { key: "h", onPointerDown: args.onHandlePointerDown }, args.tile.title),
+      React.createElement("p", { key: "p", "data-body": args.tile.id }, `body of ${args.tile.id}`),
+      React.createElement("input", { key: "i", "data-input": args.tile.id, "aria-label": `field ${args.tile.id}` }),
+    ];
+    if (root === "primitive") {
+      return React.createElement(hypr.TilingPaneRoot, { pane: args, "data-tile-id": args.tile.id }, children);
+    }
     return React.createElement(
-      "article",
+      root === "div" ? "div" : "article",
       {
         "data-leaf-id": args.leafId,
         "data-tile-id": args.tile.id,
         tabIndex: -1,
         onFocus: args.onFocus,
       },
-      React.createElement("header", { onPointerDown: args.onHandlePointerDown }, args.tile.title),
-      React.createElement("p", { "data-body": args.tile.id }, `body of ${args.tile.id}`),
-      React.createElement("input", { "data-input": args.tile.id, "aria-label": `field ${args.tile.id}` }),
+      children,
     );
   };
 }
 
 function scene(React, hypr, options) {
   const opts = options || {};
-  const Pane = paneType(React, opts.observations || null);
+  const Pane = paneType(React, hypr, opts.observations || null, opts.root || "article");
 
   const rendererProps = {
     layout: opts.layout || defaultLayout(),

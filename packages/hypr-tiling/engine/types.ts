@@ -2552,7 +2552,7 @@ export interface TilingObservabilityColorEnableConfig {
 
 /**
  * How the renderer handles native user-agent focus outlines on its own chrome
- * (pane roots `article[data-leaf-id]`, tabs, header buttons/links inside
+ * (pane roots `[data-leaf-id]`, tabs, header buttons/links inside
  * `.hpt-root`). The renderer injects a stylesheet SCOPED to `.hpt-root`, so it
  * never touches app chrome outside the tiling tree.
  *
@@ -3042,7 +3042,13 @@ export interface TilingRendererCommonProps {
    * Changing this prop at runtime updates renderer behavior immediately.
    */
   interaction?: TilingInteractionCapabilities;
-  /** Custom pane renderer. Receives {@link TilingRenderTileProps}; omit to use the default tile. */
+  /**
+   * Custom pane renderer. Receives {@link TilingRenderTileProps}; omit to use the default tile.
+   *
+   * The pane's root must carry `data-leaf-id={args.leafId}` (any element; `TilingPaneRoot` renders one): the
+   * renderer finds the pane by it for the drag, the focus and the measure. In development it warns once for each
+   * pane whose root it can't find, a frame after the pane appears. Keep the root outside any Suspense boundary.
+   */
   renderTile?: (args: TilingRenderTileProps) => React.ReactNode;
   /**
    * How a pane's React instance is bound to its slot in the split tree — see

@@ -30,6 +30,7 @@ import {
   WORKSPACE_TRANSITION_VIEWPORT_ATTR,
 } from "./dom-view-capture";
 import { leafMotionFrameLoop } from "./leaf-motion-dom";
+import { isDevelopment } from "./development";
 import { pageFrame, scrollPaddingPx, type PageFrameRect, type PageInset } from "./page-frame";
 import { resolveWorkspaceTransition, useTilingTheme } from "./theme";
 import {
@@ -702,17 +703,6 @@ export interface WorkspaceTransitionStageViewProps extends Omit<WorkspaceTransit
   readonly rootRef?: React.Ref<HTMLDivElement>;
 }
 
-/**
- * Not a production build. Bundlers replace `process.env.NODE_ENV` in place (Vite included, where `process` itself is
- * undefined in the page); where nothing replaced it and there is no `process`, the read throws: no warnings then.
- */
-function isDevelopment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production";
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Visual workspace-switch stage: an absolutely positioned overlay (the
