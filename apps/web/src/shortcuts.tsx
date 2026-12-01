@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import {
   isCommandEnabled,
   queryTilingLayout,
+  resolveCommandGates,
   resolveInteractionCapabilities,
   WORKSPACE_KEY_BINDINGS,
   type TilingFocusDirection,
@@ -27,11 +28,12 @@ import {
 // Clickable, context-dependent keyboard-shortcut affordances for the homepage,
 // hosted in the page-level bottom bar (`HomeShortcuts`). Each entry dispatches a
 // REAL tiling command through the renderer's command handle (the same router the
-// keyboard layer uses), and shows its key combo. "Context-dependent" mirrors the
-// renderer's own per-pane shortcut-chip logic (buildPaneShortcutChips): an entry
-// is surfaced only when its command is both capability-enabled (isCommandEnabled)
-// AND actionable given the live layout/focus state (a neighbor exists, a group is
-// focused, etc.). Dogfoods the command API directly on the docs homepage.
+// keyboard layer uses), and shows its key combo. An entry is surfaced only when
+// the capabilities allow its command (the library's gates: resolveCommandGates,
+// then isCommandEnabled) AND it is actionable given the live layout/focus state
+// (a neighbor exists, a group is focused, etc.). The second half is this site's
+// own reading of the layout. Dogfoods the command API directly on the docs
+// homepage.
 
 interface ShortcutEntry {
   readonly id: string;
@@ -96,24 +98,6 @@ function formatChord(chord: ResolvedTilingKeyChord): string {
   const prefix: string = modifierPrefix(chord);
   const key: string = keyCodeLabel(chord.code);
   return prefix.length === 0 ? key : `${prefix}+${key}`;
-}
-
-function gatesFromCapabilities(
-  capabilities: ResolvedTilingInteractionCapabilities,
-): TilingCommandGates {
-  return {
-    maximizeEnabled: capabilities.maximize.enable,
-    paneSwitchingEnabled: capabilities.paneSwitching.enable,
-    focusEnabled: capabilities.focus,
-    rearrangeEnabled: capabilities.rearrange,
-    sizingEnabled: capabilities.paneTitleBarControls.sizing,
-    acquireSpaceEnabled: capabilities.paneTitleBarControls.acquireSpace,
-    collapseEnabled: capabilities.paneTitleBarControls.collapse,
-    resizeEnabled: capabilities.resize !== "none",
-    layoutEnabled: capabilities.masterLayout,
-    groupingEnabled: capabilities.grouping.enable,
-    workspacesEnabled: capabilities.workspaces.enable,
-  };
 }
 
 function resolveChord(chord: TilingKeyChord): ResolvedTilingKeyChord {
@@ -708,7 +692,8 @@ export function HomeShortcuts({
         focusedLeafId,
         maximizedLeafId,
         keymap: capabilities.keymap,
-        gates: gatesFromCapabilities(capabilities),
+        // The strip is mounted only beside a workspace-set renderer.
+        gates: resolveCommandGates(capabilities, "workspace-set"),
       }),
     [layout, workspaceSet, focusedLeafId, maximizedLeafId, capabilities],
   );
