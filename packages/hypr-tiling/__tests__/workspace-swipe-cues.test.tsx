@@ -263,6 +263,11 @@ describe("the incoming slot while a swipe is held", () => {
       expect(strip?.style.boxShadow ?? "").toBe("");
       expect(strip?.getAttribute("style") ?? "").not.toMatch(/gradient/);
       expect(strip?.textContent).toBe(between === "label" ? "Ops" : "");
+      if (between === "label") {
+        // The name pill is filled one step stronger than the strip, with no outline.
+        expect(chip(r)?.getAttribute("style") ?? "").toContain("var(--hpt-swipe-chip-color, rgb(127 127 127 / 0.36))");
+        expect(chip(r)?.style.border ?? "").toBe("");
+      }
       cleanup();
     }
     for (const between of ["none", "cards"] as const) {
