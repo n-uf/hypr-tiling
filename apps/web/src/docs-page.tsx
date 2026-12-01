@@ -1981,10 +1981,15 @@ export function DocsPage({
                 ))}
               </ul>
               <p className="text-[14px] leading-[1.6] text-stone-400">
-                The site is about 16,000 lines of TypeScript. The files above,
-                which wire the library, are about 3,300 of them, three skins&rsquo;
-                panes and the phone bar included. The rest is this documentation,
-                the content pages and the skins&rsquo; chrome.
+                Setting up the library takes about 570 lines here, 300 of them
+                in page.tsx: the workspace controller and tabs, the renderer&rsquo;s
+                props and interaction settings, the seed layouts, the tile props
+                each skin&rsquo;s pane reads, and the swipe-cue colours. The rest
+                of the site&rsquo;s roughly 16,000 lines is its own chrome and
+                demos: three skins (about 1,100 lines), the shortcut strip (750),
+                the demo settings menus (610), the scenarios and layout heal
+                (870), the phone bar and Read mode (480), persistence and reset
+                (300), and this documentation.
               </p>
             </div>
           </GuideSection>
