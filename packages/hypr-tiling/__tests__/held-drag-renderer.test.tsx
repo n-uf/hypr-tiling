@@ -827,6 +827,58 @@ describe("held drag — with the browser's keeping move, the held pane's node is
     expect(container.querySelector('[data-hpt-pane="a"]')).toBe(wrapper);
   });
 
+  it("StrictMode: settle into a slot, out, in again, release: every move kept, and the pane ends in its slot", async (): Promise<void> => {
+    recorder = installKeepingMove();
+    restGeometry();
+    const { container } = render(
+      <React.StrictMode>
+        <Host onLayoutReported={(): void => {}} dragPreview="snap" />
+      </React.StrictMode>,
+    );
+    const wrapper: HTMLElement = watchA(container);
+    await liftA(container, 140, 60);
+    GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 500, height: 600 });
+    await moveTo(700, 300);
+    // Settled: the pane sits in a slot, not in the hidden pool (React's development re-run of a new slot's ref must
+    // not leave it there).
+    expect(wrapper.closest("[data-hpt-pane-pool]")).toBeNull();
+    liftedGeometry();
+    GEOMETRY.set("a", { x: 0, y: 0, width: 500, height: 600 });
+    await moveTo(300, 10);
+    expect(wrapper.closest("[data-hpt-pane-pool]")).toBeNull();
+    expect(lifted(container)?.contains(wrapper)).toBe(true);
+    GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 500, height: 600 });
+    await moveTo(800, 300);
+    await release(800, 300);
+    await act(async (): Promise<void> => {
+      await wait(50);
+    });
+    expect(recorder.plain).toEqual([]);
+    expect(wrapper.parentElement?.getAttribute("data-hpt-pane-slot")).toBe("a");
+  });
+
+  it("a claim, then the renderer unmounts: nothing is moved into a pool that goes with it", async (): Promise<void> => {
+    recorder = installKeepingMove();
+    restGeometry();
+    const view = render(
+      <Host
+        onLayoutReported={(): void => {}}
+        externalDragHover={HOVER}
+        onExternalDrop={jest.fn<TilingOnExternalDrop>((): boolean => true)}
+      />,
+    );
+    watchA(view.container);
+    await liftA(view.container, 140, 60);
+    await moveTo(320, 24);
+    await release(320, 24);
+    const keptBefore: number = recorder.kept.length;
+    view.unmount();
+    // Unmounting deletes the slots with their panes in them: no rescue into the pool that goes in the same commit.
+    expect(recorder.kept.length).toBe(keptBefore);
+  });
+
   it("without the keeping move (Safari), the same drag still works: the node is removed and inserted", async (): Promise<void> => {
     restGeometry();
     const changes: TilingLayoutNode[] = [];
