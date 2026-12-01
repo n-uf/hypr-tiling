@@ -819,8 +819,13 @@ function WorkspaceCard(props: {
   readonly theme: ReturnType<typeof useTilingTheme>;
 }): React.ReactElement {
   const { card, theme } = props;
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  const host: CardHostColors = useCardHostColors(ref);
+  // The host's pane colours, where it set them; else the theme's pane surface and the inherited text colour.
+  const textStyle: React.CSSProperties | null = host.text ? { color: `var(${SWIPE_CARD_TEXT_VAR})` } : null;
   return (
     <div
+      ref={ref}
       {...{ [WORKSPACE_TRANSITION_CARD_ATTR]: "" }}
       aria-hidden="true"
       inert
@@ -840,22 +845,58 @@ function WorkspaceCard(props: {
         padding: 16,
         boxSizing: "border-box",
         overflow: "hidden",
+        ...(host.surface ? { background: `var(${SWIPE_CARD_SURFACE_VAR})` } : null),
+        ...textStyle,
         ...props.frame,
       }}
     >
-      {props.showName ? <div className={theme.paneHeader.titleText}>{card.name}</div> : null}
+      {props.showName ? <div className={theme.paneHeader.titleText} style={textStyle ?? undefined}>{card.name}</div> : null}
       {card.titles.map((title: string, index: number) => (
-        <div key={index} className={theme.paneHeader.titleText} style={{ opacity: 0.7 }}>
+        // Dimmed a little under the name, and still at least 4.5:1 on the pane's own colours.
+        <div key={index} className={theme.paneHeader.titleText} style={{ ...textStyle, opacity: CARD_TITLE_OPACITY }}>
           {title}
         </div>
       ))}
       {card.more > 0 ? (
-        <div className={theme.paneHeader.titleText} style={{ opacity: 0.5 }}>
+        <div className={theme.paneHeader.titleText} style={{ ...textStyle, opacity: CARD_TITLE_OPACITY }}>
           +{card.more}
         </div>
       ) : null}
     </div>
   );
+}
+
+/** The titles' and "+N"'s opacity under the card's name. */
+const CARD_TITLE_OPACITY: number = 0.85;
+
+/** The CSS custom property a host sets to the background its panes paint (the card takes it). */
+const SWIPE_CARD_SURFACE_VAR: string = "--hpt-swipe-card-surface";
+/** The CSS custom property a host sets to its panes' text colour (the card takes it). */
+const SWIPE_CARD_TEXT_VAR: string = "--hpt-swipe-card-text";
+
+/** Which of the card's custom properties the host set where the card is. */
+interface CardHostColors {
+  readonly surface: boolean;
+  readonly text: boolean;
+}
+
+const NO_HOST_COLORS: CardHostColors = { surface: false, text: false };
+
+/**
+ * Reads, before the card paints, whether the host set `--hpt-swipe-card-surface` and `--hpt-swipe-card-text` where the
+ * card is. An unset property can't fall back to a theme class from inline CSS, so the card uses each only when set.
+ */
+function useCardHostColors(ref: React.RefObject<HTMLElement | null>): CardHostColors {
+  const [colors, setColors] = React.useState<CardHostColors>(NO_HOST_COLORS);
+  React.useLayoutEffect((): void => {
+    const element: HTMLElement | null = ref.current;
+    if (element == null) return;
+    const computed: CSSStyleDeclaration = getComputedStyle(element);
+    const surface: boolean = computed.getPropertyValue(SWIPE_CARD_SURFACE_VAR).trim() !== "";
+    const text: boolean = computed.getPropertyValue(SWIPE_CARD_TEXT_VAR).trim() !== "";
+    if (surface || text) setColors({ surface, text });
+  }, [ref]);
+  return colors;
 }
 
 

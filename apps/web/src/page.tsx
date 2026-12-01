@@ -253,6 +253,15 @@ interface SkinChromeTokens {
   readonly resetDisabled: string;
 }
 
+// Each skin's pane colours, for the card hypr draws in place of the workspace
+// ahead while a swipe is held (it mounts no pane, so it can't take the tile's
+// own classes): the same background and text as that skin's tiles.
+const SKIN_SWIPE_CARD: Record<HomeSkin, React.CSSProperties> = {
+  mosaic: { "--hpt-swipe-card-surface": "#121316", "--hpt-swipe-card-text": "#d6d3d1" } as React.CSSProperties,
+  editorial: { "--hpt-swipe-card-surface": "#fbf9f2", "--hpt-swipe-card-text": "#4b4335" } as React.CSSProperties,
+  canvas: { "--hpt-swipe-card-surface": "#ffffff", "--hpt-swipe-card-text": "#475569" } as React.CSSProperties,
+};
+
 const SKIN_CHROME: Record<HomeSkin, SkinChromeTokens> = {
   mosaic: {
     bar: "flex shrink-0 items-center gap-3 rounded-lg border border-white/[0.07] bg-[#121316]/90 px-3 py-1.5 shadow-[0_14px_36px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur",
@@ -1114,6 +1123,7 @@ export function HomePage({
           // Read: a swipe moves the page sideways; clip it so the document
           // never scrolls sideways (clip, not hidden: no scroll container).
           className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "overflow-x-clip" : ""}`}
+          style={SKIN_SWIPE_CARD[skin]}
           {...workspaceTabs.panelProps(workspaceController.set.activeId)}
         >
           {isReadMode ? (
