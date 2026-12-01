@@ -379,6 +379,7 @@ export interface LayoutTileIntegrityReport {
     readonly missingTileIds: ReadonlyArray<string>;
     readonly ok: boolean;
     readonly requiresRebuild: boolean;
+    readonly requiresRepair: boolean;
     readonly unknownTileIds: ReadonlyArray<string>;
 }
 

@@ -15,7 +15,8 @@ command bar gets the renderer's command gates from `resolveCommandGates`.
 The CSS custom properties a host sets are typed by `tilingStyleVariables`
 and listed in the README's Styling contract. A page of your own swipes
 between workspaces as the renderer does, through `TilingWorkspacePageStage`
-and `TilingLinearView`.
+and `TilingLinearView`. Layouts repair in one call, and where a layout fits
+no pane ends under 1 px.
 
 ### Snap is the default drop preview (breaking)
 
@@ -53,8 +54,9 @@ and `TilingLinearView`.
 - **`repairWorkspaceSet` `geometry`**: also fits each tree's split sizes to a
   container size (`config`, `containerWidthPx`, `containerHeightPx`). Which
   tiles a tree shows does not change. A tree is replaced only by one that
-  passes `assertLayoutIntegrity` at that size; one the repair can only
-  improve, not fix, stays as saved.
+  `assertLayoutIntegrity` calls `ok` at that size; a tree that doesn't fit
+  the container stays as saved (the rule both loaders share, see "Layout
+  repair").
 - **`repairWorkspaceSet` `details`**: one entry per reason, naming the
   workspace and, for a seat, its leaf and tile, so a host can say what changed
   in its own words.
@@ -133,6 +135,65 @@ and `TilingLinearView`.
   motion nothing is drawn and a swipe still switches.
 - `useTilingWorkspaceSwipe` with `draw` stays, as the headless path for a
   host that draws something else.
+
+### Layout repair
+
+`repairLayout` / `normalizeLayout` settle in one call: repairing a repaired
+tree changes nothing, at any size. One rule decides what each side of a split
+needs, for the live layout, the divider, the drag preview, the repair and the
+integrity check, so where a layout fits its container no pane ends under 1 px
+(outside master layouts). Floors are a best effort: a pane at its floor can
+land up to half a gutter under it.
+
+- **BREAKING (behaviour): a nested split's floor is what its panes need**:
+  their floors along the split plus the gutters between them, the largest
+  across it. A divider dragged or nudged toward a nested group stops earlier
+  than before, where the group's panes reach their floors, and in a small
+  container the outer boundary gives way first. A side's floor is at least
+  half its gutter plus 2 px. Where the two sides can't both fit, the split
+  still lays out at 0.5.
+- **BREAKING (behaviour): drops and moves follow the new floors.** A drop or
+  a keyboard move whose layout would leave a nested pane under its floor is
+  refused where it used to be allowed; some that were refused because a
+  nested pane came out at zero size are now allowed.
+- **BREAKING (behaviour): a static pin is kept unless dropping it makes its
+  split fit.** A pin that doesn't fit its split is laid out by the ratio and
+  comes back when the room does (it used to be dropped for good). A pin that
+  leaves its neighbour under its floor, or under 1 px, is dropped, and so is a
+  pin across a split that is larger than its box and makes panes overlap or
+  leave the container. Such a pin is lost to a window that was once too small
+  for it: it stays dropped when the window grows back.
+- **BREAKING (behaviour): a collapsed pane stays collapsed.** A collapse that
+  doesn't fit its split is laid out by the ratio until the room comes back
+  (it used to be expanded for good), and a tree rebuilt for its geometry keeps
+  each tile's collapse.
+- **A tree that fits is no longer replaced** by the fallback or the default
+  layout because one pane came out at zero size. A tree is rebuilt for its
+  geometry only when the rebuilt tree fits.
+- **BREAKING (behaviour): one loader rule.** `createPersistedTilingLayout`
+  (on `load` and `commit`) and `repairWorkspaceSet`'s `geometry` replace a
+  saved tree only with one `assertLayoutIntegrity` calls `ok` at the
+  container size; a tree that doesn't fit stays as saved. Tiles and structure
+  are repaired at any size. A layout opened on a smaller screen can still
+  come back changed, also on a large one, where it fits there but a nested
+  split was squeezed.
+- **BREAKING (type): `LayoutTileIntegrityReport.requiresRepair` (required).**
+  With a container size and config, it is true when `repairLayout` at that
+  size would change the tree, and `ok` means the repair would leave it as it
+  is; the check runs the repair, so keep checks with a size off hot paths.
+  Without a size it is `false`. Code that builds a report by hand adds it.
+- **BREAKING (behaviour): `assertLayoutIntegrity` with a container size.**
+  A tree is `ok`, `requiresRepair`, or neither with a zero-area, overlapping
+  or fill-slack flag (it doesn't fit that size, and the repair leaves its
+  geometry alone). `hasCollapsedRatio` keeps its 2 % rule and decides `ok`
+  only when no size is given.
+- **A master split's own panes are left as they are**: its slots are laid
+  out flat, so the ratios and pins inside it are not drawn and the repair no
+  longer changes them. One case in about 2,500 still lays a master slot out
+  at zero size.
+- **The fill-slack measure (`measureLayoutFillSlackPx`) judges a split as it
+  is drawn**: a pin that doesn't fit is laid out by the ratio, so it is no
+  longer counted as slack.
 
 ## 26.11.15 — 2026-11-30
 
