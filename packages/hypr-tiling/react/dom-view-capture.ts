@@ -105,14 +105,27 @@ export function stripCloneIdentity(root: HTMLElement): void {
  */
 export function removeTransitionLayers(root: HTMLElement): void {
   const layers: NodeListOf<Element> = root.querySelectorAll(
-    `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}], [${WORKSPACE_TRANSITION_CARD_ATTR}], [${WORKSPACE_TRANSITION_LABEL_ATTR}], [${WORKSPACE_TRANSITION_END_ATTR}]`,
+    `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}], [${WORKSPACE_TRANSITION_CARD_ATTR}], [${WORKSPACE_TRANSITION_LABEL_ATTR}], [${WORKSPACE_TRANSITION_END_ATTR}], [${WORKSPACE_TRANSITION_VIEWPORT_ATTR}]`,
   );
   for (let i: number = 0; i < layers.length; i += 1) {
     layers[i].remove();
   }
-  // A capture taken mid-flight shows the live tree where it rests, not where a transition had moved or hidden it.
-  for (const incoming of root.querySelectorAll<HTMLElement>("[data-hpt-workspace-transition-incoming]")) {
-    for (const name of ["transform", "visibility", "outline", "outline-offset", "border-radius", "will-change"]) {
+  // A capture taken mid-flight shows the live tree where it rests, not where a transition had moved or hidden it. A
+  // page stage captures its live layer itself, so the root counts too.
+  const incomings: HTMLElement[] = [...root.querySelectorAll<HTMLElement>("[data-hpt-workspace-transition-incoming]")];
+  if (root.matches("[data-hpt-workspace-transition-incoming]")) {
+    incomings.push(root);
+  }
+  for (const incoming of incomings) {
+    for (const name of [
+      "transform",
+      "transform-origin",
+      "visibility",
+      "outline",
+      "outline-offset",
+      "border-radius",
+      "will-change",
+    ]) {
       incoming.style.removeProperty(name);
     }
   }
@@ -124,6 +137,13 @@ export const WORKSPACE_TRANSITION_CARD_ATTR = "data-hpt-workspace-card" as const
 export const WORKSPACE_TRANSITION_LABEL_ATTR = "data-hpt-workspace-between" as const;
 /** The attribute on the end cue's area (`ends: "hatch"` / `"wall"`). */
 export const WORKSPACE_TRANSITION_END_ATTR = "data-hpt-workspace-end" as const;
+/**
+ * The attribute on a page stage's fixed viewport layer (it holds the frame the cues are drawn in while a swipe is in
+ * flight). Never part of a capture.
+ */
+export const WORKSPACE_TRANSITION_VIEWPORT_ATTR = "data-hpt-workspace-transition-viewport" as const;
+/** The attribute on the frame inside it: the part of the page on screen, clipping the cues. */
+export const WORKSPACE_TRANSITION_FRAME_ATTR = "data-hpt-workspace-transition-frame" as const;
 
 /**
  * Canvases under `root` that are not inside a transition overlay. A
@@ -135,7 +155,11 @@ export function liveCanvases(root: HTMLElement): HTMLCanvasElement[] {
   const live: HTMLCanvasElement[] = [];
   for (let i: number = 0; i < all.length; i += 1) {
     // Same exclusions as `removeTransitionLayers`, so source and clone counts match.
-    if (all[i].closest(`[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}]`) == null) {
+    if (
+      all[i].closest(
+        `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_FLIP_CLONE_ATTR}], [${WORKSPACE_TRANSITION_VIEWPORT_ATTR}]`,
+      ) == null
+    ) {
       live.push(all[i]);
     }
   }
