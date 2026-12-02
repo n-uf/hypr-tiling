@@ -10369,8 +10369,11 @@ const TilingRendererComponent = React.forwardRef<
       // the plan's floors; elsewhere they are the layout's, as
       // `resolveLayoutGeometry` decides. Before the container is measured
       // (server render, hydration) a split is drawn by its stored ratio alone.
+      // While a pane is maximized, a folded split on its way is drawn open at
+      // rest, with what its plan folded away: those splits have no kept entry
+      // and the layout's sides draw them.
       const kept: TilingKeptSplit | undefined = lookup.keptBySplitId?.get(node.id);
-      if (lookup.keptBySplitId != null && kept == null && hidden === "shown") {
+      if (lookup.keptBySplitId != null && kept == null && maximizePathIds.size === 0 && hidden === "shown") {
         reportMissingKeptSplit(node.id);
       }
       const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);

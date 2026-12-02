@@ -238,6 +238,14 @@ export const MUTANTS = [
     tests: [DRAWN],
   },
   {
+    name: "renderer: a split drawn open for a maximize reported missing from the plan",
+    package: PKG,
+    file: RENDERER,
+    find: "kept == null && maximizePathIds.size === 0 && hidden",
+    replace: "kept == null && hidden",
+    tests: [MAXIMIZE],
+  },
+  {
     name: "divider: a press that never moves writes a tree",
     package: PKG,
     file: RENDERER,
