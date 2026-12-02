@@ -275,12 +275,6 @@ export function findLeafById(node: TilingLayoutNode, leafId: string): TilingLeaf
 export function findWorkspaceById(set: TilingWorkspaceSet, id: TilingWorkspaceId): TilingWorkspace | null;
 
 // @public
-export interface FlexibleRatioChild {
-    ratio: number;
-    staticAlongAxis: boolean;
-}
-
-// @public
 export const FOCUS_HISTORY_DEFAULT_LIMIT: number;
 
 // @public
@@ -509,9 +503,6 @@ export function removeTile(set: TilingWorkspaceSet, tileId: string): TilingWorks
 export function renameWorkspace(set: TilingWorkspaceSet, id: TilingWorkspaceId, name: string): TilingWorkspaceSet;
 
 // @public
-export function renormalizeFlexibleRatios(children: ReadonlyArray<FlexibleRatioChild>): number[];
-
-// @public
 export function repairLayout(node: TilingLayoutNode, options: RepairLayoutOptions): TilingLayoutNode;
 
 // @public
@@ -630,9 +621,6 @@ export function setLeafSizing(node: TilingLayoutNode, leafId: string, sizing: Ti
 export function setWorkspaceLayout(set: TilingWorkspaceSet, id: TilingWorkspaceId, layout: TilingLayoutNode | null): TilingWorkspaceSet;
 
 // @public
-export function shouldRenderSplitDivider(input: SplitBoundaryStaticFlags): boolean;
-
-// @public
 export function showInWorkspace(set: TilingWorkspaceSet, leafId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement): TilingWorkspaceSet;
 
 // @public
@@ -640,13 +628,6 @@ export function showTileInWorkspace(set: TilingWorkspaceSet, tileId: string, to:
 
 // @public
 export function siblingSubtreeForLeaf(node: TilingLayoutNode, leafId: string): TilingLayoutNode | null;
-
-// @public
-export interface SplitBoundaryStaticFlags {
-    firstStaticAlongAxis: boolean;
-    resizeEnabled: boolean;
-    secondStaticAlongAxis: boolean;
-}
 
 // @public
 export function springLoadFireAt(state: TilingSpringLoadState, config?: TilingSpringLoadConfig): number | null;
