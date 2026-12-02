@@ -18,7 +18,9 @@ too small for it and its neighbour and comes back when the window grows. In a
 window too small for its layout the panes shrink together.
 
 A master-stack reorder now keeps a pane's iframes where the browser has
-`moveBefore`, as every other move does.
+`moveBefore`, as every other move does. A maximize moves no pane at all: the
+maximized pane is drawn from its own place, so its iframes keep their page in
+Safari and on iOS too.
 
 ### Layout
 
@@ -93,6 +95,20 @@ A master-stack reorder now keeps a pane's iframes where the browser has
   iOS a master-stack edit reloads at most as many iframes as before, and moving
   the last of three slots to the front (`abc` to `cab`) reloads one where it
   used to reload two.
+- **A maximize moves no pane, the maximized one included.** The maximized pane
+  used to move into a container of its own and back, so without `moveBefore`
+  (Safari, every browser on iOS) an iframe in it reloaded on the maximize and
+  again on the restore. Now each split, master-stack and group above it gives
+  it the whole viewport and hides the rest in place, so it keeps its iframes,
+  state, offsets and focus whether or not the browser has `moveBefore`
+  (measured in Chromium, with it and with it taken away: two reloads before,
+  none now). It is drawn as before, pinned and content-sized panes too. In
+  slot mode (`paneIdentity: "slot"`) the maximized pane now keeps its instance
+  as well.
+- **BREAKING (behaviour): the tree stays shown while a pane is maximized.** The
+  maximized pane stays in its place in the tree and what it covers is hidden
+  there; nothing is drawn beside the tree any more. Host CSS or tests that
+  found the maximized pane outside the tree, or the tree hidden, must change.
 - **A renderer drawn into another window's document keeps its panes' scroll
   offsets.** With the renderer in an iframe or a popup and the code running in
   the opener, every scroll there was ignored, so a pane that moved came back

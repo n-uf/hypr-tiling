@@ -656,15 +656,16 @@ export interface TilingKeyBindings {
 /**
  * Maximize (expand-to-viewport) capability. The maximize render-mode is
  * non-destructive — it hides sibling panes and renders the focused pane filling
- * the tiling viewport without mutating the layout tree.
+ * the tiling viewport without mutating the layout tree. The pane is drawn from
+ * its own place, so no pane moves on a maximize or a restore.
  */
 export interface TilingMaximizeCapability {
   /** Enable the per-pane maximize/restore control + shortcuts. Default `true`. */
   enable?: boolean;
   /**
-   * When the maximized leaf belongs to a group, render the GROUP node at
-   * viewport size (strip above the maximized member) instead of the leaf
-   * alone. Default `true`. The group's `activeMemberId` is overridden at
+   * When the maximized leaf belongs to a group, draw the group over the
+   * viewport (strip above the maximized member) instead of the leaf alone.
+   * Default `true`. The group's `activeMemberId` is overridden at
    * render time to the maximized leaf — the layout tree is not mutated.
    * `grouping.showGroupTabStrip: false` still hides the strip. Set `false`
    * to restore leaf-only maximize (no group chrome).
@@ -3208,6 +3209,8 @@ export interface TilingRendererCommonProps {
    * frame is painted, and nothing animates until then, so a host that applies
    * it at once never shows the restored frame first.
    *
+   * The maximized pane is drawn over the viewport from its own place, so no
+   * pane moves on a maximize or a restore and an iframe in it keeps its page.
    * With stable pane identity the other panes stay mounted while one is
    * maximized, hidden in their places (`isHidden` is `true` for them).
    */
