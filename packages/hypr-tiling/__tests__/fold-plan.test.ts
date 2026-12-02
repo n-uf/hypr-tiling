@@ -117,21 +117,21 @@ describe("resolveFoldPlan: desktop stays pixel-identical wherever both floors fi
       const plan = resolveFoldPlan(HOME, box(width, height), SITE_FOLD, "intro");
       const geometry = resolveLayoutGeometry(HOME, box(width, height), SITE);
       expect(plan.folds).toEqual([]);
-      expect(plan.fittedRatios.size).toBe(0);
       expect(plan.leaves).toEqual(geometry.leaves);
       expect(plan.splits).toEqual(geometry.splits);
       expect([...plan.leaves.keys()]).toEqual(["intro", "discoverability", "features", "install", "usecases"]);
     }
   });
 
-  it("at any size where nothing folds, the plan is the geometry (sweep)", () => {
+  it("at any size where nothing folds and no boundary moves, the plan is the geometry (sweep)", () => {
     let unfolded = 0;
     for (let width = 300; width <= 2400; width += 37) {
       for (let height = 300; height <= 1400; height += 61) {
         const plan = resolveFoldPlan(HOME, box(width, height), SITE_FOLD, "features");
-        if (plan.folds.length > 0 || plan.fittedRatios.size > 0) continue;
-        unfolded += 1;
         const geometry = resolveLayoutGeometry(HOME, box(width, height), SITE);
+        const moved = [...plan.splits].some(([id, drawn]) => Math.abs(drawn.ratio - (geometry.splits.get(id)?.ratio ?? NaN)) > 1e-9 || !geometry.splits.has(id));
+        if (plan.folds.length > 0 || moved) continue;
+        unfolded += 1;
         expect(plan.leaves).toEqual(geometry.leaves);
         expect(plan.splits).toEqual(geometry.splits);
       }
@@ -145,7 +145,6 @@ describe("resolveFoldPlan: desktop stays pixel-identical wherever both floors fi
     const config: TilingLayoutConfig = { gapPx: 0, minPaneSizePx: 0, handleSizePx: 0, fold: { minPanePx: 300 } };
     const plan = resolveFoldPlan(tree, box(700, 400), config, "a");
     expect(plan.folds).toEqual([]);
-    expect(plan.fittedRatios.get("r")).toBeCloseTo(300 / 700, 9);
     expectRect(plan.leaves.get("a"), { x: 0, y: 0, width: 300, height: 400 });
     expectRect(plan.leaves.get("b"), { x: 300, y: 0, width: 400, height: 400 });
     expect(plan.splits.get("r")?.ratio).toBeCloseTo(300 / 700, 9);
@@ -158,7 +157,6 @@ describe("resolveFoldPlan: desktop stays pixel-identical wherever both floors fi
     const tree = split("r", "horizontal", 0.775, leaf("a", { minBBoxPx: { widthPx: 300 } }), leaf("b"));
     const config: TilingLayoutConfig = { gapPx: 10, minPaneSizePx: 0, handleSizePx: 6, fold: { minPanePx: 50 } };
     const plan = resolveFoldPlan(tree, box(400, 300), config, "a");
-    expect(plan.fittedRatios.size).toBe(0);
     expect(plan.leaves).toEqual(resolveLayoutGeometry(tree, box(400, 300), config).leaves);
   });
 
@@ -174,7 +172,7 @@ describe("resolveFoldPlan: desktop stays pixel-identical wherever both floors fi
     const tree = split("r", "horizontal", 2, leaf("a"), leaf("b"));
     const config: TilingLayoutConfig = { gapPx: 10, minPaneSizePx: 0, handleSizePx: 0, fold: { minPanePx: 0 } };
     const plan = resolveFoldPlan(tree, box(400, 300), config, "a");
-    expect(plan.fittedRatios.size).toBe(0);
+    expect(plan.leaves).toEqual(resolveLayoutGeometry(tree, box(400, 300), config).leaves);
     expect(plan.folds).toEqual([]);
   });
 
@@ -182,7 +180,6 @@ describe("resolveFoldPlan: desktop stays pixel-identical wherever both floors fi
     const tree = split("r", "horizontal", 0.5, leaf("a", { sizing: { width: "static", widthPx: 120 } }), leaf("b"));
     const config: TilingLayoutConfig = { gapPx: 0, minPaneSizePx: 0, handleSizePx: 0, fold: { minPanePx: 100 } };
     const plan = resolveFoldPlan(tree, box(700, 400), config, "a");
-    expect(plan.fittedRatios.size).toBe(0);
     expect(plan.leaves).toEqual(resolveLayoutGeometry(tree, box(700, 400), config).leaves);
   });
 });
@@ -200,7 +197,7 @@ describe("resolveFoldPlan: the Home tree on a phone", () => {
     // hero over SEO + LLM, by the renderer's own geometry in the open box
     expectRect(plan.leaves.get("intro"), { x: 0, y: 0, width: 346, height: firstPx(0.675, 844) });
     expectRect(plan.leaves.get("discoverability"), { x: 0, y: firstPx(0.675, 844) + 22, width: 346, height: 844 - firstPx(0.675, 844) - 22 });
-    expect(plan.fittedRatios.size).toBe(0);
+    expect(plan.splits.get("home-intro-stack")?.ratio).toBeCloseTo(0.675, 9);
     expect([...plan.leaves.keys()]).toEqual(["intro", "discoverability"]);
     expect(plan.splits.has("home-intro-stack")).toBe(true);
     expect(plan.splits.has("home-root")).toBe(false);
@@ -232,8 +229,7 @@ describe("resolveFoldPlan: the Home tree on a phone", () => {
     expect(plan.folds.map((fold) => fold.splitId)).toEqual(["home-intro-stack", "home-install-uses"]);
     // the root's 0.26 would leave the hero 208 px wide: its boundary moves so the hero is exactly 220 px
     const rootRatio = (220 + 11) / 844;
-    expect(plan.fittedRatios.get("home-root")).toBeCloseTo(rootRatio, 9);
-    expect(plan.splits.has("home-root")).toBe(true);
+    expect(plan.splits.get("home-root")?.ratio).toBeCloseTo(rootRatio, 9);
     const heroWidth = firstPx(rootRatio, 844);
     expect(heroWidth).toBeCloseTo(220, 9);
     const stack = foldOf(plan, "home-intro-stack");
@@ -244,7 +240,7 @@ describe("resolveFoldPlan: the Home tree on a phone", () => {
     const restX = heroWidth + 22;
     const restWidth = 844 - restX;
     const featuresRatio = (220 + 11) / restWidth;
-    expect(plan.fittedRatios.get("home-features-rest")).toBeCloseTo(featuresRatio, 9);
+    expect(plan.splits.get("home-features-rest")?.ratio).toBeCloseTo(featuresRatio, 9);
     const featuresWidth = firstPx(featuresRatio, restWidth);
     expect(featuresWidth).toBeCloseTo(220, 9);
     expectRect(plan.leaves.get("features"), { x: restX, y: 0, width: featuresWidth, height: 390 });

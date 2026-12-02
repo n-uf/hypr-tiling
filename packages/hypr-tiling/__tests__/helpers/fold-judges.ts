@@ -2,7 +2,7 @@
  * The fold plan's other rules, as judges for `resolveFoldPlanWith`: the property suite's mutant arm. Each must fail at
  * least one property the plan's own rule (`judgeSplitByCount`) passes.
  */
-import { refitFoldRatio, type FoldJudge, type FoldJudgeInput } from "../../engine/fold-plan";
+import type { FoldJudge, FoldJudgeInput } from "../../engine/fold-plan";
 import { splitAxisDimension } from "../../engine/pane-sizing";
 import { foldPaneFloorPx, splitGutterPx, subtreeFoldSteps, subtreeNeedPx, type FoldRailEdge, type FoldStep } from "../../engine/split-fit";
 import type { TilingDimension, TilingLayoutNode, TilingSplitNode } from "../../engine/types";
@@ -31,28 +31,28 @@ function sideSteps(input: FoldJudgeInput): [ReadonlyArray<FoldStep>, ReadonlyArr
 /** Today's rule (before this change): each direct child's fold floor, a nested split read as one pane. */
 export const judgeToday: FoldJudge = (input) => {
   const { split, config, fold } = input;
-  const { extentPx, gutterPx, dimension, room } = frame(input);
+  const { dimension, room } = frame(input);
   const first = foldPaneFloorPx(split.first, dimension, split, config, fold);
   const second = foldPaneFloorPx(split.second, dimension, split, config, fold);
   if (first + second > room && first + second > 0) return "fold";
-  return refitFoldRatio(split, extentPx, gutterPx, Number(split.ratio), first, second);
+  return { firstPx: first, secondPx: second };
 };
 
 /** Outer first: fold on the all-open need (every pane open), else move for it. */
 export const judgeOuterFirst: FoldJudge = (input) => {
   const { split, rules } = input;
-  const { extentPx, gutterPx, dimension, room } = frame(input);
+  const { dimension, room } = frame(input);
   const first = subtreeNeedPx(split.first, dimension, split, rules);
   const second = subtreeNeedPx(split.second, dimension, split, rules);
   if (first + second > room && first + second > 0) return "fold";
-  return refitFoldRatio(split, extentPx, gutterPx, input.drawnRatio, first, second);
+  return { firstPx: first, secondPx: second };
 };
 
 /** Fit-based: stay open whenever any kept pair fits, and keep the most panes; never weigh folding against keeping. */
 export const judgeFitBased: FoldJudge = (input) => {
   const { extentPx, gutterPx, room } = frame(input);
   const [s1, s2] = sideSteps(input);
-  const drawnFirst = Math.min(1, Math.max(0, input.drawnRatio)) * extentPx - gutterPx / 2;
+  const drawnFirst = extentPx / 2 - gutterPx / 2;
   let best: { panes: number; move: number; a: number; b: number } | null = null;
   for (const a of s1) {
     for (const b of s2) {
@@ -64,17 +64,17 @@ export const judgeFitBased: FoldJudge = (input) => {
     }
   }
   if (best == null) return "fold";
-  return refitFoldRatio(input.split, extentPx, gutterPx, input.drawnRatio, best.a, best.b);
+  return { firstPx: best.a, secondPx: best.b };
 };
 
 /** No all-open step: only the least each side can take (everything inside folded), the boundary moved for that. */
 export const judgeLeastOnly: FoldJudge = (input) => {
-  const { extentPx, gutterPx, room } = frame(input);
+  const { room } = frame(input);
   const [s1, s2] = sideSteps(input);
   const first = s1[0]?.lengthPx ?? 0;
   const second = s2[0]?.lengthPx ?? 0;
   if (first + second > room && first + second > 0) return "fold";
-  return refitFoldRatio(input.split, extentPx, gutterPx, input.drawnRatio, first, second);
+  return { firstPx: first, secondPx: second };
 };
 
 /**
@@ -93,7 +93,7 @@ export function judgeFocusSide(preferred: readonly string[]): FoldJudge {
   };
   return (input) => {
     const { split, rules, rails } = input;
-    const { extentPx, gutterPx, dimension, room } = frame(input);
+    const { dimension, room } = frame(input);
     const need = (node: TilingLayoutNode, boundary: TilingSplitNode | null, edges: ReadonlySet<FoldRailEdge>, least: boolean): number => {
       if (node.kind !== "split" || node.layoutMode === "master") return rules.paneFloorPx(node, dimension, boundary);
       if (splitAxisDimension(node.axis) !== dimension) return Math.max(need(node.first, boundary, new Set(), least), need(node.second, boundary, new Set(), least));
@@ -114,6 +114,6 @@ export function judgeFocusSide(preferred: readonly string[]): FoldJudge {
       second = need(split.second, split, onEdge(rails, b), true);
       if (first + second > room && first + second > 0) return "fold";
     }
-    return refitFoldRatio(split, extentPx, gutterPx, input.drawnRatio, first, second);
+    return { firstPx: first, secondPx: second };
   };
 }

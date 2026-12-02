@@ -214,13 +214,12 @@ export function geometryHealthy(tree: TilingLayoutNode, area: TilingRect, config
   return underFloor(tree, resolveLayoutGeometry(tree, area, config).leaves, config, 1e-6).length === 0;
 }
 
-/** Cause: the geometry's resize clamp drew a moved boundary elsewhere than the plan moved it. */
-export function clampedByResizeFloors(tree: TilingLayoutNode, plan: TilingFoldPlan): boolean {
-  for (const [id, fitted] of plan.fittedRatios) {
-    const geometry = plan.splits.get(id);
-    const split = findSplit(tree, id);
-    if (geometry == null || split == null || split.layoutMode === "master") continue;
-    if (Math.abs(geometry.ratio - fitted) > 1e-6) return true;
+/** Whether the plan draws an open pane elsewhere than the layout with folding off does (more than 1e-6 px). */
+export function movedFromGeometry(tree: TilingLayoutNode, area: TilingRect, config: TilingLayoutConfig, plan: TilingFoldPlan): boolean {
+  const off = resolveLayoutGeometry(tree, area, config).leaves;
+  for (const [id, rect] of plan.leaves) {
+    const o = off.get(id);
+    if (o == null || Math.abs(o.x - rect.x) > 1e-6 || Math.abs(o.y - rect.y) > 1e-6 || Math.abs(o.width - rect.width) > 1e-6 || Math.abs(o.height - rect.height) > 1e-6) return true;
   }
   return false;
 }
@@ -309,7 +308,6 @@ export const planText = (plan: TilingFoldPlan): string =>
     leaves: [...plan.leaves],
     splits: [...plan.splits],
     folds: plan.folds,
-    fitted: [...plan.fittedRatios],
     leafFolds: [...plan.leafFolds],
     folded: [...plan.foldedLeafIds].sort(),
   });

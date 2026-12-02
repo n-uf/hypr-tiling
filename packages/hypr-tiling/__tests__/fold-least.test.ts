@@ -19,7 +19,6 @@ import { randomTree, seeded, tilesOf } from "./golden/cases";
 import { judgeFitBased, judgeFocusSide, judgeLeastOnly, judgeOuterFirst, judgeToday } from "./helpers/fold-judges";
 import {
   allOpenFits,
-  clampedByResizeFloors,
   decisionsOf,
   findSplit,
   foldableSplits,
@@ -28,6 +27,7 @@ import {
   hasPin,
   insideOf,
   leafIdsOf,
+  movedFromGeometry,
   optimum,
   pinOf,
   planText,
@@ -245,23 +245,21 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
           }
         }
         // Healthy: a layout already drawn with every pane on its floor is the plain geometry.
-        if (geometryHealthy(tree, area, config) && (plan.folds.length > 0 || plan.fittedRatios.size > 0)) {
+        if (geometryHealthy(tree, area, config) && (plan.folds.length > 0 || movedFromGeometry(tree, area, config, plan))) {
           add(JSON.stringify(tree).includes('"activeMemberId":"none"') ? "healthy moved, a group with no active member" : "healthy moved, unexplained");
         }
         const best = optimum(tree, area, config, preferred);
         if (Number.isNaN(best) || best < 0) continue;
         add("fitting");
         const squeezed = squeezedPanes(tree, plan, config);
-        const clamped = clampedByResizeFloors(tree, plan);
         // Squeeze: none where the layout fits, but for named causes.
         if (squeezed.length > 0) {
           const short = shortPinnedSplits(tree, config);
-          if (clamped) add("squeezed, the resize clamp");
-          else if (squeezed.some((id) => insideAny(tree, id, short))) add("squeezed, inside a pinned split");
+          if (squeezed.some((id) => insideAny(tree, id, short))) add("squeezed, inside a pinned split");
           else add(plain ? "squeezed, plain, unexplained" : "squeezed, unexplained");
         }
         // All fits: nothing folds where every pane can be given its floor.
-        if (allOpenFits(tree, area, config) && plan.folds.length > 0) add(clamped ? "folds where all fits, the resize clamp" : "folds where all fits, unexplained");
+        if (allOpenFits(tree, area, config) && plan.folds.length > 0) add("folds where all fits, unexplained");
         // Fewest folds: against the witness's optimum and against the previous rule.
         if (plan.leaves.size < best) {
           add("below the optimum");
