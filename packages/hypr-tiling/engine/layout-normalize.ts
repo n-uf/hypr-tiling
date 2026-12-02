@@ -270,7 +270,11 @@ function hasCollapsedRatioSplit(node: TilingLayoutNode): boolean {
 }
 
 const GEOMETRY_OVERLAP_EPS_PX: number = 0.5;
-const GEOMETRY_ZERO_AREA_EPS_PX: number = 1;
+/**
+ * A pane narrower than this is zero-area: 1 px, less a float tolerance, so a pane placement lands at a 1 px floor
+ * (which can come out a hair under 1 after the ratio round trip) is not taken for an empty slot.
+ */
+const GEOMETRY_ZERO_AREA_EPS_PX: number = 1 - 1e-6;
 
 function footprintsOverlap(
   a: TilingLeafFootprint,
