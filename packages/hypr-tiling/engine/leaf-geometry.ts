@@ -658,6 +658,20 @@ export function layoutDecisions(
   return out;
 }
 
+/**
+ * A binary split's two sides with their needs, as `decideSplit` reads them for this split wherever it is drawn: a need
+ * is the subtree's own (it does not depend on the box or on what lies above the split), so the split is laid out alone
+ * in an empty box, from the memo after the first call. The renderer decides each split it draws with these.
+ * @internal
+ */
+export function splitDecisionSides(split: TilingSplitNode, config: TilingLayoutConfig): { a: SplitSide; b: SplitSide } {
+  const sides = splitSidesOf(split, config);
+  if (split.layoutMode === "master") return sides;
+  // The root split is mapped first: its id is "0", whatever ids the splits under it repeat.
+  const needs: readonly [number, number] | null | undefined = layOut(split, 0, 0, 0, 0, config).laid.splits.get("0")?.needs;
+  return needs == null ? sides : { a: { ...sides.a, need: needs[0] }, b: { ...sides.b, need: needs[1] } };
+}
+
 /** Each shown leaf's rect in `container`, in CSS px, keyed by leaf id: {@link resolveLayoutGeometry}'s `leaves`. */
 export function resolveLeafRects(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig): ReadonlyMap<string, TilingRect> {
   return resolveLayoutGeometry(layout, container, config).leaves;
