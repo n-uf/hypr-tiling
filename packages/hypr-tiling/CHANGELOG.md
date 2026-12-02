@@ -44,13 +44,18 @@ A master-stack reorder now keeps a pane's iframes where the browser has
 - This replaces 26.12.0's "floors are a best effort: a pane at its floor can
   land up to half a gutter under it".
 - `resolveLayoutGeometry` reports what the renderer draws under these rules.
+- **BREAKING (behaviour): directional focus reads the tree's shape only.** The
+  arrows pick the next pane from the tree's halves. A split's gap, a pin and a collapsed pane no longer move that choice,
+  so in a tree that has them an arrow can now land on a different neighbour.
 
 ### Repair
 
 - **BREAKING (behaviour): the repair no longer drops a pin because of a
   size.** It drops one only for a reason that has no size: two pinned
   siblings, or a pin under 1 px. This retracts 26.12.0's "such a pin is lost to
-  a window that was once too small".
+  a window that was once too small". As before, where a pane would be drawn
+  under 1 px at a size and the default tree fits there, the repair (but not a
+  loader) still swaps in the default tree.
 - **BREAKING (behaviour): the repair stores the ratio a split is drawn at**
   where that ratio decides the split, including a squeeze (where it stored 0.5
   before). A split a pinned or collapsed pane decides keeps its stored ratio,
