@@ -367,6 +367,21 @@ describe("resolveFoldPlan: the floor, most specific first", () => {
     expect(folds(split("r", "horizontal", 0.5, leaf("a"), leaf("b"), { minPaneSizePx: 0 }), { ...BASE, fold: { minPanePx: 400 } })).toBe(false);
   });
 
+  it("one floor: an opted-out pane still keeps what it can be drawn at, its title bar", () => {
+    const tree = split("r", "horizontal", 0.5, leaf("a"), leaf("b"), { minPaneSizePx: 0 });
+    const config: TilingLayoutConfig = { ...BASE, fold: { minPanePx: 400 } };
+    expect(resolveFoldPlan(tree, box(90, 400), config, "a").folds).toEqual([]);
+    expect(resolveFoldPlan(tree, box(70, 400), config, "a").folds.map((f: TilingFold): string => f.splitId)).toEqual(["r"]);
+    expect(resolveFoldPlan(tree, box(90, 400), { ...config, collapsedExtentPx: 50 }, "a").folds.map((f: TilingFold): string => f.splitId)).toEqual(["r"]);
+  });
+
+  it("one floor: a body resize floor above the fold floor raises it", () => {
+    const tree = split("r", "horizontal", 0.5, leaf("a"), leaf("b"));
+    expect(folds(tree, { ...BASE, minPaneSizePx: 351 })).toBe(false);
+    expect(folds(tree, { ...BASE, minPaneSizePx: 351, resizeFloor: "body" })).toBe(true);
+    expect(folds(tree, { ...BASE, minPaneSizePx: 349, resizeFloor: "body" })).toBe(false);
+  });
+
   it("one floor bigger than the split folds even against a sibling with none", () => {
     const tree = split("r", "horizontal", 0.5, leaf("a", { minBBoxPx: { widthPx: 800 } }), leaf("b"));
     expect(folds(tree, { ...BASE, fold: {} })).toBe(true);
