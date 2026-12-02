@@ -7,16 +7,12 @@ import {
   type MasterOptions,
   type MinLength,
   type Split,
+  type SplitGeometry,
   type SplitLayout,
   type SplitOptions,
+  type SplitSide,
 } from "@n-uf/placement/tiling";
-import {
-  crossAxisDimension,
-  isStaticAlongSplitAxis,
-  isStaticOnCrossAxis,
-  splitAxisDimension,
-} from "./pane-sizing";
-import { resizeRules, sideFloor, type SplitFitRules } from "./split-fit";
+import { crossAxisDimension, pinPx, resolveAlongAxisFloor, splitAxisDimension } from "./pane-sizing";
 import type {
   TilingGroupNode,
   TilingLayoutConfig,
@@ -26,7 +22,6 @@ import type {
   TilingPaneFootprint,
   TilingSplitAxis,
   TilingSplitNode,
-  TilingDimension,
 } from "./types";
 
 /**
@@ -45,16 +40,16 @@ import type {
  *   to its own id in the results), its axis (`horizontal` → `"x"`), ratio and
  *   own gap. A master split carries its count and side and NO gap: the master
  *   arrangement reads the layout's gap only.
- * - `fixed`: a child static ALONG the split with a usable px pin takes it when
- *   it fits (`pin + gutter < extent`); a static child with no usable pin reports
- *   length 0, so the split falls back to its ratio. Two collapsed leaves each
- *   keep their pin (the collapse void).
- * - `fixedAcross`: a child static on the CROSS axis takes its pin across, from
- *   the start (the renderer's `align-self: flex-start`).
- * - `floor`: each side's need along the split, from the split model
- *   (`split-fit.ts`: a pane's floor by `resolveAlongAxisFloor`'s precedence, a
- *   nested split's panes' floors and gutters); a "chrome" floor or a nested
- *   split's need takes the 5–95% net off.
+ * - `fixed`: a child's px pin along the split (`pinPx`), kept for a collapsed
+ *   leaf (its title bar). Placement decides what it gets: a kept length is
+ *   exact, a pin gives way as far as its sibling needs. A static child with no
+ *   usable pin reports none, so the split is decided by its ratio.
+ * - `fixedAcross`: a child's px pin across the split; placement cuts it to the
+ *   cross extent.
+ * - `floor`: each node's own floor. A pane (a leaf, a group, a master split):
+ *   its resize floor by `resolveAlongAxisFloor`'s precedence, at least 1 px; a
+ *   "chrome" floor takes the 5–95% net off. A split: none, with the net off:
+ *   placement adds the need of what it holds.
  *
  * Callbacks answer by pane key and split id, never by object identity: a drop
  * judged by placement copies nodes and makes splits with no id (a new split has
@@ -92,38 +87,17 @@ interface TilingSplitTree {
   readonly options: SplitOptions<TilingPaneKey>;
 }
 
-/** A split a drop made: placement gives it no id; it has no sizing and no floors of its own. */
-const NEW_SPLIT: TilingSplitNode = {
-  kind: "split",
-  id: "",
-  axis: "horizontal",
-  ratio: 0.5,
-  first: { kind: "leaf", id: "", tileId: "" },
-  second: { kind: "leaf", id: "", tileId: "" },
-};
-
 const engineAxis = (axis: "x" | "y"): TilingSplitAxis => (axis === "x" ? "horizontal" : "vertical");
 
 /**
- * The px pin of `node` on `dimension`, or `null` when it has no usable one: a
- * usable pin is finite and strictly positive (a zero, negative or absent pin is
- * content-sized and unknowable to pure geometry).
- */
-function pinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
-  const px: number | undefined = dimension === "width" ? node.sizing?.widthPx : node.sizing?.heightPx;
-  if (px == null || !Number.isFinite(px) || px <= 0) {
-    return null;
-  }
-  return px;
-}
-
-/**
- * A binary split's stored ratio as the floor clamp has always read it: as a number (`null` is 0, `true` 1, a numeric
+ * A binary split's stored ratio as hypr-tiling has always read it: as a number (`null` is 0, `true` 1, a numeric
  * string its number) clamped to 0..1, so ±Infinity lands on the floor bound as before; NaN stays NaN, which placement
- * lays out at 0.5. A master split's ratio goes through as stored: placement's master clamp reads it as the engine's
+ * lays out at 0.5. Every `decideSplit` call passes its ratio through this, never the raw one (placement sends any
+ * non-number to 0.5). A master split's ratio goes through as stored: placement's master clamp reads it as the engine's
  * did (anything not a finite number is 0.5).
+ * @internal
  */
-function storedRatio(raw: unknown): number {
+export function storedRatio(raw: unknown): number {
   const ratio: number = Number(raw);
   return Number.isNaN(ratio) ? ratio : Math.min(1, Math.max(0, ratio));
 }
@@ -198,50 +172,73 @@ export function sizingSplitOptions<K>(
 ): SplitOptions<K> {
   const config: TilingLayoutConfig = geometryConfigOf(liveConfig);
   const fixed = (child: Split<K>, axis: "x" | "y"): FixedLength | undefined => {
-    const node: TilingLayoutNode = nodeOf(child) ?? NEW_SPLIT;
-    const along: TilingSplitAxis = engineAxis(axis);
-    if (!isStaticAlongSplitAxis(node, along)) {
-      return undefined;
-    }
-    return { length: pinPx(node, splitAxisDimension(along)) ?? 0, keep: node.kind === "leaf" && node.collapsed === true };
+    const node: TilingLayoutNode | undefined = nodeOf(child);
+    return node == null ? undefined : fixedAlong(node, engineAxis(axis));
   };
   const fixedAcross = (child: Split<K>, axis: "x" | "y"): number | undefined => {
-    const node: TilingLayoutNode = nodeOf(child) ?? NEW_SPLIT;
-    const along: TilingSplitAxis = engineAxis(axis);
-    return isStaticOnCrossAxis(node, along) ? (pinPx(node, crossAxisDimension(along)) ?? undefined) : undefined;
+    const node: TilingLayoutNode | undefined = nodeOf(child);
+    return node == null ? undefined : (pinPx(node, crossAxisDimension(engineAxis(axis))) ?? undefined);
   };
-  // The need of a side reads the tree placement lays out: a split's own fields (floor, gap) from its node, its
-  // children always from placement's tree, so a split a drop made, or one whose subtree a drop changed, is measured
-  // by what it holds now (the drag preview and the committed tree get the same need).
-  const views: WeakMap<Split<K>, TilingLayoutNode> = new WeakMap<Split<K>, TilingLayoutNode>();
-  const viewOf = (mapped: Split<K>): TilingLayoutNode => {
-    const cached: TilingLayoutNode | undefined = views.get(mapped);
-    if (cached != null) return cached;
-    let view: TilingLayoutNode;
-    if ("pane" in mapped) {
-      view = nodeOf(mapped) ?? NEW_SPLIT.first;
-    } else {
-      const known: TilingLayoutNode | undefined = nodeOf(mapped) ?? splitNodeOf(mapped);
-      const base: TilingSplitNode = known?.kind === "split" ? known : NEW_SPLIT;
-      // Placement may leave a split's axis or ratio to itself (no side given); hypr-tiling's splits always carry both.
-      view = {
-        ...base,
-        axis: mapped.axis != null ? engineAxis(mapped.axis) : base.axis,
-        ratio: mapped.ratio ?? base.ratio,
-        first: viewOf(mapped.a),
-        second: viewOf(mapped.b),
-      };
+  // Each node's own floor: placement adds a nested split's need itself, so a split (not master) reports none and
+  // takes the net off, and a split a drop made (no node stands for it) is a split too.
+  const floor = (child: Split<K>, axis: "x" | "y", split: Split<K>): MinLength => {
+    if (!("pane" in child) && child.master == null) {
+      return SPLIT_OWN_FLOOR;
     }
-    views.set(mapped, view);
-    return view;
-  };
-  const rules: SplitFitRules = resizeRules(config);
-  // Placement asks the floor of a child of `split`, which is always a split, so its view is a split node.
-  const floor = (child: Split<K>, _axis: "x" | "y", split: Split<K>): MinLength => {
-    const resolved = sideFloor(viewOf(child), viewOf(split) as TilingSplitNode, config, rules);
-    return { min: resolved.floorPx, net: !resolved.isChromeFloor };
+    const node: TilingLayoutNode | undefined = nodeOf(child);
+    if (node == null) {
+      return { min: LEAST_PANE_PX, net: true };
+    }
+    return paneFloor(node, engineAxis(axis), splitNodeOf(split)?.minPaneSizePx, config);
   };
   return { gap: config.gapPx, handle: config.handleSizePx, fixed, fixedAcross, floor };
+}
+
+/**
+ * The least length a pane lands at where its layout fits: hypr-tiling's promise of no pane under 1 px there. A
+ * size-free guard, not a landing lift: placement lands a need exactly, so a pane whose resize floor is 0 still gets
+ * 1 px beside a long pin instead of none.
+ */
+const LEAST_PANE_PX: number = 1;
+
+/** A split's own floor: none (placement adds what it holds), with the net off, as a nested need is a real one. */
+const SPLIT_OWN_FLOOR: MinLength = { min: 0, net: false };
+
+/**
+ * A pane's own floor along `axis` (a leaf, a group, or a master split, which placement lays out flat): its resize
+ * floor by `resolveAlongAxisFloor`'s chain, measured by the split whose `minPaneSizePx` is `splitMinPaneSizePx`, and at
+ * least {@link LEAST_PANE_PX}. A chrome floor takes the 5–95 % net off.
+ */
+function paneFloor(node: TilingLayoutNode, axis: TilingSplitAxis, splitMinPaneSizePx: number | undefined, config: TilingLayoutConfig): MinLength {
+  const resolved = resolveAlongAxisFloor(node, axis, splitMinPaneSizePx, config);
+  return { min: Math.max(resolved.floorPx, LEAST_PANE_PX), net: !resolved.isChromeFloor };
+}
+
+/**
+ * A node's fixed length along a split on `axis`: its pin along the axis ({@link pinPx}), kept where it is a collapsed
+ * leaf (its title bar), else none.
+ */
+function fixedAlong(node: TilingLayoutNode, axis: TilingSplitAxis): FixedLength | undefined {
+  const length: number | null = pinPx(node, splitAxisDimension(axis));
+  return length == null ? undefined : { length, keep: node.kind === "leaf" && node.collapsed === true };
+}
+
+/**
+ * Both sides of a binary split as placement's decision reads them, from the tree alone: each side's fixed length
+ * (its pin along the split, kept for a collapsed leaf) and its net (a pane's chrome floor and a nested split take
+ * it off; a kept side keeps it on, as placement reads it). The needs are the layout's (`SplitGeometry.needs`): see
+ * {@link layoutDecisions}.
+ * @internal
+ */
+export function splitSidesOf(split: TilingSplitNode, config: TilingLayoutConfig): { a: SplitSide; b: SplitSide } {
+  const sideOf = (child: TilingLayoutNode): SplitSide => {
+    const fixed: FixedLength | undefined = fixedAlong(child, split.axis);
+    const kept: boolean = fixed?.keep === true;
+    const nested: boolean = child.kind === "split" && child.layoutMode !== "master";
+    const net: boolean = kept || (!nested && paneFloor(child, split.axis, split.minPaneSizePx, config).net !== false);
+    return fixed == null ? { net } : { net, fixed };
+  };
+  return { a: sideOf(split.first), b: sideOf(split.second) };
 }
 
 /**
@@ -620,6 +617,45 @@ export function resolveLayoutGeometry(layout: TilingLayoutNode, container: Tilin
     }
   }
   return { leaves, splits };
+}
+
+/**
+ * One binary split of a layout as placement decided it: its geometry (box, ratio in effect, step, needs) and its two
+ * sides as `decideSplit` reads them. @internal
+ */
+export interface TilingSplitDecisionInputs {
+  readonly geometry: SplitGeometry;
+  readonly a: SplitSide;
+  readonly b: SplitSide;
+}
+
+/**
+ * Every binary split of `layout` in `container` (master splits aside), keyed by split id, from one placement layout:
+ * the split's geometry and its two sides, each with its need as the layout measured it (`SplitGeometry.needs`), its
+ * net and its fixed length ({@link splitSidesOf}). A host that decides a split again, at another extent or ratio (the
+ * renderer at its drawn box, a divider drag at a candidate ratio, the repair), calls placement's `decideSplit` with
+ * these sides and `storedRatio` of its ratio: the same decision the layout made. A need is the subtree's and does not
+ * depend on the box, so the sides hold at any extent. A repeated split id keeps the one laid out last.
+ * @internal
+ */
+export function layoutDecisions(
+  layout: TilingLayoutNode,
+  container: TilingRect,
+  config: TilingLayoutConfig,
+): ReadonlyMap<string, TilingSplitDecisionInputs> {
+  const { mapped, laid } = layOut(layout, container.x, container.y, container.width, container.height, config);
+  const out: Map<string, TilingSplitDecisionInputs> = new Map<string, TilingSplitDecisionInputs>();
+  for (const [mappedId, geometry] of laid.splits) {
+    const split: TilingSplitNode | undefined = mapped.splits.get(mappedId);
+    if (split == null || split.layoutMode === "master" || geometry.needs == null) continue;
+    const sides = splitSidesOf(split, config);
+    out.set(split.id, {
+      geometry,
+      a: { ...sides.a, need: geometry.needs[0] },
+      b: { ...sides.b, need: geometry.needs[1] },
+    });
+  }
+  return out;
 }
 
 /** Each shown leaf's rect in `container`, in CSS px, keyed by leaf id: {@link resolveLayoutGeometry}'s `leaves`. */
