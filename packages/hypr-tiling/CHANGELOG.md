@@ -9,14 +9,18 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+A master-stack whose split gets a new id keeps its panes where they are, so
+their iframes keep their page.
+
 ### Panes keep their state
 
 - **A master-stack keeps its slot elements when its split gets a new id**, so
   its panes stay where they are: no iframe reloads, with or without
   `moveBefore`. A reorder in the same update moves only the panes a reorder
   alone would. The switch from slot to stable pane identity keeps the slot
-  elements too. The renderer keeps a master-stack's slot keys by its place in
-  the tree, and only for what it last drew.
+  elements too, a reorder in the same update included (the panes themselves
+  still mount again there, as before). The renderer keeps a master-stack's
+  slot keys by its place in the tree, and only for what it last drew.
 
 ## 26.12.2 — 2026-12-01
 
