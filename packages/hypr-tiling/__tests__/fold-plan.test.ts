@@ -333,9 +333,12 @@ describe("resolveFoldPlan: the floor, most specific first", () => {
     expect(folds(split("r", "horizontal", 0.5, leaf("a"), leaf("b"), { minPaneSizePx: 351 }))).toBe(true);
   });
 
-  it("a static child's px pin is its floor, above the fold floor too", () => {
+  it("a static child's px pin above the fold floor gives way down to the floor before the split folds", () => {
     const pinned = leaf("a", { sizing: { width: "static", widthPx: 610 } });
-    expect(folds(split("r", "horizontal", 0.5, pinned, leaf("b")))).toBe(true);
+    expect(folds(split("r", "horizontal", 0.5, pinned, leaf("b")))).toBe(false);
+    const plan = resolveFoldPlan(split("r", "horizontal", 0.5, pinned, leaf("b")), box(700, 400), BASE, "a");
+    expect(plan.leaves.get("a")?.width).toBeCloseTo(600, 9);
+    expect(folds(split("r", "horizontal", 0.5, pinned, leaf("b")), { ...BASE, fold: { minPanePx: 351 } })).toBe(true);
   });
 
   it("a pin below the fold floor lowers it: the pane is drawn at its pin", () => {

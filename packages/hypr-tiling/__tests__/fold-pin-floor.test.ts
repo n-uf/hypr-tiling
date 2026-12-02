@@ -6,14 +6,15 @@ import { foldPaneFloorPx } from "../engine/split-fit";
 import type { TilingDimension, TilingFoldConfig, TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../engine/types";
 import { seeded } from "./golden/cases";
 
-// What a pin does to a pane's fold floor. A pin counts in full: placement lets a pin give way only to its neighbour's
-// resize floor, not to the neighbour's fold floor, so a pin counted as giving way would leave the neighbour drawn under
-// its fold floor where nothing folds. So:
-// - above the pane's own fold floor, the pin is the fold floor, and the split holding it folds where the pin and the
-//   neighbour don't fit, although the own floor and the neighbour would;
+// What a pin does to a pane's fold floor. A pin is a length, not a floor: a pinned pane counts at the smaller of its pin
+// and its own floor, and the plan hands placement the needs it counted, so the pin gives way down to that need, and no
+// further, before anything folds. So:
+// - above the pane's own fold floor, the pin gives way: the floor is the own floor, nothing folds where the own floor
+//   and the neighbour fit, and the pane is drawn between its own floor and its pin;
 // - below the own fold floor, the pin is the fold floor, and the pane is drawn at its pin;
-// - a collapsed pane's title bar is a pin, exact, larger or smaller than the own floor;
-// - where the plan folds nothing, no open pane is drawn under its fold floor beside a pin.
+// - a collapsed pane's title bar is kept, so it counts exactly, larger or smaller than the own floor;
+// - where the plan folds nothing, no open pane is drawn under its fold floor beside a pin (the pinned pane's floor
+//   being the smaller of its pin and its own floor).
 // The properties take the floor reader as a parameter (`FloorReader`) and the mutant arm swaps in readers that count a
 // pin another way: each must fail the properties it names, and the real reader fails none. The own floors and the
 // neighbour's need are restated here from the fold config, not read from the source.
@@ -154,12 +155,15 @@ interface Tally {
   [key: string]: number;
 }
 
-/** The open leaves of `plan` drawn under their fold floor along the axis (`P` at its pin, the neighbour's leaves at the floors restated in the setup). */
+/**
+ * The open leaves of `plan` drawn under their fold floor along the axis (`P` at the smaller of its pin and its own floor,
+ * the neighbour's leaves at the floors restated in the setup).
+ */
 function underFloor(plan: TilingFoldPlan, setup: Setup, pin: number): string[] {
   const out: string[] = [];
   for (const [id, rect] of plan.leaves) {
     const length = setup.dimension === "width" ? rect.width : rect.height;
-    const floor = id === "P" ? pin : (setup.neighbourFloors.get(id) ?? 0);
+    const floor = id === "P" ? Math.min(pin, setup.ownPx) : (setup.neighbourFloors.get(id) ?? 0);
     if (length < floor - 1e-3) out.push(id);
   }
   return out;
@@ -176,8 +180,8 @@ function measure(reader: FloorReader): Tally {
     const config = CONFIGS[seed % CONFIGS.length]!;
     const kind = KINDS[Math.floor(seed / CONFIGS.length) % KINDS.length]!;
 
-    // A pin above the own floor counts in full: where the own floor and the neighbour fit but the pin and the neighbour
-    // don't, the split holding it folds. Where it folds nothing, nothing open is drawn under its fold floor.
+    // A pin above the own floor gives way: where the own floor and the neighbour fit but the pin and the neighbour don't,
+    // the split holding it stays open and the pane is drawn between its own floor and its pin.
     {
       const setup = setupOf(r, config, kind, r() < 0.5 ? "leaf" : "config");
       const pin = setup.ownPx + 10 + Math.round(r() * 290);
@@ -185,11 +189,12 @@ function measure(reader: FloorReader): Tally {
       const tree = treeOf(setup, pane);
       const lo = setup.neighbourPx + setup.gutterPx + setup.ownPx;
       const hi = setup.neighbourPx + setup.gutterPx + pin;
-      const plan = planWith(reader, setup, tree, Math.floor(lo + r() * (hi - lo - 1)));
+      const plan = planWith(reader, setup, tree, Math.ceil(lo + r() * (hi - lo - 1)));
       add("cases, a pin above the floor");
-      if (Math.abs(floorOf(reader, setup, tree, pane) - pin) > EPSILON) add("above: the fold floor is not the pin");
-      // Beside a neighbour split along the axis the plan may keep the pin's split open and fold inside the neighbour.
-      if (kind !== "along" && !foldedIds(plan).includes("root")) add("above: the split holding the pin does not fold");
+      if (Math.abs(floorOf(reader, setup, tree, pane) - setup.ownPx) > EPSILON) add("above: the fold floor is not the own floor");
+      if (foldedIds(plan).includes("root")) add("above: the split holding the pin folds");
+      const drawn = lengthOf(plan, setup);
+      if (drawn == null || drawn < setup.ownPx - 1e-3 || drawn > pin + 1e-3) add("above: the pane is not drawn between its own floor and its pin");
     }
 
     // Where the plan folds nothing, no open pane is drawn under its fold floor beside a pin, above or below the own floor.
@@ -249,9 +254,9 @@ function measure(reader: FloorReader): Tally {
 
 const violations = (t: Tally, prefix: string): string[] => Object.keys(t).filter((key) => key.startsWith(prefix) && key.startsWith(prefix + ":")).sort();
 
-/** A pin above the own floor gives way: the smaller of the pin and the own floor (a pin below the floor is the floor). */
-const letsPinYield: FloorReader = (pane, dimension, boundary, config, fold) =>
-  Math.min(pinPx(pane, dimension) ?? Number.POSITIVE_INFINITY, foldPaneFloorPx({ ...pane, sizing: undefined } as TilingLayoutNode, dimension, boundary, config, fold));
+/** A pin counts in full, as a floor: the pin where there is one, else the own floor. */
+const keepsPinInFull: FloorReader = (pane, dimension, boundary, config, fold) =>
+  pinPx(pane, dimension) ?? foldPaneFloorPx({ ...pane, sizing: undefined } as TilingLayoutNode, dimension, boundary, config, fold);
 
 /** Own floor only: no pin counts, a title bar included. */
 const dropsPins: FloorReader = (pane, dimension, boundary, config, fold) =>
@@ -270,7 +275,7 @@ describe("fold floor of a pinned pane", () => {
     expect(real["cases, nothing folds beside a pin"]).toBeGreaterThan(200);
   });
 
-  it("a pin above the own floor is the fold floor in full, and the split holding it folds where the pin and the neighbour do not fit", () => {
+  it("a pin above the own floor gives way: nothing folds where the own floor and the neighbour fit, and the pane is drawn between its own floor and its pin", () => {
     expect(violations(real, "above")).toEqual([]);
   });
 
@@ -287,8 +292,8 @@ describe("fold floor of a pinned pane", () => {
   });
 
   it.each([
-    ["fold chain lets a pin above the floor yield", letsPinYield, ["above", "beside"]],
-    ["fold chain drops pins", dropsPins, ["above", "below", "collapsed"]],
+    ["fold chain keeps a pin in full", keepsPinInFull, ["above"]],
+    ["fold chain drops pins", dropsPins, ["below", "collapsed"]],
   ] as ReadonlyArray<[string, FloorReader, string[]]>)("the mutant %s fails the properties it names", (_name, reader, named) => {
     const t = measure(reader);
     // Not vacuous: the mutant fails many cases of each property it names, not one.
@@ -302,15 +307,18 @@ describe("fold floor of a pinned pane", () => {
       resolveFoldPlan(tree, { x: 0, y: 0, width, height: 844 }, config, "P", ["P"]);
     const floor = (tree: TilingSplitNode, config: TilingLayoutConfig): number => foldPaneFloorPx(tree.first, "width", tree, config, foldConfigOf(config));
 
-    it("a 226 px pin beside a 180 px pane: 226 + 22 + 180 = 428 px, so the split folds in 390 px (the pane would be drawn at 142) and stays open from 428 px", () => {
+    it("a 226 px pin beside a 180 px pane gives way: 180 + 22 + 180 fit in 390 px, so both show (188 and 180 px); from 428 px the pin is whole; under 382 px the split folds", () => {
       const tree = row(leafNode("P", "width", null, pinOn("width", 226)));
-      expect(floor(tree, SITE)).toBe(226);
-      expect(foldedIds(plan(tree, 390, SITE))).toEqual(["root"]);
-      expect(foldedIds(plan(tree, 427, SITE))).toEqual(["root"]);
+      expect(floor(tree, SITE)).toBe(180);
+      const narrow = plan(tree, 390, SITE);
+      expect(narrow.folds).toEqual([]);
+      expect(narrow.leaves.get("P")?.width).toBeCloseTo(188, 9);
+      expect(narrow.leaves.get("Q")?.width).toBeCloseTo(180, 9);
       const open = plan(tree, 428, SITE);
       expect(open.folds).toEqual([]);
       expect(open.leaves.get("P")?.width).toBe(226);
       expect(open.leaves.get("Q")?.width).toBe(180);
+      expect(foldedIds(plan(tree, 381, SITE))).toEqual(["root"]);
     });
 
     it("a 120 px pin below the 180 px floor: the floor is 120, 120 + 22 + 180 fit in 330 px, and the pane is drawn at 120", () => {
@@ -323,13 +331,15 @@ describe("fold floor of a pinned pane", () => {
       expect(foldedIds(plan(tree, 321, SITE))).toEqual(["root"]);
     });
 
-    it("a collapsed pane with a 56 px title bar beside a 44 px pane needs 56 + 14 + 44 = 114 px: it folds in 108 px, as the same pin uncollapsed does", () => {
+    it("a collapsed pane with a 56 px title bar beside a 44 px pane needs 56 + 14 + 44 = 114 px: it folds in 108 px, where the same pin uncollapsed gives way (44 + 14 + 44 fit, the pane drawn at 50)", () => {
       const collapsed = row(leafNode("P", "width", null, collapsedOn("width", 56)));
       const pinned = row(leafNode("P", "width", null, pinOn("width", 56)));
       expect(floor(collapsed, SMALL)).toBe(56);
-      expect(floor(pinned, SMALL)).toBe(56);
+      expect(floor(pinned, SMALL)).toBe(44);
       expect(foldedIds(plan(collapsed, 108, SMALL))).toEqual(["root"]);
-      expect(foldedIds(plan(pinned, 108, SMALL))).toEqual(["root"]);
+      const yielded = plan(pinned, 108, SMALL);
+      expect(yielded.folds).toEqual([]);
+      expect(yielded.leaves.get("P")?.width).toBeCloseTo(50, 9);
       const fits = plan(collapsed, 114, SMALL);
       expect(fits.folds).toEqual([]);
       expect(fits.leaves.get("P")?.width).toBe(56);

@@ -82,7 +82,9 @@ function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number |
  *   `collapsedExtentPx`, unless `resizeFloor: "body"`). So a split with `minPaneSizePx: 0` opts its panes out down to
  *   the title bar, not to 0.
  *
- * A pin (of at least 1 px, {@link foldPinPx}; a collapsed leaf's title bar) counts in full in its place.
+ * A pin is a length, not a floor: it is not part of this chain. A pane pinned along `dimension` (at least 1 px,
+ * {@link foldPinPx}) counts at the smaller of its pin and its floor, since placement lets a pin give way down to that
+ * need before anything folds; a collapsed leaf's title bar is kept, so it counts exactly.
  */
 export function foldPaneFloorPx(
   pane: TilingLayoutNode,
@@ -92,7 +94,19 @@ export function foldPaneFloorPx(
   fold: TilingFoldConfig,
 ): number {
   const pin: number | null = foldPinPx(pane, dimension);
-  if (pin != null) return pin;
+  if (pin != null && pane.kind === "leaf" && pane.collapsed === true) return pin;
+  const floor: number = paneFloorPx(pane, dimension, boundary, config, fold);
+  return pin == null ? floor : Math.min(pin, floor);
+}
+
+/** A pane's one floor, its pin aside (see {@link foldPaneFloorPx}). */
+function paneFloorPx(
+  pane: TilingLayoutNode,
+  dimension: TilingDimension,
+  boundary: TilingSplitNode | null,
+  config: TilingLayoutConfig,
+  fold: TilingFoldConfig,
+): number {
   const leafFloor: number | undefined =
     pane.kind === "leaf" ? positivePx(dimension === "width" ? pane.minBBoxPx?.widthPx : pane.minBBoxPx?.heightPx) : undefined;
   const splitFloor: number | undefined =
@@ -203,10 +217,11 @@ function leastLengthFor(steps: ReadonlyArray<FoldStep>, panes: number): number {
  * `"folded"` for only the ways where `node` itself folds; `"open-side"` for a fold's open side, laid out afresh in the
  * whole open box, so its own pins don't apply.
  *
- * - A pane (a leaf, a group, a master split): one step, its floor and the leaves it shows.
- * - A node with a pin along `dimension`: one step at its pin, with the most panes its own steps keep within the pin
- *   (its least step's count where none fits). A node pinned across `dimension` doesn't span its box's length, so no
- *   rail on that length reaches it.
+ * - A pane (a leaf, a group, a master split): one step, its floor and the leaves it shows (a pinned pane at the
+ *   smaller of its pin and its floor, see {@link foldPaneFloorPx}).
+ * - A split with a pin along `dimension`: its own steps up to the pin, since placement lets the pin give way down to
+ *   them; one pinned shorter than its least step is drawn at the pin, so that step counts at the pin. A node pinned
+ *   across `dimension` doesn't span its box's length, so no rail on that length reaches it.
  * - A split across `dimension`: each pair of its sides' steps, the larger length, the panes added. A split across is
  *   counted as if it did not fold across.
  * - A split along `dimension`, kept: each pair, the lengths plus its gutter, the panes added; a side keeps a rail only
@@ -255,13 +270,11 @@ function buildFoldSteps(
   }
   const pin: number | null = foldPinPx(node, dimension);
   if (pin != null && form === "any") {
-    // A pinned split counts at its pin in full (see foldPaneFloorPx), with the most panes its own steps keep within it.
+    // A pinned split gives way down to its own needs, as a pinned pane does: its steps up to the pin. One pinned
+    // shorter than its least step is drawn at the pin (placement's seam), so it counts that step at the pin.
     const within: ReadonlyArray<FoldStep> = subtreeFoldSteps(node, dimension, boundary, rails, rules, memo, "open-side");
-    let panes: number = within[0]?.panes ?? 0;
-    for (const step of within) {
-      if (step.lengthPx <= pin) panes = step.panes;
-    }
-    return [{ lengthPx: pin, panes }];
+    const fitting: Array<FoldStep> = within.filter((step: FoldStep): boolean => step.lengthPx <= pin);
+    return fitting.length > 0 ? fitting : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];
   }
   if (splitAxisDimension(node.axis) !== dimension) {
     const a: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.first, dimension, boundary, NO_RAILS, rules, memo);
