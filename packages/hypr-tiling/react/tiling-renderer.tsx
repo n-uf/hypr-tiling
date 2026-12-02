@@ -12001,7 +12001,25 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         event,
         config ?? TILING_SPRING_LOAD_DEFAULTS,
       );
+      /** Arms the single TICK timer for the time `state`'s dwell still has to run (clearing any other first). */
+      const armTick = (state: TilingSpringLoadState): void => {
+        clearSpringLoadTimer();
+        const fireAt: number | null = springLoadFireAt(state, config ?? TILING_SPRING_LOAD_DEFAULTS);
+        const delay: number = Math.max(0, (fireAt ?? 0) - WINDOW_SCHEDULER_PORT.now());
+        springLoadTimerRef.current = WINDOW_SCHEDULER_PORT.setTimer((): void => {
+          springLoadTimerRef.current = null;
+          // eslint-disable-next-line react-hooks/immutability -- the timer fires after the declaration below has run
+          sendSpringLoad({ type: "TICK", ts: WINDOW_SCHEDULER_PORT.now() });
+        }, delay);
+      };
       if (next === before) {
+        // A TICK that finds the dwell not yet over by the clock (a timer may
+        // fire a fraction of a millisecond early, and a browser may coarsen
+        // its clock) arms the timer again for the rest, so a parked drag
+        // still springs without another pointer move.
+        if (event.type === "TICK" && before.phase === "dwelling") {
+          armTick(before);
+        }
         return;
       }
       springLoadStateRef.current = next;
@@ -12012,14 +12030,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           before.since !== next.since ||
           before.workspaceId !== next.workspaceId
         ) {
-          clearSpringLoadTimer();
-          const fireAt: number | null = springLoadFireAt(next, config ?? TILING_SPRING_LOAD_DEFAULTS);
-          const delay: number = Math.max(0, (fireAt ?? 0) - WINDOW_SCHEDULER_PORT.now());
-          springLoadTimerRef.current = WINDOW_SCHEDULER_PORT.setTimer((): void => {
-            springLoadTimerRef.current = null;
-            // eslint-disable-next-line react-hooks/immutability -- the timer fires after the declaration below has run
-            sendSpringLoad({ type: "TICK", ts: WINDOW_SCHEDULER_PORT.now() });
-          }, delay);
+          armTick(next);
         }
         return;
       }

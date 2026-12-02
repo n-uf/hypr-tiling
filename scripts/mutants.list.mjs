@@ -177,6 +177,16 @@ export const MUTANTS = [
     grep: "under StrictMode, back from an empty workspace",
   },
 
+  // Spring load: a tick that finds the dwell not yet over by the clock arms the timer again.
+  {
+    name: "spring load: an early tick does not arm the timer again",
+    package: PKG,
+    file: RENDERER,
+    find: '        if (event.type === "TICK" && before.phase === "dwelling") {\n          armTick(before);\n        }\n',
+    replace: "",
+    tests: ["__tests__/workspace-spring-load-wiring.test.tsx"],
+  },
+
   // The set-mode wrapper takes its own focus from any focus report, whatever its reason.
   {
     name: "set wrapper: ignores a stale focus report",
