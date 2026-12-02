@@ -78,9 +78,10 @@ const POPULATION: ReadonlyArray<Case> = population();
  * drew a pane under its floor (measured with this change's floors) and whether it folded anything. Recorded once from
  * that version's engine; the price of this change is counted against it.
  */
-const BEFORE: { readonly version: string; readonly plans: Readonly<Record<string, readonly [number, number, number]>> } = JSON.parse(
-  readFileSync(join(__dirname, "golden", "fold-before.json"), "utf8"),
-);
+const BEFORE = JSON.parse(readFileSync(join(__dirname, "golden", "fold-before.json"), "utf8")) as {
+  readonly version: string;
+  readonly plans: Readonly<Record<string, readonly [number, number, number]>>;
+};
 
 const withJudge = (judge: FoldJudge): Planner => (tree, area, config, focus, recent) => resolveFoldPlanWith(judge, tree, area, config, focus, recent);
 
