@@ -1,0 +1,135 @@
+// The mutants `scripts/mutants.mjs` runs: each property test with the mutants it claims to kill.
+//
+// A source mutant names a file, a `find` text that occurs exactly once in it, the `replace` text, and the test
+// files that must fail with it. An arm entry (`arm: true`) is a stand-in that lives inside a property test and
+// is asserted to fail there; it is listed so the list is complete, and the control run runs its test.
+
+const PKG = "packages/hypr-tiling";
+const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const DRAWN = "__tests__/split-drawn.test.tsx";
+const REPAIR = "__tests__/layout-repair-properties.test.ts";
+const FOLD_PIN = "__tests__/fold-pin-floor.test.ts";
+const UNIT_SQUARE = "__tests__/unit-square.test.ts";
+
+/** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
+const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
+
+/** The repair suite's stand-ins and the property each must fail (the test file asserts the kill). */
+const REPAIR_ARM = {
+  identity: "P4",
+  "always collapse": "S",
+  "strip everything": "S",
+  "always the default dwindle": "P7",
+  "repair stores 0.5 where placement squeezes": "P4",
+  "repair writes a ratio under a fixed lead": "S",
+  "keep rule 2": "S",
+  "keep rule 3": "S",
+  "no 1 px guard": "P2",
+  "floor callback still lifts": "F",
+  "nested half gutter kept": "F",
+  "old ratio bound": "L",
+  "cross pin uncut": "Sound",
+  "divider a full gutter under the gutter": "Sound",
+  "kept side without net true": "X",
+  "need from the split's own children summed without placement's net": "F",
+  "raw ratio, not storedRatio": "X",
+};
+
+export const MUTANTS = [
+  // The renderer draws what the layout says (split-drawn: drawn boxes equal resolveLayoutGeometry; dividers stop
+  // each side at its need).
+  {
+    name: "renderer: a pin across is not cut to its box",
+    package: PKG,
+    file: RENDERER,
+    find: "return pin != null && pin < crossContainerSizePx ? pin : null;",
+    replace: "return pin != null ? pin : null;",
+    tests: [DRAWN],
+  },
+  {
+    name: "renderer: a leaf's own pin set inline on its wrapper",
+    package: PKG,
+    file: RENDERER,
+    find: "const leafWrapperStyle: React.CSSProperties = {};",
+    replace: "const leafWrapperStyle: React.CSSProperties = { width: node.sizing?.widthPx, height: node.sizing?.heightPx };",
+    tests: [DRAWN],
+  },
+  {
+    name: "renderer: a full divider in a box under its gutter",
+    package: PKG,
+    file: RENDERER,
+    find: "? Math.min(boundaryGutterPx, Math.max(0, axisContainerSizePx))",
+    replace: "? boundaryGutterPx",
+    tests: [DRAWN],
+  },
+  {
+    name: "renderer: the first side drawn without its need",
+    package: PKG,
+    file: RENDERER,
+    find: "isViewportMeasured ? sides.a : {},",
+    replace: "{},",
+    tests: [DRAWN],
+  },
+  {
+    name: "renderer: a pinned side drawn content-sized",
+    package: PKG,
+    file: RENDERER,
+    find: "return pxBasis(decidedPx);",
+    replace: 'return { flexGrow: 0, flexShrink: 0, flexBasis: "auto" };',
+    tests: [DRAWN],
+  },
+  {
+    name: "divider: the old ratio bound instead of the split decision",
+    package: PKG,
+    file: RENDERER,
+    find: [
+      "  return decideSplit(",
+      "    extentPx,",
+      "    gutterPx,",
+      "    storedRatio(candidate),",
+      "    { need: first.need, net: first.net },",
+      "    { need: second.need, net: second.net },",
+      "  ).ratio;",
+    ].join("\n"),
+    replace: [
+      "  const room: number = Math.max(1, extentPx - gutterPx);",
+      "  const lo: number = (first.need ?? 0) / room;",
+      "  return Math.min(Math.max(storedRatio(candidate), lo), Math.max(lo, 1 - (second.need ?? 0) / room));",
+    ].join("\n"),
+    tests: [DRAWN],
+  },
+
+  // The repair.
+  {
+    name: "repair: stores the drawn ratio whatever decides the split",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: '(decided.geometry.step === "ratio" || (decided.geometry.step === "squeezed" && decided.geometry.divider != null));',
+    replace: "true;",
+    tests: [REPAIR],
+  },
+  {
+    name: "repair: a pane landed at a 1 px floor counts as zero-area",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: "const GEOMETRY_ZERO_AREA_EPS_PX: number = 1 - 1e-6;",
+    replace: "const GEOMETRY_ZERO_AREA_EPS_PX: number = 1;",
+    tests: [DRAWN, REPAIR],
+  },
+
+  // The fold plan.
+  {
+    name: "fold chain: a pin is not the fold floor",
+    package: PKG,
+    file: `${PKG}/engine/split-fit.ts`,
+    find: "  if (pin != null) return pin;\n",
+    replace: "",
+    tests: ["__tests__/fold-plan.test.ts", FOLD_PIN],
+  },
+
+  // Stand-ins inside the property tests.
+  ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
+  arm("fold floor: a pin above the floor yields", FOLD_PIN, "the mutant fold chain lets a pin above the floor yield"),
+  arm("fold floor: pins dropped", FOLD_PIN, "the mutant fold chain drops pins"),
+  arm("unit square: laid out with the floors", UNIT_SQUARE, "the mutant that lays the unit square out with the floors"),
+];

@@ -7,3 +7,5 @@ coverage/
 # test run and dev server; depends on the build mode, so never committed.
 apps/web/src/content-index.generated.ts
 .DS_Store
+# Held by scripts/mutants.mjs while it runs.
+.mutants.lock
