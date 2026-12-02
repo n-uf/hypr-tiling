@@ -7,6 +7,20 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+A master-stack reorder now keeps a pane's iframes where the browser has
+`moveBefore`, as every other move does.
+
+### Panes keep their state
+
+- **A master-stack reorder, rotate or swap keeps the panes' iframes** in
+  Chrome, Edge and Firefox. React used to move the slot itself, which reloaded
+  an iframe in every browser. Now a slot that changes order gets a new element
+  and its pane moves there the way every other move does. In Safari and on
+  iOS a master-stack edit reloads at most as many iframes as before, and a
+  rotate of three slots reloads one where it used to reload two.
+
 ## 26.12.1 — 2026-12-01
 
 On a server-rendered page each pane now mounts twice at load, and from then

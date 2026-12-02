@@ -507,14 +507,18 @@ What a move keeps and what it doesn't (measured in Chromium):
   (`Element.moveBefore`: Chrome and Edge 133+, Firefox 144+, and their current
   Android versions). Every move the renderer makes goes
   through it: a drag's lift, each slot the snap preview settles the pane into
-  and out of, the drop, a swap, a group fold, a maximize. Where React deletes
+  and out of, the drop, a swap, a group fold, a maximize, a master-stack
+  reorder. Where React deletes
   the element that holds a pane (the held layer at the drop, a slot that goes),
-  the pane is taken out first, so it is never removed. Not covered: when React
-  itself reorders keyed siblings that hold panes (a master-stack reorder moves
-  the slots), the pane's node is moved by React and its iframe reloads in every
-  browser. In a browser without `moveBefore` (Safari, and every browser on iOS,
-  which are all WebKit; older Android Chrome and WebViews) a moved pane is
-  removed and inserted, and an iframe in it reloads. This is feature detection,
+  the pane is taken out first, so it is never removed. React never moves an
+  element that holds a pane itself: a master-stack slot that changes order gets
+  a new element, and its pane goes there through the same move. In a browser
+  without `moveBefore` (Safari, and every browser on iOS, which are all WebKit;
+  older Android Chrome and WebViews) a moved pane is removed and inserted, and
+  an iframe in it reloads. There, a master-stack edit moves as few panes as
+  keep the reading order: a reorder, a rotate or a swap of three slots reloads
+  one pane's iframe, an insert or a remove none (measured in Chromium with
+  `moveBefore` taken away, the path those browsers take). This is feature detection,
   not an option: there is one behaviour, and the browser decides how much a
   move keeps. Hiding a pane is not a move: an iframe in a pane hidden by a
   maximize or a tab switch keeps its page in every browser.
@@ -523,15 +527,13 @@ What a move keeps and what it doesn't (measured in Chromium):
   renderer puts it back on the same element after the commit, without
   scrolling; after a touch drag a text field's pane root takes it instead, so
   the on-screen keyboard doesn't open. Only a commit that moved the element gets
-  its focus put back (a pane that blurs itself stays blurred). A React reorder
-  of keyed siblings that holds the pane drops focus too, and React itself puts
-  it back on the same element. The pane's
+  its focus put back (a pane that blurs itself stays blurred). The pane's
   `onFocus` treats that as no choice of the user's (the focused pane and a
   multi-selection stay as they were). Focus inside an iframe is the iframe
   page's own: where the iframe reloads, it is gone, even though the iframe
-  element gets focus back. An app whose pane must not lose an iframe's page or a focus still has
-  to allow for a reload where the browser can't keep the move, and on a React
-  reorder of keyed siblings.
+  element gets focus back. An app whose pane must not lose an iframe's page or
+  a focus still has to allow for a reload where the browser can't keep the
+  move.
 
 **Server rendering.** The default, `"auto"`, renders each pane in place
 (`"slot"`) on the server and in the hydration render, so the HTML carries every
