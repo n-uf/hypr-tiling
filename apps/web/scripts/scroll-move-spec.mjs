@@ -320,15 +320,17 @@ const focusedInput = (page) =>
   });
 
 // Master-stack edits. React never moves a slot that holds a pane: a pane whose slot changes order goes to a new slot
-// element through the renderer's move function, and only the fewest panes do (those outside the longest run still in
-// their old order). So, for the panes that stay in the layout: no iframe reload where the browser keeps a move; without
-// it (Safari), at most as many reloads as React's own reorder caused before (an insert or a removal: none). Offsets
-// and focus in a moved pane's input are judged in both passes.
+// element through the renderer's move function, and only the fewest panes do (those outside the heaviest run of slots
+// still in their old order, a slot weighing the panes it holds). So, for the panes that stay in the layout: no iframe
+// reload where the browser keeps a move; without it (Safari), at most as many reloads as React's own reorder caused
+// before, and fewer for a rotate to the right (an insert or a removal: none). Offsets and focus in a moved pane's input
+// are judged in both passes.
 async function masterCase(browser) {
-  // [from, to, the most panes that may reload without the keeping move (what React's own reorder moved)]
+  // [from, to, the most panes that may reload without the keeping move, label]
   const edits = [
-    [["a", "b", "c"], ["b", "c", "a"], 1, "reorder"],
-    [["a", "b", "c"], ["c", "a", "b"], 1, "rotate"],
+    [["a", "b", "c"], ["b", "c", "a"], 1, "rotate left"],
+    [["a", "b", "c"], ["c", "a", "b"], 1, "rotate right (React's own reorder moved 2)"],
+    [["a", "b", "c"], ["c", "b", "a"], 2, "swap master and last in stack"],
     [["a", "b", "c"], ["b", "a", "c"], 1, "swap master and first in stack"],
     [["a", "c"], ["a", "b", "c"], 0, "insert into the stack"],
     [["a", "b", "c"], ["a", "c"], 0, "remove from the stack"],
@@ -404,7 +406,14 @@ async function masterDragCase(browser) {
   if (keeping) {
     check("master snap drag: no pane's iframe reloaded (the keeping move)", Object.values(reloads).every((n) => n === 0), JSON.stringify(reloads));
   } else {
-    note(`${pass()}master snap drag: iframe reloads ${JSON.stringify(reloads)} (no keeping move)`);
+    // Without the keeping move the panes the drag passes over reload no more than when React moved the slots itself
+    // (a 3, b 5 then): the drag's held slot holds no pane, so it is the one that gets a new element.
+    const most = { a: 3, b: 5 };
+    check(
+      `${pass()}master snap drag: the other panes reload no more than before (a at most 3, b at most 5)`,
+      reloads.a <= most.a && reloads.b <= most.b,
+      JSON.stringify(reloads),
+    );
   }
   await page.close();
 }
