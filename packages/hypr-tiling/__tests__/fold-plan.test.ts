@@ -348,6 +348,11 @@ describe("resolveFoldPlan: the floor, most specific first", () => {
     expect(folds(split("r", "horizontal", 0.5, pinned, leaf("b")), { ...BASE, fold: { minPanePx: 400 } })).toBe(false);
   });
 
+  it("a pin under 1 px is no fold floor: the pane folds as an unpinned one", () => {
+    const sliver = leaf("a", { sizing: { width: "static", widthPx: 0.5 } });
+    expect(folds(split("r", "horizontal", 0.5, sliver, leaf("b")), { ...BASE, fold: { minPanePx: 400 } })).toBe(true);
+  });
+
   it("with no fold floor, the config's minPaneSizePx", () => {
     expect(folds(split("r", "horizontal", 0.5, leaf("a"), leaf("b")), { ...BASE, minPaneSizePx: 351, fold: {} })).toBe(true);
     expect(folds(split("r", "horizontal", 0.5, leaf("a"), leaf("b")), { ...BASE, minPaneSizePx: 349, fold: {} })).toBe(false);

@@ -126,6 +126,14 @@ export const MUTANTS = [
     replace: "",
     tests: ["__tests__/fold-plan.test.ts", FOLD_PIN],
   },
+  {
+    name: "fold chain: a pin under 1 px sets a fold floor",
+    package: PKG,
+    file: `${PKG}/engine/split-fit.ts`,
+    find: "return pin != null && pin >= 1 ? pin : null;",
+    replace: "return pin;",
+    tests: ["__tests__/fold-plan.test.ts"],
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),

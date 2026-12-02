@@ -57,6 +57,15 @@ export function subtreeNeedPx(
 const positivePx = (px: number | undefined): number | undefined =>
   px != null && Number.isFinite(px) && px > 0 ? px : undefined;
 
+/**
+ * A pin the fold plan counts: {@link pinPx} of at least 1 px. A pin under 1 px carries nothing (the repair drops it),
+ * so it neither sets a fold floor nor stops a rail.
+ */
+function foldPinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
+  const pin: number | null = pinPx(node, dimension);
+  return pin != null && pin >= 1 ? pin : null;
+}
+
 /** The fold config's own floor on `dimension`, if it sets one. */
 function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number | undefined {
   const min = fold.minPanePx;
@@ -65,7 +74,7 @@ function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number |
 }
 
 /**
- * The fold plan's floor of a pane along `dimension`, most specific first: a pin ({@link pinPx}; a collapsed leaf's
+ * The fold plan's floor of a pane along `dimension`, most specific first: a pin of at least 1 px ({@link foldPinPx}; a collapsed leaf's
  * title bar), a leaf's own `minBBoxPx`, the boundary's `minPaneSizePx` (0 included: the split opts out), the fold
  * config's `minPanePx`, the config's `minPaneSizePx`. `resizeFloor` and `collapsedExtentPx` don't enter it.
  *
@@ -80,7 +89,7 @@ export function foldPaneFloorPx(
   config: TilingLayoutConfig,
   fold: TilingFoldConfig,
 ): number {
-  const pin: number | null = pinPx(pane, dimension);
+  const pin: number | null = foldPinPx(pane, dimension);
   if (pin != null) return pin;
   const leafFloor: number | undefined =
     pane.kind === "leaf" ? positivePx(dimension === "width" ? pane.minBBoxPx?.widthPx : pane.minBBoxPx?.heightPx) : undefined;
@@ -214,7 +223,7 @@ export function subtreeFoldSteps(
   form: "any" | "folded" | "open-side" = "any",
 ): ReadonlyArray<FoldStep> {
   const across: TilingDimension = dimension === "width" ? "height" : "width";
-  const reach: ReadonlySet<FoldRailEdge> = form !== "open-side" && rails.size > 0 && pinPx(node, across) != null ? NO_RAILS : rails;
+  const reach: ReadonlySet<FoldRailEdge> = form !== "open-side" && rails.size > 0 && foldPinPx(node, across) != null ? NO_RAILS : rails;
   const key: string = `${dimension}|${boundary?.id ?? ""}|${[...reach].sort().join(",")}|${form}`;
   let byKey: Map<string, ReadonlyArray<FoldStep>> | undefined = memo.get(node);
   const known: ReadonlyArray<FoldStep> | undefined = byKey?.get(key);
@@ -240,7 +249,7 @@ function buildFoldSteps(
   if (node.kind !== "split" || node.layoutMode === "master") {
     return [{ lengthPx: rules.paneFloorPx(node, dimension, boundary), panes: shownPaneCount(node) }];
   }
-  const pin: number | null = pinPx(node, dimension);
+  const pin: number | null = foldPinPx(node, dimension);
   if (pin != null && form === "any") {
     // A pinned split counts at its pin in full (see foldPaneFloorPx), with the most panes its own steps keep within it.
     const within: ReadonlyArray<FoldStep> = subtreeFoldSteps(node, dimension, boundary, rails, rules, memo, "open-side");
