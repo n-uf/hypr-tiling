@@ -56,12 +56,6 @@ import type {
  * no sizing and no floors of its own).
  */
 
-const GAP_FREE_UNIT_CONFIG: TilingLayoutConfig = {
-  gapPx: 0,
-  minPaneSizePx: 0,
-  handleSizePx: 0,
-};
-
 /** @internal */
 export interface TilingLeafFootprint extends TilingPaneFootprint {
   leafId: string;
@@ -679,18 +673,46 @@ export function resolveLeafRects(layout: TilingLayoutNode, container: TilingRect
   return resolveLayoutGeometry(layout, container, config).leaves;
 }
 
+const UNIT_SQUARE_MEMO: WeakMap<TilingLayoutNode, ReadonlyArray<TilingLeafFootprint>> = new WeakMap();
+
 /**
  * The layout in a unit square, for topological directional-neighbor search
- * (`findLeafByDirection`): the canonical geometry in normalized 0..1 space with
- * a gap-free config and the px floors (the 40 px chrome floor by default), in
- * reading order. Directional focus is purely positional (centers + axis
- * overlap): a px floor or along-axis pin cannot fit a 1-unit container, so
- * every split lays out at its floor fallback (0.5) and the static arm falls
- * through to the ratio.
+ * (`findLeafByDirection`), in reading order: the tree's halves. Every binary
+ * split is laid out at 0.5 with no gap, no floor and no fixed length; a master
+ * split keeps its stored master ratio (placement's master clamp). Directional
+ * focus is purely positional (centers + axis overlap), so it reads the tree's
+ * shape, not any size: px floors and pins mean nothing in a 1-unit box.
  * @internal
  */
 export function collectNormalizedLeafFootprints(node: TilingLayoutNode): ReadonlyArray<TilingLeafFootprint> {
-  return collectLeafFootprints(node, 0, 0, 1, 1, GAP_FREE_UNIT_CONFIG);
+  const known: ReadonlyArray<TilingLeafFootprint> | undefined = UNIT_SQUARE_MEMO.get(node);
+  if (known != null) return known;
+  const shown: Array<string | null> = [];
+  const keyOf = (slot: TilingLeafNode | TilingGroupNode): TilingPaneKey => {
+    shown.push(
+      slot.kind === "leaf"
+        ? slot.id
+        : slot.members.some((member: TilingLeafNode): boolean => member.id === slot.activeMemberId)
+          ? slot.activeMemberId
+          : null,
+    );
+    return shown.length - 1;
+  };
+  let splitCount: number = 0;
+  const halves = (split: Split<TilingPaneKey>): Split<TilingPaneKey> => {
+    if ("pane" in split) return split;
+    const { gap: _gap, ...rest } = split;
+    return { ...rest, a: halves(split.a), b: halves(split.b), ratio: split.master == null ? 0.5 : split.ratio };
+  };
+  const tree: Split<TilingPaneKey> = halves(mapLayoutToSplit<TilingPaneKey>(node, keyOf, (): string => String(splitCount++)));
+  const laid: SplitLayout<TilingPaneKey> = layoutSplitTree(tree, { x: 0, y: 0, width: 1, height: 1 });
+  const footprints: Array<TilingLeafFootprint> = [];
+  for (const [key, rect] of laid.panes) {
+    const leafId: string | null = shown[key] ?? null;
+    if (leafId != null) footprints.push({ leafId, left: rect.x, top: rect.y, width: rect.width, height: rect.height });
+  }
+  UNIT_SQUARE_MEMO.set(node, footprints);
+  return footprints;
 }
 
 /** @internal */
