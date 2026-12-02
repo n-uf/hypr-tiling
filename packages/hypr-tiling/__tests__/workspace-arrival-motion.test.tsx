@@ -372,9 +372,9 @@ describe("an echo host never paints a frame it will change: routes that move a p
     });
   }
 
-  /** The tab strip is the band y ≤ 30 over the panes: x < 500 is A's tab, x ≥ 500 is B's. */
+  /** The tab strip is the band above the renderer (y < 0, clear of every pane): x < 500 is A's tab, x ≥ 500 is B's. */
   function tabStrip(point: TilingClientPoint): TilingExternalDragHover | null {
-    if (point.y > 30) return null;
+    if (point.y >= 0) return null;
     const workspaceId: string = point.x < 500 ? "A" : "B";
     const hover: TilingWorkspaceTabDragHover = { kind: "workspace-tab", targetId: `tab:${workspaceId}`, workspaceId, point };
     return hover;
@@ -453,6 +453,17 @@ describe("an echo host never paints a frame it will change: routes that move a p
     );
   }
 
+  /** Waits (in act) until `done()` holds, or fails after `limitMs`. */
+  async function until(what: string, done: () => boolean, limitMs: number = 3000): Promise<void> {
+    const started: number = Date.now();
+    await act(async (): Promise<void> => {
+      while (!done()) {
+        if (Date.now() - started > limitMs) throw new Error(`timed out waiting for ${what}`);
+        await wait(20);
+      }
+    });
+  }
+
   async function pointerStep(target: EventTarget, type: string, x: number, y: number, ms: number = 40): Promise<void> {
     await act(async (): Promise<void> => {
       pointer(target, type, x, y);
@@ -527,7 +538,11 @@ describe("an echo host never paints a frame it will change: routes that move a p
         await act(async (): Promise<void> => nextFrames());
         act((): void => switchRef.current?.("B"));
         // Past the slide into B, so the drag starts on a settled workspace.
-        await act(async (): Promise<void> => wait(transition ? 800 : 50));
+        await act(async (): Promise<void> => nextFrames());
+        await until(
+          "the slide into B to end",
+          (): boolean => document.querySelector("[data-hpt-workspace-transition-clone]") == null,
+        );
         if (route === "move with follow") {
           act((): void => {
             handle.current?.dispatch({ kind: "move-leaf-to-workspace", leafId: "c", workspaceId: "A", follow: true });
@@ -538,8 +553,10 @@ describe("an echo host never paints a frame it will change: routes that move a p
           if (header == null) throw new Error("no header for c");
           await pointerStep(header, "pointerdown", 100, 60);
           await pointerStep(window, "pointermove", 140, 100);
-          await pointerStep(window, "pointermove", 200, 12, route === "spring load" ? SPRING_DWELL_MS + 120 : 40);
-          if (route === "tab drop") await pointerStep(window, "pointerup", 200, 12);
+          await until("c to be lifted", (): boolean => document.querySelector("[data-hpt-lifted]") != null);
+          await pointerStep(window, "pointermove", 200, -12);
+          if (route === "tab drop") await pointerStep(window, "pointerup", 200, -12);
+          else await until("the spring load into A", (): boolean => first != null, SPRING_DWELL_MS + 3000);
         }
         await act(async (): Promise<void> => nextFrames());
         expect([route, first]).toEqual([route, { atRest: true, full: ["a"] }]);
