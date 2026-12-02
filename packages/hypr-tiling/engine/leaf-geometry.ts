@@ -624,6 +624,7 @@ export function resolveLayoutGeometry(layout: TilingLayoutNode, container: Tilin
  * sides as `decideSplit` reads them. @internal
  */
 export interface TilingSplitDecisionInputs {
+  readonly split: TilingSplitNode;
   readonly geometry: SplitGeometry;
   readonly a: SplitSide;
   readonly b: SplitSide;
@@ -650,6 +651,7 @@ export function layoutDecisions(
     if (split == null || split.layoutMode === "master" || geometry.needs == null) continue;
     const sides = splitSidesOf(split, config);
     out.set(split.id, {
+      split,
       geometry,
       a: { ...sides.a, need: geometry.needs[0] },
       b: { ...sides.b, need: geometry.needs[1] },
