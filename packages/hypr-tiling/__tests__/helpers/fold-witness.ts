@@ -69,8 +69,8 @@ export const spineOf = (config: TilingLayoutConfig): number => (config.fold as T
 
 /**
  * The exact length `node` needs along `dimension` with the folds in `folded`, each showing `side(split)`, at free
- * ratios. A pinned node is drawn at its pin, so it fits only where what it holds fits inside; a fold's open side is
- * laid out afresh in the open box, its own pins aside (`asRoot`).
+ * ratios. A pinned node gives way down to what it holds needs, so it fits only where that fits inside its pin; a fold's
+ * open side is laid out afresh in the open box, its own pins aside (`asRoot`).
  */
 export function forcedNeed(
   node: TilingLayoutNode,
@@ -110,9 +110,12 @@ export function forcedNeed(
       forcedNeed(node.second, dimension, node, new Set(rails.has(e2) ? [e2] : []), folded, side, config)
     );
   };
+  // A pin gives way down to what the split holds needs, no further: one pinned shorter than that is drawn at the pin
+  // and doesn't fit (placement's seam).
   const pin = asRoot ? null : pinOf(node, dimension);
   if (pin == null) return inner();
-  return inner() <= pin + 1e-6 ? pin : Infinity;
+  const need = inner();
+  return need <= pin + 1e-6 ? need : Infinity;
 }
 
 export function openCount(node: TilingLayoutNode, folded: Set<string>, side: (split: TilingSplitNode) => Side): number {
