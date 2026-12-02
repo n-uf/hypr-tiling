@@ -41,12 +41,21 @@ A master-stack reorder now keeps a pane's iframes where the browser has
 - **BREAKING (behaviour): a pane static along a split without a pixel size**
   is laid out by the ratio, as `resolveLayoutGeometry` always reported, and
   gets a divider beside it.
+- **BREAKING (behaviour): a collapsed pane is drawn at its title bar** even
+  where its split doesn't fit; its neighbour takes what is left. This retracts
+  26.12.0's "a collapse that doesn't fit its split is laid out by the ratio".
+- **BREAKING (behaviour): a pane is drawn at its pin only where a split lays
+  it out.** A pinned pane that is a master slot, a group member or the whole
+  layout fills its box, as `resolveLayoutGeometry` always reported; it used to
+  be drawn at its pin. The open side of a fold fills its box too, where it
+  used to keep a pin across.
 - This replaces 26.12.0's "floors are a best effort: a pane at its floor can
   land up to half a gutter under it".
 - `resolveLayoutGeometry` reports what the renderer draws under these rules.
 - **BREAKING (behaviour): directional focus reads the tree's shape only.** The
-  arrows pick the next pane from the tree's halves. A split's gap, a pin and a collapsed pane no longer move that choice,
-  so in a tree that has them an arrow can now land on a different neighbour.
+  arrows pick the next pane from the tree's halves. A split's gap, a pin and a
+  collapsed pane no longer move that choice, so in a tree that has them an
+  arrow can now land on a different neighbour.
 
 ### Repair
 
