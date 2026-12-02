@@ -66,13 +66,13 @@ const slotNode = (slot: Slot): TilingLayoutNode => (typeof slot === "string" ? l
 const slotId = (slot: Slot): string => (typeof slot === "string" ? `leaf-${slot}` : slot.id);
 
 /** A master-stack layout: the first slot is the master, the rest stack in nested vertical splits. */
-function master(slots: ReadonlyArray<Slot>): TilingLayoutNode {
+function master(slots: ReadonlyArray<Slot>, id: string = "m"): TilingLayoutNode {
   const stack = (rest: ReadonlyArray<Slot>, depth: number): TilingLayoutNode =>
     rest.length === 1
       ? slotNode(rest[0])
       : { kind: "split", id: `stack-${depth}`, axis: "vertical", ratio: 0.5, first: slotNode(rest[0]), second: stack(rest.slice(1), depth + 1) };
   if (slots.length === 1) return slotNode(slots[0]);
-  return { kind: "split", id: "m", axis: "horizontal", ratio: 0.6, layoutMode: "master", first: slotNode(slots[0]), second: stack(slots.slice(1), 0) };
+  return { kind: "split", id, axis: "horizontal", ratio: 0.6, layoutMode: "master", first: slotNode(slots[0]), second: stack(slots.slice(1), 0) };
 }
 
 function mulberry32(seed: number): () => number {
@@ -239,7 +239,7 @@ function masterEdit(slots: ReadonlyArray<Slot>, random: () => number): { slots: 
 }
 
 describe("React never moves an element that holds a pane", (): void => {
-  it("master-stack edits: no plain move, as few panes as can move, one instance, each pane in its own slot (seeded)", (): void => {
+  it.each([false, true])("master-stack edits (the master split's id changed with each: %s): no plain move, as few panes as can move, one instance, each pane in its own slot (seeded)", (renamed: boolean): void => {
     const recorder: KeepingMoveRecorder = installKeepingMove();
     try {
       for (let run = 0; run < 40; run += 1) {
@@ -255,7 +255,7 @@ describe("React never moves an element that holds a pane", (): void => {
           const plainBefore: number = recorder.plain.length;
           const keptBefore: number = recorder.kept.length;
           const mountedBefore: Set<string> = new Set(wrappers(result.container).map(tileOf));
-          result.rerender(view(master(slots), null, probes));
+          result.rerender(view(master(slots, renamed ? `m${step + 1}` : "m"), null, probes));
           const where = `run ${run} step ${step} (${edit.label}: ${before.map(slotId).join(" ")} -> ${slots.map(slotId).join(" ")})`;
           const slotOfTile: Map<string, string> = new Map();
           for (const slot of slots) for (const l of leavesOf(slotNode(slot))) slotOfTile.set(l.tileId, slotId(slot));
@@ -482,6 +482,96 @@ function expectMaximizeMovesNothing(
     .filter((tileId: string): boolean => isDisplayed(articleOf(result.container, tileId) as HTMLElement));
   expect({ where, shownAfter }).toEqual({ where, shownAfter: shownAtRest });
 }
+
+describe("a master-stack keeps its slot elements across a switch of pane identity and a change of its id", (): void => {
+  const identityView = (layout: TilingLayoutNode, paneIdentity: "slot" | "stable", probes: Map<string, Probe>): React.ReactElement => (
+    <TilingRenderer
+      layout={layout}
+      tiles={TILES}
+      config={CONFIG}
+      onLayoutChange={(): void => {}}
+      paneIdentity={paneIdentity}
+      renderTile={(args: TilingRenderTileProps): React.ReactNode => <Pane key={args.tile.id} args={args} probes={probes} />}
+    />
+  );
+  /** The root master-stack's slot elements, in document order. */
+  const slotElements = (container: HTMLElement): Element[] =>
+    Array.from(container.querySelector("[data-hpt-tree] > section")?.children ?? []);
+  /** Runs `step` and returns each slot element that was there before and that the DOM moved (React's own moves). */
+  function slotMoves(container: HTMLElement, step: () => void): string[] {
+    const before: Element[] = slotElements(container);
+    const moved: string[] = [];
+    /* eslint-disable @typescript-eslint/unbound-method -- the originals, called back with their own `this` */
+    const insertBefore = Node.prototype.insertBefore;
+    const appendChild = Node.prototype.appendChild;
+    /* eslint-enable @typescript-eslint/unbound-method */
+    const note = (node: Node): void => {
+      const at: number = before.indexOf(node as Element);
+      if (at >= 0 && node.isConnected) moved.push(`slot ${at}`);
+    };
+    Node.prototype.insertBefore = function <T extends Node>(this: Node, node: T, child: Node | null): T {
+      note(node);
+      return insertBefore.call(this, node, child) as T;
+    };
+    Node.prototype.appendChild = function <T extends Node>(this: Node, node: T): T {
+      note(node);
+      return appendChild.call(this, node) as T;
+    };
+    try {
+      step();
+    } finally {
+      Node.prototype.insertBefore = insertBefore;
+      Node.prototype.appendChild = appendChild;
+    }
+    return moved;
+  }
+
+  it("the switch from slot to stable identity keeps every slot element", (): void => {
+    const probes: Map<string, Probe> = probesFor();
+    const layout: TilingLayoutNode = master(["a", "b", "c", group("g", ["d", "e"], "d")]);
+    const result: RenderResult = render(identityView(layout, "slot", probes));
+    const before: Element[] = slotElements(result.container);
+    expect(before).toHaveLength(4);
+    result.rerender(identityView(layout, "stable", probes));
+    const after: Element[] = slotElements(result.container);
+    expect(after.map((element: Element): boolean => before.includes(element))).toEqual([true, true, true, true]);
+  });
+
+  it("the switch with a reorder in the same update: React moves no slot element, and the run still in order keeps its elements", (): void => {
+    const probes: Map<string, Probe> = probesFor();
+    const result: RenderResult = render(identityView(master(["a", "b", "c", "d"]), "slot", probes));
+    const before: Element[] = slotElements(result.container);
+    const moves: string[] = slotMoves(result.container, (): void => {
+      result.rerender(identityView(master(["c", "a", "b", "d"]), "stable", probes));
+    });
+    expect(moves).toEqual([]);
+    const after: Element[] = slotElements(result.container);
+    // a, b and d stay in their old order: their elements are the ones they had.
+    expect([after[1], after[2], after[3]]).toEqual([before[0], before[1], before[3]]);
+  });
+
+  it("a master split whose id changes keeps every slot element, after a reorder gave some slots new keys, and no pane moves", (): void => {
+    const recorder: KeepingMoveRecorder = installKeepingMove();
+    try {
+      const probes: Map<string, Probe> = probesFor();
+      const result: RenderResult = render(view(master(["a", "b", "c", "d"]), null, probes));
+      result.rerender(view(master(["b", "a", "c", "d"]), null, probes));
+      const before: Element[] = slotElements(result.container);
+      recorder.watch(wrappers(result.container));
+      const plainBefore: number = recorder.plain.length;
+      const keptBefore: number = recorder.kept.length;
+      const moves: string[] = slotMoves(result.container, (): void => {
+        result.rerender(view(master(["b", "a", "c", "d"], "m2"), null, probes));
+      });
+      expect(moves).toEqual([]);
+      expect(slotElements(result.container)).toEqual(before);
+      expect(recorder.plain.slice(plainBefore).map((entry) => `${entry.op} ${tileOf(entry.node)}`)).toEqual([]);
+      expect(recorder.kept.slice(keptBefore).map(tileOf)).toEqual([]);
+    } finally {
+      recorder.uninstall();
+    }
+  });
+});
 
 describe("a maximize moves no pane", (): void => {
   const layouts: ReadonlyArray<[string, TilingLayoutNode]> = [
