@@ -397,6 +397,7 @@ describe("an echo host never paints a frame it will change: routes that move a p
     transition: boolean;
     onFirstFrame: () => void;
   }): React.ReactElement {
+    const hoverRef = lastHover;
     const [set, setSet] = React.useState<TilingWorkspaceSet>(setOf("A"));
     const [maximized, setMaximized] = React.useState<string | null>("a");
     React.useImperativeHandle(
@@ -427,6 +428,9 @@ describe("an echo host never paints a frame it will change: routes that move a p
           },
         }}
         resolveExternalDragHover={tabStrip}
+        onExternalDragHoverChange={(hover: TilingExternalDragHover | null): void => {
+          hoverRef.current = hover;
+        }}
         maximizedLeafId={maximized}
         onMaximizedLeafChange={(leafId: string | null): void => {
           setMaximized(leafId);
@@ -436,6 +440,8 @@ describe("an echo host never paints a frame it will change: routes that move a p
   }
 
   const SPRING_DWELL_MS: number = 120;
+  /** The external hover the renderer last resolved (its drag frames are coalesced, so a move lands a frame later). */
+  const lastHover: { current: TilingExternalDragHover | null } = { current: null };
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
   function pointer(target: EventTarget, type: string, x: number, y: number): void {
@@ -554,7 +560,9 @@ describe("an echo host never paints a frame it will change: routes that move a p
           await pointerStep(header, "pointerdown", 100, 60);
           await pointerStep(window, "pointermove", 140, 100);
           await until("c to be lifted", (): boolean => document.querySelector("[data-hpt-lifted]") != null);
+          lastHover.current = null;
           await pointerStep(window, "pointermove", 200, -12);
+          await until("the hover over A's tab", (): boolean => lastHover.current?.kind === "workspace-tab");
           if (route === "tab drop") await pointerStep(window, "pointerup", 200, -12);
           else await until("the spring load into A", (): boolean => first != null, SPRING_DWELL_MS + 3000);
         }
