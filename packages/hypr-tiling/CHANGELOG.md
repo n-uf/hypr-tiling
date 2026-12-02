@@ -93,6 +93,24 @@ A master-stack reorder now keeps a pane's iframes where the browser has
   iOS a master-stack edit reloads at most as many iframes as before, and moving
   the last of three slots to the front (`abc` to `cab`) reloads one where it
   used to reload two.
+- **A renderer drawn into another window's document keeps its panes' scroll
+  offsets.** With the renderer in an iframe or a popup and the code running in
+  the opener, every scroll there was ignored, so a pane that moved came back
+  at the top. A scroll made there before the renderer's first update is still
+  missed.
+
+### Controlled focus and maximize
+
+- Under React's StrictMode (development builds), a change that lands after a
+  return from an empty workspace and before its first painted frame no longer
+  glides.
+- Docs: an uncontrolled renderer reports its first focus at mount with the
+  reason `"stale"` (it holds no pane yet); a controlled `focusedLeafId={null}`
+  is never reported. Since 26.12.1.
+- Docs: a `reveal-tile` that switches workspace reports the revealed pane when
+  the switch applies (reason `"switch"`), not when the command runs, so a host
+  that has not applied the switch yet hears nothing until it does. Since
+  26.12.1.
 
 ## 26.12.1 — 2026-12-01
 

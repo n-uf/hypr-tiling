@@ -597,7 +597,10 @@ export type TilingWorkspaceSwitchVia =
  * - `"input"`: a press, a key or a command (the user's action, or a
  *   `dispatch`).
  * - `"stale"`: the held value can no longer be drawn (its pane left the
- *   layout); the value is the replacement.
+ *   layout); the value is the replacement. For focus it also covers an
+ *   uncontrolled renderer that holds no pane yet: at mount it reports the
+ *   first pane, with this reason. A controlled `focusedLeafId={null}` is a
+ *   value, never stale: it is not reported. A maximize has no mount report.
  * - `"switch"`: a workspace switch (set mode); the value is what the
  *   workspace switched to comes back with.
  */
@@ -3167,7 +3170,10 @@ export interface TilingRendererCommonProps {
    * the focus has changed; controlled, nothing changes until you apply it. The
    * second argument says why ({@link TilingControlledChangeReason}): `"input"`
    * (a press, a key or a command), `"stale"` (the held id can no longer be
-   * drawn; see `focusedLeafId`) or `"switch"` (a workspace switch in set mode).
+   * drawn, see `focusedLeafId`; uncontrolled, also the first pane at mount,
+   * when no pane is held yet) or `"switch"` (a workspace switch in set mode).
+   * A `reveal-tile` that switches workspace reports the revealed pane when the
+   * switch applies, with the reason `"switch"`, not when the command runs.
    */
   onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
   /**

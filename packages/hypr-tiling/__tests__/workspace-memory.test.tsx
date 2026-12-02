@@ -582,6 +582,21 @@ describe("reports", (): void => {
     );
     expect(reports).toEqual(["focus a1 input", "focus b1 switch", "focus a1 switch", "focus x stale"]);
   });
+
+  it("uncontrolled, the first focus is reported at mount as stale, and the wrapper takes any report as its own focus", async () => {
+    const reports: string[] = [];
+    const driver: Driver = newDriver();
+    render(
+      <SetHost driver={driver} initial={ABC_SET} tiles={ABC_TILES} controls={{ focus: false, maximize: false }} reports={reports} />,
+    );
+    await step((): void => undefined);
+    // At mount nothing is held yet: the renderer picks the first pane and reports it, reason "stale".
+    expect(reports).toEqual(["focus x stale"]);
+    // The wrapper holds x from that report, whatever its reason, and hands it in as a held value: the first switch
+    // goes through the arrival rule (reason "switch"). Left without it, the renderer would find x stale in B.
+    await step((): void => driver.switchTo("B"));
+    expect(reports).toEqual(["focus x stale", "focus b1 switch"]);
+  });
 });
 
 describe("an echo host sees what an uncontrolled host sees, set mode", (): void => {

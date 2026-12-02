@@ -502,7 +502,10 @@ What a move keeps and what it doesn't (measured in Chromium):
   Not kept: scrollers inside a shadow root or an iframe; a scroller scrolled
   by code in the same frame as the move (the renderer knows a scroller from
   its `scroll` events); a scroller hidden by a `display: none` of its own
-  when the pane moves.
+  when the pane moves. A renderer drawn into another window's document (an
+  iframe or a popup, with the code running in the opener) keeps them too,
+  except a scroll made before the renderer's first update: until then the
+  renderer listens on its own window's document.
 - **Iframes: kept where the browser can move a node without removing it**
   (`Element.moveBefore`: Chrome and Edge 133+, Firefox 144+, and their current
   Android versions). Every move the renderer makes goes
@@ -1445,7 +1448,9 @@ leaf of the tree), the renderer draws none for it and reports a replacement
 once, before paint: the first pane in reading order for focus, `null` for
 maximize. Apply it and you see what an uncontrolled renderer shows; there is
 no need to repair the values in an effect. The report comes once per stale id
-and workspace, and again after a remount.
+and workspace, and again after a remount. An uncontrolled renderer holds no
+pane at mount, so it reports its first focus the same way, with the reason
+`"stale"`; a controlled `focusedLeafId={null}` is never reported.
 
 In set mode a workspace comes back as you left it. The renderer remembers what
 each workspace last drew (its focused pane and its maximized pane, or none),
