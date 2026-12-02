@@ -180,6 +180,9 @@ export function foldStepMemoFor(layout: TilingLayoutNode, config: TilingLayoutCo
 
 const NO_RAILS: ReadonlySet<FoldRailEdge> = new Set<FoldRailEdge>();
 
+/** Px this close count as the same length. */
+const FIT_EPSILON_PX: number = 1e-6;
+
 const sideEdges = (split: TilingSplitNode): [FoldRailEdge, FoldRailEdge] =>
   split.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
 
@@ -220,8 +223,9 @@ function leastLengthFor(steps: ReadonlyArray<FoldStep>, panes: number): number {
  * - A pane (a leaf, a group, a master split): one step, its floor and the leaves it shows (a pinned pane at the
  *   smaller of its pin and its floor, see {@link foldPaneFloorPx}).
  * - A split with a pin along `dimension`: its own steps up to the pin, since placement lets the pin give way down to
- *   them; one pinned shorter than its least step is drawn at the pin, so that step counts at the pin. A node pinned
- *   across `dimension` doesn't span its box's length, so no rail on that length reaches it.
+ *   them; one pinned shorter than its least step is drawn at the pin, so that step counts at the pin.
+ * - A node inside pinned across `dimension` shorter than `crossPx` (the judged box's length across) doesn't span the
+ *   box, so no rail on that length reaches it; one pinned no shorter is cut to the box and spans it, as drawn.
  * - A split across `dimension`: each pair of its sides' steps, the larger length, the panes added. A split across is
  *   counted as if it did not fold across.
  * - A split along `dimension`, kept: each pair, the lengths plus its gutter, the panes added; a side keeps a rail only
@@ -240,14 +244,19 @@ export function subtreeFoldSteps(
   rules: FoldStepRules,
   memo: FoldStepMemo,
   form: "any" | "folded" | "open-side" = "any",
+  crossPx: number = Number.POSITIVE_INFINITY,
 ): ReadonlyArray<FoldStep> {
   const across: TilingDimension = dimension === "width" ? "height" : "width";
-  const reach: ReadonlySet<FoldRailEdge> = form !== "open-side" && rails.size > 0 && foldPinPx(node, across) != null ? NO_RAILS : rails;
-  const key: string = `${dimension}|${boundary?.id ?? ""}|${[...reach].sort().join(",")}|${form}`;
+  // A node inside, pinned across shorter than the box it sits in, is drawn short of the rail and no spine in it joins
+  // the rail; one pinned no shorter is cut to the box, spans it and joins, as drawn. The judged split's own rails
+  // (`"folded"`) and a fold's open side (laid out afresh) are the drawing's already.
+  const acrossPin: number | null = form === "any" && rails.size > 0 ? foldPinPx(node, across) : null;
+  const reach: ReadonlySet<FoldRailEdge> = acrossPin != null && acrossPin < crossPx - FIT_EPSILON_PX ? NO_RAILS : rails;
+  const key: string = `${dimension}|${boundary?.id ?? ""}|${[...reach].sort().join(",")}|${form}${reach.size > 0 ? `|${crossPx}` : ""}`;
   let byKey: Map<string, ReadonlyArray<FoldStep>> | undefined = memo.get(node);
   const known: ReadonlyArray<FoldStep> | undefined = byKey?.get(key);
   if (known != null) return known;
-  const steps: ReadonlyArray<FoldStep> = buildFoldSteps(node, dimension, boundary, reach, rules, memo, form);
+  const steps: ReadonlyArray<FoldStep> = buildFoldSteps(node, dimension, boundary, reach, rules, memo, form, crossPx);
   if (byKey == null) {
     byKey = new Map();
     memo.set(node, byKey);
@@ -264,6 +273,7 @@ function buildFoldSteps(
   rules: FoldStepRules,
   memo: FoldStepMemo,
   form: "any" | "folded" | "open-side",
+  crossPx: number,
 ): ReadonlyArray<FoldStep> {
   if (node.kind !== "split" || node.layoutMode === "master") {
     return [{ lengthPx: rules.paneFloorPx(node, dimension, boundary), panes: shownPaneCount(node) }];
@@ -272,7 +282,7 @@ function buildFoldSteps(
   if (pin != null && form === "any") {
     // A pinned split gives way down to its own needs, as a pinned pane does: its steps up to the pin. One pinned
     // shorter than its least step is drawn at the pin (placement's seam), so it counts that step at the pin.
-    const within: ReadonlyArray<FoldStep> = subtreeFoldSteps(node, dimension, boundary, rails, rules, memo, "open-side");
+    const within: ReadonlyArray<FoldStep> = subtreeFoldSteps(node, dimension, boundary, rails, rules, memo, "open-side", crossPx);
     const fitting: Array<FoldStep> = within.filter((step: FoldStep): boolean => step.lengthPx <= pin);
     return fitting.length > 0 ? fitting : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];
   }
@@ -284,8 +294,8 @@ function buildFoldSteps(
   const [firstEdge, secondEdge] = sideEdges(node);
   const out: Array<FoldStep> = [];
   if (form !== "folded") {
-    const a: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.first, dimension, node, railOn(rails, firstEdge), rules, memo);
-    const b: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.second, dimension, node, railOn(rails, secondEdge), rules, memo);
+    const a: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.first, dimension, node, railOn(rails, firstEdge), rules, memo, "any", crossPx);
+    const b: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.second, dimension, node, railOn(rails, secondEdge), rules, memo, "any", crossPx);
     const gutterPx: number = rules.gutterPx(node);
     for (const x of a) {
       for (const y of b) out.push({ lengthPx: x.lengthPx + gutterPx + y.lengthPx, panes: x.panes + y.panes });
@@ -296,7 +306,7 @@ function buildFoldSteps(
     const spineEdge: FoldRailEdge = side === "first" ? secondEdge : firstEdge;
     const costPx: number = rails.has(spineEdge) ? 0 : rules.spineCostPx(node);
     const openRails: ReadonlySet<FoldRailEdge> = new Set<FoldRailEdge>([...railOn(rails, openEdge), spineEdge]);
-    return subtreeFoldSteps(node[side], dimension, node, openRails, rules, memo, "open-side").map(
+    return subtreeFoldSteps(node[side], dimension, node, openRails, rules, memo, "open-side", crossPx).map(
       (step: FoldStep): FoldStep => ({ lengthPx: step.lengthPx + costPx, panes: step.panes }),
     );
   };

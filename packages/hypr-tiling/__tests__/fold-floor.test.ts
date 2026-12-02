@@ -164,11 +164,138 @@ function countedSteps(split: TilingSplitNode, rails: ReadonlySet<FoldRailEdge>, 
   const [firstEdge, secondEdge]: [FoldRailEdge, FoldRailEdge] = split.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
   const onEdge = (edge: FoldRailEdge): ReadonlySet<FoldRailEdge> => (rails.has(edge) ? new Set([edge]) : new Set());
   return JSON.stringify([
-    subtreeFoldSteps(split.first, dimension, split, onEdge(firstEdge), input.rules, memo),
-    subtreeFoldSteps(split.second, dimension, split, onEdge(secondEdge), input.rules, memo),
-    subtreeFoldSteps(split, dimension, null, rails, input.rules, memo, "folded"),
+    subtreeFoldSteps(split.first, dimension, split, onEdge(firstEdge), input.rules, memo, "any", input.crossMaxPx),
+    subtreeFoldSteps(split.second, dimension, split, onEdge(secondEdge), input.rules, memo, "any", input.crossMaxPx),
+    subtreeFoldSteps(split, dimension, null, rails, input.rules, memo, "folded", input.crossMaxPx),
   ]);
 }
+
+/** Plain trees with pins across their splits, some longer and some shorter than the boxes they are drawn in. */
+function pinnedAcrossTrees(count: number): TilingLayoutNode[] {
+  const pinAcross = (r: () => number, node: TilingLayoutNode): TilingLayoutNode => {
+    if (node.kind === "leaf") {
+      if (r() >= 0.4) return node;
+      const px = Math.round(100 + r() * 900);
+      return { ...node, sizing: r() < 0.5 ? { height: "static", heightPx: px } : { width: "static", widthPx: px } } as TilingLayoutNode;
+    }
+    if (node.kind !== "split") return node;
+    const out = { ...node, first: pinAcross(r, node.first), second: pinAcross(r, node.second) } as TilingSplitNode;
+    if (r() >= 0.6) return out;
+    const px = Math.round(100 + r() * 900);
+    return { ...out, sizing: out.axis === "horizontal" ? { height: "static", heightPx: px } : { width: "static", widthPx: px } } as TilingLayoutNode;
+  };
+  const out: TilingLayoutNode[] = [];
+  for (let seed = 0; seed < count; seed += 1) {
+    const r = seeded(93_000 + seed);
+    out.push(pinAcross(r, randomTree(r, tilesOf(4 + Math.floor(r() * 6)), false)));
+  }
+  return out;
+}
+
+/** A node's box as the plan draws it, or null where it is folded away. */
+function drawnRect(plan: TilingFoldPlan, node: TilingLayoutNode): TilingRect | null {
+  if (node.kind === "split") return plan.splits.get(node.id)?.rect ?? plan.folds.find((fold) => fold.splitId === node.id)?.rect ?? null;
+  const leafId = leafIdsOf(node)[0];
+  return leafId == null ? null : plan.leaves.get(leafId) ?? null;
+}
+
+interface RailReach {
+  readonly node: TilingLayoutNode;
+  readonly pinPx: number;
+  readonly counted: boolean;
+}
+
+/**
+ * The nodes pinned across on a rail's way into the judged split, as the plan drew it, and whether the count lets the
+ * rail reach each. The way runs along the rail's edge: into the side on it of a kept split, whose sides are cut to
+ * their pins across, and into a folded split's open side when it lies on the edge, laid out afresh in the open box,
+ * so its own pin across is not cut. It stops at a split across, at a side folded away and at the first pin the count
+ * stops at.
+ */
+function railReaches(input: FoldJudgeInput, plan: TilingFoldPlan): RailReach[] {
+  const { split } = input;
+  const across: TilingDimension = split.axis === "horizontal" ? "height" : "width";
+  const folds = new Map(plan.folds.map((fold) => [fold.splitId, fold]));
+  const out: RailReach[] = [];
+  const sideOn = (node: TilingSplitNode, edge: FoldRailEdge): "first" | "second" => ((node.axis === "horizontal" ? "left" : "top") === edge ? "first" : "second");
+  const inside = (node: TilingSplitNode, edge: FoldRailEdge): void => {
+    const side = sideOn(node, edge);
+    const fold = folds.get(node.id);
+    if (fold == null) walk(node[side], edge, true);
+    else if (fold.openSide === side) walk(node[side], edge, false);
+  };
+  const walk = (node: TilingLayoutNode, edge: FoldRailEdge, cut: boolean): void => {
+    const pin = cut ? pinPx(node, across) : null;
+    if (pin != null) {
+      const counted = pin >= input.crossMaxPx - EPSILON;
+      out.push({ node, pinPx: pin, counted });
+      if (!counted) return;
+    }
+    if (node.kind !== "split" || node.layoutMode === "master" || node.axis !== split.axis) return;
+    inside(node, edge);
+  };
+  const alongEdges: ReadonlyArray<FoldRailEdge> = split.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
+  for (const edge of input.rails) if (alongEdges.includes(edge)) inside(split, edge);
+  return out;
+}
+
+describe("rails are counted as drawn", () => {
+  it("over trees pinned across, longer and shorter than their boxes: a spine counted on a rail is drawn on it; one counted off it is drawn off it, save a pin between the box and the most the box can measure", () => {
+    const freeDrawnCostly: string[] = [];
+    const outsideWindow: string[] = [];
+    const boundUnder: string[] = [];
+    let counted = 0;
+    let notCounted = 0;
+    let longerThanBox = 0;
+    let shorterThanBox = 0;
+    for (const [index, tree] of pinnedAcrossTrees(240).entries()) {
+      // Focus on each pane in turn, so each side a rail runs along is drawn open in some plan.
+      const ids = leafIdsOf(tree);
+      for (const [config, area, focus] of [SITE, SITE_PHONE, TESTS].flatMap((config) =>
+        SIZES.flatMap((area) => ids.map((focus) => [config, area, focus] as const)),
+      )) {
+        {
+          const calls: FoldJudgeInput[] = [];
+          const judge = (input: FoldJudgeInput): ReturnType<typeof judgeSplitByCount> => {
+            if (input.rails.size > 0) calls.push(input);
+            return judgeSplitByCount(input);
+          };
+          const plan = resolveFoldPlanWith(judge, tree, area, { ...config }, focus, [focus]);
+          for (const input of calls) {
+            const reaches = railReaches(input, plan);
+            const boxRect = drawnRect(plan, input.split);
+            if (boxRect == null) continue;
+            const acrossKey = input.split.axis === "horizontal" ? "height" : "width";
+            const boxPx = boxRect[acrossKey];
+            const where = `tree ${index} ${area.width}x${area.height} split ${input.split.id}`;
+            if (input.crossMaxPx < boxPx - 0.5) boundUnder.push(`${where}: most ${input.crossMaxPx} < box ${boxPx}`);
+            for (const reach of reaches) {
+              const rect = drawnRect(plan, reach.node);
+              if (rect == null) continue;
+              const spans = rect[acrossKey] >= boxPx - 0.5;
+              if (reach.pinPx >= boxPx - 0.5) longerThanBox += 1;
+              else shorterThanBox += 1;
+              if (reach.counted) {
+                counted += 1;
+                if (!spans) freeDrawnCostly.push(`${where} node ${reach.node.id}: pin ${reach.pinPx}, drawn ${rect[acrossKey]} of ${boxPx}`);
+              } else {
+                notCounted += 1;
+                if (spans && reach.pinPx < boxPx - 0.5) outsideWindow.push(`${where} node ${reach.node.id}: pin ${reach.pinPx} drawn spanning ${boxPx}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(boundUnder).toEqual([]);
+    expect(freeDrawnCostly).toEqual([]);
+    expect(outsideWindow).toEqual([]);
+    expect(counted).toBeGreaterThan(0);
+    expect(notCounted).toBeGreaterThan(0);
+    expect(longerThanBox).toBeGreaterThan(0);
+    expect(shorterThanBox).toBeGreaterThan(0);
+  });
+});
 
 describe("the fold count uses the rails the drawing joins", () => {
   it("a split pinned across, no shorter than its box, against a left rail: folded, its spine joins the rail (20 + 14 + 180 = 214 px), as without the pin", () => {
@@ -190,7 +317,7 @@ describe("the fold count uses the rails the drawing joins", () => {
           const judge = (input: FoldJudgeInput): ReturnType<typeof judgeSplitByCount> => {
             if (input.rails.size > 0) {
               const across: TilingDimension = input.split.axis === "horizontal" ? "height" : "width";
-              const crossPx = across === "height" ? input.rect.height : input.rect.width;
+              const crossPx = input.crossMaxPx;
               const stripped = withoutPinsAcross(input.split, across, (split, pin) => split === input.split || pin >= crossPx - EPSILON) as TilingSplitNode;
               if (stripped !== input.split && JSON.stringify(stripped) !== JSON.stringify(input.split)) {
                 checked += 1;
