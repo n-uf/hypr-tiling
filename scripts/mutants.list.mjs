@@ -17,6 +17,8 @@ const FOLD_FLOOR = "__tests__/fold-floor.test.ts";
 const FOLD_LEAST = "__tests__/fold-least.test.ts";
 const SPLIT_FIT = `${PKG}/engine/split-fit.ts`;
 const FOLD_PLAN = `${PKG}/engine/fold-plan.ts`;
+const KEPT_ORDER = `${PKG}/react/use-kept-order-keys.ts`;
+const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -416,6 +418,56 @@ export const MUTANTS = [
     replace: "true;",
     tests: [MAXIMIZE],
     grep: "a maximize moves no pane",
+  },
+  {
+    name: "slot keys: the commit adds to the record instead of replacing it",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "committedRef.current = draft;",
+    replace: "committedRef.current = new Map([...committedRef.current, ...draft]);",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "slot keys: each render makes the last render's draft the record",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "  draftRef.current = draft;\n",
+    replace: "  committedRef.current = draftRef.current;\n  draftRef.current = draft;\n",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "slot keys: a fresh key may be an id",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "} while (taken.has(key));",
+    replace: "} while (taken.size < 0);",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "slot keys: a place with no record starts from counters",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "?? byId(ids);",
+    replace: "?? [];",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "slot keys: recorded by split id, not by place",
+    package: PKG,
+    file: RENDERER,
+    find: "masterPlaces.get(node.id) ?? `id:${node.id}`;",
+    replace: "`id:${node.id}`;",
+    tests: [MAXIMIZE],
+    grep: "master-stack",
+  },
+  {
+    name: "slot keys: slot mode records nothing",
+    package: PKG,
+    file: RENDERER,
+    find: "masterSlotKeys.recordIds(masterPlace, masterSlotIds);",
+    replace: "void masterSlotIds;",
+    tests: [MAXIMIZE],
+    grep: "keeps its slot elements",
   },
 
   // Stand-ins inside the property tests.
