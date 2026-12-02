@@ -99,6 +99,14 @@ A master-stack reorder now keeps a pane's iframes where the browser has
   at the top. A scroll made there before the renderer's first update is still
   missed.
 
+### Workspaces
+
+- **A pane parked over a workspace tab springs there even where the browser
+  coarsens its clock.** With `springLoad` on, the dwell timer could fire a
+  fraction of a millisecond before the clock said the dwell was over; the
+  drag then stayed parked until the pointer moved to another tab. It now waits
+  out the rest and switches.
+
 ### Controlled focus and maximize
 
 - Under React's StrictMode (development builds), a change that lands after a

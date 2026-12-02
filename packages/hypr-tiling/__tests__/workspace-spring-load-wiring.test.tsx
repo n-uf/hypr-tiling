@@ -23,6 +23,7 @@ import { TilingRenderer } from "../react/tiling-renderer";
 import { WORKSPACE_TRANSITION_CLONE_ATTR } from "../react/dom-view-capture";
 import { resolveTilingTheme, type TilingTheme } from "../react/theme";
 import { queryWorkspaceSet, type TilingWorkspaceSet } from "../engine/workspace-set";
+import { seeded } from "./golden/cases";
 import type {
   TilingClientPoint,
   TilingExternalDragHover,
@@ -624,5 +625,78 @@ describe("N3 wiring — spring-loaded tab drop on the set-mode renderer", (): vo
     movePointer(100, 300);
     expect(onExternalDragHoverChange).toHaveBeenLastCalledWith(null);
     pressEscape();
+  });
+});
+
+describe("the dwell timer and the clock it is measured on", (): void => {
+  /**
+   * Replaces the clock the dwell is measured on (`performance.now`) with `read(fakeNow)`, where `fakeNow` is the fake
+   * timers' own time. The timers themselves still run on `fakeNow`, so the clock can run behind them.
+   */
+  function withClock(read: (fakeNow: number) => number): () => void {
+    const spy = jest.spyOn(performance, "now").mockImplementation((): number => read(jest.now()));
+    return (): void => spy.mockRestore();
+  }
+
+  it("a tick that comes a fraction of a millisecond early arms the timer again: the parked drag springs with no pointer move", (): void => {
+    let lagMs: number = 0;
+    const restoreClock = withClock((fakeNow: number): number => fakeNow - lagMs);
+    try {
+      const onWorkspaceSwitch = jest.fn((_event: TilingWorkspaceSwitchEvent): void => {});
+      const result: RenderResult = render(React.createElement(Host, { onWorkspaceSwitch }));
+      startLiveDrag(result.container, "leaf:a");
+      movePointer(320, 24);
+      // From here the clock reads 0.06 ms behind the timers: the dwell timer fires at dwellMs − 0.06 ms by the clock.
+      lagMs = 0.06;
+      advance(DWELL_MS + 5);
+      expect(onWorkspaceSwitch).toHaveBeenCalledTimes(1);
+      expect(onWorkspaceSwitch).toHaveBeenCalledWith({ from: "main", to: "ops", via: "spring-load" });
+      advance(DWELL_MS * 3);
+      expect(onWorkspaceSwitch).toHaveBeenCalledTimes(1);
+      pressEscape();
+    } finally {
+      restoreClock();
+    }
+  });
+
+  it("whatever the clock's skew and coarseness, a parked drag springs exactly once, within dwellMs plus one timer slice", (): void => {
+    const random = seeded(31);
+    for (let run: number = 0; run < 16; run += 1) {
+      // A clock that reads up to 1 ms behind the timers on each read, rounded down to its resolution (exact, 1 ms,
+      // 16 ms, or 100 ms as a browser that coarsens its clock does).
+      const resolutionMs: number = [0, 1, 16, 100][run % 4]!;
+      const restoreClock = withClock((fakeNow: number): number => {
+        const skewed: number = fakeNow - random();
+        return resolutionMs === 0 ? skewed : Math.floor(skewed / resolutionMs) * resolutionMs;
+      });
+      try {
+        let hoveredAt: number | null = null;
+        const switchedAt: number[] = [];
+        const result: RenderResult = render(
+          React.createElement(Host, {
+            onExternalDragHoverChange: (hover: TilingExternalDragHover | null): void => {
+              if (hover?.kind === "workspace-tab" && hoveredAt == null) hoveredAt = jest.now();
+            },
+            onWorkspaceSwitch: (): void => {
+              switchedAt.push(jest.now());
+            },
+          }),
+        );
+        startLiveDrag(result.container, "leaf:a");
+        movePointer(320, 24);
+        advance(DWELL_MS + resolutionMs + 40);
+        advance(DWELL_MS * 3);
+        const label: string = `run ${run}, resolution ${resolutionMs} ms`;
+        expect([label, switchedAt.length]).toEqual([label, 1]);
+        const waited: number = switchedAt[0]! - hoveredAt!;
+        // One timer slice: the clock's resolution, its skew (< 1 ms) and the timer's own 1 ms rounding.
+        expect([label, waited <= DWELL_MS + resolutionMs + 2]).toEqual([label, true]);
+        expect([label, waited >= DWELL_MS - resolutionMs - 1]).toEqual([label, true]);
+        pressEscape();
+      } finally {
+        restoreClock();
+        cleanup();
+      }
+    }
   });
 });
