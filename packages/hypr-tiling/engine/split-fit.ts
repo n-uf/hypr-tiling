@@ -65,13 +65,13 @@ function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number |
 }
 
 /**
- * The fold plan's floor of a pane along `dimension`. Its own floor, most specific first: a leaf's own `minBBoxPx`, the
- * boundary's `minPaneSizePx` (0 included: the split opts out), the fold config's `minPanePx`, the config's
- * `minPaneSizePx` (`resizeFloor` and `collapsedExtentPx` don't enter it). A pin ({@link pinPx}) changes it as placement
- * draws the pin: a collapsed pane's title bar is a kept length, exact; any other pin is a fixed length that gives way
- * to its sibling's need before anything folds and is never raised to the pane's own floor, so the fold floor is the
- * smaller of the pin and the own floor (a pin no longer raises it; a pin below it lowers it, as the pane is drawn at
- * its pin).
+ * The fold plan's floor of a pane along `dimension`, most specific first: a pin ({@link pinPx}; a collapsed leaf's
+ * title bar), a leaf's own `minBBoxPx`, the boundary's `minPaneSizePx` (0 included: the split opts out), the fold
+ * config's `minPanePx`, the config's `minPaneSizePx`. `resizeFloor` and `collapsedExtentPx` don't enter it.
+ *
+ * A pin counts in full, even where placement would let it give way: placement gives way only to the neighbour's
+ * resize floor, not its fold floor, so counting a pin as yielding would leave the neighbour drawn under its fold
+ * floor where nothing folds. A pin can stop raising the fold floor once a pane has one floor while folding is on.
  */
 export function foldPaneFloorPx(
   pane: TilingLayoutNode,
@@ -81,15 +81,14 @@ export function foldPaneFloorPx(
   fold: TilingFoldConfig,
 ): number {
   const pin: number | null = pinPx(pane, dimension);
-  if (pin != null && pane.kind === "leaf" && pane.collapsed === true) return pin;
+  if (pin != null) return pin;
   const leafFloor: number | undefined =
     pane.kind === "leaf" ? positivePx(dimension === "width" ? pane.minBBoxPx?.widthPx : pane.minBBoxPx?.heightPx) : undefined;
   const splitFloor: number | undefined =
     boundary?.minPaneSizePx != null && Number.isFinite(boundary.minPaneSizePx) && boundary.minPaneSizePx >= 0
       ? boundary.minPaneSizePx
       : undefined;
-  const own: number = leafFloor ?? splitFloor ?? foldMinPx(fold, dimension) ?? Math.max(0, config.minPaneSizePx || 0);
-  return pin == null ? own : Math.min(pin, own);
+  return leafFloor ?? splitFloor ?? foldMinPx(fold, dimension) ?? Math.max(0, config.minPaneSizePx || 0);
 }
 
 // ---------------------------------------------------------------- the need with folding in it
@@ -192,11 +191,9 @@ function leastLengthFor(steps: ReadonlyArray<FoldStep>, panes: number): number {
  * whole open box, so its own pins don't apply.
  *
  * - A pane (a leaf, a group, a master split): one step, its floor and the leaves it shows.
- * - A pane with a pin along `dimension`: its floor is the smaller of the pin and its own ({@link foldPaneFloorPx}).
- * - A split with a pin along `dimension`: its own steps capped at the pin (the ones at most the pin, at their own
- *   lengths; where none fits, one step at the pin with its least step's count), as placement draws a pinned split at
- *   most at its pin. A node pinned across `dimension` doesn't span its box's length, so no rail on that length
- *   reaches it.
+ * - A node with a pin along `dimension`: one step at its pin, with the most panes its own steps keep within the pin
+ *   (its least step's count where none fits). A node pinned across `dimension` doesn't span its box's length, so no
+ *   rail on that length reaches it.
  * - A split across `dimension`: each pair of its sides' steps, the larger length, the panes added. A split across is
  *   counted as if it did not fold across.
  * - A split along `dimension`, kept: each pair, the lengths plus its gutter, the panes added; a side keeps a rail only
@@ -245,11 +242,13 @@ function buildFoldSteps(
   }
   const pin: number | null = pinPx(node, dimension);
   if (pin != null && form === "any") {
-    // Placement lays a pinned split out at most at its pin (less where its sibling needs the room), never more: its own
-    // steps that fit within the pin hold at their own lengths; where none does, it is drawn at the pin with its least.
+    // A pinned split counts at its pin in full (see foldPaneFloorPx), with the most panes its own steps keep within it.
     const within: ReadonlyArray<FoldStep> = subtreeFoldSteps(node, dimension, boundary, rails, rules, memo, "open-side");
-    const capped: Array<FoldStep> = within.filter((step: FoldStep): boolean => step.lengthPx <= pin);
-    return capped.length > 0 ? capped : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];
+    let panes: number = within[0]?.panes ?? 0;
+    for (const step of within) {
+      if (step.lengthPx <= pin) panes = step.panes;
+    }
+    return [{ lengthPx: pin, panes }];
   }
   if (splitAxisDimension(node.axis) !== dimension) {
     const a: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.first, dimension, boundary, NO_RAILS, rules, memo);
