@@ -200,13 +200,40 @@ export const MUTANTS = [
   },
 
   // A maximize draws the pane from its own place (pane-node-moves: no pane moves, the maximized one alone is shown,
-  // its group shows it, the strip only where it is kept).
+  // its group shows it, the strip only where it is kept; it gets the whole width, what it covers its width at rest).
   {
     name: "maximize: a split on the way drawn as at rest",
     package: PKG,
     file: RENDERER,
-    find: "      if (!isLiftedPane && maximizePathIds.has(node.id)) {\n        const maximizedSide",
+    find: "      if (isOnMaximizePath) {\n        const maximizedSide",
     replace: "      if (false as boolean) {\n        const maximizedSide",
+    tests: [MAXIMIZE],
+    grep: "a maximize moves no pane",
+  },
+  {
+    name: "maximize: a pane it covers sized against the whole box",
+    package: PKG,
+    file: RENDERER,
+    find: '? renderBranch(child, sideRestWidthPx, sideRestHeightPx, false, lookup, "undrawn")',
+    replace: '? renderBranch(child, containerWidthPx, containerHeightPx, false, lookup, "undrawn")',
+    tests: [MAXIMIZE],
+    grep: "a maximize moves no pane",
+  },
+  {
+    name: "maximize: a split on the way sized by the box it is drawn in, not its box at rest",
+    package: PKG,
+    file: RENDERER,
+    find: "      const axisContainerSizePx: number = isHorizontal\n        ? restWidthPx\n        : restHeightPx;",
+    replace: "      const axisContainerSizePx: number = isHorizontal\n        ? containerWidthPx\n        : containerHeightPx;",
+    tests: [MAXIMIZE],
+    grep: "a maximize moves no pane",
+  },
+  {
+    name: "maximize: the master-stack slot holding it given its footprint's width",
+    package: PKG,
+    file: RENDERER,
+    find: "holdsMaximized ? containerWidthPx : slotFootprint.width,",
+    replace: "slotFootprint.width,",
     tests: [MAXIMIZE],
     grep: "a maximize moves no pane",
   },
