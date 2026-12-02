@@ -516,9 +516,9 @@ What a move keeps and what it doesn't (measured in Chromium):
   without `moveBefore` (Safari, and every browser on iOS, which are all WebKit;
   older Android Chrome and WebViews) a moved pane is removed and inserted, and
   an iframe in it reloads. There, a master-stack edit moves as few panes as
-  keep the reading order: every pane outside the longest run of slots still in
-  their old order reloads, never more than when React moved the slots. With
-  three slots a rotate or a swap of neighbours reloads one pane's iframe, a swap
+  keep the reading order: the run of slots still in their old order that holds
+  the most panes stays put, every pane outside it reloads, never more than when
+  React moved the slots. With three slots of one pane each a rotate or a swap of neighbours reloads one pane's iframe, a swap
   of the first and the last two, an insert or a remove none (measured in
   Chromium with `moveBefore` taken away, the path those browsers take). This is feature detection,
   not an option: there is one behaviour, and the browser decides how much a
