@@ -170,8 +170,10 @@ Focus-history: `EMPTY_FOCUS_HISTORY`, `FOCUS_HISTORY_DEFAULT_LIMIT`,
 `pruneFocusHistory`, `pushFocusHistory`, `resolveFocusCurrentOrLast`.
 
 Sizing math: `isStaticAlongSplitAxis`, `isStaticInDimension`,
-`isStaticOnCrossAxis`, `layoutContainsStaticPane`, `renormalizeFlexibleRatios`,
-`resolveSizingMode`, `shouldRenderSplitDivider`, `isResizeAxisEnabled`.
+`isStaticOnCrossAxis`, `layoutContainsStaticPane`, `resolveSizingMode`,
+`isResizeAxisEnabled`. (`renormalizeFlexibleRatios` and
+`shouldRenderSplitDivider` were removed with the old split model: placement's
+`decideSplit` decides every split, and `resolveLayoutGeometry` reports it.)
 
 Drag internals: `dragSpeedsAtParity`, `resolveDragAnimationDurationMs`,
 `isCssEasing`, `resolveDragEasing`, `clampCursorPointToViewport`,
@@ -193,7 +195,8 @@ leaks. Types demoted (not in the closure, only referenced by demoted runtime):
 `DragResolvedTarget`, `TilingDropIntentState`, `TilingDropIntentBaseConfig`,
 `TilingEdgeZone`, `FocusHistory`, `DragCursorKind`/`DragCursorPoint`/
 `DragCursorPresentation`/`DragCursorTone`/`DragCursorViewportBounds`,
-`FlexibleRatioChild`, `SplitBoundaryStaticFlags`, `TilingKeymapActionGuards`,
+`TilingKeymapActionGuards` (`FlexibleRatioChild` and `SplitBoundaryStaticFlags`
+were later removed with their functions),
 `GroupLeavesOptions`, `TilingKeyboardAction`, `TilingKeyboardEventLike`,
 `TilingKeyboardModifierState`, `TilingMoveModeState`, `TilingPaneSwitcherState`.
 (Any of these the extractor proves in-closure is re-promoted automatically.)

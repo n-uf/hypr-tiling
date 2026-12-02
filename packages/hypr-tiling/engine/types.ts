@@ -82,10 +82,12 @@ export interface TilingPaneSizing {
   /**
    * Pinned WIDTH in CSS px, captured from the pane's measured bounding box at the
    * moment the user freezes the pane via the title-bar STATIC W / BOTH control.
-   * Only meaningful when `width === "static"`. When present, the static-width
-   * pane renders at exactly this pixel extent (a measured bbox FREEZE) instead of
-   * being content-sized. Undefined → the static dimension is content-sized (the
-   * legacy intrinsic behavior).
+   * Only meaningful when `width === "static"`. When present, the pane is drawn
+   * at this pixel extent (a measured bbox FREEZE) as far as its box allows: along
+   * a split it gives way only as far as its neighbour needs and comes back when
+   * the box grows; across a split it is drawn no wider than the split's box. A
+   * collapsed pane's pin (its title bar) is kept exactly. Undefined → no usable
+   * pin: the split lays the pane out by its ratio.
    */
   widthPx?: number;
   /**
