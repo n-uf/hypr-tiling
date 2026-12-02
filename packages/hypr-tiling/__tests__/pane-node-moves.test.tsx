@@ -523,6 +523,42 @@ describe("a maximize moves no pane", (): void => {
     }
   }
 
+  it("slot mode: the maximized pane keeps its instance too; what it covered is not drawn, and mounts again on restore", (): void => {
+    const probes: Map<string, Probe> = probesFor();
+    const layout: TilingLayoutNode = {
+      kind: "split",
+      id: "root",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: leaf("a"),
+      second: { kind: "split", id: "right", axis: "vertical", ratio: 0.5, first: leaf("b"), second: group("g", ["c", "d"], "c") },
+    };
+    const slotView = (maximized: string | null): React.ReactElement => (
+      <TilingRenderer
+        layout={layout}
+        tiles={TILES}
+        config={CONFIG}
+        onLayoutChange={(): void => {}}
+        paneIdentity="slot"
+        maximizedLeafId={maximized}
+        onMaximizedLeafChange={(): void => {}}
+        renderTile={(args: TilingRenderTileProps): React.ReactNode => <Pane key={args.tile.id} args={args} probes={probes} />}
+      />
+    );
+    const paneOf = (container: HTMLElement, tileId: string): HTMLElement | null =>
+      container.querySelector<HTMLElement>(`article[data-tile-id="${tileId}"]`);
+    const result: RenderResult = render(slotView(null));
+    const nodeB: HTMLElement | null = paneOf(result.container, "b");
+    expect(nodeB).not.toBeNull();
+    result.rerender(slotView("leaf-b"));
+    expect(paneOf(result.container, "b")).toBe(nodeB);
+    for (const tileId of ["a", "c", "d"]) expect({ tileId, drawn: paneOf(result.container, tileId) != null }).toEqual({ tileId, drawn: false });
+    result.rerender(slotView(null));
+    expect(paneOf(result.container, "b")).toBe(nodeB);
+    expect(probes.get("b")).toEqual({ mounts: 1, unmounts: 0 });
+    expect(probes.get("a")).toEqual({ mounts: 2, unmounts: 1 });
+  });
+
   it("a folded layout: maximize and restore any pane, on the open side or a folded one; the folds come back as they were", (): void => {
     // jsdom lays nothing out: a phone-sized viewport, so the fold plan folds.
     const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];

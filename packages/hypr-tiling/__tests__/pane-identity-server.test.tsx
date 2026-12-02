@@ -70,7 +70,7 @@ describe("paneIdentity \"auto\" on the server", (): void => {
       for (const tileId of ["b", "c", "d"]) {
         expect(html).not.toContain(`body of ${tileId}`);
       }
-      // The tree's own element is there, empty: none of the tree under it (the group, its tabs).
+      // The way to the maximized pane is drawn, nothing it covers (the group, its tabs).
       expect(html).not.toContain('data-group-id="g"');
       expect(html).not.toContain("data-hpt-group-member");
     }
