@@ -1,12 +1,10 @@
 import {
-  clampByMinSize,
   crossAxisDimension,
   isStaticAlongSplitAxis,
   splitAxisDimension,
 } from "./pane-sizing";
-import { growRules, subtreeNeedPx } from "./split-fit";
-import { neighbor } from "@n-uf/placement/tiling";
-import { collectNormalizedLeafFootprints, type TilingLeafFootprint, type TilingRect } from "./leaf-geometry";
+import { decideSplit, neighbor } from "@n-uf/placement/tiling";
+import { collectNormalizedLeafFootprints, storedRatio, type TilingLeafFootprint, type TilingRect } from "./leaf-geometry";
 import type {
   TilingFocusDirection,
   TilingGroupNode,
@@ -29,11 +27,9 @@ import type {
 const MIN_RATIO: number = 0.05;
 const MAX_RATIO: number = 0.95;
 /**
- * Unit-interval clamp for ratios a caller already floor-constrained (via
- * {@link clampByMinSize} + {@link RatioSafetyBounds}). The historical
- * hardcoded 5%/95% soft net must NOT live here — it re-raised chrome-floor
- * size-outs (the resize floor) above the titlebar extent after the interactive
- * path had correctly neutralized the safety net (the ratio's unit clamp).
+ * Unit-interval clamp for ratios a caller already floor-constrained (placement's `decideSplit`, which applies the
+ * 5 % net only where neither side turns it off). The net must NOT live here: it would raise a chrome-floor size-out
+ * (the resize floor) above the title bar's extent.
  */
 const MIN_STORED_RATIO: number = 0;
 const MAX_STORED_RATIO: number = 1;
@@ -62,7 +58,7 @@ function clampStoredSplitRatio(value: number): number {
 /**
  * Return a copy of the tree with split node `splitId`'s divider `ratio` set
  * (clamped to the unit interval). Per-side body/chrome floors are the
- * caller's job via {@link clampByMinSize} — this reducer must not re-impose
+ * caller's job (placement's `decideSplit`) — this reducer must not re-impose
  * the soft 5%/95% net (the unit clamp and the resize floor). Unchanged when
  * no split with that id exists.
  */
@@ -299,8 +295,8 @@ function isBothCollapsedLeaves(
  * demotion. Preferring "both stay collapsed" over silently un-collapsing
  * whichever one lost the coin flip is the locked design for this edge case: the
  * split becomes `{content, content}` and the leftover axis space is an
- * intentional split slack void (see `resolveBinarySplitDistribution` /
- * `collectLeafFootprints`) rather than a Round-2 gap — a collapsed leaf's pin
+ * intentional split slack void (placement's "kept" step: two kept lengths, the
+ * room left empty) rather than a Round-2 gap — a collapsed leaf's pin
  * never varies with the container the way an arbitrary static pin can, so there
  * is no drift to re-absorb. The divider stays interactive so the void remains
  * escapable (dragging or nudging it un-collapses both siblings — see
@@ -2309,9 +2305,9 @@ export function findLeafByDirection(
 /**
  * Min-pane constraints for `growLeafToward`. The acquire-space reducer is pure
  * (no DOM), so the caller supplies the container extent ALONG the grow axis plus
- * the gap + per-pane minimum; the reducer feeds these into `clampByMinSize`
- * (shared with the resize + projected-layout paths) to bound each pushed
- * divider so the shrinking sibling never collapses below its minimum.
+ * the gap + per-pane minimum; the reducer decides each pushed divider with
+ * placement's `decideSplit` (the decision the layout and the divider drag make)
+ * so the shrinking sibling never collapses below its minimum.
  *
  * `containerSizePx` is the extent of the whole tiling viewport along the grow
  * axis (width for left/right, height for up/down). The same value is applied to
@@ -2344,11 +2340,27 @@ export interface TilingGrowConstraints {
  *
  * This is the leaf-count factor behind "bounded by the sum of sibling
  * minimums": the sibling subtree's minimum axis extent is
- * `axisStackedLeafCount(sibling, axis) * minPaneSizePx`, the grow reducer's
- * need in the one split model (`subtreeNeedPx` under `growRules`).
+ * `axisStackedLeafCount(sibling, axis) * minPaneSizePx` (every pane at its
+ * minimum, no gutters). A group counts as one pane; a master split counts
+ * through its slots.
  */
 export function axisStackedLeafCount(node: TilingLayoutNode, axis: TilingSplitAxis): number {
-  return subtreeNeedPx(node, splitAxisDimension(axis), null, growRules(1));
+  if (node.kind !== "split") {
+    return 1;
+  }
+  const first: number = axisStackedLeafCount(node.first, axis);
+  const second: number = axisStackedLeafCount(node.second, axis);
+  return node.axis === axis ? first + second : Math.max(first, second);
+}
+
+/**
+ * A ratio toward `target` that keeps both sides at or above `minPaneSizePx`, as placement decides a split whose
+ * sides each need that much (the 5 % net on): `decideSplit` in a container of `containerSizePx` with `gapPx` between
+ * the sides. Where both minimums don't fit, the room is shared in proportion to them.
+ */
+function minClampedRatio(target: number, containerSizePx: number, gapPx: number, minPaneSizePx: number): number {
+  const need: number = Math.max(0, minPaneSizePx);
+  return decideSplit(containerSizePx, gapPx, storedRatio(target), { need }, { need }).ratio;
 }
 
 interface GrowRewriteResult {
@@ -2363,8 +2375,8 @@ interface GrowRewriteResult {
  * split whose `axis` matches the direction (horizontal for left/right, vertical
  * for up/down) AND where growing in `direction` means enlarging the side the
  * pane sits on, the split's `ratio` is pushed toward the limit so the pane
- * absorbs space, with the shrinking sibling subtree clamped to its minimum
- * (`clampByMinSize`, sibling minimum = its along-axis leaf count × minPaneSizePx)
+ * absorbs space, with the shrinking sibling subtree held at its minimum
+ * (sibling minimum = its along-axis leaf count × minPaneSizePx)
  * — siblings shrink to minimum, never collapse to zero. Cascading across ALL
  * matching-axis ancestors grows the pane to the layout edge in that direction
  * (bounded by the sum of sibling minimums).
@@ -2392,20 +2404,15 @@ export function growLeafToward(
   const availableSizePx: number = Math.max(minConstraints.containerSizePx - minConstraints.gapPx, 1);
 
   // Target ratio for "sibling pinned at its aggregate minimum, growing side takes
-  // the rest", then the per-pane floor (`clampByMinSize` with the single-pane
-  // minimum) keeps BOTH the growing pane and its immediate neighbor at/above
-  // `minPaneSizePx` and inside the global [0.05, 0.95] bounds.
+  // the rest", then placement's decision with the single-pane minimum on both
+  // sides ({@link minClampedRatio}) keeps BOTH the growing pane and its immediate
+  // neighbor at/above `minPaneSizePx` and inside the 5 % net.
   const pushedRatio = (siblingSubtree: TilingLayoutNode, growingSideIsFirst: boolean): number => {
     // The sibling's need under the grow reducer's own floors (every pane `minPaneSizePx`, no gutters).
-    const siblingMinPx: number = subtreeNeedPx(
-      siblingSubtree,
-      splitAxisDimension(matchingAxis),
-      null,
-      growRules(minConstraints.minPaneSizePx),
-    );
+    const siblingMinPx: number = axisStackedLeafCount(siblingSubtree, matchingAxis) * minConstraints.minPaneSizePx;
     const siblingFraction: number = siblingMinPx / availableSizePx;
     const targetRatio: number = growingSideIsFirst ? 1 - siblingFraction : siblingFraction;
-    return clampByMinSize(
+    return minClampedRatio(
       targetRatio,
       minConstraints.containerSizePx,
       minConstraints.gapPx,
@@ -2751,7 +2758,7 @@ export function reseedEvicted(
   const hosted: ReadonlyArray<TilingLayoutNode> = evictedSlots.slice(0, hostCap);
   const spilled: ReadonlyArray<TilingLayoutNode> = evictedSlots.slice(hostCap);
 
-  const minFraction: number = clampByMinSize(
+  const minFraction: number = minClampedRatio(
     0,
     constraints.crossSizePx ?? constraints.containerSizePx,
     constraints.gapPx,
@@ -2780,7 +2787,7 @@ export function reseedEvicted(
     // L2 — carve a perpendicular split around the active: active dominant +
     // anchored (first slot), evicted stack minimized in the after slot.
     const placement: TilingMovePlacement = afterPlacementForAxis(perpAxis);
-    const activeFraction: number = clampByMinSize(
+    const activeFraction: number = minClampedRatio(
       1 - hostedBandFraction,
       constraints.crossSizePx ?? constraints.containerSizePx,
       constraints.gapPx,
@@ -2802,7 +2809,7 @@ export function reseedEvicted(
   if (spilled.length > 0) {
     const spillPlacement: TilingMovePlacement = complementaryPlacement(direction);
     const spillIsFirst: boolean = spillPlacement === "left" || spillPlacement === "top";
-    const spillRatio: number = clampByMinSize(
+    const spillRatio: number = minClampedRatio(
       spillIsFirst ? 0 : 1,
       constraints.containerSizePx,
       constraints.gapPx,
