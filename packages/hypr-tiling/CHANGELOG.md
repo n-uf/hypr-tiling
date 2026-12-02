@@ -19,8 +19,9 @@ window too small for its layout the panes shrink together.
 
 A master-stack reorder now keeps a pane's iframes where the browser has
 `moveBefore`, as every other move does. A maximize moves no pane at all: the
-maximized pane is drawn from its own place, so its iframes keep their page in
-Safari and on iOS too.
+maximized pane is drawn from its own place, so its iframes keep their page
+without `moveBefore` too (Safari, iOS; measured in Chromium with it taken
+away).
 
 ### Layout
 
@@ -107,8 +108,10 @@ Safari and on iOS too.
   as well.
 - **BREAKING (behaviour): the tree stays shown while a pane is maximized.** The
   maximized pane stays in its place in the tree and what it covers is hidden
-  there; nothing is drawn beside the tree any more. Host CSS or tests that
-  found the maximized pane outside the tree, or the tree hidden, must change.
+  there; nothing is drawn beside the tree any more. The `[data-hpt-maximized]`
+  wrapper is gone and `[data-hpt-tree]` is no longer `display: none`: find the
+  maximized pane by its leaf, and what it covers under `[data-hpt-undrawn]`.
+  Host CSS or tests that relied on the old markup must change.
 - **A renderer drawn into another window's document keeps its panes' scroll
   offsets.** With the renderer in an iframe or a popup and the code running in
   the opener, every scroll there was ignored, so a pane that moved came back
