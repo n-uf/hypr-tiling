@@ -3,8 +3,8 @@
 // the real code (the control run).
 //
 // A mutant is a one-place change to a source file: `find` must occur exactly once in `file`; the runner writes
-// `replace` there, runs the tests that must kill it, and puts the file back byte for byte (also on Ctrl-C). A mutant
-// survives when its tests still pass: the runner then exits non-zero.
+// `replace` there, runs each test file that must kill it on its own, and puts the file back byte for byte (also on
+// Ctrl-C). A mutant survives when any of its test files still passes: the runner then exits non-zero.
 //
 // Some mutants live inside a test file as a stand-in reader passed to the property (an "arm"): the property itself
 // asserts that every arm entry fails it. They are listed here with `arm: true` so the list is complete; the control run
@@ -93,6 +93,11 @@ try {
     }
   }
   if (!flag("--control")) {
+    const only = value("--only");
+    if (only != null && !MUTANTS.some((m) => m.name === only && !m.arm)) {
+      results.push({ name: `--only "${only}"`, ok: false, verdict: "no such source mutant" });
+      console.log(`BAD    --only "${only}": no source mutant has that name (see --list)`);
+    }
     for (const m of MUTANTS) {
       if (m.arm || (value("--only") != null && m.name !== value("--only"))) continue;
       const path = resolve(root, m.file);
@@ -105,10 +110,12 @@ try {
       }
       pending = { path, original };
       writeFileSync(path, original.replace(m.find, () => m.replace));
-      const killed = !jestPasses(m.package, m.tests, m.grep);
+      // Each test file the mutant names must fail on its own, so none is listed for a kill it does not make.
+      const survivedIn = m.tests.filter((test) => jestPasses(m.package, [test], m.grep));
       restore();
+      const killed = survivedIn.length === 0;
       results.push({ name: m.name, ok: killed, verdict: killed ? "killed" : "SURVIVED" });
-      console.log(`${killed ? "killed  " : "SURVIVED"}  ${m.name}`);
+      console.log(`${killed ? "killed  " : "SURVIVED"}  ${m.name}${killed ? "" : ` (passes: ${survivedIn.join(", ")})`}`);
     }
   }
 } finally {
