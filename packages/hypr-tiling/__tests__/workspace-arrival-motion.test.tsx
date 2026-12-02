@@ -12,7 +12,16 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/glob
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingCommandHandle, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type {
+  TilingClientPoint,
+  TilingCommandHandle,
+  TilingExternalDragHover,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingTile,
+  TilingWorkspaceSwitchEvent,
+  TilingWorkspaceTabDragHover,
+} from "../engine/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 interface Box {
@@ -276,6 +285,206 @@ describe("an echo host never paints a frame it will change", (): void => {
         await act(async (): Promise<void> => nextFrames());
         expect(first).toEqual({ atRest: true, full: ["a"] });
         expect(frame(view.container)).toEqual({ atRest: true, full: ["a"] });
+      });
+    }
+  }
+});
+
+describe("an echo host never paints a frame it will change: routes that move a pane in", (): void => {
+  type MoveRoute = "move with follow" | "tab drop" | "spring load";
+
+  /** Every pane of the active workspace, in reading order, gets an equal column; the maximized one fills the viewport. */
+  function layOutSet(set: TilingWorkspaceSet, maximized: string | null): void {
+    GEOMETRY.clear();
+    const tiles: string[] = [];
+    const walk = (node: TilingLayoutNode | null | undefined): void => {
+      if (node == null) return;
+      if (node.kind === "leaf") tiles.push(node.tileId);
+      else if (node.kind === "split") {
+        walk(node.first);
+        walk(node.second);
+      }
+    };
+    walk(set.workspaces.find((workspace): boolean => workspace.id === set.activeId)?.layout);
+    const width: number = CONTAINER.width / Math.max(1, tiles.length);
+    tiles.forEach((tile: string, index: number): void => {
+      GEOMETRY.set(tile, tile === maximized ? FULL : { x: index * width, y: 0, width, height: CONTAINER.height });
+    });
+  }
+
+  /** The tab strip is the band y ≤ 30 over the panes: x < 500 is A's tab, x ≥ 500 is B's. */
+  function tabStrip(point: TilingClientPoint): TilingExternalDragHover | null {
+    if (point.y > 30) return null;
+    const workspaceId: string = point.x < 500 ? "A" : "B";
+    const hover: TilingWorkspaceTabDragHover = { kind: "workspace-tab", targetId: `tab:${workspaceId}`, workspaceId, point };
+    return hover;
+  }
+
+  /**
+   * A host that holds the set and the maximize and applies every report. At the switch back to A it asks for the
+   * next animation frame: the first frame painted after the switch.
+   */
+  function MoveHost({
+    handle,
+    switchRef,
+    route,
+    transition,
+    onFirstFrame,
+  }: {
+    handle: React.RefObject<TilingCommandHandle | null>;
+    switchRef: { current: ((activeId: string) => void) | null };
+    route: MoveRoute;
+    transition: boolean;
+    onFirstFrame: () => void;
+  }): React.ReactElement {
+    const [set, setSet] = React.useState<TilingWorkspaceSet>(setOf("A"));
+    const [maximized, setMaximized] = React.useState<string | null>("a");
+    React.useImperativeHandle(
+      switchRef as React.RefObject<((activeId: string) => void) | null>,
+      (): ((activeId: string) => void) =>
+        (activeId: string): void =>
+          setSet((current: TilingWorkspaceSet): TilingWorkspaceSet => ({ ...current, activeId })),
+      [],
+    );
+    layOutSet(set, maximized);
+    return (
+      <TilingRenderer
+        ref={handle}
+        workspaces={set}
+        onWorkspacesChange={setSet}
+        onWorkspaceSwitch={(event: TilingWorkspaceSwitchEvent): void => {
+          if (event.to === "A") window.requestAnimationFrame(onFirstFrame);
+        }}
+        tiles={TILES}
+        config={CONFIG}
+        interaction={{
+          dragRecovery: { enable: false },
+          paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
+          workspaces: {
+            ...(transition ? { switch: { transition: "slide" as const } } : {}),
+            ...(route === "tab drop" ? { followMovedLeaf: true } : {}),
+            ...(route === "spring load" ? { springLoad: { dwellMs: SPRING_DWELL_MS } } : {}),
+          },
+        }}
+        resolveExternalDragHover={tabStrip}
+        maximizedLeafId={maximized}
+        onMaximizedLeafChange={(leafId: string | null): void => {
+          setMaximized(leafId);
+        }}
+      />
+    );
+  }
+
+  const SPRING_DWELL_MS: number = 120;
+  const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function pointer(target: EventTarget, type: string, x: number, y: number): void {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  }
+
+  async function pointerStep(target: EventTarget, type: string, x: number, y: number, ms: number = 40): Promise<void> {
+    await act(async (): Promise<void> => {
+      pointer(target, type, x, y);
+      await wait(ms);
+    });
+  }
+
+  /** Placed panes (not in a transition clone, not the lifted pane the pointer holds): at rest, and which fills the viewport. */
+  function frame(container: HTMLElement): { atRest: boolean; full: string[] } {
+    const wrappers: HTMLElement[] = [...container.querySelectorAll<HTMLElement>("[data-hpt-leaf]")].filter(
+      (wrapper: HTMLElement): boolean =>
+        wrapper.closest("[data-hpt-workspace-transition-clone]") == null && wrapper.closest("[data-hpt-lifted]") == null,
+    );
+    return {
+      atRest: wrappers.every((wrapper: HTMLElement): boolean => atRest(wrapper)),
+      full: wrappers
+        .filter((wrapper: HTMLElement): boolean => GEOMETRY.get(wrapper.getAttribute("data-hpt-leaf") ?? "") === FULL)
+        .map((wrapper: HTMLElement): string => wrapper.getAttribute("data-hpt-leaf") ?? ""),
+    };
+  }
+
+  // A drag hit-tests rects: every element reports its leaf's box (else the viewport's), as `offset*` do above.
+  let originalRect: PropertyDescriptor | undefined;
+  beforeAll((): void => {
+    originalRect = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
+    Object.defineProperty(Element.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Element): DOMRect {
+        const box: Box = (this.nodeType === 1 ? sizeOf(this as HTMLElement) : null) ?? CONTAINER;
+        const leafBox: Box | null =
+          this.nodeType === 1 ? boxOf((this as HTMLElement).closest<HTMLElement>("[data-hpt-leaf]") ?? (this as HTMLElement)) : null;
+        const { x, y } = leafBox ?? CONTAINER;
+        const { width, height } = box;
+        return { x, y, left: x, top: y, width, height, right: x + width, bottom: y + height, toJSON: (): void => undefined } as DOMRect;
+      },
+    });
+    const globalScope = globalThis as unknown as { PointerEvent?: typeof PointerEvent };
+    if (typeof globalScope.PointerEvent === "undefined") {
+      class StubPointerEvent extends MouseEvent {
+        readonly pointerId: number;
+        readonly pointerType: string;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerId = init.pointerId ?? 0;
+          this.pointerType = init.pointerType ?? "mouse";
+        }
+      }
+      globalScope.PointerEvent = StubPointerEvent as unknown as typeof PointerEvent;
+    }
+  });
+  afterAll((): void => {
+    if (originalRect != null) Object.defineProperty(Element.prototype, "getBoundingClientRect", originalRect);
+  });
+
+  for (const transition of [false, true]) {
+    for (const route of ["move with follow", "tab drop", "spring load"] as MoveRoute[]) {
+      it(`coming back to a maximized workspace with a pane moved in (${route}${transition ? ", slide transition" : ""}): the first frame is the last`, async () => {
+        const handle: React.RefObject<TilingCommandHandle | null> = React.createRef<TilingCommandHandle | null>();
+        const switchRef: { current: ((activeId: string) => void) | null } = { current: null };
+        let first: { atRest: boolean; full: string[] } | null = null;
+        const view = render(
+          <MoveHost
+            handle={handle}
+            switchRef={switchRef}
+            route={route}
+            transition={transition}
+            onFirstFrame={(): void => {
+              first = frame(view.container);
+            }}
+          />,
+        );
+        await act(async (): Promise<void> => nextFrames());
+        act((): void => switchRef.current?.("B"));
+        // Past the slide into B, so the drag starts on a settled workspace.
+        await act(async (): Promise<void> => wait(transition ? 800 : 50));
+        if (route === "move with follow") {
+          act((): void => {
+            handle.current?.dispatch({ kind: "move-leaf-to-workspace", leafId: "c", workspaceId: "A", follow: true });
+          });
+        } else {
+          // Lift c by its header, then carry it to A's tab.
+          const header: HTMLElement | null = view.container.querySelector<HTMLElement>('article[data-leaf-id="c"] header');
+          if (header == null) throw new Error("no header for c");
+          await pointerStep(header, "pointerdown", 100, 60);
+          await pointerStep(window, "pointermove", 140, 100);
+          await pointerStep(window, "pointermove", 200, 12, route === "spring load" ? SPRING_DWELL_MS + 120 : 40);
+          if (route === "tab drop") await pointerStep(window, "pointerup", 200, 12);
+        }
+        await act(async (): Promise<void> => nextFrames());
+        expect([route, first]).toEqual([route, { atRest: true, full: ["a"] }]);
+        expect([route, frame(view.container)]).toEqual([route, { atRest: true, full: ["a"] }]);
+        if (route === "spring load") await pointerStep(window, "pointerup", 200, 300);
       });
     }
   }
