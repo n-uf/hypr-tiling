@@ -464,6 +464,24 @@ describe("normalizeLayout", (): void => {
     expect(layoutCoversExpectedTiles(repaired, ["a", "b"])).toBe(true);
   });
 
+  it("keeps a pinned split's ratio as the layout reads it, so the neighbour comes back where it was", (): void => {
+    // Ratios as a loaded layout may carry them: the layout reads "0.3" as 0.3, Infinity as 1 and a missing ratio as
+    // 0.5; the repair keeps that, not 0.5 for every ratio that is not a finite number.
+    const cases: ReadonlyArray<[unknown, number]> = [["0.3", 0.3], [Infinity, 1], [-Infinity, 0], [2, 1], [undefined, 0.5]];
+    for (const [stored, kept] of cases) {
+      const pinned = {
+        kind: "split",
+        id: "root",
+        axis: "horizontal",
+        ratio: stored,
+        first: leaf("A", "a", { width: "static", widthPx: 300 }),
+        second: leaf("B", "b"),
+      } as unknown as TilingSplitNode;
+      const repaired = normalizeLayout(pinned, { containerWidthPx: 1000, containerHeightPx: 600, config: CONFIG }) as TilingSplitNode;
+      expect([stored, repaired.ratio]).toEqual([stored, kept]);
+    }
+  });
+
   it("heals both-static pin clash without dropping tiles", (): void => {
     const bothStatic: TilingSplitNode = {
       kind: "split",

@@ -142,8 +142,18 @@ export type AssertLayoutIntegrityOptions = AssessLayoutTileIntegrityOptions;
 export type RepairLayoutOptions = NormalizeLayoutOptions;
 
 /**
- * Unit-interval clamp for the ratios the repair keeps on the tree (a split whose ratio does not decide it at this
- * size, and a master split). A non-finite ratio is 0.5.
+ * The ratio the repair keeps on a binary split whose ratio does not decide it at this size: the ratio the layout
+ * reads ({@link storedRatio}), so the split comes back where it was once its ratio decides again. Only a ratio
+ * that is not a number at all becomes 0.5, the ratio placement lays it out at.
+ */
+function keptRatio(value: unknown): number {
+  const ratio: number = storedRatio(value);
+  return Number.isNaN(ratio) ? 0.5 : ratio;
+}
+
+/**
+ * Unit-interval clamp for a master split's stored ratio, as placement's master clamp reads it: anything that is not a
+ * finite number is 0.5.
  */
 function clampStoredRatio(value: number): number {
   if (!Number.isFinite(value)) {
@@ -227,7 +237,7 @@ function normalizeLayoutNode(
       decided != null &&
       decided.split === current &&
       (decided.geometry.step === "ratio" || (decided.geometry.step === "squeezed" && decided.geometry.divider != null));
-    const ratio: number = byRatio ? (decided as TilingSplitDecisionInputs).geometry.ratio : clampStoredRatio(current.ratio);
+    const ratio: number = byRatio ? (decided as TilingSplitDecisionInputs).geometry.ratio : keptRatio(current.ratio);
     const first: TilingLayoutNode = write(current.first);
     const second: TilingLayoutNode = write(current.second);
     return ratio === current.ratio && first === current.first && second === current.second
