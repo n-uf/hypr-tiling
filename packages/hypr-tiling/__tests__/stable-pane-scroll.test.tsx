@@ -63,7 +63,8 @@ beforeAll((): void => {
   Object.defineProperty(Element.prototype, "getBoundingClientRect", {
     configurable: true,
     value(this: Element): DOMRect {
-      const box: Box | null = this instanceof HTMLElement ? enclosingBox(this) : null;
+      // `nodeType`, not `instanceof`: an element of another window's document reads its box too.
+      const box: Box | null = this.nodeType === 1 ? enclosingBox(this as HTMLElement) : null;
       const x: number = box?.x ?? 0;
       const y: number = box?.y ?? 0;
       const width: number = box?.width ?? CONTAINER.width;
