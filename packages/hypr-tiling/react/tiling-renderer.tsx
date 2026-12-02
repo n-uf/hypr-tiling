@@ -1380,44 +1380,59 @@ function HeldSlotReservation({
 type StablePaneSlotRegistry = Map<string, HTMLElement>;
 
 /**
- * Whether a subtree the renderer draws is seen, and where a pane's place is.
+ * Whether a subtree the renderer draws is seen.
  * - `"shown"`: drawn, visible.
- * - `"maximized"`: the maximized node, drawn beside the tree; a maximized
- *   group's other tabs are `"elsewhere"` there (their places are in the tree).
  * - `"folded"`: a fold's folded side, drawn under `display: none`.
  * - `"undrawn"`: a place the frame does not draw, under `display: none` (a
- *   group's inactive tab).
- * - `"behind-maximize"`: the tree under a maximized pane, under
- *   `display: none`; the maximized pane's own place stays empty.
- * - `"elsewhere"`: not this pane's place; always empty.
+ *   group's inactive tab, what a maximized pane covers).
  */
-type PaneHiddenMode = "shown" | "maximized" | "folded" | "undrawn" | "behind-maximize" | "elsewhere";
+type PaneHiddenMode = "shown" | "folded" | "undrawn";
 
 /** A place the frame does not draw: it keeps an already mounted pane, hidden, or stays empty. */
 function isUndrawnPlace(hidden: PaneHiddenMode): boolean {
-  return hidden === "undrawn" || hidden === "behind-maximize" || hidden === "elsewhere";
+  return hidden === "undrawn";
 }
 
 /** Whether a pane in a subtree drawn as `hidden` is visible. */
 function isShownMode(hidden: PaneHiddenMode): boolean {
-  return hidden === "shown" || hidden === "maximized";
-}
-
-/** The mode of a group's inactive member drawn inside a subtree drawn as `hidden`. */
-function inactiveMemberMode(hidden: PaneHiddenMode): PaneHiddenMode {
-  if (hidden === "maximized" || hidden === "elsewhere") return "elsewhere";
-  if (hidden === "behind-maximize") return "behind-maximize";
-  return "undrawn";
+  return hidden === "shown";
 }
 
 /**
- * Marks an element whose subtree the frame does not draw (the tree under a
- * maximized pane, a group's inactive tab). Nothing under it is a drawn pane:
- * the leaf motion, the pane-root lookups and the focus rule skip it.
+ * Marks an element whose subtree the frame does not draw (what a maximized
+ * pane covers, a group's inactive tab). Nothing under it is a drawn pane: the
+ * leaf motion, the pane-root lookups and the focus rule skip it.
  */
 const UNDRAWN_PLACE_ATTRIBUTE: string = "data-hpt-undrawn";
 
-const EMPTY_TILE_IDS: ReadonlySet<string> = new Set<string>();
+/** A side or slot that holds the maximized pane: the whole box it is in. */
+const MAXIMIZE_PATH_FILL_STYLE: React.CSSProperties = { flexGrow: 1, flexShrink: 1, flexBasis: 0 };
+
+const EMPTY_IDS: ReadonlySet<string> = new Set<string>();
+
+/**
+ * The ids of the nodes on the way from `node` down to the leaf `leafId`, both
+ * included (a group member's group too), or none when `leafId` is not there.
+ * Each of them draws the maximized pane over its whole box, in place.
+ */
+function maximizePathOf(node: TilingLayoutNode, leafId: string): ReadonlySet<string> {
+  const path: string[] = [];
+  const walk = (at: TilingLayoutNode): boolean => {
+    path.push(at.id);
+    let found: boolean;
+    if (at.kind === "leaf") {
+      found = at.id === leafId;
+    } else if (at.kind === "group") {
+      found = at.members.some((member: TilingLeafNode): boolean => member.id === leafId);
+      if (found) path.push(leafId);
+    } else {
+      found = walk(at.first) || walk(at.second);
+    }
+    if (!found) path.pop();
+    return found;
+  };
+  return walk(node) ? new Set<string>(path) : EMPTY_IDS;
+}
 
 /** How many mounted panes `node` holds (every group member counts), leaving out the leaf `emptyLeafId`. */
 function mountedPanesIn(
@@ -4237,10 +4252,7 @@ const TilingRendererComponent = React.forwardRef<
   // The tiles the last committed pool held (mounted panes). A place the frame
   // does not draw keeps only these: a pane never shown is not mounted to be
   // hidden. Written after each commit, read by the next render.
-  const mountedPoolTilesRef = React.useRef<ReadonlySet<string>>(EMPTY_TILE_IDS);
-  // The tiles the maximized node draws this render (their places in the hidden
-  // tree stay empty). Set right before the tree pass.
-  const maximizedTileIdsRef = React.useRef<ReadonlySet<string>>(EMPTY_TILE_IDS);
+  const mountedPoolTilesRef = React.useRef<ReadonlySet<string>>(EMPTY_IDS);
   // Last in-tree render props per tile — the resting source for panes the
   // pool keeps mounted while their workspace is inactive (H6 keep-mounted).
   const lastStablePaneEntriesRef = React.useRef<Map<string, StablePaneEntry>>(
@@ -5591,6 +5603,13 @@ const TilingRendererComponent = React.forwardRef<
     isLiveDragging && dragSourceLeafId != null
       ? liveDragDisplayLayout
       : (settlingCommitCandidate ?? settlingClaimedHold ?? layout);
+  // The splits, master-stacks and group on the way to the maximized pane in
+  // the tree as drawn: each draws it over its whole box, in place.
+  const maximizePathIds: ReadonlySet<string> = React.useMemo(
+    (): ReadonlySet<string> =>
+      activeMaximizedLeafId == null ? EMPTY_IDS : maximizePathOf(displayLayout, activeMaximizedLeafId),
+    [activeMaximizedLeafId, displayLayout],
+  );
   // The folds of the tree as drawn (the live drag's reflowed tree while one
   // runs), by split id.
   const displayFoldPlan: TilingFoldPlan | null = React.useMemo(
@@ -9486,13 +9505,10 @@ const TilingRendererComponent = React.forwardRef<
       if (node.kind === "leaf") {
         // A place the frame does not draw keeps a pane only in stable mode and
         // only one that is mounted already: a pane never shown is not mounted
-        // to be hidden. The maximized pane's own place is drawn elsewhere.
+        // to be hidden.
         if (
           isUndrawnPlace(hidden) &&
-          (hidden === "elsewhere" ||
-            paneIdentityMode !== "stable" ||
-            !mountedPoolTilesRef.current.has(node.tileId) ||
-            (hidden === "behind-maximize" && maximizedTileIdsRef.current.has(node.tileId)))
+          (paneIdentityMode !== "stable" || !mountedPoolTilesRef.current.has(node.tileId))
         ) {
           return <div data-hpt-undrawn-leaf={node.id} />;
         }
@@ -9926,7 +9942,12 @@ const TilingRendererComponent = React.forwardRef<
       // renders below (the stacking contract). Tabs switch the active member via
       // the `group-tab-jump` command (routed through the same `dispatchCommand`).
       if (node.kind === "group") {
-        const groupNode: TilingGroupNode = node;
+        // A group that holds the maximized pane shows it, whichever tab is
+        // active in the layout (the layout is not written).
+        const maximizedMemberId: string | null =
+          !isLiftedPane && maximizePathIds.has(node.id) ? activeMaximizedLeafId : null;
+        const groupNode: TilingGroupNode =
+          maximizedMemberId != null ? { ...node, activeMemberId: maximizedMemberId } : node;
         const activeMember: TilingLeafNode =
           groupNode.members.find(
             (member: TilingLeafNode): boolean =>
@@ -9938,8 +9959,12 @@ const TilingRendererComponent = React.forwardRef<
             groupNode.id;
         const groupTabStrip: ResolvedTilingGroupTabStripOptions =
           interactionCapabilities.grouping.groupTabStrip;
+        // The maximized pane keeps its group's strip only where
+        // `maximize.keepGroupTabStrip` says so.
         const showStrip: boolean =
-          showGroupTabStrip && groupNode.members.length >= 2;
+          showGroupTabStrip &&
+          groupNode.members.length >= 2 &&
+          (maximizedMemberId == null || keepGroupTabStrip);
         // Nested tier: this group is painted at viewport size under the pane
         // strip (maximized member of a group). Standalone group strips stay
         // full-height and unindented.
@@ -10014,8 +10039,8 @@ const TilingRendererComponent = React.forwardRef<
             prefersReducedMotion={prefersReducedMotion}
             nested={isNestedGroupStrip}
             setRef={(element: HTMLDivElement | null): void => {
-              // A group drawn where the frame doesn't show it (the tree behind
-              // a maximized group) doesn't register: the shown one does.
+              // A group drawn where the frame doesn't show it (under a
+              // maximized pane, an inactive tab) doesn't register.
               if (!isUndrawnPlace(hidden)) setGroupTabStripRef(groupNode.id, element);
             }}
             onActivate={(memberNumber: number): void => {
@@ -10109,7 +10134,7 @@ const TilingRendererComponent = React.forwardRef<
                           memberHeightPx,
                           isLiftedPane,
                           lookup,
-                          isActiveMember ? hidden : inactiveMemberMode(hidden),
+                          isActiveMember ? hidden : "undrawn",
                         )}
                       </div>
                     );
@@ -10175,6 +10200,9 @@ const TilingRendererComponent = React.forwardRef<
                 ),
               )
             : null;
+        // Holding the maximized pane: its slot takes the whole box, the others
+        // are hidden in their places (the same elements, so nothing moves).
+        const isOnMaximizePath: boolean = !isLiftedPane && maximizePathIds.has(node.id);
         return (
           <section
             ref={(element: HTMLDivElement | null): void =>
@@ -10198,27 +10226,39 @@ const TilingRendererComponent = React.forwardRef<
                 const slotCssFootprint = masterCssFootprints?.get(
                   slotRepresentativeLeafId(slot),
                 );
+                const holdsMaximized: boolean = isOnMaximizePath && maximizePathIds.has(slot.id);
+                const isCovered: boolean = isOnMaximizePath && !holdsMaximized;
+                const restStyle: React.CSSProperties = slotCssFootprint ?? {
+                  left: slotFootprint.left,
+                  top: slotFootprint.top,
+                  width: slotFootprint.width,
+                  height: slotFootprint.height,
+                };
                 return (
                   <div
                     key={slotKeys?.[slotIndex]?.key ?? slot.id}
                     className="absolute"
                     style={
-                      slotCssFootprint ?? {
-                        left: slotFootprint.left,
-                        top: slotFootprint.top,
-                        width: slotFootprint.width,
-                        height: slotFootprint.height,
-                      }
+                      holdsMaximized
+                        ? { left: 0, top: 0, width: "100%", height: "100%" }
+                        : isCovered
+                          ? { ...restStyle, display: "none" }
+                          : restStyle
                     }
+                    {...(isCovered ? { [UNDRAWN_PLACE_ATTRIBUTE]: "" } : {})}
                   >
-                    {renderBranch(
-                      slot,
-                      slotFootprint.width,
-                      slotFootprint.height,
-                      false,
-                      lookup,
-                      hidden,
-                    )}
+                    {isCovered && paneIdentityMode !== "stable"
+                      ? // Slot mode keeps nothing hidden: what a maximized
+                        // pane covers is not drawn.
+                        null
+                      : renderBranch(
+                          slot,
+                          holdsMaximized ? containerWidthPx : slotFootprint.width,
+                          holdsMaximized ? containerHeightPx : slotFootprint.height,
+                          false,
+                          lookup,
+                          isCovered ? "undrawn" : hidden,
+                        )}
                   </div>
                 );
               },
@@ -10229,6 +10269,50 @@ const TilingRendererComponent = React.forwardRef<
 
       const resolvedGapPx: number = node.gapPx ?? config.gapPx;
       const isHorizontal: boolean = node.axis === "horizontal";
+      // Holding the maximized pane: the side that holds it takes the whole box
+      // and the other is hidden in its place. The same three child slots as
+      // the split drawn at rest or folded (first, boundary, second), so
+      // nothing under it moves; no pin, fold or divider applies.
+      if (!isLiftedPane && maximizePathIds.has(node.id)) {
+        const maximizedSide: "first" | "second" = maximizePathIds.has(node.first.id) ? "first" : "second";
+        const overflowClass: string = isLeafMotionOverflowWindow
+          ? "overflow-visible"
+          : LEAF_MOTION_OVERFLOW_CLASS;
+        const sideBox = (which: "first" | "second", child: TilingLayoutNode): React.ReactElement => {
+          const holdsMaximized: boolean = which === maximizedSide;
+          return (
+            <div
+              className={cn("flex min-h-0 min-w-0", overflowClass)}
+              style={holdsMaximized ? MAXIMIZE_PATH_FILL_STYLE : { display: "none" }}
+              {...(holdsMaximized ? {} : { [UNDRAWN_PLACE_ATTRIBUTE]: "" })}
+            >
+              {holdsMaximized
+                ? renderBranch(child, containerWidthPx, containerHeightPx, false, lookup, hidden)
+                : paneIdentityMode === "stable"
+                  ? renderBranch(child, containerWidthPx, containerHeightPx, false, lookup, "undrawn")
+                  : // Slot mode keeps nothing hidden: what a maximized pane
+                    // covers is not drawn.
+                    null}
+            </div>
+          );
+        };
+        return (
+          <section
+            ref={(element: HTMLDivElement | null): void =>
+              setSplitContainerRef(node.id, element)
+            }
+            className={cn(
+              "relative flex h-full max-h-full min-h-0 w-full min-w-0",
+              overflowClass,
+              isHorizontal ? "flex-row" : "flex-col",
+            )}
+          >
+            {sideBox("first", node.first)}
+            {null}
+            {sideBox("second", node.second)}
+          </section>
+        );
+      }
       const axisContainerSizePx: number = isHorizontal
         ? containerWidthPx
         : containerHeightPx;
@@ -10592,6 +10676,7 @@ const TilingRendererComponent = React.forwardRef<
       config.minPaneSizePx,
       activeFocusedLeafId,
       activeMaximizedLeafId,
+      maximizePathIds,
       dragSourceLeafId,
       dragState.phase,
       presentationSourceLeafId,
@@ -10808,18 +10893,6 @@ const TilingRendererComponent = React.forwardRef<
     rootElement.focus({ preventScroll: true });
   };
 
-  const maximizedLeaf: TilingLeafNode | null =
-    activeMaximizedLeafId != null
-      ? findLeafById(layout, activeMaximizedLeafId)
-      : null;
-  const maximizedGroup: TilingGroupNode | null =
-    keepGroupTabStrip && activeMaximizedLeafId != null
-      ? findGroupContainingLeaf(layout, activeMaximizedLeafId)
-      : null;
-  const maximizedRenderNode: TilingLayoutNode | null =
-    maximizedGroup != null && activeMaximizedLeafId != null
-      ? { ...maximizedGroup, activeMemberId: activeMaximizedLeafId }
-      : maximizedLeaf;
   // In live mode the displayed tree is the held place's `after(place).tree` (the
   // destination physically reflows to the post-drop result); otherwise the prop
   // layout. The projected landing overlays (S' / T' / successor) are the
@@ -10834,18 +10907,11 @@ const TilingRendererComponent = React.forwardRef<
   // second. The entries map is reset per render so a StrictMode double render
   // or a bailed-out render never leaks stale tiles into the pool.
   stablePaneEntriesRef.current = new Map<string, StablePaneEntry>();
-  // The tile the maximized node shows: its place in the hidden tree stays
-  // empty. A maximized group's other tabs keep their places in the tree.
-  maximizedTileIdsRef.current =
-    maximizedRenderNode == null || maximizedLeaf == null ? EMPTY_TILE_IDS : new Set<string>([maximizedLeaf.tileId]);
-  // Slot mode keeps nothing hidden, so it draws no tree under a maximized pane
-  // (the server HTML carries only what is shown).
-  const drawsTree: boolean = maximizedRenderNode == null || paneIdentityMode === "stable";
   // The fold flip slides the pane that folds out and the one that opens in
   // (`FoldFlipCapture`); it must wrap the tree to capture before the commit.
-  // The tree is always rendered, in the same element: while a pane is
-  // maximized it is hidden by display, so every other pane keeps its place and
-  // nothing moves; the maximized node is drawn beside it.
+  // The tree is always rendered, in the same element. A maximized pane is
+  // drawn in its own place over the whole box (`maximizePathIds`): what it
+  // covers is hidden by display, so no pane moves, the maximized one included.
   const treeElement: React.ReactElement = (
     <FoldFlipCapture
       plan={displayFoldPlan}
@@ -10855,34 +10921,16 @@ const TilingRendererComponent = React.forwardRef<
       // Before a switched-to workspace's first paint the flip slides nothing.
       reducedMotion={(): boolean => unpaintedArrival.isOpen() || readPrefersReducedMotion()()}
     >
-      <div
-        data-hpt-tree=""
-        style={{ display: maximizedRenderNode != null ? "none" : "contents" }}
-        {...(maximizedRenderNode != null ? { [UNDRAWN_PLACE_ATTRIBUTE]: "" } : {})}
-      >
-        {drawsTree
-          ? renderBranch(
-              displayLayout,
-              viewportSize.width,
-              viewportSize.height,
-              false,
-              displayFoldLookup,
-              maximizedRenderNode != null ? "behind-maximize" : "shown",
-            )
-          : null}
+      <div data-hpt-tree="" style={{ display: "contents" }}>
+        {renderBranch(
+          displayLayout,
+          viewportSize.width,
+          viewportSize.height,
+          false,
+          displayFoldLookup,
+          "shown",
+        )}
       </div>
-      {maximizedRenderNode != null ? (
-        <div data-hpt-maximized="" style={{ display: "contents" }}>
-          {renderBranch(
-            maximizedRenderNode,
-            viewportSize.width,
-            viewportSize.height,
-            false,
-            displayFoldLookup,
-            "maximized",
-          )}
-        </div>
-      ) : null}
     </FoldFlipCapture>
   );
   // The lifted pane: the REAL pane (same render path; the same mount when
