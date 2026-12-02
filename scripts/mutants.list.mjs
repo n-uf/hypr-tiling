@@ -182,6 +182,14 @@ export const MUTANTS = [
     tests: [FOLD_FLOOR],
   },
   {
+    name: "rails: the shared steps keyed without the bound across where no rail reaches",
+    package: PKG,
+    file: SPLIT_FIT,
+    find: "|${form}|${crossPx}`;",
+    replace: "|${form}${reach.size > 0 ? `|${crossPx}` : \"\"}`;",
+    tests: [FOLD_FLOOR],
+  },
+  {
     name: "rails: a pin across judged against the box alone",
     package: PKG,
     file: FOLD_PLAN,
