@@ -10,6 +10,12 @@ export const STABLE_PANE_POOL_ATTRIBUTE: string = "data-hpt-pane-pool";
 
 const isParkedInPool = (element: Element): boolean => element.closest(`[${STABLE_PANE_POOL_ATTRIBUTE}]`) != null;
 
+/**
+ * An element, of any window. `instanceof Element` is false for an element of another window's document (a renderer
+ * drawn into an iframe or a popup while this code runs in the opener), so the node type is read instead.
+ */
+const isElementNode = (target: EventTarget | null): target is Element => (target as Node | null)?.nodeType === 1;
+
 interface PaneScrollKeeperProps {
   /** The renderer's root: one delegated `scroll` listener there hears every pane's scrollers. */
   readonly rootRef: React.RefObject<HTMLElement | null>;
@@ -53,7 +59,7 @@ export class PaneScrollKeeper extends React.Component<PaneScrollKeeperProps> {
     const target: EventTarget | null = event.target;
     const root: HTMLElement | null = this.props.rootRef.current;
     if (
-      target instanceof Element &&
+      isElementNode(target) &&
       root != null &&
       root.contains(target) &&
       target.closest(`[${STABLE_PANE_ATTRIBUTE}]`) != null
@@ -65,6 +71,9 @@ export class PaneScrollKeeper extends React.Component<PaneScrollKeeperProps> {
   /**
    * One capture listener on the document (`scroll` doesn't bubble, capture reaches every scroller). The document, not
    * the root: this mounts before the root element's ref is attached, and a scroll before the first update must count.
+   * The root's own document is known only from the first update: until then this listens on the global `document`, so
+   * in a renderer drawn into another window's document (an iframe, a popup) a scroll made before its first update is
+   * not heard.
    */
   private listen(): void {
     const doc: Document | null =

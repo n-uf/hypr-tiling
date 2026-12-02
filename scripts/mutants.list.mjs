@@ -146,6 +146,14 @@ export const MUTANTS = [
     tests: [SCROLL],
     grep: "first update",
   },
+  {
+    name: "scroll keeper: instanceof Element misses another window's scrollers",
+    package: PKG,
+    file: `${PKG}/react/pane-scroll-keeper.tsx`,
+    find: "      isElementNode(target) &&",
+    replace: "      target instanceof Element &&",
+    tests: ["__tests__/pane-scroll-keeper-realm.test.tsx"],
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),

@@ -17,6 +17,9 @@
  *   `scroll-behavior: smooth`) is recorded in `writes` and applied at once; the tests read the behavior.
  *
  * `writes` lists every programmatic write (not `userScroll`), so a test can assert that nothing was written.
+ *
+ * It patches one window's prototypes (the test's own by default; pass an iframe's `contentWindow` for its document).
+ * Its own checks read `nodeType` and `style`, never `instanceof`, so nodes of either realm pass through it.
  */
 
 export interface ScrollOffset {
@@ -45,7 +48,13 @@ export interface ScrollBoxModel {
 
 const DEFAULT_RANGE: ScrollOffset = { top: 10_000, left: 10_000 };
 
-export function installScrollBoxModel(): ScrollBoxModel {
+/** Element node, of any realm. */
+const isElement = (node: unknown): node is Element => (node as Node | null)?.nodeType === 1;
+/** Any DOM node, of any realm. */
+const isNode = (value: unknown): value is Node => typeof (value as Node | null)?.nodeType === "number";
+
+export function installScrollBoxModel(view: Window & typeof globalThis = window): ScrollBoxModel {
+  const { Element, Node, Event } = view;
   const offsets: WeakMap<Element, { top: number; left: number }> = new WeakMap();
   const ranges: WeakMap<Element, ScrollOffset> = new WeakMap();
   const writes: ScrollWrite[] = [];
@@ -54,7 +63,7 @@ export function installScrollBoxModel(): ScrollBoxModel {
   const hidden = (element: Element): boolean => {
     if (!element.isConnected) return true;
     for (let at: Element | null = element; at != null; at = at.parentElement) {
-      if (at instanceof HTMLElement && at.style.display === "none") return true;
+      if ((at as Partial<HTMLElement>).style?.display === "none") return true;
     }
     return false;
   };
@@ -87,7 +96,7 @@ export function installScrollBoxModel(): ScrollBoxModel {
   };
   /** The element and everything inside it lose their boxes: their offsets go back to 0. */
   const dropBoxes = (node: Node): void => {
-    if (!(node instanceof Element)) return;
+    if (!isElement(node)) return;
     for (const element of [node, ...node.querySelectorAll("*")]) {
       const offset = offsets.get(element);
       if (offset != null) {
@@ -178,7 +187,7 @@ export function installScrollBoxModel(): ScrollBoxModel {
       writable: true,
       value(this: Element, ...rest: unknown[]): unknown {
         if (this.isConnected) dropBoxes(this);
-        for (const node of rest) if (node instanceof Node && node.isConnected) dropBoxes(node);
+        for (const node of rest) if (isNode(node) && node.isConnected) dropBoxes(node);
         return original.call(this, ...rest);
       },
     });
@@ -188,7 +197,7 @@ export function installScrollBoxModel(): ScrollBoxModel {
     define(Element.prototype, name, {
       writable: true,
       value(this: Element, ...rest: unknown[]): unknown {
-        for (const node of rest) if (node instanceof Node && node.isConnected) dropBoxes(node);
+        for (const node of rest) if (isNode(node) && node.isConnected) dropBoxes(node);
         return original.call(this, ...rest);
       },
     });
