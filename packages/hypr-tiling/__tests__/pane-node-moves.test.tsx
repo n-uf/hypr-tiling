@@ -89,15 +89,22 @@ function shuffle<T>(items: ReadonlyArray<T>, random: () => number): T[] {
   return out;
 }
 
-/** The longest increasing subsequence's length (plain O(n²) recurrence, independent of the code under test). */
-function lisLength(values: ReadonlyArray<number>): number {
-  const best: number[] = values.map((): number => 1);
-  for (let i = 0; i < values.length; i += 1) {
-    for (let j = 0; j < i; j += 1) {
-      if (values[j] < values[i]) best[i] = Math.max(best[i], best[j] + 1);
+/** The largest total weight of a strictly increasing subsequence, by trying every subset (independent of the code under test). */
+function heaviestRunWeight(values: ReadonlyArray<number>, weights: ReadonlyArray<number>): number {
+  let best: number = 0;
+  for (let mask = 0; mask < 1 << values.length; mask += 1) {
+    let last: number = -Infinity;
+    let total: number = 0;
+    let increasing: boolean = true;
+    for (let i = 0; i < values.length && increasing; i += 1) {
+      if (((mask >> i) & 1) === 0) continue;
+      increasing = values[i] > last;
+      last = values[i];
+      total += weights[i];
     }
+    if (increasing) best = Math.max(best, total);
   }
-  return values.length === 0 ? 0 : Math.max(...best);
+  return best;
 }
 
 interface Probe {
@@ -232,6 +239,7 @@ describe("React never moves an element that holds a pane", (): void => {
           slots = edit.slots;
           const plainBefore: number = recorder.plain.length;
           const keptBefore: number = recorder.kept.length;
+          const mountedBefore: Set<string> = new Set(wrappers(result.container).map(tileOf));
           result.rerender(view(master(slots), null, probes));
           const where = `run ${run} step ${step} (${edit.label}: ${before.map(slotId).join(" ")} -> ${slots.map(slotId).join(" ")})`;
           const slotOfTile: Map<string, string> = new Map();
@@ -242,17 +250,23 @@ describe("React never moves an element that holds a pane", (): void => {
             .filter((entry) => slotOfTile.has(tileOf(entry.node)))
             .map((entry) => `${entry.op} ${tileOf(entry.node)}`);
           expect({ where, plain }).toEqual({ where, plain: [] });
-          // The slots whose panes moved: the survivors minus the longest run still in their old order, never more.
+          // The panes that moved: the survivors' mounted panes minus the heaviest run of slots still in their old
+          // order (a slot weighs the panes it held mounted), never more.
           // (A removed tile's pane goes back to the pool as it unmounts: not a slot's move.)
-          const movedSlots: Set<string> = new Set(
+          const movedPanes: Set<string> = new Set(
             recorder.kept
               .slice(keptBefore)
-              .map((node: Node): string | undefined => slotOfTile.get(tileOf(node)))
-              .filter((id: string | undefined): id is string => id != null),
+              .map((node: Node): string => tileOf(node))
+              .filter((tileId: string): boolean => slotOfTile.has(tileId)),
           );
           const oldIndex: Map<string, number> = new Map(before.map((slot: Slot, index: number): [string, number] => [slotId(slot), index]));
-          const survivors: number[] = slots.map(slotId).filter((id: string): boolean => oldIndex.has(id)).map((id: string): number => oldIndex.get(id) as number);
-          expect({ where, movedSlots: movedSlots.size }).toEqual({ where, movedSlots: survivors.length - lisLength(survivors) });
+          const survivorSlots: Slot[] = slots.filter((slot: Slot): boolean => oldIndex.has(slotId(slot)));
+          const survivors: number[] = survivorSlots.map((slot: Slot): number => oldIndex.get(slotId(slot)) as number);
+          const weights: number[] = survivorSlots.map(
+            (slot: Slot): number => leavesOf(slotNode(slot)).filter((l: TilingLeafNode): boolean => mountedBefore.has(l.tileId)).length,
+          );
+          const totalWeight: number = weights.reduce((sum: number, w: number): number => sum + w, 0);
+          expect({ where, movedPanes: movedPanes.size }).toEqual({ where, movedPanes: totalWeight - heaviestRunWeight(survivors, weights) });
           const held: Set<string> = new Set(leavesOf(master(slots)).map((l: TilingLeafNode): string => l.tileId));
           for (const [tileId, slot] of seats(result.container)) {
             if (!held.has(tileId)) continue;
