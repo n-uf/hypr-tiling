@@ -10,6 +10,7 @@ const DRAWN = "__tests__/split-drawn.test.tsx";
 const REPAIR = "__tests__/layout-repair-properties.test.ts";
 const FOLD_PIN = "__tests__/fold-pin-floor.test.ts";
 const UNIT_SQUARE = "__tests__/unit-square.test.ts";
+const SCROLL = "__tests__/stable-pane-scroll.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -133,6 +134,17 @@ export const MUTANTS = [
     find: "return pin != null && pin >= 1 ? pin : null;",
     replace: "return pin;",
     tests: ["__tests__/fold-plan.test.ts"],
+  },
+
+  // The stable pane's scroll keeper.
+  {
+    name: "scroll keeper: no listener at mount",
+    package: PKG,
+    file: `${PKG}/react/pane-scroll-keeper.tsx`,
+    find: "componentDidMount(): void {\n    this.listen();",
+    replace: "componentDidMount(): void {",
+    tests: [SCROLL],
+    grep: "first update",
   },
 
   // Stand-ins inside the property tests.
