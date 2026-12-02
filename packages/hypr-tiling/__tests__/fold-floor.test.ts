@@ -187,7 +187,7 @@ describe("the fold count uses the rails the drawing joins", () => {
       const focus = leafIdsOf(tree)[0] ?? null;
       for (const config of [SITE, SITE_PHONE, TESTS]) {
         for (const area of SIZES) {
-          const judge = (input: FoldJudgeInput): "fold" | number | null => {
+          const judge = (input: FoldJudgeInput): ReturnType<typeof judgeSplitByCount> => {
             if (input.rails.size > 0) {
               const across: TilingDimension = input.split.axis === "horizontal" ? "height" : "width";
               const crossPx = across === "height" ? input.rect.height : input.rect.width;
