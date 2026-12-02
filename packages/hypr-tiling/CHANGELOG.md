@@ -47,8 +47,10 @@ A master-stack reorder now keeps a pane's iframes where the browser has
 - **BREAKING (behaviour): a pane is drawn at its pin only where a split lays
   it out.** A pinned pane that is a master slot, a group member or the whole
   layout fills its box, as `resolveLayoutGeometry` always reported; it used to
-  be drawn at its pin. The open side of a fold fills its box too, where it
-  used to keep a pin across.
+  be drawn at its pin, although 26.12.0 said pins inside a master split are
+  not drawn. The open side of a fold fills its box too, where it used to keep
+  a pin across. A pane static across a split without a pixel size fills its
+  box across, where it used to take its content's size.
 - This replaces 26.12.0's "floors are a best effort: a pane at its floor can
   land up to half a gutter under it".
 - `resolveLayoutGeometry` reports what the renderer draws under these rules.
