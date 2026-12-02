@@ -1,19 +1,13 @@
-import { collectLeafFootprints, resolveLayoutGeometry, type TilingLeafFootprint } from "./leaf-geometry";
+import { decideSplit, type SplitDecision } from "@n-uf/placement/tiling";
 import {
-  clampByMinSize,
-  isStaticAlongSplitAxis,
-  resolveRatioSafetyBounds,
-  resolveStaticAlongExtents,
-  splitAxisDimension,
-  splitBoundaryGutterPx,
-} from "./pane-sizing";
-import {
-  resizeRules,
-  resolveSplitSideFloors,
-  splitGutterPx,
-  subtreeNeedPx,
-  zeroFreeRules,
-} from "./split-fit";
+  collectLeafFootprints,
+  layoutDecisions,
+  storedRatio,
+  type TilingLeafFootprint,
+  type TilingSplitDecisionInputs,
+} from "./leaf-geometry";
+import { splitAxisDimension } from "./pane-sizing";
+import { splitGutterPx } from "./split-fit";
 import {
   demoteAlongAxisStatic,
   normalizeStaticAxisFill,
@@ -25,7 +19,6 @@ import type {
   TilingLayoutNode,
   TilingLeafNode,
   TilingSplitAxis,
-  TilingSplitNode,
   TilingTile,
 } from "./types";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "./types";
@@ -148,165 +141,15 @@ export type AssertLayoutIntegrityOptions = AssessLayoutTileIntegrityOptions;
 /** Options for {@link repairLayout} (same as {@link NormalizeLayoutOptions}). */
 export type RepairLayoutOptions = NormalizeLayoutOptions;
 
-function alongAxisPinPx(node: TilingLayoutNode, axis: TilingSplitAxis): number | null {
-  const dimension: TilingDimension = splitAxisDimension(axis);
-  const pinPx: number | undefined =
-    dimension === "width" ? node.sizing?.widthPx : node.sizing?.heightPx;
-  if (pinPx == null || !Number.isFinite(pinPx) || pinPx <= 0) {
-    return null;
-  }
-  return pinPx;
-}
-
 /**
- * Unit-interval clamp for ratios normalize keeps on the tree.
- * Soft 5%/95% used to live here and silently undid chrome-floor size-outs after
- * {@link clampByMinSize} had already neutralized the safety net — keep only the
- * unit interval; per-side floors remain {@link clampByMinSize}'s job.
+ * Unit-interval clamp for the ratios the repair keeps on the tree (a split whose ratio does not decide it at this
+ * size, and a master split). A non-finite ratio is 0.5.
  */
 function clampStoredRatio(value: number): number {
   if (!Number.isFinite(value)) {
     return 0.5;
   }
   return Math.min(Math.max(value, 0), 1);
-}
-
-interface SplitAxisExtents {
-  firstPx: number;
-  secondPx: number;
-  gutterPx: number;
-  ratio: number;
-  first: TilingLayoutNode;
-  second: TilingLayoutNode;
-}
-
-/**
- * Judge one binary split in `containerPx` along its axis, as placement lays it out: the children's extents and the
- * ratio in effect. With `settle` (the repair) the children are settled first: pins under 1 px go (rule 4), and a pin
- * that starves its sibling goes where that restores a fit (rule 2); a collapse is never undone. Without it (the
- * fill-slack walk) the split is judged as it is. The one judgement every reader of a split's extents uses.
- */
-function judgeSplit(
-  node: TilingSplitNode,
-  containerPx: number,
-  config: TilingLayoutConfig,
-  settle: boolean,
-): SplitAxisExtents {
-  const resolvedGapPx: number = node.gapPx ?? config.gapPx;
-  const gutterPx: number = splitBoundaryGutterPx(resolvedGapPx, config.handleSizePx);
-
-  let first: TilingLayoutNode = node.first;
-  let second: TilingLayoutNode = node.second;
-
-  if (settle) {
-    // Each step drops a pin and leaves every need as it was (a need never counts a droppable pin), so the loop ends
-    // and a second repair meets the split settled. The structural rule (two pinned siblings) runs before this, size
-    // free, in `normalizeStaticAxisFill`; nothing below can create such a pair.
-    for (;;) {
-      const tiny: TilingLayoutNode | null = dropSubPixelPins(first, node.axis);
-      if (tiny != null) {
-        first = tiny;
-        continue;
-      }
-      const tinySecond: TilingLayoutNode | null = dropSubPixelPins(second, node.axis);
-      if (tinySecond != null) {
-        second = tinySecond;
-        continue;
-      }
-      const yielded: { first: TilingLayoutNode; second: TilingLayoutNode } | null = yieldStarvingPin(
-        node,
-        first,
-        second,
-        containerPx,
-        config,
-      );
-      if (yielded != null) {
-        first = yielded.first;
-        second = yielded.second;
-        continue;
-      }
-      break;
-    }
-  }
-
-  // The branch, as placement lays the split out (`sizingSplitOptions`' `fixed`): two collapsed panes each keep their
-  // own pin (the collapse void); otherwise the first child with a pin placement honours takes it and the other side
-  // gets the rest; a static child with no usable pin is content-sized; otherwise the ratio, clamped between the two
-  // sides' needs.
-  if (isCollapseVoid(first, second, node.axis)) {
-    return {
-      firstPx: alongAxisPinPx(first, node.axis) as number,
-      secondPx: alongAxisPinPx(second, node.axis) as number,
-      gutterPx,
-      ratio: clampStoredRatio(node.ratio),
-      first,
-      second,
-    };
-  }
-  const firstPin: number | null = honouredPinPx(first, node.axis, containerPx, gutterPx);
-  const secondPin: number | null = firstPin == null ? honouredPinPx(second, node.axis, containerPx, gutterPx) : null;
-  if (firstPin != null || secondPin != null) {
-    const extents = resolveStaticAlongExtents(
-      containerPx,
-      (firstPin ?? secondPin) as number,
-      firstPin != null,
-      resolvedGapPx,
-      config.handleSizePx,
-    ) as { firstPx: number; secondPx: number; gutterPx: number };
-    return { ...extents, ratio: clampStoredRatio(node.ratio), first, second };
-  }
-  const firstStatic: boolean = isStaticAlongSplitAxis(first, node.axis) && alongAxisPinPx(first, node.axis) == null;
-  const secondStatic: boolean = isStaticAlongSplitAxis(second, node.axis) && alongAxisPinPx(second, node.axis) == null;
-  if (firstStatic !== secondStatic) {
-    // Static without a usable pin → content-sized at runtime; keep the declaration and give the flexible sibling the
-    // full remainder for nested recursion.
-    const flexiblePx: number = Math.max(0, containerPx - gutterPx);
-    return {
-      firstPx: firstStatic ? 0 : flexiblePx,
-      secondPx: firstStatic ? flexiblePx : 0,
-      gutterPx,
-      ratio: clampStoredRatio(node.ratio),
-      first,
-      second,
-    };
-  }
-
-  const floors = resolveSplitSideFloors({ ...node, first, second }, config);
-  const ratio: number = clampByMinSize(
-    node.ratio,
-    containerPx,
-    gutterPx,
-    floors.first.floorPx,
-    floors.second.floorPx,
-    resolveRatioSafetyBounds(floors.first, floors.second),
-  );
-  const halfGutter: number = gutterPx / 2;
-  const firstPx: number = Math.max(0, containerPx * ratio - halfGutter);
-  const secondPx: number = Math.max(0, containerPx * (1 - ratio) - halfGutter);
-  return { firstPx, secondPx, gutterPx, ratio, first, second };
-}
-
-/** Two collapsed leaves, both static along the split with a usable pin: each keeps its own (the collapse void). */
-function isCollapseVoid(first: TilingLayoutNode, second: TilingLayoutNode, axis: TilingSplitAxis): boolean {
-  return (
-    first.kind === "leaf" &&
-    first.collapsed === true &&
-    second.kind === "leaf" &&
-    second.collapsed === true &&
-    isStaticAlongSplitAxis(first, axis) &&
-    isStaticAlongSplitAxis(second, axis) &&
-    alongAxisPinPx(first, axis) != null &&
-    alongAxisPinPx(second, axis) != null
-  );
-}
-
-/** A child's along pin when placement honours it (1 px or more, and with the gutter less than the extent), or null. */
-function honouredPinPx(child: TilingLayoutNode, axis: TilingSplitAxis, containerPx: number, gutterPx: number): number | null {
-  if (!isStaticAlongSplitAxis(child, axis)) {
-    return null;
-  }
-  const pinPx: number | null = alongAxisPinPx(child, axis);
-  return pinPx != null && pinPx >= 1 && pinPx + gutterPx < containerPx ? pinPx : null;
 }
 
 /**
@@ -330,118 +173,68 @@ function dropSubPixelPins(child: TilingLayoutNode, axis: TilingSplitAxis): Tilin
 }
 
 /**
- * Rule 2, a STAND-IN for placement (placement item "a fixed side yields to its sibling's need"): placement honours a
- * pin that fits with the gutter even when it leaves its sibling under its need. The repair drops such a pin (never a
- * collapse) only where that restores a fit: the sibling's floors if they can be restored, else its zero-free need
- * (every pane at 2 px). Otherwise the pin stays. The canary `placement honours a pin over a starved sibling` goes red
- * when placement changes; then this goes, and the pin is laid out by its ratio until the room comes back.
+ * The size-free settle: rule 4 ({@link dropSubPixelPins}) on every child of a binary split, the same reference where
+ * nothing goes. With two pinned siblings (`normalizeStaticAxisFill`) it is the only way the repair drops a pin: how far
+ * a pin gives way at a size is placement's decision, made again at every size, so no pin or collapse is lost to a size.
+ * A master split's subtree is not drawn by its splits, so it is left as it is.
  */
-function yieldStarvingPin(
-  split: TilingSplitNode,
-  first: TilingLayoutNode,
-  second: TilingLayoutNode,
-  containerPx: number,
-  config: TilingLayoutConfig,
-): { first: TilingLayoutNode; second: TilingLayoutNode } | null {
-  const gutterPx: number = splitGutterPx(split, config);
-  const firstPin: number | null = honouredPinPx(first, split.axis, containerPx, gutterPx);
-  const pinnedIsFirst: boolean = firstPin != null;
-  const pinned: TilingLayoutNode = pinnedIsFirst ? first : second;
-  const pinPx: number | null = firstPin ?? honouredPinPx(second, split.axis, containerPx, gutterPx);
-  if (pinPx == null || (pinned.kind === "leaf" && pinned.collapsed === true)) {
-    return null;
+function settleSubPixelPins(node: TilingLayoutNode): TilingLayoutNode {
+  if (node.kind !== "split" || node.layoutMode === "master") {
+    return node;
   }
-  const sibling: TilingLayoutNode = pinnedIsFirst ? second : first;
-  const dimension: TilingDimension = splitAxisDimension(split.axis);
-  const yielded: TilingLayoutNode = demoteAlongAxisStatic(pinned, split.axis);
-  const result = pinnedIsFirst ? { first: yielded, second } : { first, second: yielded };
-  for (const rules of [resizeRules(config), zeroFreeRules(config)]) {
-    const siblingNeedPx: number = subtreeNeedPx(sibling, dimension, split, rules);
-    if (pinPx + gutterPx + siblingNeedPx <= containerPx) {
-      return null; // the pin leaves its sibling what it needs at this level: keep it
+  const settle = (child: TilingLayoutNode): TilingLayoutNode => {
+    let current: TilingLayoutNode = child;
+    for (let dropped = dropSubPixelPins(current, node.axis); dropped != null; dropped = dropSubPixelPins(current, node.axis)) {
+      current = dropped;
     }
-    const withoutPx: number =
-      subtreeNeedPx(yielded, dimension, split, rules) + siblingNeedPx;
-    if (withoutPx <= containerPx - gutterPx) {
-      return result;
-    }
-  }
-  return null;
+    return settleSubPixelPins(current);
+  };
+  const first: TilingLayoutNode = settle(node.first);
+  const second: TilingLayoutNode = settle(node.second);
+  return first === node.first && second === node.second ? node : { ...node, first, second };
 }
 
+/**
+ * The repair's ratios at a size, from one placement layout of the settled tree ({@link layoutDecisions}): a split
+ * whose ratio decides it (the ratio step, or a squeeze with no fixed length) stores placement's ratio in effect, so a
+ * repaired tree is drawn at its stored ratios; a split a fixed or kept length decides, or one with no room, keeps its
+ * stored ratio (in the unit interval), so a pin that gives way and comes back finds its neighbour's ratio as the user
+ * left it. A master split keeps its ratio in the unit interval. Nothing else changes: the same reference where no
+ * ratio does.
+ */
 function normalizeLayoutNode(
   node: TilingLayoutNode,
   widthPx: number,
   heightPx: number,
   config: TilingLayoutConfig,
 ): TilingLayoutNode {
-  if (node.kind === "leaf") {
-    return node;
-  }
-
-  if (node.kind === "group") {
-    return node;
-  }
-
-  // A master split's slots are laid out flat by placement (master and stack, its own 5–95 % clamp): the ratios and
-  // pins of the splits under it are not drawn, so the repair leaves that subtree as it is and only keeps the master
-  // ratio in the unit interval.
-  if (node.layoutMode === "master") {
-    const ratio: number = clampStoredRatio(node.ratio);
-    return ratio === node.ratio ? node : { ...node, ratio };
-  }
-
-  const axisContainerPx: number = node.axis === "horizontal" ? widthPx : heightPx;
-  const reconciled: SplitAxisExtents = judgeSplit(
+  const decisions: ReadonlyMap<string, TilingSplitDecisionInputs> = layoutDecisions(
     node,
-    axisContainerPx,
-    config,
-    true,
-  );
-
-  const firstWidth: number =
-    node.axis === "horizontal" ? reconciled.firstPx : widthPx;
-  const firstHeight: number =
-    node.axis === "horizontal" ? heightPx : reconciled.firstPx;
-  const secondWidth: number =
-    node.axis === "horizontal" ? reconciled.secondPx : widthPx;
-  const secondHeight: number =
-    node.axis === "horizontal" ? heightPx : reconciled.secondPx;
-
-  // Content-sized static without pin: recurse with the parent extent so nested
-  // pins still fit-guard against a real container (0 would demote everything).
-  const nestedFirstWidth: number = firstWidth > 0 ? firstWidth : widthPx;
-  const nestedFirstHeight: number = firstHeight > 0 ? firstHeight : heightPx;
-  const nestedSecondWidth: number = secondWidth > 0 ? secondWidth : widthPx;
-  const nestedSecondHeight: number = secondHeight > 0 ? secondHeight : heightPx;
-
-  const first: TilingLayoutNode = normalizeLayoutNode(
-    reconciled.first,
-    nestedFirstWidth,
-    nestedFirstHeight,
+    { x: 0, y: 0, width: widthPx, height: heightPx },
     config,
   );
-  const second: TilingLayoutNode = normalizeLayoutNode(
-    reconciled.second,
-    nestedSecondWidth,
-    nestedSecondHeight,
-    config,
-  );
-
-  if (
-    reconciled.ratio === node.ratio &&
-    first === node.first &&
-    second === node.second
-  ) {
-    return node;
-  }
-
-  return {
-    ...node,
-    ratio: reconciled.ratio,
-    first,
-    second,
+  const write = (current: TilingLayoutNode): TilingLayoutNode => {
+    if (current.kind !== "split") {
+      return current;
+    }
+    if (current.layoutMode === "master") {
+      const ratio: number = clampStoredRatio(current.ratio);
+      return ratio === current.ratio ? current : { ...current, ratio };
+    }
+    const decided: TilingSplitDecisionInputs | undefined = decisions.get(current.id);
+    // A repeated split id keeps the one laid out last: only the node the decision was made for reads it.
+    const byRatio: boolean =
+      decided != null &&
+      decided.split === current &&
+      (decided.geometry.step === "ratio" || (decided.geometry.step === "squeezed" && decided.geometry.divider != null));
+    const ratio: number = byRatio ? (decided as TilingSplitDecisionInputs).geometry.ratio : clampStoredRatio(current.ratio);
+    const first: TilingLayoutNode = write(current.first);
+    const second: TilingLayoutNode = write(current.second);
+    return ratio === current.ratio && first === current.first && second === current.second
+      ? current
+      : { ...current, ratio, first, second };
   };
+  return write(node);
 }
 
 function collectTileIds(node: TilingLayoutNode, out: string[]): void {
@@ -779,8 +572,9 @@ function geometryNormalizeLayout(
     node,
     collapsedExtentPx,
   );
-  const structurallyNormalized: TilingLayoutNode =
-    normalizeStaticAxisFill(pinReasserted);
+  const structurallyNormalized: TilingLayoutNode = settleSubPixelPins(
+    normalizeStaticAxisFill(pinReasserted),
+  );
   if (widthPx <= 1 || heightPx <= 1) {
     return structurallyNormalized;
   }
@@ -829,13 +623,13 @@ function rebuildForIntegrityFailure(
 }
 
 /**
- * Commit-time layout reconciliation: demote unfit static pins, clamp split
- * ratios against min-pane + full gutters, enforce the
- * {@link normalizeStaticAxisFill} both-static filler invariant so
- * panes+gutters fill the container, and heal tile-slot / geometric integrity
- * failures by rebuilding a sane default tree rather than leaving empty/void /
- * overlapping slots. When {@link NormalizeLayoutOptions.expectedTileIds} is
- * set, coverage is enforced against the host tile map.
+ * Commit-time layout reconciliation. At any size: tiles are healed (a sane default tree rebuilt rather than empty,
+ * duplicate or missing slots), collapse pins follow the live chrome extent, the {@link normalizeStaticAxisFill}
+ * both-static filler invariant holds, and a pin under 1 px goes. At a container size, each split whose ratio decides
+ * it stores the ratio placement lays it out at (its sides' floors and needs met where they fit); a pin or collapse is
+ * never dropped for a size, as placement decides again at every size how far a pin gives way. A zero-area or
+ * overlapping pane left after that is rebuilt only where the rebuilt tree has neither. When
+ * {@link NormalizeLayoutOptions.expectedTileIds} is set, coverage is enforced against the host tile map.
  *
  * Pure and idempotent when the tree already satisfies the invariants (returns
  * the same reference). Call on every resize/rearrange gesture end, on idle
@@ -865,7 +659,6 @@ export function normalizeLayout(
     heightPx,
     options.config,
   );
-  healed = dropHarmfulCrossPins(healed, widthPx, heightPx, options.config);
 
   // Post-geometry gate. A tile break left after the geometry is rebuilt, as before. A zero-area or overlapping pane
   // alone is rebuilt only when the rebuilt tree (the fallback, else the default dwindle) has neither: replacing the
@@ -878,8 +671,8 @@ export function normalizeLayout(
   };
   const postIntegrity: LayoutTileIntegrityReport = assessIntegrityCore(healed, geometryOptions);
   if (postIntegrity.requiresRebuild) {
-    const rebuilt: TilingLayoutNode = dropHarmfulCrossPins(
-      geometryNormalizeLayout(rebuildForIntegrityFailure(node, options, expectedTileIds), widthPx, heightPx, options.config),
+    const rebuilt: TilingLayoutNode = geometryNormalizeLayout(
+      rebuildForIntegrityFailure(node, options, expectedTileIds),
       widthPx,
       heightPx,
       options.config,
@@ -931,72 +724,6 @@ export function fitSavedLayout(
   // doesn't fit stays as saved rather than giving way to the fallback.
   const fitted: TilingLayoutNode = normalizeLayout(sound, { ...size, fallbackLayout: sound });
   return fitted !== sound && assertLayoutIntegrity(fitted, size).ok ? fitted : sound;
-}
-
-/**
- * Rule 3, a STAND-IN for placement (placement draws a pane static across its split at its pin even when the pin is
- * larger than the split's box): where the tree as drawn has panes that overlap or cross the container's edge, every
- * pin across a split that is larger than that split's box is dropped, and the result is kept only when it has
- * neither. A cross pin that sticks out of its box but harms nothing is kept. The canary `placement draws a cross pin
- * larger than its box` goes red when placement changes; then this goes.
- */
-function dropHarmfulCrossPins(
-  node: TilingLayoutNode,
-  widthPx: number,
-  heightPx: number,
-  config: TilingLayoutConfig,
-): TilingLayoutNode {
-  if (widthPx <= 1 || heightPx <= 1 || !drawsOutOfPlace(node, widthPx, heightPx, config)) {
-    return node;
-  }
-  const splits = resolveLayoutGeometry(node, { x: 0, y: 0, width: widthPx, height: heightPx }, config).splits;
-  const visit = (current: TilingLayoutNode): TilingLayoutNode => {
-    if (current.kind !== "split" || current.layoutMode === "master") {
-      return current;
-    }
-    const box = splits.get(current.id)?.rect;
-    const crossAxis: TilingSplitAxis = current.axis === "horizontal" ? "vertical" : "horizontal";
-    const crossPx: number = box == null ? Infinity : current.axis === "horizontal" ? box.height : box.width;
-    const fit = (child: TilingLayoutNode): TilingLayoutNode => {
-      if ((child.kind === "leaf" && child.collapsed === true) || !isStaticAlongSplitAxis(child, crossAxis)) {
-        return child;
-      }
-      const pinPx: number | null = alongAxisPinPx(child, crossAxis);
-      return pinPx != null && pinPx > crossPx + GEOMETRY_OVERLAP_EPS_PX ? demoteAlongAxisStatic(child, crossAxis) : child;
-    };
-    const first: TilingLayoutNode = visit(fit(current.first));
-    const second: TilingLayoutNode = visit(fit(current.second));
-    return first === current.first && second === current.second ? current : { ...current, first, second };
-  };
-  const dropped: TilingLayoutNode = visit(node);
-  if (dropped === node) {
-    return node;
-  }
-  const settled: TilingLayoutNode = geometryNormalizeLayout(dropped, widthPx, heightPx, config);
-  return drawsOutOfPlace(settled, widthPx, heightPx, config) ? node : settled;
-}
-
-/** Whether, as drawn, two panes overlap or a pane crosses the container's edge. */
-function drawsOutOfPlace(node: TilingLayoutNode, widthPx: number, heightPx: number, config: TilingLayoutConfig): boolean {
-  const footprints: ReadonlyArray<TilingLeafFootprint> = collectLeafFootprints(node, 0, 0, widthPx, heightPx, config);
-  for (const footprint of footprints) {
-    if (
-      footprint.left < -GEOMETRY_OVERLAP_EPS_PX ||
-      footprint.top < -GEOMETRY_OVERLAP_EPS_PX ||
-      footprint.left + footprint.width > widthPx + GEOMETRY_OVERLAP_EPS_PX ||
-      footprint.top + footprint.height > heightPx + GEOMETRY_OVERLAP_EPS_PX
-    ) {
-      return true;
-    }
-  }
-  for (let i = 0; i < footprints.length; i += 1) {
-    for (let j = i + 1; j < footprints.length; j += 1) {
-      if (footprintsOverlap(footprints[i]!, footprints[j]!)) {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 /**
@@ -1064,65 +791,13 @@ function preserveLeafSizingByTileId(
   };
 }
 
-interface AxisSlackWalk {
-  maxSlackPx: number;
-}
-
-function walkFillSlack(
-  node: TilingLayoutNode,
-  widthPx: number,
-  heightPx: number,
-  config: TilingLayoutConfig,
-  acc: AxisSlackWalk,
-): void {
-  if (node.kind === "leaf" || node.kind === "group") {
-    return;
-  }
-  // A master split's slots are laid out flat: there is no binary fill inside it to measure.
-  if (node.layoutMode === "master") {
-    return;
-  }
-
-  const axisContainerPx: number = node.axis === "horizontal" ? widthPx : heightPx;
-  // The split as drawn (no settle): the same judgement the repair makes.
-  const judged: SplitAxisExtents = judgeSplit(node, axisContainerPx, config, false);
-  const firstPx: number = judged.firstPx;
-  const secondPx: number = judged.secondPx;
-
-  // The collapse void's leftover axis space is intentional, not slack.
-  if (!isCollapseVoid(node.first, node.second, node.axis)) {
-    const allocatedPx: number = firstPx + secondPx + judged.gutterPx;
-    const slackPx: number = Math.abs(allocatedPx - axisContainerPx);
-    if (slackPx > acc.maxSlackPx) {
-      acc.maxSlackPx = slackPx;
-    }
-  }
-
-  const firstWidth: number = node.axis === "horizontal" ? firstPx : widthPx;
-  const firstHeight: number = node.axis === "horizontal" ? heightPx : firstPx;
-  const secondWidth: number = node.axis === "horizontal" ? secondPx : widthPx;
-  const secondHeight: number = node.axis === "horizontal" ? heightPx : secondPx;
-
-  walkFillSlack(
-    node.first,
-    firstWidth > 0 ? firstWidth : widthPx,
-    firstHeight > 0 ? firstHeight : heightPx,
-    config,
-    acc,
-  );
-  walkFillSlack(
-    node.second,
-    secondWidth > 0 ? secondWidth : widthPx,
-    secondHeight > 0 ? secondHeight : heightPx,
-    config,
-    acc,
-  );
-}
-
 /**
- * Largest absolute fill slack across the tree: `|sum(child extents)+gutter -
- * container|` per binary split. Values `>= {@link LAYOUT_FILL_SLACK_TOLERANCE_PX}`
- * indicate layout underflow/overflow (dead-space voids).
+ * Largest absolute fill slack across the tree: per binary split, as placement decides it in its box
+ * (`decideSplit` with the sides of one placement layout, {@link layoutDecisions}), `|first + second + gutter − box|`
+ * along the split. Placement fills every box its gutter fits, so the slack is above 0 only in a box narrower than
+ * its gutter (both sides 0, the gutter not drawn whole). Two kept lengths (two collapsed panes) leave the room
+ * between them empty on purpose: that split isn't measured. A master split's slots are laid out flat and aren't
+ * measured either. Values `>= {@link LAYOUT_FILL_SLACK_TOLERANCE_PX}` count as fill slack.
  */
 export function measureLayoutFillSlackPx(
   node: TilingLayoutNode,
@@ -1133,7 +808,16 @@ export function measureLayoutFillSlackPx(
   if (widthPx <= 1 || heightPx <= 1) {
     return 0;
   }
-  const acc: AxisSlackWalk = { maxSlackPx: 0 };
-  walkFillSlack(node, widthPx, heightPx, options.config, acc);
-  return acc.maxSlackPx;
+  let maxSlackPx: number = 0;
+  const decisions = layoutDecisions(node, { x: 0, y: 0, width: widthPx, height: heightPx }, options.config);
+  for (const { split, geometry, a, b } of decisions.values()) {
+    if (a.fixed?.keep === true && b.fixed?.keep === true) {
+      continue;
+    }
+    const extentPx: number = split.axis === "horizontal" ? geometry.rect.width : geometry.rect.height;
+    const gutterPx: number = splitGutterPx(split, options.config);
+    const decided: SplitDecision = decideSplit(extentPx, gutterPx, storedRatio(split.ratio), a, b);
+    maxSlackPx = Math.max(maxSlackPx, Math.abs(decided.a + decided.b + gutterPx - extentPx));
+  }
+  return maxSlackPx;
 }
