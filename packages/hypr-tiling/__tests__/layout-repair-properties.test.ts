@@ -1,41 +1,54 @@
 /**
  * The layout repair and the split model, as properties over seeded trees and sizes.
  *
- * - **The witness** decides "fits" without the split model: placement's own layout with no floor callback (only the
- *   pin semantics), over a grid of ratios for each binary split, asking that every pane lands inside the container,
- *   overlaps no other and is at least its landing (`max(1, floor − boundary gutter / 2)`, the floor read from the
- *   unchanged `resolveAlongAxisFloor` chain). It is exact up to three binary splits on the grid; a miss is a false
- *   "doesn't fit", the safe direction.
- * - **The need** decides "fits" for the repair (`subtreeNeedPx`): soundness (need fits ⇒ witness fits) and a bounded
- *   gap the other way are properties here, because placement's clamp, which the renderer applies, is stricter than a
- *   purely geometric fit by up to a gutter per split.
- * - Every property takes the repair (or the need) as a parameter, and a mutant arm runs it against stand-ins that
- *   must each fail at least one property: the near misses (no pin drops, no lift, no nested half gutter, the drop
- *   preview on a stub) and the gross ones (identity, always collapse, strip everything, always the default dwindle).
- * - The canaries assert three behaviours of placement that the repair's stand-ins cancel; when placement changes,
- *   they go red and name what to delete.
+ * - **The oracle** is a split's need, written here in plain arithmetic from the rules, not from placement's code:
+ *   a pane's need is its resize floor (the `resolveAlongAxisFloor` chain, as the nearest split along the axis
+ *   measures it), at least 1 px; a pane no split along the axis measures needs nothing; a split along the axis needs
+ *   its two sides and its gutter (its own `gapPx`, else the config's, plus `handleSizePx`); a split across needs the
+ *   larger of its sides; a collapsed pane's kept length is its need beside its own split; the 5 % net, where it
+ *   applies, raises a split's need (see {@link oracleAlongParts}). "Fits" is then an equality: a split whose ratio
+ *   decides it is laid out by its ratio exactly when its box is at least its need, and squeezed under it.
+ * - Every property takes the code under test as a parameter ({@link Impl}: the repair, the drawn layout with each
+ *   split's decision and sides, the ratio reader, and a split's sides laid out alone). A mutant arm runs the
+ *   properties against stand-ins, each of which must fail at least one; the real code fails none, asserted last.
+ * - Each property counts how often its interesting branch ran (fitting trees, squeezed splits, pins that give way,
+ *   a box under its gutter...), and the suite asserts a floor on the ones that matter.
  */
-import { describe, expect, it } from "@jest/globals";
-import { dropOnPane, layoutSplitTree, type PaneRegion, type Split } from "@n-uf/placement/tiling";
+import { afterAll, describe, expect, it } from "@jest/globals";
+import {
+  decideSplit,
+  dropOnPane,
+  layoutSplitTree,
+  splitNeed,
+  type MinLength,
+  type PaneRegion,
+  type Split,
+  type SplitDecision,
+  type SplitOptions,
+  type SplitSide,
+  type SplitStep,
+} from "@n-uf/placement/tiling";
 import { CONFIGS, randomTree, seeded, tilesOf } from "./golden/cases";
 import {
   assertLayoutIntegrity,
   buildDefaultDwindleLayout,
   fitSavedLayout,
+  measureLayoutFillSlackPx,
   repairLayout,
 } from "../engine/layout-normalize";
-import { collectLeafFootprints, mapLayoutToSplit, resolveLayoutGeometry, sizingSplitOptions } from "../engine/leaf-geometry";
+import {
+  collectLeafFootprints,
+  layoutDecisions,
+  mapLayoutToSplit,
+  resolveLayoutGeometry,
+  sizingSplitOptions,
+  splitDecisionSides,
+  splitSidesOf,
+  storedRatio,
+} from "../engine/leaf-geometry";
 import { createPersistedTilingLayout } from "../engine/persisted-layout";
 import { createMemoryStorage } from "../engine/persisted-shared";
-import { resolveAlongAxisFloor, splitAxisDimension, splitBoundaryGutterPx } from "../engine/pane-sizing";
-import {
-  PLACEMENT_LANDING_SHORTFALL,
-  resizeRules,
-  sideFloor,
-  staticPinPx,
-  subtreeNeedPx,
-  zeroFreeRules,
-} from "../engine/split-fit";
+import { resolveAlongAxisFloor } from "../engine/pane-sizing";
 import { growLeafToward, setLeafCollapsed, swapLeafTiles, updateSplitRatio } from "../engine/state";
 import { repairWorkspaceSet } from "../engine/workspace-set";
 import type {
@@ -44,6 +57,7 @@ import type {
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
+  TilingSplitAxis,
   TilingSplitNode,
 } from "../engine/types";
 
@@ -53,21 +67,20 @@ const SITE: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 
 const CONFIG_LIST: ReadonlyArray<readonly [string, TilingLayoutConfig]> = [["site", SITE], ...Object.entries(CONFIGS)];
 const SIZES: ReadonlyArray<readonly [number, number]> = [[1440, 900], [800, 1280], [390, 700], [320, 240], [240, 160]];
 const SMALL: ReadonlyArray<readonly [number, number]> = [[320, 240], [240, 160]];
+/** Sizes down to under every config's gutter (the site's is 22 px). */
+const TINY: ReadonlyArray<readonly [number, number]> = [[97.5, 61.3], [30, 20], [12, 9], [4, 3], [0.5, 0.5]];
+const LARGE: readonly [number, number] = [1440, 900];
 
 type Size = { readonly config: TilingLayoutConfig; readonly containerWidthPx: number; readonly containerHeightPx: number };
 type Extra = { readonly expectedTileIds?: ReadonlyArray<string>; readonly fallbackLayout?: TilingLayoutNode };
-type Repair = (tree: TilingLayoutNode, size: Size, extra?: Extra) => TilingLayoutNode;
-type Need = (tree: TilingLayoutNode, dimension: TilingDimension, config: TilingLayoutConfig) => number;
-type Rect = { x: number; y: number; width: number; height: number };
+type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+type Pane = TilingLeafNode | TilingGroupNode;
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const deepEqual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const sizeOf = (config: TilingLayoutConfig, [w, h]: readonly [number, number]): Size => ({ config, containerWidthPx: w, containerHeightPx: h });
-
-const realRepair: Repair = (tree, size, extra) => repairLayout(tree, { ...size, ...extra });
-const realNeed: Need = (tree, dimension, config) => subtreeNeedPx(tree, dimension, null, resizeRules(config));
-const needFits = (need: Need, tree: TilingLayoutNode, size: Size): boolean =>
-  need(tree, "width", size.config) <= size.containerWidthPx && need(tree, "height", size.config) <= size.containerHeightPx;
+const boxOf = (size: Size): Rect => ({ x: 0, y: 0, width: size.containerWidthPx, height: size.containerHeightPx });
+const TOL = 1e-6;
 
 function leaves(node: TilingLayoutNode): TilingLeafNode[] {
   if (node.kind === "leaf") return [node];
@@ -76,8 +89,10 @@ function leaves(node: TilingLayoutNode): TilingLeafNode[] {
 }
 const hasMaster = (node: TilingLayoutNode): boolean =>
   node.kind === "split" && (node.layoutMode === "master" || hasMaster(node.first) || hasMaster(node.second));
+const isBinary = (node: TilingLayoutNode): node is TilingSplitNode => node.kind === "split" && node.layoutMode !== "master";
+/** The binary splits placement decides: every one not under a master split. */
 const binarySplits = (node: TilingLayoutNode, out: TilingSplitNode[] = []): TilingSplitNode[] => {
-  if (node.kind !== "split" || node.layoutMode === "master") return out;
+  if (!isBinary(node)) return out;
   out.push(node);
   binarySplits(node.first, out);
   binarySplits(node.second, out);
@@ -85,135 +100,277 @@ const binarySplits = (node: TilingLayoutNode, out: TilingSplitNode[] = []): Tili
 };
 const tileIdsOf = (node: TilingLayoutNode): string[] => leaves(node).map((leaf) => leaf.tileId);
 const collapsedCount = (node: TilingLayoutNode): number => leaves(node).filter((leaf) => leaf.collapsed === true).length;
-const pinCount = (node: TilingLayoutNode): number =>
-  leaves(node).filter((leaf) => leaf.collapsed !== true && (staticPinPx(leaf, "width") != null || staticPinPx(leaf, "height") != null)).length;
+const dimOf = (axis: TilingSplitAxis): TilingDimension => (axis === "horizontal" ? "width" : "height");
+const axisOf = (dimension: TilingDimension): TilingSplitAxis => (dimension === "width" ? "horizontal" : "vertical");
+const DIMS: ReadonlyArray<TilingDimension> = ["width", "height"];
+const shownOf = (pane: Pane): string | null =>
+  pane.kind === "leaf" ? pane.id : pane.members.some((member) => member.id === pane.activeMemberId) ? pane.activeMemberId : null;
 
-function footprints(tree: TilingLayoutNode, size: Size): Rect[] {
-  return collectLeafFootprints(tree, 0, 0, size.containerWidthPx, size.containerHeightPx, size.config).map((f) => ({
-    x: f.left,
-    y: f.top,
-    width: f.width,
-    height: f.height,
-  }));
+/** A node's pin in `dimension`: static there with a finite px above 0, else null (read here, not through the engine). */
+function pinOf(node: TilingLayoutNode, dimension: TilingDimension): number | null {
+  if (node.sizing?.[dimension] !== "static") return null;
+  const px = dimension === "width" ? node.sizing.widthPx : node.sizing.heightPx;
+  return px != null && Number.isFinite(px) && px > 0 ? px : null;
 }
-function overlaps(rects: ReadonlyArray<Rect>): boolean {
-  for (let i = 0; i < rects.length; i += 1) {
-    for (let j = i + 1; j < rects.length; j += 1) {
-      const a = rects[i]!;
-      const b = rects[j]!;
-      if (a.width < 1 || a.height < 1 || b.width < 1 || b.height < 1) continue;
-      const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-      const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
-      if (w > 0.5 && h > 0.5) return true;
+/** A split's gutter: its own gap, else the config's, plus the handle. */
+const gutterOf = (split: TilingSplitNode, config: TilingLayoutConfig): number =>
+  Math.max(0, split.gapPx ?? config.gapPx) + Math.max(0, config.handleSizePx);
+
+function mapSplits(node: TilingLayoutNode, f: (split: TilingSplitNode) => TilingSplitNode): TilingLayoutNode {
+  if (node.kind !== "split") return node;
+  return f({ ...node, first: mapSplits(node.first, f), second: mapSplits(node.second, f) });
+}
+function replaceLeaf(node: TilingLayoutNode, leafId: string, f: (leaf: TilingLeafNode) => TilingLeafNode): TilingLayoutNode {
+  if (node.kind === "leaf") return node.id === leafId ? f(node) : node;
+  if (node.kind === "group") return node;
+  return { ...node, first: replaceLeaf(node.first, leafId, f), second: replaceLeaf(node.second, leafId, f) };
+}
+const withoutPin = (node: TilingLayoutNode, dimension: TilingDimension): TilingLayoutNode => {
+  const { width, widthPx, height, heightPx } = node.sizing ?? {};
+  const sizing = dimension === "width" ? { height, heightPx } : { width, widthPx };
+  return { ...node, sizing: JSON.parse(JSON.stringify(sizing)) as TilingLeafNode["sizing"] } as TilingLayoutNode;
+};
+
+// ── the oracle ────────────────────────────────────────────────────────────────
+
+const NET_SHARE = 0.05;
+
+/** A pane's own floor along `axis` as `split` measures it: its resize floor, at least 1 px; and whether its net is on. */
+function paneFloorOf(pane: TilingLayoutNode, axis: TilingSplitAxis, split: TilingSplitNode, config: TilingLayoutConfig): { px: number; net: boolean } {
+  const floor = resolveAlongAxisFloor(pane, axis, split.minPaneSizePx, config);
+  return { px: Math.max(floor.floorPx, 1), net: !floor.isChromeFloor };
+}
+
+/** The need of `node` along `dimension`, measured by `measuring` (the nearest split above it along that axis, or none). */
+function oracleNeed(node: TilingLayoutNode, dimension: TilingDimension, measuring: TilingSplitNode | null, config: TilingLayoutConfig): number {
+  if (!isBinary(node)) return measuring == null ? 0 : paneFloorOf(node, axisOf(dimension), measuring, config).px;
+  if (dimOf(node.axis) === dimension) return oracleAlongParts(node, config).need;
+  return Math.max(oracleNeed(node.first, dimension, measuring, config), oracleNeed(node.second, dimension, measuring, config));
+}
+/** A collapsed leaf's kept length beside `split`: its pin along the split. */
+const keptOf = (child: TilingLayoutNode, split: TilingSplitNode): number | null =>
+  child.kind === "leaf" && child.collapsed === true ? pinOf(child, dimOf(split.axis)) : null;
+
+/** One side of `split` as the rules read it: its need, its net, its fixed length. */
+function oracleSide(child: TilingLayoutNode, split: TilingSplitNode, config: TilingLayoutConfig): SplitSide {
+  const kept = keptOf(child, split);
+  const need = kept ?? oracleNeed(child, dimOf(split.axis), split, config);
+  // A kept side keeps the net on; a nested split takes it off; a pane keeps it unless its floor is the chrome floor.
+  const net = kept != null ? true : isBinary(child) ? false : paneFloorOf(child, split.axis, split, config).net;
+  const pin = pinOf(child, dimOf(split.axis));
+  return pin == null ? { need, net } : { need, net, fixed: { length: pin, keep: child.kind === "leaf" && child.collapsed === true } };
+}
+
+/**
+ * A split's need along its own axis. `plain` is its two sides' needs and its gutter. The 5 % net applies only where
+ * no fixed or kept length leads the split (no side has a pin along it), both sides keep their net on (no chrome-floor
+ * pane, no nested split), and 5 % of `plain`, less half the gutter, is above the smaller side's need: the need is then
+ * the least extent where the larger side and the net's 5 % both fit, `(larger + g/2) / 0.95`.
+ */
+function oracleAlongParts(split: TilingSplitNode, config: TilingLayoutConfig): { a: SplitSide; b: SplitSide; g: number; led: boolean; plain: number; need: number; raised: boolean } {
+  const a = oracleSide(split.first, split, config);
+  const b = oracleSide(split.second, split, config);
+  const g = gutterOf(split, config);
+  const led = a.fixed != null || b.fixed != null;
+  const lower = Math.min(a.need!, b.need!);
+  const upper = Math.max(a.need!, b.need!);
+  const plain = lower + upper + g;
+  const raised = !led && a.net === true && b.net === true && NET_SHARE * plain - g / 2 > lower;
+  return { a, b, g, led, plain, need: raised ? (upper + g / 2) / (1 - NET_SHARE) : plain, raised };
+}
+const oracleRoot = (tree: TilingLayoutNode, dimension: TilingDimension, config: TilingLayoutConfig): number => oracleNeed(tree, dimension, null, config);
+
+/**
+ * Every pinned split (not the root, not under a master split) whose pin is under its need in that dimension: its
+ * panes are drawn in a box narrower than they need. Returns the ids of those splits and of every split under them.
+ */
+function shortPinnedSplits(tree: TilingLayoutNode, config: TilingLayoutConfig): Set<string> {
+  const out = new Set<string>();
+  const visit = (node: TilingLayoutNode, measuring: Record<TilingDimension, TilingSplitNode | null>, short: boolean, root: boolean): void => {
+    if (!isBinary(node)) return;
+    let inside = short;
+    if (!root) {
+      for (const d of DIMS) {
+        const pin = pinOf(node, d);
+        if (pin != null && pin < oracleNeed(node, d, measuring[d], config) - TOL) inside = true;
+      }
     }
-  }
-  return false;
-}
-const zeroArea = (tree: TilingLayoutNode, size: Size): boolean => footprints(tree, size).some((r) => r.width < 1 || r.height < 1);
-
-// ── the witness (the one copy) ────────────────────────────────────────────────
-
-/** Placement's layout of `tree` with no floor callback: the pin semantics only. */
-function laidWithoutFloors(tree: TilingLayoutNode, w: number, h: number, config: TilingLayoutConfig): Rect[] {
-  const nodes = new Map<Split<number>, TilingLayoutNode>();
-  const splits = new Map<string, TilingSplitNode>();
-  let key = 0;
-  let id = 0;
-  const mapped = mapLayoutToSplit<number>(
-    tree,
-    () => key++,
-    (split) => {
-      const splitId = String(id++);
-      splits.set(splitId, split);
-      return splitId;
-    },
-    (m, node) => nodes.set(m, node),
-  );
-  const { floor: _floor, ...withoutFloors } = sizingSplitOptions<number>(
-    config,
-    (child) => nodes.get(child),
-    (split) => ("pane" in split || split.id === undefined ? undefined : splits.get(split.id)),
-  );
-  const laid = layoutSplitTree(mapped, { x: 0, y: 0, width: w, height: h }, withoutFloors);
-  const rects: Rect[] = [];
-  for (const [pane, rect] of laid.panes) rects[pane] = rect;
-  return rects;
-}
-
-/** Each pane's least width and height: its floor's landing at its boundary, at least 1 px; a pinned side 1 px. */
-function landings(tree: TilingLayoutNode, config: TilingLayoutConfig): Array<{ w: number; h: number }> {
-  const out: Array<{ w: number; h: number }> = [];
-  const least = (pane: TilingLeafNode | TilingGroupNode, dimension: TilingDimension, boundary: TilingSplitNode | null): number => {
-    if (pane.sizing?.[dimension] === "static" || boundary == null) return 1;
-    const gutter = splitBoundaryGutterPx(boundary.gapPx ?? config.gapPx, config.handleSizePx);
-    const floor = resolveAlongAxisFloor(pane, dimension === "width" ? "horizontal" : "vertical", boundary.minPaneSizePx, config).floorPx;
-    return Math.max(1, floor - gutter / 2);
+    if (inside) out.add(node.id);
+    const next = { ...measuring, [dimOf(node.axis)]: node };
+    visit(node.first, next, inside, false);
+    visit(node.second, next, inside, false);
   };
-  const walk = (node: TilingLayoutNode, bw: TilingSplitNode | null, bh: TilingSplitNode | null, flat: boolean): void => {
-    if (node.kind !== "split") {
-      out.push({ w: least(node, "width", bw), h: least(node, "height", bh) });
-      return;
-    }
-    if (flat || node.layoutMode === "master") {
-      walk(node.first, bw, bh, true);
-      walk(node.second, bw, bh, true);
-      return;
-    }
-    walk(node.first, node.axis === "horizontal" ? node : bw, node.axis === "vertical" ? node : bh, false);
-    walk(node.second, node.axis === "horizontal" ? node : bw, node.axis === "vertical" ? node : bh, false);
-  };
-  walk(tree, null, null, false);
+  visit(tree, { width: null, height: null }, false, true);
   return out;
 }
+/** The tree's need fits the container on both axes. */
+const fitsAtRoot = (tree: TilingLayoutNode, size: Size): boolean =>
+  oracleRoot(tree, "width", size.config) <= size.containerWidthPx + 1e-9 && oracleRoot(tree, "height", size.config) <= size.containerHeightPx + 1e-9;
+/** Every split fits: the root's need fits, and no pinned split is narrower than its need. */
+const fitsEverywhere = (tree: TilingLayoutNode, size: Size): boolean =>
+  fitsAtRoot(tree, size) && shortPinnedSplits(tree, size.config).size === 0;
 
-function meets(tree: TilingLayoutNode, size: Size, floors: boolean): boolean {
-  const w = size.containerWidthPx;
-  const h = size.containerHeightPx;
-  const rects = laidWithoutFloors(tree, w, h, size.config);
-  const least = landings(tree, size.config);
-  for (let i = 0; i < rects.length; i += 1) {
-    const r = rects[i]!;
-    const q = floors ? least[i]! : { w: 1, h: 1 };
-    if (r.width < q.w - 1e-6 || r.height < q.h - 1e-6) return false;
-    if (r.x < -1e-6 || r.y < -1e-6 || r.x + r.width > w + 1e-6 || r.y + r.height > h + 1e-6) return false;
+// ── the layouts under test ────────────────────────────────────────────────────
+
+/** A binary split as drawn: its box, the ratio in effect, the step that decided it, and the sides it was decided with. */
+interface SplitRead {
+  readonly node: TilingSplitNode;
+  readonly rect: Rect;
+  readonly ratio: number;
+  readonly step: SplitStep;
+  readonly divider: boolean;
+  readonly a: SplitSide;
+  readonly b: SplitSide;
+}
+interface Drawn {
+  /** Each shown leaf's rect, by leaf id. */
+  readonly leaves: ReadonlyMap<string, Rect>;
+  /** Each binary split placement decides, by split id. */
+  readonly splits: ReadonlyMap<string, SplitRead>;
+  /** Every laid-out split's box (master splits too), by split id. */
+  readonly boxes: ReadonlyMap<string, Rect>;
+}
+type Draw = (tree: TilingLayoutNode, size: Size) => Drawn;
+type Repair = (tree: TilingLayoutNode, size: Size, extra?: Extra) => TilingLayoutNode;
+
+/** The code under test. */
+interface Impl {
+  readonly repair: Repair;
+  readonly draw: Draw;
+  /** How a stored ratio is read for `decideSplit`. */
+  readonly ratioOf: (raw: unknown) => number;
+  /** A split's sides, laid out alone (the renderer's reader). */
+  readonly sidesAlone: (split: TilingSplitNode, config: TilingLayoutConfig) => { a: SplitSide; b: SplitSide };
+}
+
+const realRepair: Repair = (tree, size, extra) => repairLayout(tree, { ...size, ...extra });
+/** The engine's own layout: `resolveLayoutGeometry`'s rects and `layoutDecisions`' splits. */
+const realDraw: Draw = (tree, size) => {
+  const box = boxOf(size);
+  const geometry = resolveLayoutGeometry(tree, box, size.config);
+  const splits = new Map<string, SplitRead>();
+  for (const [id, d] of layoutDecisions(tree, box, size.config)) {
+    splits.set(id, { node: d.split, rect: d.geometry.rect, ratio: d.geometry.ratio, step: d.geometry.step, divider: d.geometry.divider != null, a: d.a, b: d.b });
   }
-  return !overlaps(rects);
-}
-
-const GRID: ReadonlyArray<number> = [0.02, ...Array.from({ length: 11 }, (_, i) => (i + 1) / 12), 0.98];
-
-function withRatios(tree: TilingLayoutNode, ratios: ReadonlyArray<number>, at = { i: 0 }): TilingLayoutNode {
-  if (tree.kind !== "split" || tree.layoutMode === "master") return tree;
-  const ratio = ratios[at.i++]!;
-  const first = withRatios(tree.first, ratios, at);
-  return { ...tree, ratio, first, second: withRatios(tree.second, ratios, at) };
-}
-
-/** Whether some grid of ratios lays `tree` out within `size` (floors, or only 1 px). Trees of up to 3 binary splits. */
-function witnessFits(tree: TilingLayoutNode, size: Size, floors: boolean = true): boolean {
-  const splits = binarySplits(tree);
-  if (splits.length > 3) throw new Error("the witness is exact up to three binary splits");
-  const ratios: number[] = splits.map(() => 0.5);
-  const search = (i: number): boolean => {
-    if (i === splits.length) return meets(withRatios(tree, ratios), size, floors);
-    for (const ratio of GRID) {
-      ratios[i] = ratio;
-      if (search(i + 1)) return true;
-    }
-    return false;
-  };
-  return search(0);
-}
-
-const stripPins = (node: TilingLayoutNode): TilingLayoutNode => {
-  if (node.kind === "leaf") {
-    if (node.collapsed === true || node.sizing == null) return node;
-    const { sizing: _sizing, ...rest } = node;
-    return rest;
-  }
-  if (node.kind === "group") return node;
-  return { ...node, first: stripPins(node.first), second: stripPins(node.second) };
+  return { leaves: geometry.leaves, splits, boxes: new Map([...geometry.splits].map(([id, s]) => [id, s.rect])) };
 };
+const REAL: Impl = { repair: realRepair, draw: realDraw, ratioOf: storedRatio, sidesAlone: splitDecisionSides };
+
+type Tweak = (
+  base: SplitOptions<number>,
+  nodeOf: (child: Split<number>) => TilingLayoutNode | undefined,
+  splitNodeOf: (split: Split<number>) => TilingSplitNode | undefined,
+  config: TilingLayoutConfig,
+) => SplitOptions<number>;
+
+/** Placement's layout of the mapped tree, straight from `layoutSplitTree`, with the floor callback optionally changed. */
+function laidWith(tree: TilingLayoutNode, size: Size, tweak?: Tweak): Drawn & { mapped: Split<number>; options: SplitOptions<number> } {
+  const slots: Pane[] = [];
+  const splitNodes = new Map<string, TilingSplitNode>();
+  const mapped = mapLayoutToSplit<number>(
+    tree,
+    (slot) => slots.push(slot) - 1,
+    (split) => {
+      const id = String(splitNodes.size);
+      splitNodes.set(id, split);
+      return id;
+    },
+  );
+  const nodeOf = (child: Split<number>): TilingLayoutNode | undefined =>
+    "pane" in child ? slots[child.pane] : child.id !== undefined ? splitNodes.get(child.id) : undefined;
+  const splitNodeOf = (split: Split<number>): TilingSplitNode | undefined => ("pane" in split || split.id === undefined ? undefined : splitNodes.get(split.id));
+  const base = sizingSplitOptions<number>(size.config, nodeOf, splitNodeOf);
+  const options = tweak == null ? base : tweak(base, nodeOf, splitNodeOf, size.config);
+  const laid = layoutSplitTree(mapped, boxOf(size), options);
+  const leafRects = new Map<string, Rect>();
+  for (const [key, rect] of laid.panes) {
+    const shown = shownOf(slots[key]!);
+    if (shown != null) leafRects.set(shown, rect);
+  }
+  const splits = new Map<string, SplitRead>();
+  const boxes = new Map<string, Rect>();
+  for (const [id, geometry] of laid.splits) {
+    const node = splitNodes.get(id)!;
+    boxes.set(node.id, geometry.rect);
+    if (!isBinary(node) || geometry.needs == null) continue;
+    const sides = splitSidesOf(node, size.config);
+    splits.set(node.id, {
+      node,
+      rect: geometry.rect,
+      ratio: geometry.ratio,
+      step: geometry.step,
+      divider: geometry.divider != null,
+      a: { ...sides.a, need: geometry.needs[0] },
+      b: { ...sides.b, need: geometry.needs[1] },
+    });
+  }
+  return { leaves: leafRects, splits, boxes, mapped, options };
+}
+
+/** How a walk draws one split: its decision, where its second side starts with no room, and a pin across. */
+interface WalkRules {
+  readonly decide: (extent: number, gutter: number, ratio: number, a: SplitSide, b: SplitSide) => SplitDecision;
+  readonly noRoomStart: (origin: number, extent: number, gutter: number) => number;
+  readonly across: (pin: number | null, cross: number) => number;
+}
+const PLACEMENT_RULES: WalkRules = {
+  decide: decideSplit,
+  noRoomStart: (origin, extent) => origin + Math.max(0, extent),
+  across: (pin, cross) => (pin != null && pin < cross ? pin : cross),
+};
+
+/** A split's two child boxes from its decision, as placement places them. */
+function childBoxes(split: TilingSplitNode, rect: Rect, d: SplitDecision, gutter: number, rules: WalkRules): [Rect, Rect] {
+  const x = split.axis === "horizontal";
+  const extent = x ? rect.width : rect.height;
+  const origin = x ? rect.x : rect.y;
+  const cross = x ? rect.height : rect.width;
+  const crossDim: TilingDimension = x ? "height" : "width";
+  const acrossA = rules.across(pinOf(split.first, crossDim), cross);
+  const acrossB = rules.across(pinOf(split.second, crossDim), cross);
+  const startB = d.step === "no-room" ? rules.noRoomStart(origin, extent, gutter) : d.step === "ratio" ? origin + extent * d.ratio + gutter / 2 : origin + d.a + gutter;
+  return x
+    ? [{ x: rect.x, y: rect.y, width: d.a, height: acrossA }, { x: startB, y: rect.y, width: d.b, height: acrossB }]
+    : [{ x: rect.x, y: rect.y, width: acrossA, height: d.a }, { x: rect.x, y: startB, width: acrossB, height: d.b }];
+}
+
+/**
+ * A walk that draws the tree split by split, each decided again from the sides `layoutDecisions` gives (a master
+ * split as the engine lays it out). With placement's rules it draws `resolveLayoutGeometry`'s rects (asserted in X);
+ * the stand-ins change one rule.
+ */
+function walkWith(rules: WalkRules): Draw {
+  return (tree, size) => {
+    const sides = layoutDecisions(tree, boxOf(size), size.config);
+    const leafRects = new Map<string, Rect>();
+    const splits = new Map<string, SplitRead>();
+    const boxes = new Map<string, Rect>();
+    const visit = (node: TilingLayoutNode, rect: Rect): void => {
+      if (node.kind !== "split") {
+        const shown = shownOf(node);
+        if (shown != null) leafRects.set(shown, rect);
+        return;
+      }
+      boxes.set(node.id, rect);
+      if (node.layoutMode === "master") {
+        for (const f of collectLeafFootprints(node, rect.x, rect.y, rect.width, rect.height, size.config)) {
+          leafRects.set(f.leafId, { x: f.left, y: f.top, width: f.width, height: f.height });
+        }
+        return;
+      }
+      const s = sides.get(node.id)!;
+      const extent = node.axis === "horizontal" ? rect.width : rect.height;
+      const gutter = gutterOf(node, size.config);
+      const d = rules.decide(extent, gutter, storedRatio(node.ratio), s.a, s.b);
+      splits.set(node.id, { node, rect, ratio: d.ratio, step: d.step, divider: d.divider, a: s.a, b: s.b });
+      const [first, second] = childBoxes(node, rect, d, gutter, rules);
+      visit(node.first, first);
+      visit(node.second, second);
+    };
+    visit(tree, boxOf(size));
+    return { leaves: leafRects, splits, boxes };
+  };
+}
 
 // ── inputs ────────────────────────────────────────────────────────────────────
 
@@ -223,14 +380,58 @@ interface Case {
   readonly size: Size;
   readonly extra?: Extra;
 }
+interface TreeCase {
+  readonly name: string;
+  readonly tree: TilingLayoutNode;
+  readonly config: TilingLayoutConfig;
+}
+
+const ODD_RATIOS: ReadonlyArray<unknown> = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, null, true, "0.3", "0.9", 1.4, -0.2];
+
+/**
+ * More of what the split rules read, on a random tree: pins along and across, below and above their floors (on
+ * leaves and on splits), collapsed pairs (two kept lengths), leaves with tiny floors beside large ones (the net),
+ * per-split gaps, and stored ratios that are not plain numbers.
+ */
+function enrich(r: () => number, tree: TilingLayoutNode): TilingLayoutNode {
+  const visit = (node: TilingLayoutNode, root: boolean): TilingLayoutNode => {
+    if (node.kind === "group") return node;
+    if (node.kind === "leaf") {
+      if (node.collapsed === true) return node;
+      const roll = r();
+      if (roll < 0.07) return { ...node, sizing: { ...node.sizing, width: "static", widthPx: Math.round(10 + r() * 600) } };
+      if (roll < 0.13) return { ...node, sizing: { ...node.sizing, height: "static", heightPx: Math.round(10 + r() * 400) } };
+      if (roll < 0.21) return { ...node, minBBoxPx: { widthPx: Math.round(2 + r() * 10), heightPx: Math.round(2 + r() * 10) }, resizeFloor: "body" };
+      if (roll < 0.27) return { ...node, minBBoxPx: { widthPx: Math.round(200 + r() * 300), heightPx: Math.round(150 + r() * 200) }, resizeFloor: "body" };
+      return node;
+    }
+    let split: TilingSplitNode = { ...node, first: visit(node.first, false), second: visit(node.second, false) };
+    if (split.layoutMode === "master") return split;
+    const roll = r();
+    if (roll < 0.06) split = { ...split, ratio: ODD_RATIOS[Math.floor(r() * ODD_RATIOS.length)] as number };
+    else if (roll < 0.1) split = { ...split, gapPx: Math.round(r() * 30) };
+    if (!root && r() < 0.06) {
+      const d: TilingDimension = r() < 0.5 ? "width" : "height";
+      split = { ...split, sizing: d === "width" ? { width: "static", widthPx: Math.round(20 + r() * 600) } : { height: "static", heightPx: Math.round(20 + r() * 500) } };
+    }
+    if (split.first.kind === "leaf" && split.second.kind === "leaf" && r() < 0.08) {
+      const ids = [split.first.id, split.second.id];
+      const pair: TilingLayoutNode = ids.reduce<TilingLayoutNode>((acc, id) => setLeafCollapsed(acc, id, true, 40), { ...split, sizing: undefined });
+      return pair;
+    }
+    return split;
+  };
+  return visit(tree, true);
+}
 
 /** Random trees, 40 % with a collapsed root ratio; with `rebuild`, 30 % also reach the rebuild branches. */
-function randomCases(seed: number, trees: number, maxTiles: number, rebuild: boolean, sizes = SIZES): Case[] {
+function randomCases(seed: number, trees: number, maxTiles: number, rebuild: boolean, sizes = SIZES, enriched = false): Case[] {
   const r = seeded(seed);
   const out: Case[] = [];
   for (let i = 0; i < trees; i += 1) {
     const tiles = tilesOf(1 + Math.floor(r() * maxTiles));
     let tree = randomTree(r, tiles, r() < 0.6);
+    if (enriched) tree = enrich(r, tree);
     if (tree.kind === "split" && r() < 0.4) tree = { ...tree, ratio: r() < 0.5 ? 0.005 : 0.995 };
     let extra: Extra | undefined;
     if (rebuild) {
@@ -246,11 +447,22 @@ function randomCases(seed: number, trees: number, maxTiles: number, rebuild: boo
       if (r() < 0.3) extra = { ...extra, fallbackLayout: randomTree(r, tiles, r() < 0.5, "fb") };
     }
     for (const [name, config] of CONFIG_LIST) {
-      for (const wh of sizes) out.push({ name: `${name}@${wh[0]}x${wh[1]}#${i}`, tree, size: sizeOf(config, wh), extra });
+      for (const wh of sizes) out.push({ name: `${name}@${wh[0]}x${wh[1]}#${seed}.${i}`, tree, size: sizeOf(config, wh), extra });
     }
   }
   return out;
 }
+const treeCasesOf = (cases: ReadonlyArray<Case>): TreeCase[] => {
+  const seen = new Set<string>();
+  const out: TreeCase[] = [];
+  for (const c of cases) {
+    const key = `${c.name.split("@")[0]}#${c.name.split("#")[1]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name: key, tree: c.tree, config: c.size.config });
+  }
+  return out;
+};
 
 function renameFirstOtherTile(tree: TilingLayoutNode, tileId: string): TilingLayoutNode {
   let done = false;
@@ -267,220 +479,624 @@ function renameFirstOtherTile(tree: TilingLayoutNode, tileId: string): TilingLay
 }
 
 const L = (id: string, extra: Partial<TilingLeafNode> = {}): TilingLeafNode => ({ kind: "leaf", id: `L-${id}`, tileId: id, ...extra });
-const S = (id: string, axis: "horizontal" | "vertical", ratio: number, first: TilingLayoutNode, second: TilingLayoutNode): TilingSplitNode => ({
+const S = (id: string, axis: TilingSplitAxis, ratio: number, first: TilingLayoutNode, second: TilingLayoutNode, extra: Partial<TilingSplitNode> = {}): TilingSplitNode => ({
   kind: "split",
   id,
   axis,
   ratio,
   first,
   second,
+  ...extra,
 });
-const collapsedPane = (id: string, axis: "horizontal" | "vertical", restore: TilingLeafNode["sizing"]): TilingLeafNode =>
+const widthPin = (px: number): TilingLeafNode["sizing"] => ({ width: "static", widthPx: px });
+const heightPin = (px: number): TilingLeafNode["sizing"] => ({ height: "static", heightPx: px });
+const collapsedPane = (id: string, axis: TilingSplitAxis, restore: TilingLeafNode["sizing"]): TilingLeafNode =>
   axis === "horizontal"
     ? L(id, { sizing: { width: "static", widthPx: 40 }, collapsed: true, collapsedDimension: "width", collapsedRestore: restore })
     : L(id, { sizing: { height: "static", heightPx: 40 }, collapsed: true, collapsedDimension: "height", collapsedRestore: restore });
 
-/** Built so main's repair does not settle: a collapsed pane whose restored pin doesn't fit, in a small window. */
+/** A collapsed pane whose restored pin doesn't fit, in a small window: built to un-settle an older repair. */
 function unsettlingFamily(): Case[] {
   const out: Case[] = [];
   for (const restore of [97, 120, 150]) {
     for (const outer of [0.6, 0.795, 0.85]) {
-      const tree = S("s0", "horizontal", outer, S("s1", "vertical", 0.5, L("A"), L("B")), S("s2", "horizontal", 0.5, collapsedPane("C", "horizontal", { width: "static", widthPx: restore }), L("D")));
+      const tree = S("s0", "horizontal", outer, S("s1", "vertical", 0.5, L("A"), L("B")), S("s2", "horizontal", 0.5, collapsedPane("C", "horizontal", widthPin(restore)), L("D")));
       for (const wh of SMALL) out.push({ name: `unsettling ${restore}/${outer}@${wh[0]}`, tree, size: sizeOf(SITE, wh) });
     }
   }
   return out;
 }
 
-/** A nested column (or row) under a collapsed root ratio: a pane at 0 px unless the clamp honours what it needs. */
+/** A nested column (or row) under a collapsed root ratio: the clamp lands it at its need. */
 function squeezedFamily(): Case[] {
   const out: Case[] = [];
   for (const axis of ["vertical", "horizontal"] as const) {
     for (const ratio of [0.005, 0.995]) {
       const nested = S("s1", axis, 0.5, L("A"), S("s2", axis, 0.5, L("B"), L("C")));
       const tree = ratio < 0.5 ? S("s0", axis, ratio, nested, L("D")) : S("s0", axis, ratio, L("D"), nested);
-      for (const [, config] of CONFIG_LIST) for (const wh of [[1440, 900], [800, 1280]] as const) out.push({ name: `squeezed ${axis} ${ratio}`, tree, size: sizeOf(config, wh) });
+      for (const [name, config] of CONFIG_LIST) for (const wh of [[1440, 900], [800, 1280]] as const) out.push({ name: `squeezed ${axis} ${ratio} ${name}@${wh[0]}`, tree, size: sizeOf(config, wh) });
     }
   }
   return out;
 }
 
-/** A pin that starves a nested row: fits only with the pin dropped. */
+/** A pin beside a nested row that needs more than the pin leaves it: the pin gives way. */
 function starvingFamily(): Case[] {
   const out: Case[] = [];
   for (const pin of [300, 330, 350]) {
-    const tree = S("s0", "horizontal", 0.5, L("A", { sizing: { width: "static", widthPx: pin } }), S("s1", "horizontal", 0.5, L("B"), L("C")));
+    const tree = S("s0", "horizontal", 0.5, L("A", { sizing: widthPin(pin) }), S("s1", "horizontal", 0.5, L("B"), L("C")));
     for (const w of [400, 420]) out.push({ name: `starving ${pin}@${w}`, tree, size: sizeOf(SITE, [w, 700]) });
   }
-  // Read 2's regression case (site config, 240 x 160).
   out.push({
     name: "starving 240x160",
-    tree: S("s0", "horizontal", 0.995, S("s1", "horizontal", 0.482, L("A"), S("s2", "horizontal", 0.568, L("B"), L("C"))), L("D", { sizing: { width: "static", widthPx: 153 } })),
+    tree: S("s0", "horizontal", 0.995, S("s1", "horizontal", 0.482, L("A"), S("s2", "horizontal", 0.568, L("B"), L("C"))), L("D", { sizing: widthPin(153) })),
     size: sizeOf(SITE, [240, 160]),
   });
   return out;
 }
 
-/** A pin across its split a few px larger than its box: it reaches into the gutter and harms nothing, so it stays. */
-function harmlessCrossPinFamily(): Case[] {
-  return [3, 5, 8].map((over): Case => {
+/** A pin across its split larger than its box: drawn cut to the box, and kept on the tree. */
+function crossPinFamily(): Case[] {
+  return [3, 5, 8, 300].map((over): Case => {
     const box = 900 * 0.5 - 11;
-    const tree = S("s0", "vertical", 0.5, S("s1", "horizontal", 0.5, L("A", { sizing: { height: "static", heightPx: box + over } }), L("B")), L("C"));
-    return { name: `harmless cross pin +${over}`, tree, size: sizeOf(SITE, [1440, 900]) };
+    const tree = S("s0", "vertical", 0.5, S("s1", "horizontal", 0.5, L("A", { sizing: heightPin(box + over) }), L("B")), L("C"));
+    return { name: `cross pin +${over}`, tree, size: sizeOf(SITE, [1440, 900]) };
   });
 }
 
+/** Floors of 0 (`bare`) beside a pin at least as long as its box: the 1 px guard leaves the neighbour 1 px. */
+function barePinFamily(): Case[] {
+  const bare = CONFIGS.bare!;
+  return [
+    { name: "bare pin 500 in 300", tree: S("s0", "horizontal", 0.5, L("A", { sizing: widthPin(500) }), L("B")), size: sizeOf(bare, [300, 200]) },
+    { name: "bare pin 300 in 300", tree: S("s0", "horizontal", 0.5, L("B"), L("A", { sizing: widthPin(300) })), size: sizeOf(bare, [300, 200]) },
+    { name: "bare pin 400 beside a column", tree: S("s0", "horizontal", 0.3, L("A", { sizing: widthPin(400) }), S("s1", "vertical", 0.5, L("B"), L("C"))), size: sizeOf(bare, [320, 240]) },
+    { name: "bare pin 260 tall in 240", tree: S("s0", "vertical", 0.5, L("A", { sizing: heightPin(260) }), S("s1", "horizontal", 0.5, L("B"), L("C"))), size: sizeOf(bare, [320, 240]) },
+  ];
+}
+
 /**
- * A rebuild for geometry alone: a row of four that doesn't fit a narrow window, with a stacked fallback that does
- * (the repair's own rebuild; a loader never swaps a tree for its size, see L1).
+ * A row of four that doesn't fit a window narrower than its gutters (panes at 0 px), with a stacked fallback that
+ * does: the repair's own rebuild for geometry (a loader never swaps a tree for its size, see L1).
  */
 function geometryRebuildFamily(): Case[] {
   const tree: TilingLayoutNode = S("s0", "horizontal", 0.995, S("s1", "horizontal", 0.5, L("A"), S("s2", "horizontal", 0.5, L("B"), L("C"))), L("D"));
   const fallbackLayout: TilingLayoutNode = S("fb0", "vertical", 0.5, S("fb1", "vertical", 0.5, L("A"), L("B")), S("fb2", "vertical", 0.5, L("C"), L("D")));
-  return [120, 140, 160].map((w): Case => ({ name: `geometry rebuild @${w}`, tree, size: sizeOf(SITE, [w, 900]), extra: { fallbackLayout } }));
+  return [40, 50, 60].map((w): Case => ({ name: `geometry rebuild @${w}`, tree, size: sizeOf(SITE, [w, 900]), extra: { fallbackLayout } }));
 }
 
+/** Two panes where the 5 % net raises the need: a tiny floor beside a large one, and each in a nested row. */
+function netFamily(): TreeCase[] {
+  const tiny = (id: string, px: number): TilingLeafNode => L(id, { minBBoxPx: { widthPx: px, heightPx: px }, resizeFloor: "body" });
+  const out: TreeCase[] = [];
+  for (const [name, config] of CONFIG_LIST) {
+    out.push({ name: `net pair ${name}`, tree: S("s0", "horizontal", 0.5, tiny("A", 4), tiny("B", 400)), config });
+    out.push({ name: `net nested ${name}`, tree: S("s0", "vertical", 0.5, S("s1", "horizontal", 0.2, tiny("A", 3), tiny("B", 300)), tiny("C", 200)), config });
+    out.push({ name: `net beside a pin ${name}`, tree: S("s0", "horizontal", 0.5, tiny("A", 4), L("B", { minBBoxPx: { widthPx: 400, heightPx: 50 }, resizeFloor: "body", sizing: widthPin(100) })), config });
+  }
+  return out;
+}
+
+const MAIN_CASES: Case[] = [...randomCases(32, 30, 5, false), ...randomCases(38, 50, 7, false, SIZES, true)];
+const TINY_CASES: Case[] = [...randomCases(39, 20, 6, false, TINY), ...randomCases(40, 30, 6, false, TINY, true)];
+const MAIN_TREES: TreeCase[] = [...treeCasesOf(MAIN_CASES), ...netFamily()];
 const P1_CASES: Case[] = [
   ...randomCases(31, 240, 6, true, SMALL),
   ...randomCases(37, 60, 6, true),
+  ...randomCases(41, 40, 6, true, SIZES, true),
   ...unsettlingFamily(),
   ...geometryRebuildFamily(),
 ];
-const WITNESS_CASES: Case[] = randomCases(32, 24, 4, false);
 
-// ── the properties ────────────────────────────────────────────────────────────
+// ── tallies ───────────────────────────────────────────────────────────────────
 
 interface Tally {
   judged: number;
-  fired: number;
   failed: number;
   sample?: string;
+  [count: string]: number | string | undefined;
 }
-const tally = (): Tally => ({ judged: 0, fired: 0, failed: 0 });
-const fail = (t: Tally, c: Case, detail = ""): void => {
+const tally = (): Tally => ({ judged: 0, failed: 0 });
+const fail = (t: Tally, name: string, tree: unknown, detail = ""): void => {
   t.failed += 1;
-  t.sample ??= `${c.name} ${JSON.stringify(c.tree)} ${detail}`;
+  t.sample ??= `${name} ${detail} ${JSON.stringify(tree)}`;
 };
+const bump = (t: Tally, key: string, by = 1): void => {
+  t[key] = ((t[key] as number | undefined) ?? 0) + by;
+};
+const counted = (t: Tally, key: string): number => (t[key] as number | undefined) ?? 0;
+/** Every property's counts on its full sample, printed once at the end. */
+const REPORT: Record<string, Tally> = {};
+afterAll(() => {
+  const lines = Object.entries(REPORT).map(([name, t]) => {
+    const { sample: _sample, ...counts } = t;
+    return `${name}: ${JSON.stringify(counts)}`;
+  });
+  console.log(`non-vacuity counts\n${lines.join("\n")}`);
+});
+
+const rectsClose = (a: Rect | undefined, b: Rect | undefined, tol = 1e-9): boolean =>
+  a != null && b != null && Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol && Math.abs(a.width - b.width) <= tol && Math.abs(a.height - b.height) <= tol;
+const sidesEqual = (got: SplitSide, want: SplitSide): boolean =>
+  Math.abs((got.need ?? Number.NaN) - (want.need ?? Number.NaN)) <= TOL &&
+  (got.net !== false) === (want.net !== false) &&
+  (got.fixed?.length ?? null) === (want.fixed?.length ?? null) &&
+  (got.fixed?.keep === true) === (want.fixed?.keep === true);
+const extentOf = (split: TilingSplitNode, rect: Rect): number => (split.axis === "horizontal" ? rect.width : rect.height);
+function overlapping(rects: ReadonlyArray<Rect>): boolean {
+  for (let i = 0; i < rects.length; i += 1) {
+    for (let j = i + 1; j < rects.length; j += 1) {
+      const a = rects[i]!;
+      const b = rects[j]!;
+      const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+      const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+      if (w > TOL && h > TOL) return true;
+    }
+  }
+  return false;
+}
+/** The rect of a split's child as drawn (a group with no active member has none). */
+function childRect(child: TilingLayoutNode, drawn: Drawn): Rect | undefined {
+  if (child.kind === "split") return drawn.boxes.get(child.id);
+  const shown = shownOf(child);
+  return shown == null ? undefined : drawn.leaves.get(shown);
+}
+
+// ── the properties ────────────────────────────────────────────────────────────
 
 /**
- * P1: repairing a repaired tree changes nothing. `fired` counts the rebuild branches reached: a tile rebuild (a
- * broken tile, an expected list, a fallback), and `geometryRebuilds` a rebuild for geometry alone (tiles sound, the
- * result rooted at the fallback, whose splits are named `fb…`, or the default dwindle's `split-…`).
+ * F: fits is an equality, against the oracle.
+ * (a) Every split's two needs, as the code reads them, equal the oracle's.
+ * (b) At the tree's need (the oracle's, on both axes) every split fits and none is squeezed, except inside a pinned
+ *     split narrower than its need.
+ * (c) One px under the need on an axis, some split no longer fits.
+ * (d) At every size, a split no fixed or kept length leads is laid out by its ratio exactly when its box is at least
+ *     its need, and squeezed (or, under its gutter, given no room) otherwise; a kept length never squeezes; a fixed
+ *     length squeezes exactly when the lesser of its pin and its side's need, plus the other side's need, exceeds the
+ *     room.
  */
-function p1Settles(repair: Repair, cases: ReadonlyArray<Case> = P1_CASES): Tally & { geometryRebuilds: number } {
-  const t = { ...tally(), geometryRebuilds: 0 };
-  for (const c of cases) {
-    t.judged += 1;
-    const once = repair(clone(c.tree), c.size, c.extra);
-    const twice = repair(clone(once), c.size, c.extra);
-    const tileBroken: boolean = c.extra?.expectedTileIds != null || tileIdsOf(c.tree).some((id, i, all) => id === "" || all.indexOf(id) !== i);
-    if (tileBroken || c.extra != null) t.fired += 1;
-    if (!tileBroken && once.kind === "split" && (once.id.startsWith("fb") || once.id.startsWith("split-"))) t.geometryRebuilds += 1;
-    if (!deepEqual(once, twice)) fail(t, c);
-  }
-  return t;
-}
-
-/** P2: where the tree fits (the need), no pane under 1 px and no overlap, outside master layouts. */
-function p2NoZeroWhereFits(repair: Repair, cases: ReadonlyArray<Case>): Tally {
+function fFits(impl: Impl, cases: ReadonlyArray<TreeCase>, sizes: ReadonlyArray<readonly [number, number]>, quick = false): Tally {
   const t = tally();
-  for (const c of cases) {
-    if (hasMaster(c.tree) || !needFits(realNeed, c.tree, c.size)) continue;
-    t.judged += 1;
-    const tree = clone(c.tree);
-    const out = repair(tree, c.size);
-    if (out !== tree) t.fired += 1;
-    if (zeroArea(out, c.size) || overlaps(footprints(out, c.size))) fail(t, c);
-  }
-  return t;
-}
-
-/** P2b: where the tree fits only with its pins dropped (the witness), no pane under 1 px. */
-function p2bPinsYield(repair: Repair, cases: ReadonlyArray<Case>): Tally {
-  const t = tally();
-  for (const c of cases) {
-    if (hasMaster(c.tree) || witnessFits(c.tree, c.size) || !witnessFits(stripPins(c.tree), c.size)) continue;
-    t.judged += 1;
-    if (zeroArea(c.tree, c.size)) t.fired += 1;
-    if (zeroArea(repair(clone(c.tree), c.size), c.size)) fail(t, c);
-  }
-  return t;
-}
-
-/** P2c: where the witness fits, how many repaired trees have a pane under its landing, or under 1 px. */
-function p2cUndershoot(repair: Repair, cases: ReadonlyArray<Case>): { judged: number; underLanding: number; zero: number } {
-  let judged = 0;
-  let underLanding = 0;
-  let zero = 0;
-  for (const c of cases) {
-    if (hasMaster(c.tree) || !witnessFits(c.tree, c.size)) continue;
-    judged += 1;
-    const out = repair(clone(c.tree), c.size);
-    const rects = footprints(out, c.size);
-    const least = landings(out, c.size.config);
-    if (rects.some((r, i) => r.width < least[i]!.w - 1e-6 || r.height < least[i]!.h - 1e-6)) underLanding += 1;
-    if (rects.some((r) => r.width < 1 || r.height < 1)) zero += 1;
-  }
-  return { judged, underLanding, zero };
-}
-
-/** P3: `requiresRepair` is the repair's own answer, and a repaired tree that fits is ok. */
-function p3CheckIsRepair(repair: Repair, cases: ReadonlyArray<Case>): Tally {
-  const t = tally();
-  for (const c of cases) {
-    t.judged += 1;
-    const tree = clone(c.tree);
-    const report = assertLayoutIntegrity(tree, c.size);
-    if (report.requiresRepair !== (repairLayout(tree, c.size) !== tree)) fail(t, c, "requiresRepair");
-    const input = clone(c.tree);
-    const out = repair(input, c.size);
-    if (!hasMaster(c.tree) && needFits(realNeed, c.tree, c.size)) {
-      t.fired += 1;
-      if (!assertLayoutIntegrity(out, c.size).ok) fail(t, c, "not ok after repair");
+  const along = (split: TilingSplitNode, config: TilingLayoutConfig) => oracleAlongParts(split, config);
+  const judgeSteps = (c: TreeCase, drawn: Drawn, where: string): void => {
+    for (const read of drawn.splits.values()) {
+      const parts = along(read.node, c.config);
+      const extent = extentOf(read.node, read.rect);
+      if (Math.abs(extent - parts.need) <= TOL || Math.abs(extent - parts.g) <= TOL) continue;
+      bump(t, "stepsJudged");
+      if (!parts.led) {
+        const fits = extent >= parts.need;
+        if (fits ? read.step !== "ratio" : read.step !== "squeezed" && read.step !== "no-room") fail(t, c.name, c.tree, `${where} ${read.node.id}: ${read.step} at ${extent} with need ${parts.need}`);
+        if (!fits && read.step === "squeezed") bump(t, "squeezedByRatio");
+        continue;
+      }
+      if (extent < parts.g || !(extent > 0)) continue;
+      const lead = parts.a.fixed?.keep ? "a" : parts.b.fixed?.keep ? "b" : parts.a.fixed != null ? "a" : "b";
+      const own = lead === "a" ? parts.a : parts.b;
+      const other = lead === "a" ? parts.b : parts.a;
+      if (own.fixed!.keep) {
+        bump(t, "keptSteps");
+        if (read.step !== "kept") fail(t, c.name, c.tree, `${where} ${read.node.id}: a kept length gave ${read.step}`);
+        continue;
+      }
+      const sum = Math.min(own.fixed!.length, own.need!) + other.need!;
+      const room = extent - parts.g;
+      if (Math.abs(sum - room) <= TOL) continue;
+      bump(t, sum > room ? "fixedSqueezed" : "fixedFits");
+      if ((read.step === "squeezed") !== sum > room) fail(t, c.name, c.tree, `${where} ${read.node.id}: a fixed length gave ${read.step} with ${sum} in ${room}`);
     }
-    // Whenever the repair's result deep-equals its input, it is the input.
-    if (out !== input && deepEqual(out, input)) fail(t, c, "deep-equal but not the same reference");
+  };
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    t.judged += 1;
+    const short = shortPinnedSplits(c.tree, c.config);
+    const W = oracleRoot(c.tree, "width", c.config);
+    const H = oracleRoot(c.tree, "height", c.config);
+    const atNeed = impl.draw(c.tree, sizeOf(c.config, [W > 0 ? W : 100, H > 0 ? H : 100]));
+    // (a)
+    for (const split of binarySplits(c.tree)) {
+      const read = atNeed.splits.get(split.id);
+      const parts = along(split, c.config);
+      if (parts.raised) bump(t, "netRaised");
+      if (parts.a.fixed?.keep && parts.b.fixed?.keep) bump(t, "keptPairs");
+      if (read == null) fail(t, c.name, c.tree, `${split.id}: not drawn`);
+      else if (Math.abs(read.a.need! - parts.a.need!) > TOL || Math.abs(read.b.need! - parts.b.need!) > TOL)
+        fail(t, c.name, c.tree, `${split.id}: needs ${read.a.need}/${read.b.need}, oracle ${parts.a.need}/${parts.b.need}`);
+    }
+    // (b)
+    for (const read of atNeed.splits.values()) {
+      if (short.has(read.node.id)) {
+        bump(t, "shortPinnedSkipped");
+        continue;
+      }
+      const extent = extentOf(read.node, read.rect);
+      if (extent < along(read.node, c.config).need - TOL || read.step === "squeezed" || read.step === "no-room")
+        fail(t, c.name, c.tree, `${read.node.id}: ${read.step} at the tree's need (${extent})`);
+    }
+    // (c)
+    for (const [d, need] of [["width", W], ["height", H]] as const) {
+      if (need < 1) continue;
+      const under = impl.draw(c.tree, sizeOf(c.config, d === "width" ? [need - 1, H > 0 ? H : 100] : [W > 0 ? W : 100, need - 1]));
+      bump(t, "underJudged");
+      const short = [...under.splits.values()].filter((read) => extentOf(read.node, read.rect) < along(read.node, c.config).need - 1e-9);
+      if (short.length === 0) fail(t, c.name, c.tree, `1 px under the ${d} need, every split fits`);
+      if (short.some((read) => read.step === "squeezed")) bump(t, "underSqueezed");
+    }
+    // (d)
+    judgeSteps(c, atNeed, "at need");
+    for (const wh of sizes) judgeSteps(c, impl.draw(c.tree, sizeOf(c.config, wh)), `${wh[0]}x${wh[1]}`);
   }
   return t;
 }
 
-/** P4: one layout. A repaired tree's ratio in effect is its stored ratio for every split laid out by ratio. */
-function p4OneLayout(repair: Repair, cases: ReadonlyArray<Case>): Tally {
+/**
+ * X: the export is the layout. For every binary split, `decideSplit` at its box, with its gutter, the ratio reader's
+ * reading of its stored ratio and the sides the code exports, equals placement's own layout of the mapped tree
+ * (`layoutSplitTree`): the step, the ratio in effect and both children's rects. The exported sides equal the
+ * oracle's (need, net, fixed length), and so do a split's sides laid out alone. The drawn leaves are placement's.
+ */
+function xExport(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
   const t = tally();
   for (const c of cases) {
-    const out = repair(clone(c.tree), c.size);
-    const geometry = resolveLayoutGeometry(out, { x: 0, y: 0, width: c.size.containerWidthPx, height: c.size.containerHeightPx }, c.size.config);
-    for (const split of binarySplits(out)) {
-      const g = geometry.splits.get(split.id);
-      const pinned = [split.first, split.second].some((child) => child.sizing?.[splitAxisDimension(split.axis)] === "static");
-      if (g == null || pinned) continue;
+    if (quick && t.failed > 0) break;
+    t.judged += 1;
+    const truth = laidWith(c.tree, c.size);
+    const read = impl.draw(c.tree, c.size);
+    for (const [id, rect] of truth.leaves) if (!rectsClose(read.leaves.get(id), rect)) fail(t, c.name, c.tree, `leaf ${id} drawn elsewhere`);
+    for (const [id, want] of truth.splits) {
+      bump(t, "splits");
+      const got = read.splits.get(id);
+      if (got == null) {
+        fail(t, c.name, c.tree, `${id}: no decision`);
+        continue;
+      }
+      const oracle = { a: oracleSide(want.node.first, want.node, c.size.config), b: oracleSide(want.node.second, want.node, c.size.config) };
+      if (!sidesEqual(got.a, oracle.a) || !sidesEqual(got.b, oracle.b)) fail(t, c.name, c.tree, `${id}: sides ${JSON.stringify([got.a, got.b])}, oracle ${JSON.stringify(oracle)}`);
+      const alone = impl.sidesAlone(want.node, c.size.config);
+      if (!sidesEqual(alone.a, oracle.a) || !sidesEqual(alone.b, oracle.b)) fail(t, c.name, c.tree, `${id}: sides alone ${JSON.stringify(alone)}`);
+      if (typeof want.node.ratio !== "number" || !Number.isFinite(want.node.ratio)) bump(t, "oddRatios");
+      if (got.a.fixed?.keep || got.b.fixed?.keep) bump(t, "kept");
+      else if (got.a.fixed != null || got.b.fixed != null) bump(t, "fixed");
+      const gutter = gutterOf(want.node, c.size.config);
+      const d = decideSplit(extentOf(want.node, want.rect), gutter, impl.ratioOf(want.node.ratio), got.a, got.b);
+      if (d.step !== want.step || !(Math.abs(d.ratio - want.ratio) <= 1e-9)) fail(t, c.name, c.tree, `${id}: decided ${d.step} ${d.ratio}, laid out ${want.step} ${want.ratio}`);
+      const [first, second] = childBoxes(want.node, want.rect, d, gutter, PLACEMENT_RULES);
+      const wantFirst = childRect(want.node.first, truth);
+      const wantSecond = childRect(want.node.second, truth);
+      if ((wantFirst != null && !rectsClose(first, wantFirst)) || (wantSecond != null && !rectsClose(second, wantSecond))) fail(t, c.name, c.tree, `${id}: children placed elsewhere`);
+    }
+  }
+  return t;
+}
+
+/** P2: where every split fits, no pane under 1 px and no two overlap (outside master layouts). */
+function p2NoSliverWhereFits(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    if (hasMaster(c.tree) || c.size.containerWidthPx < 1 || c.size.containerHeightPx < 1 || !fitsEverywhere(c.tree, c.size)) continue;
+    t.judged += 1;
+    const out = impl.repair(clone(c.tree), c.size);
+    const rects = [...impl.draw(out, c.size).leaves.values()];
+    if (rects.some((r) => Math.min(r.width, r.height) < 2)) bump(t, "nearOnePx");
+    if (rects.some((r) => r.width < 1 - TOL || r.height < 1 - TOL) || overlapping(rects)) fail(t, c.name, c.tree);
+  }
+  return t;
+}
+
+/** Each pane with, for each axis, the split that measures it along that axis and whether a short pinned split holds it. */
+function panesInContext(tree: TilingLayoutNode, config: TilingLayoutConfig): Array<{ pane: Pane; measuring: Record<TilingDimension, TilingSplitNode | null>; short: Record<TilingDimension, boolean> }> {
+  const out: Array<{ pane: Pane; measuring: Record<TilingDimension, TilingSplitNode | null>; short: Record<TilingDimension, boolean> }> = [];
+  const visit = (node: TilingLayoutNode, measuring: Record<TilingDimension, TilingSplitNode | null>, short: Record<TilingDimension, boolean>, root: boolean): void => {
+    if (node.kind === "split" && node.layoutMode === "master") return;
+    const own = { ...short };
+    if (!root) {
+      for (const d of DIMS) {
+        const pin = isBinary(node) ? pinOf(node, d) : null;
+        if (pin != null && pin < oracleNeed(node, d, measuring[d], config) - TOL) own[d] = true;
+      }
+    }
+    if (node.kind !== "split") {
+      out.push({ pane: node, measuring, short: own });
+      return;
+    }
+    const next = { ...measuring, [dimOf(node.axis)]: node };
+    visit(node.first, next, own, false);
+    visit(node.second, next, own, false);
+  };
+  visit(tree, { width: null, height: null }, { width: false, height: false }, true);
+  return out;
+}
+
+/**
+ * L: floors land. Where the tree's need fits, every drawn pane is at or above its resize floor along every axis a split
+ * runs along, except a pane pinned below its floor (drawn at its pin, a collapsed pane's title bar included), a pane at
+ * a pinned length across, and the panes of a pinned split narrower than its need (outside master layouts).
+ */
+function lFloorsLand(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    if (!fitsAtRoot(c.tree, c.size)) continue;
+    t.judged += 1;
+    const out = impl.repair(clone(c.tree), c.size);
+    const drawn = impl.draw(out, c.size);
+    for (const { pane, measuring, short } of panesInContext(out, c.size.config)) {
+      const shown = shownOf(pane);
+      const rect = shown == null ? undefined : drawn.leaves.get(shown);
+      if (rect == null) continue;
+      for (const d of DIMS) {
+        const split = measuring[d];
+        if (split == null) continue;
+        const floor = resolveAlongAxisFloor(pane, axisOf(d), split.minPaneSizePx, c.size.config).floorPx;
+        const pin = pinOf(pane, d);
+        if (pin != null && pin < floor) {
+          bump(t, "pinnedBelowFloor");
+          continue;
+        }
+        if (short[d]) {
+          bump(t, "insideShortPinned");
+          continue;
+        }
+        bump(t, "panesJudged");
+        const landed = d === "width" ? rect.width : rect.height;
+        if (landed < floor + 0.5) bump(t, "atFloor");
+        if (landed < floor - TOL) fail(t, c.name, c.tree, `${shown} ${d} ${landed} under ${floor}`);
+      }
+    }
+  }
+  return t;
+}
+
+/** Sound: at every size, fitting or not, down to under the gutter: every pane inside the container, none overlap. */
+function soundEverywhere(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    if (hasMaster(c.tree)) continue;
+    for (const tree of [c.tree, impl.repair(clone(c.tree), c.size)]) {
       t.judged += 1;
-      if (Math.abs(g.ratio - split.ratio) > 1e-9) fail(t, c, `${split.id}: ${split.ratio} drawn at ${g.ratio}`);
+      const drawn = impl.draw(tree, c.size);
+      const W = c.size.containerWidthPx;
+      const H = c.size.containerHeightPx;
+      if ([...drawn.splits.values()].some((s) => s.step === "no-room")) bump(t, "noRoom");
+      if (!fitsAtRoot(tree, c.size)) bump(t, "notFitting");
+      const rects = [...drawn.leaves.values()];
+      const outside = rects.some((r) => r.width < 0 || r.height < 0 || r.x < -TOL || r.y < -TOL || r.x + r.width > W + TOL || r.y + r.height > H + TOL);
+      if (outside || overlapping(rects)) fail(t, c.name, tree, outside ? "outside" : "overlap");
     }
   }
   return t;
 }
 
-/** P4b: a split made by a drop has the floors of the layout it stands for (the preview and the commit agree). */
-function p4bDropPreview(floorOf: (options: ReturnType<typeof sizingSplitOptions<number>>, child: Split<number>, axis: "x" | "y", split: Split<number>) => number): Tally {
+/** The pins (of 1 px or more) and collapses of a tree, by tile. */
+function stateByTile(tree: TilingLayoutNode): Map<string, { width: number | null; height: number | null; collapsed: boolean }> {
+  const out = new Map<string, { width: number | null; height: number | null; collapsed: boolean }>();
+  for (const leaf of leaves(tree)) {
+    const w = pinOf(leaf, "width");
+    const h = pinOf(leaf, "height");
+    out.set(leaf.tileId, { width: w != null && w >= 1 ? w : null, height: h != null && h >= 1 ? h : null, collapsed: leaf.collapsed === true });
+  }
+  return out;
+}
+/** Where two trees differ: only in the ratios of the splits listed, or (`structure`) in anything else. */
+function ratioDifferences(a: TilingLayoutNode, b: TilingLayoutNode): { structure: boolean; ids: string[] } {
+  const ids: string[] = [];
+  let structure = false;
+  const visit = (x: TilingLayoutNode, y: TilingLayoutNode): void => {
+    if (x.kind !== "split" || y.kind !== "split") {
+      if (!deepEqual(x, y)) structure = true;
+      return;
+    }
+    const { ratio: rx, first: fx, second: sx, ...restX } = x;
+    const { ratio: ry, first: fy, second: sy, ...restY } = y;
+    if (!deepEqual(restX, restY)) structure = true;
+    if (!Object.is(rx, ry)) ids.push(x.id);
+    visit(fx, fy);
+    visit(sx, sy);
+  };
+  visit(a, b);
+  return { structure, ids };
+}
+
+interface SCase {
+  readonly name: string;
+  readonly tree: TilingLayoutNode;
+  readonly config: TilingLayoutConfig;
+  readonly small: readonly [number, number];
+  /** An edit made between the two sizes (the same edit on the original, for the direct repair). */
+  readonly between?: (tree: TilingLayoutNode) => TilingLayoutNode;
+}
+
+/**
+ * S: no pin or collapse is lost to a size. Repair at a small size, then at the large one: every pin of 1 px or more
+ * and every collapse of the size-free settle is still there, on the same tiles. The result differs from repairing the
+ * original at the large size only in the ratios of splits whose ratio decided them at the small size (the ratio step,
+ * or a squeeze with a divider): the repair stores the ratio in effect there. A split a pin decides keeps its ratio.
+ */
+function sNoStateLostToASize(impl: Impl, cases: ReadonlyArray<SCase>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    const between = c.between ?? ((tree: TilingLayoutNode) => tree);
+    const small = sizeOf(c.config, c.small);
+    const large = sizeOf(c.config, LARGE);
+    const rebuiltAt = (out: TilingLayoutNode): boolean => out.kind === "split" && out.id.startsWith("split-") && !(c.tree.kind === "split" && c.tree.id.startsWith("split-"));
+    // The one exception, judged by the real repair so every stand-in is judged on the same cases: where a pane is
+    // under 1 px at the small size and the default tree has none, the repair still swaps in the default tree. That
+    // rebuild is older than this property; the exception goes when the repair stops rebuilding for geometry alone.
+    if (rebuiltAt(realRepair(clone(c.tree), small))) {
+      bump(t, "skippedRebuiltAtSmall");
+      continue;
+    }
+    t.judged += 1;
+    const reference = stateByTile(between(realRepair(clone(c.tree), sizeOf(c.config, [0, 0]))));
+    const atSmall = impl.repair(clone(c.tree), small);
+    const steps = impl.draw(atSmall, small).splits;
+    if ([...steps.values()].some((s) => s.step === "fixed")) bump(t, "pinDecided");
+    if ([...steps.values()].some((s) => s.step === "squeezed" && !s.divider)) bump(t, "pinSqueezed");
+    if ([...steps.values()].some((s) => s.step === "squeezed" && s.divider)) bump(t, "ratioSqueezed");
+    const twoStep = impl.repair(clone(between(atSmall)), large);
+    const direct = impl.repair(clone(between(c.tree)), large);
+    const got = stateByTile(twoStep);
+    const problems: string[] = [];
+    for (const [tile, want] of reference) {
+      const have = got.get(tile);
+      if (want.width != null || want.height != null) bump(t, "pinsJudged");
+      if (have == null || (want.collapsed && !have.collapsed) || (want.width != null && have.width !== want.width) || (want.height != null && have.height !== want.height)) {
+        problems.push(`${tile}: ${JSON.stringify(want)} became ${JSON.stringify(have)}`);
+      }
+    }
+    const diff = ratioDifferences(twoStep, direct);
+    if (diff.structure) problems.push("the trees differ in more than ratios");
+    for (const id of diff.ids) {
+      bump(t, "ratiosStored");
+      const step = steps.get(id);
+      if (step == null || !(step.step === "ratio" || (step.step === "squeezed" && step.divider))) problems.push(`${id}: ratio changed under the ${step?.step ?? "missing"} step`);
+    }
+    if (problems.length > 0) fail(t, c.name, c.tree, problems.join("; "));
+  }
+  return t;
+}
+
+/**
+ * P4: one layout. A repaired tree is drawn at its stored ratios wherever its ratio decides a split (at a container of
+ * more than 1 px on both axes: under that the repair has no size and leaves ratios alone).
+ */
+function p4OneLayout(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    if (c.size.containerWidthPx <= 1 || c.size.containerHeightPx <= 1) continue;
+    const out = impl.repair(clone(c.tree), c.size);
+    for (const read of impl.draw(out, c.size).splits.values()) {
+      if (!(read.step === "ratio" || (read.step === "squeezed" && read.divider))) continue;
+      t.judged += 1;
+      if (read.step === "squeezed") bump(t, "squeezed");
+      if (!(Math.abs(read.ratio - Number(read.node.ratio)) <= 1e-9)) fail(t, c.name, c.tree, `${read.node.id}: ${String(read.node.ratio)} drawn at ${read.ratio}`);
+    }
+  }
+  return t;
+}
+
+/**
+ * P1: repairing a repaired tree changes nothing. `rebuilds` counts the tile rebuild branches reached (a broken tile,
+ * an expected list, a fallback), and `geometryRebuilds` a rebuild for geometry alone (tiles sound, the result rooted at
+ * the fallback, whose splits are named `fb…`, or the default dwindle's `split-…`).
+ */
+function p1Settles(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    t.judged += 1;
+    const once = impl.repair(clone(c.tree), c.size, c.extra);
+    const twice = impl.repair(clone(once), c.size, c.extra);
+    const tileBroken: boolean = c.extra?.expectedTileIds != null || tileIdsOf(c.tree).some((id, i, all) => id === "" || all.indexOf(id) !== i);
+    if (tileBroken || c.extra != null) bump(t, "rebuilds");
+    if (!tileBroken && once.kind === "split" && (once.id.startsWith("fb") || once.id.startsWith("split-"))) bump(t, "geometryRebuilds");
+    if (!deepEqual(once, twice)) fail(t, c.name, c.tree);
+  }
+  return t;
+}
+
+/**
+ * P3: `requiresRepair` is the repair's own answer (with a size above 1 px on both axes, the check's own domain: under
+ * it the check reads no size), and a repaired tree where every split fits is ok.
+ */
+function p3CheckIsRepair(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    t.judged += 1;
+    const tree = clone(c.tree);
+    const sized = c.size.containerWidthPx > 1 && c.size.containerHeightPx > 1;
+    if (sized && assertLayoutIntegrity(tree, c.size).requiresRepair !== (repairLayout(tree, c.size) !== tree)) fail(t, c.name, c.tree, "requiresRepair");
+    const input = clone(c.tree);
+    const out = impl.repair(input, c.size);
+    if (!hasMaster(c.tree) && fitsEverywhere(c.tree, c.size)) {
+      bump(t, "fitting");
+      if (out.kind === "split" && out.id.startsWith("split-")) bump(t, "fittingRebuilt");
+      if (!assertLayoutIntegrity(out, c.size).ok) fail(t, c.name, c.tree, "not ok after repair");
+    }
+    if (out !== input && deepEqual(out, input)) fail(t, c.name, c.tree, "deep-equal but not the same reference");
+  }
+  return t;
+}
+
+/**
+ * A healthy tree, judged by the real layout: tiles sound, nothing for the size-free settle to do, every split fits,
+ * every split its ratio decides is drawn at its stored ratio, and every other ratio is a number in 0..1.
+ */
+function healthy(tree: TilingLayoutNode, size: Size): boolean {
+  const ids = tileIdsOf(tree);
+  if (ids.some((id, i) => id === "" || ids.indexOf(id) !== i)) return false;
+  if (realRepair(tree, sizeOf(size.config, [0, 0])) !== tree) return false;
+  if (!fitsEverywhere(tree, size)) return false;
+  const unit = (ratio: unknown): boolean => typeof ratio === "number" && ratio >= 0 && ratio <= 1;
+  const masters = (node: TilingLayoutNode): boolean => node.kind !== "split" || ((node.layoutMode !== "master" || unit(node.ratio)) && masters(node.first) && masters(node.second));
+  if (!masters(tree)) return false;
+  for (const read of realDraw(tree, size).splits.values()) {
+    const byRatio = read.step === "ratio" || (read.step === "squeezed" && read.divider);
+    if (byRatio ? read.ratio !== read.node.ratio : !unit(read.node.ratio)) return false;
+  }
+  return true;
+}
+/** P5: a healthy tree is left as it is, by reference. */
+function p5HealthyUntouched(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    const tree = clone(c.tree);
+    const repaired = realRepair(clone(c.tree), c.size);
+    for (const candidate of [tree, repaired]) {
+      if (!healthy(candidate, c.size)) continue;
+      t.judged += 1;
+      if (candidate === repaired) bump(t, "repairedHealthy");
+      if (impl.repair(candidate, c.size) !== candidate) fail(t, c.name, candidate);
+    }
+  }
+  return t;
+}
+
+/** P7: a tree where every split fits is never replaced by the fallback or the default dwindle. */
+const SENTINEL_ID = "fallback-sentinel";
+function p7NeverRebuilt(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    if (hasMaster(c.tree) || !fitsEverywhere(c.tree, c.size)) continue;
+    t.judged += 1;
+    const sentinel = buildDefaultDwindleLayout(tileIdsOf(c.tree));
+    const fallbackLayout: TilingLayoutNode = sentinel.kind === "split" ? { ...sentinel, id: SENTINEL_ID } : sentinel;
+    const input = clone(c.tree);
+    const out = impl.repair(input, c.size, { fallbackLayout });
+    if (out !== input) bump(t, "changed");
+    if (out.kind === "split" && (out.id === SENTINEL_ID || out.id.startsWith("split-"))) fail(t, c.name, c.tree);
+  }
+  return t;
+}
+
+/**
+ * D1: a split made by a drop is measured as the layout it stands for: the floor callback's answer for each child of
+ * the dropped tree is the child's own floor (a pane's resize floor, at least 1 px, with its net; a split none, net
+ * off), read from the layout node the child stands for, as its parent split measures it.
+ */
+function d1DropFloors(floorOf: (options: SplitOptions<number>, child: Split<number>, axis: "x" | "y", split: Split<number>) => MinLength): Tally {
   const t = tally();
   const r = seeded(41);
   const regions: ReadonlyArray<PaneRegion> = ["left", "right", "top", "bottom"];
   for (let i = 0; i < 200; i += 1) {
     const tree = randomTree(r, tilesOf(3 + Math.floor(r() * 3)), true);
-    const nodes = new Map<Split<number>, TilingLayoutNode>();
     const splitNodes = new Map<string, TilingSplitNode>();
-    const slots: Array<TilingLeafNode | TilingGroupNode> = [];
-    let id = 0;
+    const slots: Pane[] = [];
     const mapped = mapLayoutToSplit<number>(
       tree,
       (slot) => slots.push(slot) - 1,
       (split) => {
-        const splitId = String(id++);
+        const splitId = String(splitNodes.size);
         splitNodes.set(splitId, split);
         return splitId;
       },
-      (m, node) => nodes.set(m, node),
     );
     if (slots.length < 3) continue;
     const dragged = Math.floor(r() * slots.length);
@@ -489,7 +1105,6 @@ function p4bDropPreview(floorOf: (options: ReturnType<typeof sizingSplitOptions<
     const nodeOf = (child: Split<number>): TilingLayoutNode | undefined =>
       "pane" in child ? slots[child.pane] : child.id !== undefined ? splitNodes.get(child.id) : undefined;
     const options = sizingSplitOptions<number>(SITE, nodeOf, (split) => ("pane" in split || split.id === undefined ? undefined : splitNodes.get(split.id)));
-    // The layout the dropped tree stands for, built from placement's tree.
     const toLayout = (s: Split<number>): TilingLayoutNode => {
       if ("pane" in s) return slots[s.pane]!;
       const known = s.id !== undefined ? splitNodes.get(s.id) : undefined;
@@ -497,13 +1112,13 @@ function p4bDropPreview(floorOf: (options: ReturnType<typeof sizingSplitOptions<
     };
     const visit = (s: Split<number>): void => {
       if ("pane" in s) return;
-      const axis = s.axis ?? "x";
       const layout = toLayout(s) as TilingSplitNode;
       for (const [child, childLayout] of [[s.a, layout.first], [s.b, layout.second]] as const) {
         t.judged += 1;
-        if (!("pane" in child) && child.id === undefined) t.fired += 1;
-        const expected = sideFloor(childLayout, layout, SITE).floorPx;
-        if (Math.abs(floorOf(options, child, axis, s) - expected) > 1e-9) fail(t, { name: `drop ${i}`, tree, size: sizeOf(SITE, [1440, 900]) });
+        if (!("pane" in child) && child.id === undefined) bump(t, "dropMadeSplits");
+        const expected: MinLength = isBinary(childLayout) ? { min: 0, net: false } : (({ px, net }) => ({ min: px, net }))(paneFloorOf(childLayout, layout.axis, layout, SITE));
+        const got = floorOf(options, child, s.axis ?? "x", s);
+        if (Math.abs(got.min - expected.min) > 1e-9 || (got.net !== false) !== (expected.net !== false)) fail(t, `drop ${i}`, tree, `${JSON.stringify(got)} for ${JSON.stringify(expected)}`);
       }
       visit(s.a);
       visit(s.b);
@@ -513,197 +1128,23 @@ function p4bDropPreview(floorOf: (options: ReturnType<typeof sizingSplitOptions<
   return t;
 }
 
-/** P5: a healthy tree is untouched, by reference. */
-function healthy(tree: TilingLayoutNode, size: Size): boolean {
-  const chrome = size.config.collapsedExtentPx ?? 40;
-  const ok = (node: TilingLayoutNode): boolean => {
-    if (node.kind === "leaf") {
-      if ([node.sizing?.widthPx, node.sizing?.heightPx].some((px) => px != null && px < 1)) return false;
-      if (node.collapsed === true) {
-        const pin = node.collapsedDimension === "width" ? node.sizing?.widthPx : node.sizing?.heightPx;
-        if (pin !== chrome) return false;
-      }
-      return true;
-    }
-    if (node.kind === "group") return true;
-    if (node.layoutMode === "master") return true;
-    if (node.ratio < 0.05 || node.ratio > 0.95) return false;
-    const d = splitAxisDimension(node.axis);
-    const both = node.first.sizing?.[d] === "static" && node.second.sizing?.[d] === "static";
-    const voidPair = node.first.kind === "leaf" && node.first.collapsed === true && node.second.kind === "leaf" && node.second.collapsed === true;
-    if (both && !voidPair) return false;
-    return ok(node.first) && ok(node.second);
-  };
-  if (!ok(tree)) return false;
-  // Drawn as stored, every pane at its whole floor plus a gutter.
-  const w = size.containerWidthPx;
-  const h = size.containerHeightPx;
-  const rects = laidWithoutFloors(tree, w, h, size.config);
-  const least = landings(tree, size.config);
-  const margin = splitBoundaryGutterPx(size.config.gapPx, size.config.handleSizePx) * 1.5 + 4;
-  for (let i = 0; i < rects.length; i += 1) {
-    const r = rects[i]!;
-    if (r.x < 0 || r.y < 0 || r.x + r.width > w || r.y + r.height > h) return false;
-    if (least[i]!.w > 1 && r.width < least[i]!.w + margin) return false;
-    if (least[i]!.h > 1 && r.height < least[i]!.h + margin) return false;
-  }
-  if (overlaps(rects)) return false;
-  const geometry = resolveLayoutGeometry(tree, { x: 0, y: 0, width: w, height: h }, size.config);
-  for (const split of binarySplits(tree)) {
-    const g = geometry.splits.get(split.id);
-    if (g != null && Math.abs(g.ratio - split.ratio) > 1e-9 && !(split.first.sizing ?? split.second.sizing)) return false;
-  }
-  return true;
-}
-function p5HealthyUntouched(repair: Repair, cases: ReadonlyArray<Case>): Tally {
-  const t = tally();
-  for (const c of cases) {
-    const tree = clone(c.tree);
-    if (!healthy(tree, c.size)) continue;
-    t.judged += 1;
-    if (repair(tree, c.size) !== tree) fail(t, c);
-  }
-  return t;
-}
-
-/** The split whose child is the leaf `leafId`, and that child's sibling, or null. */
-function parentOf(node: TilingLayoutNode, leafId: string): { split: TilingSplitNode; sibling: TilingLayoutNode } | null {
-  if (node.kind !== "split") return null;
-  if (node.first.kind === "leaf" && node.first.id === leafId) return { split: node, sibling: node.second };
-  if (node.second.kind === "leaf" && node.second.id === leafId) return { split: node, sibling: node.first };
-  return parentOf(node.first, leafId) ?? parentOf(node.second, leafId);
-}
-
-/**
- * Why a pin may go, judged from the tree as drawn (the geometry), not from the repair: its sibling spans less than
- * its need along their split (rule 2), panes overlap or leave the container (rule 3), or the sibling is pinned along
- * the split too (the size-free rule for two pinned siblings).
- */
-function pinMayGo(tree: TilingLayoutNode, leaf: TilingLeafNode, size: Size): boolean {
-  const rects = footprints(tree, size);
-  if (overlaps(rects) || rects.some((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.width > size.containerWidthPx + 0.5 || r.y + r.height > size.containerHeightPx + 0.5)) {
-    return true;
-  }
-  const parent = parentOf(tree, leaf.id);
-  if (parent == null || parent.split.layoutMode === "master") return false;
-  const d: TilingDimension = splitAxisDimension(parent.split.axis);
-  if (parent.sibling.sizing?.[d] === "static") return true;
-  const drawn = collectLeafFootprints(tree, 0, 0, size.containerWidthPx, size.containerHeightPx, size.config);
-  const ids = new Set(leaves(parent.sibling).map((l) => l.id));
-  const spans = drawn.filter((f) => ids.has(f.leafId)).map((f) => (d === "width" ? [f.left, f.left + f.width] : [f.top, f.top + f.height]));
-  if (spans.length === 0) return false;
-  const extent = Math.max(...spans.map((s) => s[1]!)) - Math.min(...spans.map((s) => s[0]!));
-  return extent < subtreeNeedPx(parent.sibling, d, parent.split, resizeRules(size.config)) - 1e-6;
-}
-
-/** P6: state that fits survives. No collapse is ever lost; a pin only where, as drawn, it may go (`pinMayGo`). */
-function p6StateSurvives(repair: Repair, cases: ReadonlyArray<Case>): Tally {
-  const t = tally();
-  for (const c of cases) {
-    t.judged += 1;
-    const out = repair(clone(c.tree), c.size);
-    if (collapsedCount(out) < collapsedCount(c.tree)) fail(t, c, "collapse lost");
-    const kept = new Set(leaves(out).filter((l) => staticPinPx(l, "width") != null || staticPinPx(l, "height") != null).map((l) => l.id));
-    for (const leaf of leaves(c.tree)) {
-      const pinned = leaf.collapsed !== true && (staticPinPx(leaf, "width") != null || staticPinPx(leaf, "height") != null);
-      if (!pinned || kept.has(leaf.id) || !leaves(out).some((l) => l.id === leaf.id)) continue;
-      t.fired += 1;
-      if (!pinMayGo(c.tree, leaf, c.size)) fail(t, c, `${leaf.id}: pin lost though, as drawn, nothing asks for it`);
-    }
-  }
-  return t;
-}
-
-/** P7: a tree that fits is never replaced by the fallback or the default dwindle. */
-const SENTINEL_ID = "fallback-sentinel";
-function p7NeverRebuilt(repair: Repair, cases: ReadonlyArray<Case>): Tally {
-  const t = tally();
-  for (const c of cases) {
-    if (hasMaster(c.tree) || !needFits(realNeed, c.tree, c.size)) continue;
-    t.judged += 1;
-    const tiles = tileIdsOf(c.tree);
-    const sentinel = buildDefaultDwindleLayout(tiles);
-    const fallbackLayout: TilingLayoutNode = sentinel.kind === "split" ? { ...sentinel, id: SENTINEL_ID } : sentinel;
-    const input = clone(c.tree);
-    const out = repair(input, c.size, { fallbackLayout });
-    // The generators never name a split `split-<tile>`, the default dwindle's ids, nor the sentinel's.
-    expect(binarySplits(c.tree).some((s) => s.id === SENTINEL_ID || s.id.startsWith("split-"))).toBe(false);
-    const dwindled = out.kind === "split" && (out.id === SENTINEL_ID || out.id.startsWith("split-"));
-    if (out !== input) t.fired += 1;
-    if (dwindled) fail(t, c);
-  }
-  return t;
-}
-
-/** N1: removing any droppable pin leaves every subtree's need unchanged. */
-function n1NeedIgnoresPins(need: Need, cases: ReadonlyArray<Case>): Tally {
-  const t = tally();
-  for (const c of cases) {
-    for (const leaf of leaves(c.tree)) {
-      if (leaf.collapsed === true || leaf.sizing == null) continue;
-      t.judged += 1;
-      const without = replaceLeaf(c.tree, leaf.id, (l) => {
-        const { sizing: _sizing, ...rest } = l;
-        return rest;
-      });
-      for (const d of ["width", "height"] as const) {
-        if (Math.abs(need(c.tree, d, c.size.config) - need(without, d, c.size.config)) > 1e-9) fail(t, c, `${leaf.id} ${d}`);
-      }
-    }
-  }
-  return t;
-}
-function replaceLeaf(node: TilingLayoutNode, leafId: string, f: (leaf: TilingLeafNode) => TilingLeafNode): TilingLayoutNode {
-  if (node.kind === "leaf") return node.id === leafId ? f(node) : node;
-  if (node.kind === "group") return node;
-  return { ...node, first: replaceLeaf(node.first, leafId, f), second: replaceLeaf(node.second, leafId, f) };
-}
-
-/**
- * N2: the need is sound (where it fits, the witness fits: pin-free trees) and its gap to the witness is bounded:
- * where the witness fits at a size, the need fits at that size plus each split's gutter and 3 px a pane (the clamp's
- * slack and the lift), on each axis.
- */
-function n2NeedAgreesWithWitness(need: Need, cases: ReadonlyArray<Case>): { sound: Tally; bounded: Tally } {
-  const sound = tally();
-  const bounded = tally();
-  for (const c of cases) {
-    const tree = stripPins(c.tree);
-    if (hasMaster(tree)) continue;
-    const witness = witnessFits(tree, c.size);
-    if (needFits(need, tree, c.size)) {
-      sound.judged += 1;
-      if (!witness) fail(sound, c);
-    } else if (witness) {
-      bounded.judged += 1;
-      bounded.fired += 1;
-      const slack = (d: TilingDimension): number =>
-        binarySplits(tree).filter((s) => splitAxisDimension(s.axis) === d).reduce((sum, s) => sum + splitBoundaryGutterPx(s.gapPx ?? c.size.config.gapPx, c.size.config.handleSizePx), 0) +
-        3 * leaves(tree).length;
-      if (need(tree, "width", c.size.config) > c.size.containerWidthPx + slack("width") || need(tree, "height", c.size.config) > c.size.containerHeightPx + slack("height")) {
-        fail(bounded, c);
-      }
-    }
-  }
-  return { sound, bounded };
-}
-
 // ── the stand-ins ─────────────────────────────────────────────────────────────
 
-function withShortfall<T>(change: Partial<{ leastLandedPanePx: number; nestedHalfGutter: boolean }>, run: () => T): T {
-  const target = PLACEMENT_LANDING_SHORTFALL as { leastLandedPanePx: number; nestedHalfGutter: boolean };
-  const saved = { ...target };
-  Object.assign(target, change);
-  try {
-    return run();
-  } finally {
-    Object.assign(target, saved);
-  }
-}
-/** Fresh trees for every call: the geometry memoises per tree and config, not per constant. */
-const freshly = (repair: Repair): Repair => (tree, size, extra) => repair(clone(tree), size, extra);
+/** The real repair, then `f` over each binary split as the real layout decides it at that size. */
+const afterRepair =
+  (f: (tree: TilingLayoutNode, splits: ReadonlyMap<string, SplitRead>, size: Size) => TilingLayoutNode): Repair =>
+  (tree, size, extra) => {
+    const out = repairLayout(tree, { ...size, ...extra });
+    if (size.containerWidthPx <= 1 || size.containerHeightPx <= 1) return out;
+    const next = f(out, realDraw(out, size).splits, size);
+    return deepEqual(next, out) ? out : next;
+  };
+const gutterOfMapped = (split: Split<number>, config: TilingLayoutConfig): number =>
+  ("pane" in split ? 0 : Math.max(0, split.gap ?? config.gapPx)) + Math.max(0, config.handleSizePx);
+const laidDraw = (tweak: Tweak): Draw => (tree, size) => laidWith(tree, size, tweak);
+const unitOf = (ratio: number): number => (Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0.5);
 
-const STAND_INS: Record<string, Repair> = {
+const REPAIR_STAND_INS: Record<string, Repair> = {
   identity: (tree) => tree,
   "always collapse": (tree) => leaves(tree).reduce((acc, leaf) => setLeafCollapsed(acc, leaf.id, true, 40), tree),
   "strip everything": (tree) => {
@@ -712,138 +1153,299 @@ const STAND_INS: Record<string, Repair> = {
     return strip(tree);
   },
   "always the default dwindle": (tree) => buildDefaultDwindleLayout(tileIdsOf(tree)),
-  // The near misses: one rule of the real repair each.
-  "no pin drops": (tree, size, extra) => {
-    // The real repair, then every non-collapsed pin of the input put back: rules 2 and 3 undone.
-    const out = repairLayout(tree, { ...size, ...extra });
-    return leaves(tree).reduce((acc, leaf) => (leaf.collapsed === true || leaf.sizing == null ? acc : replaceLeaf(acc, leaf.id, (l) => ({ ...l, sizing: leaf.sizing }))), out);
-  },
-  "no lift": freshly((tree, size, extra) => withShortfall({ leastLandedPanePx: -1e9 }, () => repairLayout(tree, { ...size, ...extra }))),
-  "no nested half gutter": freshly((tree, size, extra) => withShortfall({ nestedHalfGutter: false }, () => repairLayout(tree, { ...size, ...extra }))),
-  "rule 3 unguarded": (tree, size, extra) => {
-    // The real repair, then every pin across a split larger than that split's box dropped, harmful or not.
-    const out = repairLayout(tree, { ...size, ...extra });
-    const splits = resolveLayoutGeometry(out, { x: 0, y: 0, width: size.containerWidthPx, height: size.containerHeightPx }, size.config).splits;
-    const visit = (node: TilingLayoutNode): TilingLayoutNode => {
-      if (node.kind !== "split" || node.layoutMode === "master") return node;
-      const box = splits.get(node.id)?.rect;
-      const across: TilingDimension = node.axis === "horizontal" ? "height" : "width";
-      const crossPx = box == null ? Infinity : across === "height" ? box.height : box.width;
-      const fit = (child: TilingLayoutNode): TilingLayoutNode => {
+  "repair stores 0.5 where placement squeezes": afterRepair((tree, splits) =>
+    mapSplits(tree, (split) => (splits.get(split.id)?.step === "squeezed" && splits.get(split.id)?.divider ? { ...split, ratio: 0.5 } : split)),
+  ),
+  "repair writes a ratio under a fixed lead": afterRepair((tree, splits) =>
+    mapSplits(tree, (split) => {
+      const read = splits.get(split.id);
+      return read != null && read.step === "squeezed" && !read.divider ? { ...split, ratio: read.ratio } : split;
+    }),
+  ),
+  // The repair's old size-driven rules, put back after the real repair.
+  "keep rule 2": afterRepair((tree, splits, size) =>
+    mapSplits(tree, (split) => {
+      // A pin that gives way (its side lands under it) would starve its sibling at its own length: drop it.
+      const read = splits.get(split.id);
+      if (read == null || read.a.fixed?.keep || read.b.fixed?.keep) return split;
+      const d = decideSplit(extentOf(split, read.rect), gutterOf(split, size.config), storedRatio(split.ratio), read.a, read.b);
+      if (read.a.fixed != null && d.a < read.a.fixed.length - TOL) return { ...split, first: withoutPin(split.first, dimOf(split.axis)) };
+      if (read.a.fixed == null && read.b.fixed != null && d.b < read.b.fixed.length - TOL) return { ...split, second: withoutPin(split.second, dimOf(split.axis)) };
+      return split;
+    }),
+  ),
+  "keep rule 3": afterRepair((tree, splits) =>
+    mapSplits(tree, (split) => {
+      // A pin across its split larger than the split's box: drop it.
+      const read = splits.get(split.id);
+      if (read == null) return split;
+      const across: TilingDimension = split.axis === "horizontal" ? "height" : "width";
+      const cross = across === "height" ? read.rect.height : read.rect.width;
+      const cut = (child: TilingLayoutNode): TilingLayoutNode => {
         if (child.kind !== "leaf" || child.collapsed === true) return child;
-        const pin = staticPinPx(child, across);
-        if (pin == null || pin <= crossPx + 0.5) return child;
-        const { sizing: _sizing, ...rest } = child;
-        return rest;
+        const pin = pinOf(child, across);
+        return pin != null && pin > cross + 0.5 ? withoutPin(child, across) : child;
       };
-      return { ...node, first: visit(fit(node.first)), second: visit(fit(node.second)) };
+      return { ...split, first: cut(split.first), second: cut(split.second) };
+    }),
+  ),
+};
+const DRAW_STAND_INS: Record<string, Draw> = {
+  // The 1 px guard gone: a pane reports its resize floor as it is, 0 under `bare`.
+  "no 1 px guard": laidDraw((base, nodeOf, splitNodeOf, config) => ({
+    ...base,
+    floor: (child, axis, split) => {
+      const own = base.floor!(child, axis, split);
+      const node = nodeOf(child);
+      if (node == null || isBinary(node)) return own;
+      return { ...own, min: resolveAlongAxisFloor(node, axis === "x" ? "horizontal" : "vertical", splitNodeOf(split)?.minPaneSizePx, config).floorPx };
+    },
+  })),
+  // A pane's floor lifted by half its split's gutter and 2 px, as the floor callback once reported it.
+  "floor callback still lifts": laidDraw((base, nodeOf, _splitNodeOf, config) => ({
+    ...base,
+    floor: (child, axis, split) => {
+      const own = base.floor!(child, axis, split);
+      const node = nodeOf(child);
+      return node == null || isBinary(node) ? own : { ...own, min: own.min + gutterOfMapped(split, config) / 2 + 2 };
+    },
+  })),
+  // A nested split reporting its need plus half its parent's gutter, which placement then takes over the sum.
+  "nested half gutter kept": laidDraw((base, _nodeOf, _splitNodeOf, config) => ({
+    ...base,
+    floor: (child, axis, split) => {
+      if ("pane" in child || child.master != null || child.axis !== axis) return base.floor!(child, axis, split);
+      return { min: splitNeed(child, axis, base) + gutterOfMapped(split, config) / 2, net: false };
+    },
+  })),
+  // The ratio clamp before placement: each side's need against the extent less the gutter, 0.5 where both don't fit.
+  "old ratio bound": walkWith({
+    ...PLACEMENT_RULES,
+    decide: (E, g, ratio, a, b) => {
+      const d = decideSplit(E, g, ratio, a, b);
+      if (!d.divider || d.step === "no-room" || !(E - g > 0)) return d;
+      if (d.step === "squeezed") return { ...d, ratio: 0.5, a: Math.max(0, E / 2 - g / 2), b: Math.max(0, E / 2 - g / 2) };
+      const net = a.net !== false && b.net !== false ? Math.max(0, NET_SHARE * E - g / 2) : 0;
+      const lo = Math.max(a.need ?? 0, net) / (E - g);
+      const hi = Math.max(lo, 1 - Math.max(b.need ?? 0, net) / (E - g));
+      const r = Math.min(Math.max(unitOf(ratio), lo), hi);
+      return { ...d, ratio: r, a: Math.max(0, E * r - g / 2), b: Math.max(0, E * (1 - r) - g / 2) };
+    },
+  }),
+  "cross pin uncut": walkWith({ ...PLACEMENT_RULES, across: (pin, cross) => pin ?? cross }),
+  "divider a full gutter under the gutter": walkWith({ ...PLACEMENT_RULES, noRoomStart: (origin, _extent, gutter) => origin + gutter }),
+  // The exported sides with a kept side's net read from its floor, as for any pane.
+  "kept side without net true": (tree, size) => {
+    const drawn = realDraw(tree, size);
+    const fix = (side: SplitSide, child: TilingLayoutNode, split: TilingSplitNode): SplitSide =>
+      side.fixed?.keep ? { ...side, net: paneFloorOf(child, split.axis, split, size.config).net } : side;
+    return { ...drawn, splits: new Map([...drawn.splits].map(([id, s]) => [id, { ...s, a: fix(s.a, s.node.first, s.node), b: fix(s.b, s.node.second, s.node) }])) };
+  },
+  // Each side's need as its own children summed with their gutters, without placement's net.
+  "need from the split's own children summed without placement's net": (tree, size) => {
+    const drawn = realDraw(tree, size);
+    const summed = (node: TilingLayoutNode, d: TilingDimension, measuring: TilingSplitNode | null): number => {
+      if (!isBinary(node)) return measuring == null ? 0 : paneFloorOf(node, axisOf(d), measuring, size.config).px;
+      if (dimOf(node.axis) !== d) return Math.max(summed(node.first, d, measuring), summed(node.second, d, measuring));
+      const side = (child: TilingLayoutNode): number => keptOf(child, node) ?? summed(child, d, node);
+      return side(node.first) + side(node.second) + gutterOf(node, size.config);
     };
-    return visit(out);
+    const need = (child: TilingLayoutNode, split: TilingSplitNode): number => keptOf(child, split) ?? summed(child, dimOf(split.axis), split);
+    return { ...drawn, splits: new Map([...drawn.splits].map(([id, s]) => [id, { ...s, a: { ...s.a, need: need(s.node.first, s.node) }, b: { ...s.b, need: need(s.node.second, s.node) } }])) };
   },
 };
 
-const NEED_STAND_INS: Record<string, Need> = {
-  doubled: (tree, d, config) => 2 * realNeed(tree, d, config),
-  "without gutters": (tree, d, config) =>
-    subtreeNeedPx(tree, d, null, { ...resizeRules({ ...config, gapPx: 0, handleSizePx: 0 }), gutterPx: () => 0 }),
-  "direct children only": (tree, d, config) =>
-    tree.kind === "split" && splitAxisDimension(tree.axis) === d && tree.layoutMode !== "master"
-      ? resolveAlongAxisFloor(tree.first, tree.axis, tree.minPaneSizePx, config).floorPx +
-        splitBoundaryGutterPx(tree.gapPx ?? config.gapPx, config.handleSizePx) +
-        resolveAlongAxisFloor(tree.second, tree.axis, tree.minPaneSizePx, config).floorPx
-      : resolveAlongAxisFloor(tree, d === "width" ? "horizontal" : "vertical", undefined, config).floorPx,
-  "with pins kept": (tree, d, config) =>
-    subtreeNeedPx(tree, d, null, {
-      ...resizeRules(config),
-      paneFloorPx: (pane, dimension, boundary) => staticPinPx(pane, dimension) ?? resizeRules(config).paneFloorPx(pane, dimension, boundary),
-    }),
+const MUTANTS: Record<string, { readonly impl: Impl; readonly owner: string }> = {
+  identity: { impl: { ...REAL, repair: REPAIR_STAND_INS.identity! }, owner: "P4" },
+  "always collapse": { impl: { ...REAL, repair: REPAIR_STAND_INS["always collapse"]! }, owner: "S" },
+  "strip everything": { impl: { ...REAL, repair: REPAIR_STAND_INS["strip everything"]! }, owner: "S" },
+  "always the default dwindle": { impl: { ...REAL, repair: REPAIR_STAND_INS["always the default dwindle"]! }, owner: "P7" },
+  "repair stores 0.5 where placement squeezes": { impl: { ...REAL, repair: REPAIR_STAND_INS["repair stores 0.5 where placement squeezes"]! }, owner: "P4" },
+  "repair writes a ratio under a fixed lead": { impl: { ...REAL, repair: REPAIR_STAND_INS["repair writes a ratio under a fixed lead"]! }, owner: "S" },
+  "keep rule 2": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 2"]! }, owner: "S" },
+  "keep rule 3": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 3"]! }, owner: "S" },
+  "no 1 px guard": { impl: { ...REAL, draw: DRAW_STAND_INS["no 1 px guard"]! }, owner: "P2" },
+  "floor callback still lifts": { impl: { ...REAL, draw: DRAW_STAND_INS["floor callback still lifts"]! }, owner: "F" },
+  "nested half gutter kept": { impl: { ...REAL, draw: DRAW_STAND_INS["nested half gutter kept"]! }, owner: "F" },
+  "old ratio bound": { impl: { ...REAL, draw: DRAW_STAND_INS["old ratio bound"]! }, owner: "L" },
+  "cross pin uncut": { impl: { ...REAL, draw: DRAW_STAND_INS["cross pin uncut"]! }, owner: "Sound" },
+  "divider a full gutter under the gutter": { impl: { ...REAL, draw: DRAW_STAND_INS["divider a full gutter under the gutter"]! }, owner: "Sound" },
+  "kept side without net true": { impl: { ...REAL, draw: DRAW_STAND_INS["kept side without net true"]! }, owner: "X" },
+  "need from the split's own children summed without placement's net": {
+    impl: { ...REAL, draw: DRAW_STAND_INS["need from the split's own children summed without placement's net"]! },
+    owner: "F",
+  },
+  "raw ratio, not storedRatio": { impl: { ...REAL, ratioOf: (raw) => raw as number }, owner: "X" },
 };
 
 // ── the suite ─────────────────────────────────────────────────────────────────
 
-/**
- * P2c's counts on its sample (537 trees judged). `MAIN` is the repair before the split model, for information: run
- * `p2cUndershoot(realRepair, WITNESS_CASES)` with `packages/hypr-tiling/engine` and `react` checked out at 06f72c5
- * (`git checkout 06f72c5 -- packages/hypr-tiling/engine packages/hypr-tiling/react`, then back to the branch head).
- * `BOUND` is the split model's measured count (3 under their landing, 0 at zero area) with a margin of one.
- */
-const P2C = { MAIN: { underLanding: 48, zero: 0 }, BOUND: { underLanding: 4, zero: 0 } } as const;
-const p2cBreaks = (repair: Repair, cases: ReadonlyArray<Case>): number => {
-  const counts = p2cUndershoot(repair, cases);
-  return Math.max(0, counts.underLanding - P2C.BOUND.underLanding) + Math.max(0, counts.zero - P2C.BOUND.zero);
+/** S's inputs: random trees at the small sizes, the starving and cross-pin families, and a pin squeezed then unpinned. */
+function sCases(seed: number, trees: number): SCase[] {
+  const out: SCase[] = [];
+  for (const c of randomCases(seed, trees, 6, false, SMALL, true)) out.push({ name: c.name, tree: c.tree, config: c.size.config, small: [c.size.containerWidthPx, c.size.containerHeightPx] });
+  for (const c of [...starvingFamily(), ...crossPinFamily()]) out.push({ name: c.name, tree: c.tree, config: c.size.config, small: [240, 160] });
+  // A pinned split squeezed at the small size (the pin and its sibling's need don't fit), unpinned later.
+  const body = CONFIGS.body!;
+  for (const [pin, ratio, w] of [[300, 0.3, 150], [260, 0.7, 180], [500, 0.2, 200]] as const) {
+    const tree = S("s0", "horizontal", ratio, L("A", { sizing: widthPin(pin) }), S("s1", "vertical", 0.5, L("B"), L("C")));
+    out.push({ name: `pinned split squeezed ${pin}@${w}, unpinned later`, tree, config: body, small: [w, 400], between: (t) => replaceLeaf(t, "L-A", (leaf) => withoutPin(leaf, "width") as TilingLeafNode) });
+  }
+  return out;
+}
+
+const record = (name: string, t: Tally): Tally => {
+  REPORT[name] = t;
+  return t;
 };
+
+describe("the split model (properties)", () => {
+  it("the oracle is placement's own need of the mapped tree, at the root on both axes", () => {
+    let judged = 0;
+    for (const c of MAIN_TREES) {
+      const { mapped, options } = laidWith(c.tree, sizeOf(c.config, [1000, 1000]));
+      for (const [d, axis] of [["width", "x"], ["height", "y"]] as const) {
+        judged += 1;
+        expect(oracleRoot(c.tree, d, c.config)).toBeCloseTo(splitNeed(mapped, axis, options), 6);
+      }
+    }
+    expect(judged).toBeGreaterThan(400);
+  });
+
+  it("F: fits is an equality: needs equal the oracle; at the need nothing is squeezed, 1 px under something no longer fits", () => {
+    const t = record("F", fFits(REAL, MAIN_TREES, [...SIZES, ...TINY]));
+    expect(t.sample).toBeUndefined();
+    expect(t.judged).toBeGreaterThan(380);
+    expect(counted(t, "netRaised")).toBeGreaterThanOrEqual(15);
+    expect(counted(t, "keptPairs")).toBeGreaterThanOrEqual(10);
+    expect(counted(t, "underSqueezed")).toBeGreaterThan(400);
+    expect(counted(t, "squeezedByRatio")).toBeGreaterThan(1500);
+    expect(counted(t, "fixedSqueezed")).toBeGreaterThan(200);
+    expect(counted(t, "keptSteps")).toBeGreaterThan(300);
+    expect(counted(t, "shortPinnedSkipped")).toBeGreaterThanOrEqual(5);
+  });
+
+  it("X: the export is the layout: decideSplit with the exported sides and storedRatio is placement's layout, split by split", () => {
+    const t = record("X", xExport(REAL, [...MAIN_CASES, ...TINY_CASES]));
+    expect(t.sample).toBeUndefined();
+    expect(counted(t, "splits")).toBeGreaterThan(7000);
+    expect(counted(t, "oddRatios")).toBeGreaterThan(200);
+    expect(counted(t, "kept")).toBeGreaterThan(450);
+    expect(counted(t, "fixed")).toBeGreaterThan(700);
+    // The walk the drawing stand-ins change one rule of draws placement's layout with placement's rules.
+    const walk = walkWith(PLACEMENT_RULES);
+    for (const c of [...MAIN_CASES, ...TINY_CASES].filter((_, i) => i % 3 === 0)) {
+      const truth = realDraw(c.tree, c.size);
+      const walked = walk(c.tree, c.size);
+      for (const [id, rect] of truth.leaves) expect(rectsClose(walked.leaves.get(id), rect)).toBe(true);
+    }
+  });
+
+  it("D1: a split made by a drop is measured as the layout it stands for", () => {
+    const t = record("D1", d1DropFloors((options, child, axis, split) => options.floor!(child, axis, split)));
+    expect(t.sample).toBeUndefined();
+    expect(counted(t, "dropMadeSplits")).toBeGreaterThan(150);
+    // A stub that reads every pane as a default leaf fails.
+    const stub = d1DropFloors(() => ({ min: Math.max(resolveAlongAxisFloor(L("stub"), "horizontal", undefined, SITE).floorPx, 1), net: false }));
+    expect(stub.failed).toBeGreaterThan(0);
+  });
+});
 
 describe("the layout repair (properties)", () => {
   it("P1: repairing a repaired tree changes nothing, rebuild branches included", () => {
-    const t = p1Settles(realRepair);
+    const t = record("P1", p1Settles(REAL, P1_CASES));
     expect(t.sample).toBeUndefined();
-    expect(t.fired).toBeGreaterThan(200);
-    expect(t.geometryRebuilds).toBeGreaterThanOrEqual(geometryRebuildFamily().length);
-    // The family built to un-settle main's repair settles.
-    expect(p1Settles(realRepair, unsettlingFamily()).failed).toBe(0);
+    expect(counted(t, "rebuilds")).toBeGreaterThan(2000);
+    expect(counted(t, "geometryRebuilds")).toBeGreaterThanOrEqual(geometryRebuildFamily().length);
+    expect(p1Settles(REAL, unsettlingFamily()).failed).toBe(0);
   });
 
-  it("P2: where the tree fits, no pane under 1 px and no overlap (outside master layouts)", () => {
-    const t = p2NoZeroWhereFits(realRepair, [...WITNESS_CASES, ...squeezedFamily()]);
+  it("P2: where every split fits, no pane under 1 px and no overlap, a 0 floor beside a long pin included", () => {
+    const t = record("P2", p2NoSliverWhereFits(REAL, [...MAIN_CASES, ...squeezedFamily(), ...barePinFamily()]));
     expect(t.sample).toBeUndefined();
-    expect(t.fired).toBeGreaterThanOrEqual(squeezedFamily().length / 2);
+    expect(t.judged).toBeGreaterThan(1400);
+    expect(counted(t, "nearOnePx")).toBeGreaterThan(60);
   });
 
-  it("P2b: where the tree fits only with its pins dropped, no pane under 1 px", () => {
-    const t = p2bPinsYield(realRepair, starvingFamily());
+  it("L: where the tree fits, every pane lands at or above its floor, with the three stated exceptions", () => {
+    const t = record("L", lFloorsLand(REAL, [...MAIN_CASES, ...squeezedFamily(), ...starvingFamily(), ...crossPinFamily()]));
     expect(t.sample).toBeUndefined();
-    expect(t.judged).toBeGreaterThanOrEqual(5);
+    expect(t.judged).toBeGreaterThan(1500);
+    expect(counted(t, "atFloor")).toBeGreaterThan(1400);
+    expect(counted(t, "pinnedBelowFloor")).toBeGreaterThan(120);
+    expect(counted(t, "insideShortPinned")).toBeGreaterThan(25);
   });
 
-  it("P2c: where the witness fits, panes under their landing stay at the measured count (main: 48), none under 1 px", () => {
-    const counts = p2cUndershoot(realRepair, WITNESS_CASES);
-    expect(counts.judged).toBeGreaterThan(400);
-    expect(counts.underLanding).toBeLessThanOrEqual(P2C.BOUND.underLanding);
-    expect(counts.zero).toBeLessThanOrEqual(P2C.BOUND.zero);
-    expect(P2C.BOUND.underLanding).toBeLessThan(P2C.MAIN.underLanding);
+  it("Sound: at every size, down to under the gutter, every pane is inside the container and none overlap", () => {
+    const t = record("Sound", soundEverywhere(REAL, [...MAIN_CASES, ...TINY_CASES, ...crossPinFamily()]));
+    expect(t.sample).toBeUndefined();
+    expect(counted(t, "noRoom")).toBeGreaterThan(1000);
+    expect(counted(t, "notFitting")).toBeGreaterThan(1800);
   });
 
-  it("P3: requiresRepair is the repair's own answer, and a repaired tree that fits is ok", () => {
-    const t = p3CheckIsRepair(realRepair, [...WITNESS_CASES, ...squeezedFamily()]);
+  it("S: repaired at a small size, then at a large one: no pin or collapse is lost, ratios differ only where a ratio decided", () => {
+    const t = record("S", sNoStateLostToASize(REAL, sCases(35, 80)));
     expect(t.sample).toBeUndefined();
-    expect(t.fired).toBeGreaterThan(300);
+    // The cases the repair still rebuilds for geometry at the small size (see the exception in S): exactly these.
+    expect(counted(t, "skippedRebuiltAtSmall")).toBe(20);
+    expect(counted(t, "pinsJudged")).toBeGreaterThan(650);
+    expect(counted(t, "pinSqueezed")).toBeGreaterThan(60);
+    expect(counted(t, "pinDecided")).toBeGreaterThan(150);
+    expect(counted(t, "ratiosStored")).toBeGreaterThan(750);
   });
 
-  it("P4: one layout: a repaired tree is drawn at its stored ratios; a drop's split is measured by what it holds", () => {
-    const t = p4OneLayout(realRepair, WITNESS_CASES);
+  it("P3: requiresRepair is the repair's own answer, and a repaired tree where every split fits is ok", () => {
+    const t = record("P3", p3CheckIsRepair(REAL, [...MAIN_CASES, ...TINY_CASES, ...squeezedFamily(), ...starvingFamily(), ...crossPinFamily(), ...barePinFamily()]));
     expect(t.sample).toBeUndefined();
-    expect(t.judged).toBeGreaterThan(500);
-    const drop = p4bDropPreview((options, child, axis, split) => options.floor!(child, axis, split).min);
-    expect(drop.sample).toBeUndefined();
-    expect(drop.fired).toBeGreaterThan(50);
+    expect(counted(t, "fitting")).toBeGreaterThan(1400);
+  });
+
+  it("P4: one layout: a repaired tree is drawn at its stored ratios where its ratio decides", () => {
+    const t = record("P4", p4OneLayout(REAL, [...MAIN_CASES, ...TINY_CASES]));
+    expect(t.sample).toBeUndefined();
+    expect(t.judged).toBeGreaterThan(4500);
+    expect(counted(t, "squeezed")).toBeGreaterThan(1100);
   });
 
   it("P5: a healthy tree is left as it is, by reference", () => {
-    const t = p5HealthyUntouched(realRepair, WITNESS_CASES);
+    const t = record("P5", p5HealthyUntouched(REAL, MAIN_CASES));
     expect(t.sample).toBeUndefined();
-    expect(t.judged).toBeGreaterThan(200);
+    expect(t.judged).toBeGreaterThan(2200);
+    expect(counted(t, "repairedHealthy")).toBeGreaterThan(1400);
   });
 
-  it("P6: no collapse is lost; a pin only where, as drawn, it starves its sibling or puts panes out of place", () => {
-    const t = p6StateSurvives(realRepair, [...WITNESS_CASES, ...starvingFamily(), ...harmlessCrossPinFamily()]);
-    // The harmless cross pins are kept, by reference.
-    for (const c of harmlessCrossPinFamily()) {
-      const tree = clone(c.tree);
-      expect(repairLayout(tree, c.size)).toBe(tree);
+  it("P7: a tree where every split fits is never replaced by the fallback or the default", () => {
+    const t = record("P7", p7NeverRebuilt(REAL, [...MAIN_CASES, ...squeezedFamily()]));
+    expect(t.sample).toBeUndefined();
+    expect(counted(t, "changed")).toBeGreaterThanOrEqual(squeezedFamily().length / 2);
+  });
+
+  it("fill slack is placement's: only a split box narrower than its gutter (two kept lengths aside), by that shortfall", () => {
+    const t = tally();
+    for (const c of [...MAIN_CASES, ...TINY_CASES]) {
+      const W = c.size.containerWidthPx;
+      const H = c.size.containerHeightPx;
+      if (W <= 1 || H <= 1) continue;
+      t.judged += 1;
+      let want = 0;
+      for (const read of realDraw(c.tree, c.size).splits.values()) {
+        if (read.a.fixed?.keep && read.b.fixed?.keep) continue;
+        const extent = extentOf(read.node, read.rect);
+        const g = gutterOf(read.node, c.size.config);
+        if (extent < g * (1 - 1e-9)) want = Math.max(want, g - extent);
+      }
+      if (want > 0) bump(t, "underGutter");
+      const got = measureLayoutFillSlackPx(c.tree, c.size);
+      if (Math.abs(got - want) > 1e-9) fail(t, c.name, c.tree, `slack ${got}, boxes under their gutter by ${want}`);
     }
+    record("fill slack", t);
     expect(t.sample).toBeUndefined();
-    expect(t.fired).toBeGreaterThanOrEqual(5);
-  });
-
-  it("P7: a tree that fits is never replaced by the fallback or the default", () => {
-    const t = p7NeverRebuilt(realRepair, [...WITNESS_CASES, ...squeezedFamily()]);
-    expect(t.sample).toBeUndefined();
-    expect(t.fired).toBeGreaterThanOrEqual(squeezedFamily().length / 2);
+    expect(counted(t, "underGutter")).toBeGreaterThan(350);
   });
 
   it("M1: a master split's subtree is left as it is, by reference, at every size", () => {
     let judged = 0;
-    for (const c of WITNESS_CASES) {
+    for (const c of randomCases(32, 24, 4, false)) {
       const tree = clone(c.tree);
       const out = repairLayout(tree, c.size);
       const masters = (node: TilingLayoutNode, path: string[] = []): string[][] =>
@@ -862,29 +1464,11 @@ describe("the layout repair (properties)", () => {
   });
 });
 
-describe("the split model (properties)", () => {
-  it("N1: removing any droppable pin leaves every need unchanged", () => {
-    const t = n1NeedIgnoresPins(realNeed, randomCases(33, 120, 6, false));
-    expect(t.sample).toBeUndefined();
-    expect(t.judged).toBeGreaterThan(200);
-    const zeroFree: Need = (tree, d, config) => subtreeNeedPx(tree, d, null, zeroFreeRules(config));
-    expect(n1NeedIgnoresPins(zeroFree, randomCases(33, 60, 6, false)).failed).toBe(0);
-  });
-
-  it("N2: the need is sound against the witness, and its gap the other way is bounded", () => {
-    const { sound, bounded } = n2NeedAgreesWithWitness(realNeed, [...WITNESS_CASES, ...randomCases(36, 40, 4, false)]);
-    expect(sound.sample).toBeUndefined();
-    expect(bounded.sample).toBeUndefined();
-    expect(sound.judged).toBeGreaterThan(300);
-    expect(bounded.judged).toBeGreaterThan(5);
-  });
-});
-
 describe("edits and loaders land on a settled tree", () => {
-  it("E1: a divider at either end or nudged, a collapse toggle, a grow, a swap, then the repair: ok where the tree fits", () => {
+  it("E1: a divider at either end or nudged, a collapse toggle, a grow, a swap, then the repair: ok where every split fits", () => {
     let judged = 0;
     for (const c of randomCases(34, 40, 4, false)) {
-      if (hasMaster(c.tree) || !needFits(realNeed, c.tree, c.size)) continue;
+      if (hasMaster(c.tree) || !fitsEverywhere(c.tree, c.size)) continue;
       const edits: TilingLayoutNode[] = [];
       for (const split of binarySplits(c.tree)) {
         edits.push(updateSplitRatio(c.tree, split.id, 0), updateSplitRatio(c.tree, split.id, 1));
@@ -897,7 +1481,7 @@ describe("edits and loaders land on a settled tree", () => {
         edits.push(growLeafToward(c.tree, leaf.id, "right", { containerSizePx: c.size.containerWidthPx, gapPx: c.size.config.gapPx, minPaneSizePx: c.size.config.minPaneSizePx }));
       }
       for (const edited of edits) {
-        if (!needFits(realNeed, edited, c.size)) continue;
+        if (!fitsEverywhere(edited, c.size)) continue;
         judged += 1;
         const out = repairLayout(clone(edited), c.size);
         expect(assertLayoutIntegrity(out, c.size).ok).toBe(true);
@@ -909,7 +1493,7 @@ describe("edits and loaders land on a settled tree", () => {
   it("L1: a loader returns the saved tree or an ok tree; loading twice is loading once; one rule for both loaders", () => {
     let replaced = 0;
     let kept = 0;
-    for (const c of WITNESS_CASES) {
+    for (const c of randomCases(32, 24, 4, false)) {
       const saved = clone(c.tree);
       const once = fitSavedLayout(saved, c.size);
       if (once === saved) kept += 1;
@@ -944,99 +1528,66 @@ describe("edits and loaders land on a settled tree", () => {
     expect(kept).toBeGreaterThan(50);
   });
 
-  it("S1: repaired at a small size where it fits, then at a large one: every collapse survives", () => {
-    let judged = 0;
-    let pinsLost = 0;
-    for (const c of randomCases(35, 80, 4, false, [[390, 700]])) {
-      if (!needFits(realNeed, c.tree, c.size)) continue;
-      judged += 1;
-      const small = repairLayout(clone(c.tree), c.size);
-      const large = repairLayout(small, sizeOf(c.size.config, [1440, 900]));
-      expect(collapsedCount(large)).toBe(collapsedCount(c.tree));
-      pinsLost += pinCount(c.tree) - pinCount(large);
-    }
-    expect(judged).toBeGreaterThan(100);
-    // Pins lost to a once-small window, until placement's pin yields in its own layout rule (measured, reported).
-    expect(pinsLost).toBeLessThanOrEqual(12);
+  it("a collapse survives a small window, by S on its own sample", () => {
+    const cases = randomCases(36, 80, 4, false, [[390, 700]], true).filter((c) => collapsedCount(c.tree) > 0);
+    const t = sNoStateLostToASize(REAL, cases.map((c) => ({ name: c.name, tree: c.tree, config: c.size.config, small: [390, 700] as const })));
+    expect(t.sample).toBeUndefined();
+    expect(t.judged).toBeGreaterThan(20);
   });
 });
 
 describe("the mutant arm: every stand-in fails at least one property", () => {
-  const PROPERTY_SAMPLE: Case[] = [
-    ...WITNESS_CASES.filter((_, i) => i % 3 === 0),
+  const ARM_CASES: Case[] = [
+    ...MAIN_CASES.filter((_, i) => i % 4 === 0),
+    ...TINY_CASES.filter((_, i) => i % 4 === 0),
     ...squeezedFamily(),
     ...starvingFamily(),
-    ...harmlessCrossPinFamily(),
+    ...crossPinFamily(),
+    ...barePinFamily(),
   ];
-  const failures = (repair: Repair): Record<string, number> => ({
-    P1: p1Settles(repair, P1_CASES.filter((_, i) => i % 5 === 0)).failed,
-    P2: p2NoZeroWhereFits(repair, PROPERTY_SAMPLE).failed,
-    P2b: p2bPinsYield(repair, starvingFamily()).failed,
-    P3: p3CheckIsRepair(repair, PROPERTY_SAMPLE).failed,
-    P2c: p2cBreaks(repair, WITNESS_CASES),
-    P5: p5HealthyUntouched(repair, PROPERTY_SAMPLE).failed,
-    P6: p6StateSurvives(repair, PROPERTY_SAMPLE).failed,
-    P7: p7NeverRebuilt(repair, PROPERTY_SAMPLE).failed,
-  });
-
-  // Each near miss is caught by the property that owns its rule, not only by P3 (the real repair's fixed point).
-  const OWNED_BY: Record<string, string> = {
-    "no pin drops": "P2b",
-    "no nested half gutter": "P2c",
-    "no lift": "P5",
-    "rule 3 unguarded": "P6",
+  const ARM_TREES: TreeCase[] = [...MAIN_TREES.filter((_, i) => i % 3 === 0), ...netFamily()];
+  const ARM_S: SCase[] = sCases(35, 20);
+  const ARM_P1: Case[] = P1_CASES.filter((_, i) => i % 10 === 0);
+  /**
+   * A property over its arm sample. A stand-in is judged only on the cases the real code passes, so a kill is the
+   * stand-in's own and never a case the real code fails too; "the real code fails none" judges every case.
+   */
+  const armProperty = <C,>(cases: ReadonlyArray<C>, run: (impl: Impl, cases: ReadonlyArray<C>, quick: boolean) => Tally) => {
+    let passing: ReadonlyArray<C> | null = null;
+    return {
+      all: (impl: Impl): number => run(impl, cases, false).failed,
+      onPassing: (impl: Impl): number => {
+        passing ??= cases.filter((c) => run(REAL, [c], false).failed === 0);
+        return run(impl, passing, true).failed;
+      },
+    };
   };
-  for (const [name, repair] of Object.entries(STAND_INS)) {
-    it(`the repair stand-in "${name}" fails${OWNED_BY[name] != null ? ` ${OWNED_BY[name]}` : ""}`, () => {
-      const failed = failures(repair);
-      expect(Object.values(failed).some((n) => n > 0)).toBe(true);
-      const owner = OWNED_BY[name];
-      if (owner != null) expect(failed[owner]).toBeGreaterThan(0);
+  const ARM = {
+    F: armProperty(ARM_TREES, (impl, cs, quick) => fFits(impl, cs, [[320, 240], [30, 20]], quick)),
+    X: armProperty(ARM_CASES, xExport),
+    P1: armProperty(ARM_P1, p1Settles),
+    P2: armProperty(ARM_CASES, p2NoSliverWhereFits),
+    L: armProperty(ARM_CASES, lFloorsLand),
+    Sound: armProperty(ARM_CASES, soundEverywhere),
+    S: armProperty(ARM_S, sNoStateLostToASize),
+    P3: armProperty(ARM_CASES, p3CheckIsRepair),
+    P4: armProperty(ARM_CASES, p4OneLayout),
+    P5: armProperty(ARM_CASES, p5HealthyUntouched),
+    P7: armProperty(ARM_CASES, p7NeverRebuilt),
+  };
+  const KILLS: Record<string, string[]> = {};
+  afterAll(() => console.log(`mutant kills\n${Object.entries(KILLS).map(([name, by]) => `${name}: ${by.join(" ")}`).join("\n")}`));
+
+  for (const [name, { impl, owner }] of Object.entries(MUTANTS)) {
+    it(`the stand-in "${name}" fails ${owner}`, () => {
+      const failed = Object.fromEntries(Object.entries(ARM).map(([property, p]) => [property, p.onPassing(impl)]));
+      KILLS[name] = Object.entries(failed).filter(([, n]) => n > 0).map(([property]) => property);
+      expect(failed[owner]).toBeGreaterThan(0);
     });
   }
 
-  it("the real repair fails none", () => {
-    expect(failures(realRepair)).toEqual({ P1: 0, P2: 0, P2b: 0, P2c: 0, P3: 0, P5: 0, P6: 0, P7: 0 });
-  });
-
-  for (const [name, need] of Object.entries(NEED_STAND_INS)) {
-    it(`the need stand-in "${name}" fails`, () => {
-      const { sound, bounded } = n2NeedAgreesWithWitness(need, WITNESS_CASES.filter((_, i) => i % 2 === 0));
-      const n1 = n1NeedIgnoresPins(need, randomCases(33, 40, 6, false));
-      expect(sound.failed + bounded.failed + n1.failed).toBeGreaterThan(0);
-    });
-  }
-
-  it("the drop preview on the stub fails P4b", () => {
-    const stub = p4bDropPreview((_options, _child, axis, split) =>
-      resolveAlongAxisFloor({ kind: "leaf", id: "", tileId: "" }, axis === "x" ? "horizontal" : "vertical", "pane" in split ? undefined : undefined, SITE).floorPx,
-    );
-    expect(stub.failed).toBeGreaterThan(0);
-  });
-});
-
-describe("canaries: placement behaviours the repair's stand-ins cancel", () => {
-  const area = { x: 0, y: 0, width: 400, height: 300 };
-  const two: Split<string> = { id: "s", a: { pane: "a" }, b: { pane: "b" }, axis: "x", ratio: 0 };
-
-  it("placement lands a side reported at F under F (then PLACEMENT_LANDING_SHORTFALL goes)", () => {
-    const laid = layoutSplitTree(two, area, { gap: 20, handle: 0, floor: () => ({ min: 100, net: false }) });
-    expect(laid.panes.get("a")!.width).toBeLessThan(100);
-  });
-
-  it("placement honours a pin over a starved sibling (then rule 2, yieldStarvingPin, goes)", () => {
-    const laid = layoutSplitTree(two, area, {
-      gap: 20,
-      handle: 0,
-      fixed: (child) => ("pane" in child && child.pane === "a" ? { length: 300 } : undefined),
-      floor: () => ({ min: 150, net: false }),
-    });
-    expect(laid.panes.get("a")!.width).toBe(300);
-    expect(laid.panes.get("b")!.width).toBeLessThan(150);
-  });
-
-  it("placement draws a pin across a split larger than its box (then rule 3, dropHarmfulCrossPins, goes)", () => {
-    const laid = layoutSplitTree(two, area, { gap: 20, handle: 0, fixedAcross: (child) => ("pane" in child && child.pane === "a" ? 500 : undefined) });
-    expect(laid.panes.get("a")!.height).toBeGreaterThan(area.height);
+  it("the real code fails none", () => {
+    const failed = Object.fromEntries(Object.entries(ARM).map(([property, p]) => [property, p.all(REAL)]));
+    expect(failed).toEqual({ F: 0, X: 0, P1: 0, P2: 0, L: 0, Sound: 0, S: 0, P3: 0, P4: 0, P5: 0, P7: 0 });
   });
 });
