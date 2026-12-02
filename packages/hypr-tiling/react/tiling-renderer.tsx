@@ -9501,7 +9501,13 @@ const TilingRendererComponent = React.forwardRef<
       // `display: none`), or a place the frame does not draw (the tree under
       // a maximized pane, a group's inactive tab), also hidden by display.
       hidden: PaneHiddenMode = "shown",
+      // On the way to the maximized pane: the box this node has at rest (it
+      // is drawn over the whole box). What the maximized pane covers keeps
+      // its size at rest. Elsewhere the box it is drawn in.
+      restBox: { readonly width: number; readonly height: number } | null = null,
     ): React.ReactElement => {
+      const restWidthPx: number = restBox?.width ?? containerWidthPx;
+      const restHeightPx: number = restBox?.height ?? containerHeightPx;
       if (node.kind === "leaf") {
         // A place the frame does not draw keeps a pane only in stable mode and
         // only one that is mounted already: a pane never shown is not mounted
@@ -10130,8 +10136,9 @@ const TilingRendererComponent = React.forwardRef<
                         {/* eslint-disable-next-line react-hooks/immutability -- a recursive call, made when the callback runs, after its declaration */}
                         {renderBranch(
                           member,
-                          containerWidthPx,
-                          memberHeightPx,
+                          // A tab the maximized one covers keeps its size at rest.
+                          isActiveMember ? containerWidthPx : restWidthPx,
+                          isActiveMember ? memberHeightPx : Math.max(0, restHeightPx - stripHeightPx),
                           isLiftedPane,
                           lookup,
                           isActiveMember ? hidden : "undrawn",
@@ -10168,8 +10175,10 @@ const TilingRendererComponent = React.forwardRef<
             masterSlots,
             0,
             0,
-            containerWidthPx,
-            containerHeightPx,
+            // At rest (on the way to a maximized pane, what it covers keeps
+            // these sizes; the slot holding it is drawn over the whole box).
+            restWidthPx,
+            restHeightPx,
             config,
             masterParams,
           ),
@@ -10258,6 +10267,7 @@ const TilingRendererComponent = React.forwardRef<
                           false,
                           lookup,
                           isCovered ? "undrawn" : hidden,
+                          holdsMaximized ? { width: slotFootprint.width, height: slotFootprint.height } : null,
                         )}
                   </div>
                 );
@@ -10269,56 +10279,15 @@ const TilingRendererComponent = React.forwardRef<
 
       const resolvedGapPx: number = node.gapPx ?? config.gapPx;
       const isHorizontal: boolean = node.axis === "horizontal";
-      // Holding the maximized pane: the side that holds it takes the whole box
-      // and the other is hidden in its place. The same three child slots as
-      // the split drawn at rest or folded (first, boundary, second), so
-      // nothing under it moves; no pin, fold or divider applies.
-      if (!isLiftedPane && maximizePathIds.has(node.id)) {
-        const maximizedSide: "first" | "second" = maximizePathIds.has(node.first.id) ? "first" : "second";
-        const overflowClass: string = isLeafMotionOverflowWindow
-          ? "overflow-visible"
-          : LEAF_MOTION_OVERFLOW_CLASS;
-        const sideBox = (which: "first" | "second", child: TilingLayoutNode): React.ReactElement => {
-          const holdsMaximized: boolean = which === maximizedSide;
-          return (
-            <div
-              className={cn("flex min-h-0 min-w-0", overflowClass)}
-              style={holdsMaximized ? MAXIMIZE_PATH_FILL_STYLE : { display: "none" }}
-              {...(holdsMaximized ? {} : { [UNDRAWN_PLACE_ATTRIBUTE]: "" })}
-            >
-              {holdsMaximized
-                ? renderBranch(child, containerWidthPx, containerHeightPx, false, lookup, hidden)
-                : paneIdentityMode === "stable"
-                  ? renderBranch(child, containerWidthPx, containerHeightPx, false, lookup, "undrawn")
-                  : // Slot mode keeps nothing hidden: what a maximized pane
-                    // covers is not drawn.
-                    null}
-            </div>
-          );
-        };
-        return (
-          <section
-            ref={(element: HTMLDivElement | null): void =>
-              setSplitContainerRef(node.id, element)
-            }
-            className={cn(
-              "relative flex h-full max-h-full min-h-0 w-full min-w-0",
-              overflowClass,
-              isHorizontal ? "flex-row" : "flex-col",
-            )}
-          >
-            {sideBox("first", node.first)}
-            {null}
-            {sideBox("second", node.second)}
-          </section>
-        );
-      }
+      // Holding the maximized pane (drawn below, once the sides are sized):
+      // the sides are sized at rest, for what the maximized pane covers.
+      const isOnMaximizePath: boolean = !isLiftedPane && maximizePathIds.has(node.id);
       const axisContainerSizePx: number = isHorizontal
-        ? containerWidthPx
-        : containerHeightPx;
+        ? restWidthPx
+        : restHeightPx;
       const crossContainerSizePx: number = isHorizontal
-        ? containerHeightPx
-        : containerWidthPx;
+        ? restHeightPx
+        : restWidthPx;
       // Both-collapsed siblings: both children are LEAVES currently collapsed.
       // Both stay collapsed, each at its title bar, and the room left stays
       // empty (placement's two kept lengths; `normalizeStaticAxisFill`). The
@@ -10349,7 +10318,7 @@ const TilingRendererComponent = React.forwardRef<
       // A resize starts from where the boundary is drawn (the fitted ratio).
       const resizeNode: TilingSplitNode =
         fittedRatio != null ? { ...node, ratio: fittedRatio } : node;
-      if (fold != null) {
+      if (fold != null && !isOnMaximizePath) {
         return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow, lookup, hidden);
       }
 
@@ -10483,6 +10452,60 @@ const TilingRendererComponent = React.forwardRef<
       const firstBranchHeightPx: number = isHorizontal ? firstCrossPx : decision.a;
       const secondBranchWidthPx: number = isHorizontal ? decision.b : secondCrossPx;
       const secondBranchHeightPx: number = isHorizontal ? secondCrossPx : decision.b;
+
+      // Holding the maximized pane: the side that holds it takes the whole box
+      // and the other is hidden in its place, at the size it has at rest. The
+      // same three child slots as the split drawn at rest or folded (first,
+      // boundary, second), so nothing under it moves; no pin, fold or divider
+      // applies.
+      if (isOnMaximizePath) {
+        const maximizedSide: "first" | "second" = maximizePathIds.has(node.first.id) ? "first" : "second";
+        const overflowClass: string = isLeafMotionOverflowWindow
+          ? "overflow-visible"
+          : LEAF_MOTION_OVERFLOW_CLASS;
+        const sideBox = (
+          which: "first" | "second",
+          child: TilingLayoutNode,
+          sideRestWidthPx: number,
+          sideRestHeightPx: number,
+        ): React.ReactElement => {
+          const holdsMaximized: boolean = which === maximizedSide;
+          return (
+            <div
+              className={cn("flex min-h-0 min-w-0", overflowClass)}
+              style={holdsMaximized ? MAXIMIZE_PATH_FILL_STYLE : { display: "none" }}
+              {...(holdsMaximized ? {} : { [UNDRAWN_PLACE_ATTRIBUTE]: "" })}
+            >
+              {holdsMaximized
+                ? renderBranch(child, containerWidthPx, containerHeightPx, false, lookup, hidden, {
+                    width: sideRestWidthPx,
+                    height: sideRestHeightPx,
+                  })
+                : paneIdentityMode === "stable"
+                  ? renderBranch(child, sideRestWidthPx, sideRestHeightPx, false, lookup, "undrawn")
+                  : // Slot mode keeps nothing hidden: what a maximized pane
+                    // covers is not drawn.
+                    null}
+            </div>
+          );
+        };
+        return (
+          <section
+            ref={(element: HTMLDivElement | null): void =>
+              setSplitContainerRef(node.id, element)
+            }
+            className={cn(
+              "relative flex h-full max-h-full min-h-0 w-full min-w-0",
+              overflowClass,
+              isHorizontal ? "flex-row" : "flex-col",
+            )}
+          >
+            {sideBox("first", node.first, firstBranchWidthPx, firstBranchHeightPx)}
+            {null}
+            {sideBox("second", node.second, secondBranchWidthPx, secondBranchHeightPx)}
+          </section>
+        );
+      }
 
       return (
         <section
