@@ -6,8 +6,9 @@
  * - Render reads the record the last commit left and writes a draft of its own, begun again at each render; the
  *   commit (a layout effect) makes the draft the record. After a commit the record holds exactly the places that
  *   commit drew, and a render React throws away leaves nothing behind.
- * - A place with no record starts from the ids themselves as keys, in the order given: a list drawn there before with
- *   its ids as keys (the slot-mode pass, `recordIds`) keeps its elements.
+ * - A place with no record starts from the ids themselves as keys, in the order given. A pass that keys its list by
+ *   the ids (slot mode) records the order it drew with `recordIds`, so the next keyed pass starts from that order: a
+ *   reorder in the same update moves no element.
  * - A fresh key is never a key of the record at that place nor one of the list's ids.
  *
  * Internal: no entry exports this module.
