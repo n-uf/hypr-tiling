@@ -18,7 +18,7 @@
  * hidden in its own. The seeded maximize cases go red on a renderer that draws the maximized pane in a container of
  * its own.
  */
-import { afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, render, type RenderResult } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
@@ -668,9 +668,15 @@ describe("a maximize moves no pane", (): void => {
     expect(probes.get("a")).toEqual({ mounts: 2, unmounts: 1 });
   });
 
-  it("a folded layout: maximize and restore any pane, on the open side or a folded one; the folds come back as they were", (): void => {
+  it("a folded layout: maximize and restore any pane, on the open side or a folded one; the folds come back as they were, and no folded split drawn open for the maximize is reported missing from the plan", (): void => {
     // jsdom lays nothing out: a phone-sized viewport, so the fold plan folds.
     const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];
+    const reportedMissing: string[] = [];
+    const originalError = console.error;
+    const errors = jest.spyOn(console, "error").mockImplementation((...args: unknown[]): void => {
+      if (typeof args[0] === "string" && args[0].includes("drawn without the fold plan's entry")) reportedMissing.push(args[0]);
+      else originalError(...args);
+    });
     for (const [name, value] of [["clientWidth", 390], ["clientHeight", 844]] as const) {
       stubbed.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
       Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: (): number => value });
@@ -679,11 +685,12 @@ describe("a maximize moves no pane", (): void => {
       const folding: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: { width: 220, height: 200 } } };
       const layout: TilingLayoutNode = {
         kind: "split",
-        id: "root",
+        // Split ids of this test's own: the missing-entry report fires once per id.
+        id: "max-root",
         axis: "horizontal",
         ratio: 0.3,
-        first: { kind: "split", id: "left", axis: "vertical", ratio: 0.6, first: group("g", ["a", "b"], "a"), second: leaf("c") },
-        second: { kind: "split", id: "right", axis: "horizontal", ratio: 0.4, first: leaf("d"), second: { kind: "split", id: "far", axis: "horizontal", ratio: 0.5, first: leaf("e"), second: leaf("f") } },
+        first: { kind: "split", id: "max-left", axis: "vertical", ratio: 0.6, first: group("g", ["a", "b"], "a"), second: leaf("c") },
+        second: { kind: "split", id: "max-right", axis: "horizontal", ratio: 0.4, first: leaf("d"), second: { kind: "split", id: "max-far", axis: "horizontal", ratio: 0.5, first: leaf("e"), second: leaf("f") } },
       };
       for (const keepGroupTabStrip of [true, false]) {
         const probes: Map<string, Probe> = probesFor();
@@ -701,10 +708,12 @@ describe("a maximize moves no pane", (): void => {
         cleanup();
       }
     } finally {
+      errors.mockRestore();
       for (const [name, descriptor] of stubbed) {
         if (descriptor == null) Reflect.deleteProperty(HTMLElement.prototype, name);
         else Object.defineProperty(HTMLElement.prototype, name, descriptor);
       }
     }
+    expect(reportedMissing).toEqual([]);
   });
 });
