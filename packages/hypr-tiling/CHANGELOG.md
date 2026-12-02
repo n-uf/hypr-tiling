@@ -103,7 +103,8 @@ away).
   it the whole viewport and hides the rest in place, so it keeps its iframes,
   state, offsets and focus whether or not the browser has `moveBefore`
   (measured in Chromium, with it and with it taken away: two reloads before,
-  none now). It is drawn as before, pinned and content-sized panes too. In
+  none now). It is drawn as before, pinned and content-sized panes too. What
+  it covers keeps the `paneWidthPx` it has at rest, on a folded layout too. In
   slot mode (`paneIdentity: "slot"`) the maximized pane now keeps its instance
   as well.
 - **BREAKING (behaviour): the tree stays shown while a pane is maximized.** The
