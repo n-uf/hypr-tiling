@@ -508,24 +508,24 @@ What a move keeps and what it doesn't (measured in Chromium):
   renderer listens on the document of the window its code runs in.
 - **Iframes: kept where the browser can move a node without removing it**
   (`Element.moveBefore`: Chrome and Edge 133+, Firefox 144+, and their current
-  Android versions). Every move the renderer makes goes
-  through it: a drag's lift, each slot the snap preview settles the pane into
-  and out of, the drop, a swap, a group fold, a master-stack reorder. Where
-  React deletes
-  the element that holds a pane (the held layer at the drop, a slot that goes),
-  the pane is taken out first, so it is never removed. React never moves an
-  element that holds a pane itself: a master-stack slot that changes order gets
-  a new element, and its pane goes there through the same move. In a browser
-  without `moveBefore` (Safari, and every browser on iOS, which are all WebKit;
-  older Android Chrome and WebViews) a moved pane is removed and inserted, and
-  an iframe in it reloads. There, a master-stack edit moves as few panes as
-  keep the reading order: the run of slots still in their old order that holds
-  the most panes stays put, every pane outside it reloads, never more than when
-  React moved the slots. With three slots of one pane each a rotate or a swap of neighbours reloads one pane's iframe, a swap
-  of the first and the last two, an insert or a remove none (measured in
-  Chromium with `moveBefore` taken away, the path those browsers take). This is feature detection,
-  not an option: there is one behaviour, and the browser decides how much a
-  move keeps. Hiding a pane is not a move, and neither is a maximize: the
+  Android versions). Every move the renderer makes goes through it: a drag's
+  lift, each slot the snap preview settles the pane into and out of, the drop,
+  a swap, a group fold, a master-stack reorder. Where React deletes the element
+  that holds a pane (the held layer at the drop, a slot that goes), the pane is
+  taken out first, so it is never removed. React never moves an element that
+  holds a pane itself: a master-stack slot that changes order gets a new
+  element, and its pane goes there through the same move. In a browser without
+  `moveBefore` (Safari, and every browser on iOS, which are all WebKit; older
+  Android Chrome and WebViews) a moved pane is removed and inserted, and an
+  iframe in it reloads. There, a master-stack edit moves as few panes as keep
+  the reading order: the run of slots still in their old order that holds the
+  most panes stays put, every pane outside it reloads, never more than when
+  React moved the slots. With three slots of one pane each, a rotate or a swap
+  of neighbours reloads one pane's iframe, a swap of the first and the last
+  two, an insert or a remove none (measured in Chromium with `moveBefore` taken
+  away, the path those browsers take). This is feature detection, not an
+  option: there is one behaviour, and the browser decides how much a move
+  keeps. Hiding a pane is not a move, and neither is a maximize: the
   maximized pane is drawn from its own place (see Maximize). No DOM operation
   takes the pane, so an iframe in the maximized pane, or in a pane hidden by a
   maximize or a tab switch, keeps its page whether or not the browser has

@@ -410,8 +410,8 @@ async function masterDragCase(browser) {
   if (keeping) {
     check("master snap drag: no pane's iframe reloaded (the keeping move)", Object.values(reloads).every((n) => n === 0), JSON.stringify(reloads));
   } else {
-    // Without the keeping move the panes the drag passes over reload less than when React moved the slots itself
-    // (a 3, b 5 then): the drag's held slot holds no pane, so it is the one that gets a new element (a slot that
+    // Without the keeping move the panes the drag passes over reload no more than when React moved the slots itself
+    // (b fewer; a 3, b 5 then): the drag's held slot holds no pane, so it is the one that gets a new element (a slot that
     // weighed like any other gave b 6).
     const most = { a: 3, b: 4 };
     check(
