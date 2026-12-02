@@ -298,7 +298,7 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     expect(probes.get("c")).toMatchObject({ mounts: 1, unmounts: 0, counter: 3 });
   });
 
-  it("a maximized group keeps its other tabs in their places (the strip kept), not beside the maximized pane", (): void => {
+  it("a maximized group keeps every tab in its place (the strip kept), the maximized one too", (): void => {
     const probes: Map<string, Probe> = createProbes();
     const layout: TilingLayoutNode = baseLayout();
     const result: RenderResult = render(view(layout, null, probes));
@@ -306,12 +306,15 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     result.rerender(view(withActiveMember(layout, "g", "leaf-d"), null, probes));
     result.rerender(view(layout, null, probes));
     const parentD: Node | null = wrapperOf(result.container, "d")?.parentNode ?? null;
+    const parentC: Node | null = wrapperOf(result.container, "c")?.parentNode ?? null;
     const nodeD: HTMLElement | null = article(result.container, "d");
 
     result.rerender(view(layout, "leaf-c", probes));
     expect(article(result.container, "d")).toBe(nodeD);
     expect(wrapperOf(result.container, "d")?.parentNode).toBe(parentD);
-    expect(nodeD?.closest("[data-hpt-maximized]")).toBeNull();
+    expect(wrapperOf(result.container, "c")?.parentNode).toBe(parentC);
+    expect(isDisplayed(article(result.container, "c")!)).toBe(true);
+    expect(isDisplayed(nodeD!)).toBe(false);
     expect(probes.get("d")).toMatchObject({ mounts: 1, unmounts: 0 });
   });
 
@@ -897,20 +900,18 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
         if (maximized != null && !leavesOf(layout).some((l: TilingLeafNode): boolean => l.id === maximized)) {
           maximized = null;
         }
-        const maximizedTileBefore: string | null =
-          [...seen.keys()].find((id: string): boolean => article(result.container, id)?.closest("[data-hpt-maximized]") != null) ?? null;
         const moved: string[] = panesMovedBy(result.container, (): void => {
           result.rerender(view(layout, maximized, probes));
         });
-        const maximizedTile: string | null = leavesOf(layout).find((l) => l.id === maximized)?.tileId ?? null;
         const where = `run ${run} step ${step} (${label})`;
         for (const [tileId, before] of seen) {
           const probe: Probe | undefined = probes.get(tileId);
           expect({ where, tileId, live: (probe?.mounts ?? 0) - (probe?.unmounts ?? 0), token: probe?.token === before.token, counter: probe?.counter })
             .toEqual({ where, tileId, live: 1, token: true, counter: before.counter });
           expect({ where, tileId, same: article(result.container, tileId) === before.node }).toEqual({ where, tileId, same: true });
-          if (hideOnly && tileId !== maximizedTile && tileId !== maximizedTileBefore) {
-            // Hiding, showing or reordering tabs moves no pane: no DOM op took its node, not even back in place.
+          if (hideOnly) {
+            // Hiding, showing, maximizing or reordering tabs moves no pane, the maximized one included: no DOM op
+            // took its node, not even back in place.
             expect({ where, tileId, moved: moved.includes(tileId) }).toEqual({ where, tileId, moved: false });
           }
           // The prop is the fact, in every committed frame.
