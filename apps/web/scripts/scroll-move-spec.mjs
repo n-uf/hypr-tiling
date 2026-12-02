@@ -15,8 +15,9 @@
 // It loads the dev-only scene (scroll-move-spec.html) at 1440 × 900 and checks, in the browser, what jsdom can't:
 // - a drag by real mouse events, read after the lift, while held over the target and after the drop (the pool moves
 //   the node into the lifted layer, React deletes that layer at the drop): body 400, nested 300 down and 200 across;
-// - a master-stack reorder (React moves the keyed slot that holds the pane): offsets kept; the iframe reload there is
-//   reported (React's own move of a keyed sibling, not the renderer's: it reloads in every browser);
+// - master-stack edits (reorder, rotate, swap, insert, remove) and a snap drag across master slots: React moves no
+//   slot that holds a pane, so no iframe reloads where the browser keeps a move, and without it no more than React's
+//   own reorder reloaded before (none on an insert or a removal); offsets and focus kept;
 // - a swap: no iframe reload where the browser keeps a move;
 // - a keep-mounted workspace round trip (the pane is parked in the hidden pool);
 // - a `scroll-behavior: smooth` body is back at its offset in the first frame after the drop (no animation from 0);
@@ -299,42 +300,112 @@ async function smoothCase(browser) {
   await page.close();
 }
 
-async function masterCase(browser) {
-  const page = await freshPage(browser);
-  const master = (order) => ({
-    kind: "split",
-    id: "m",
-    axis: "horizontal",
-    ratio: 0.6,
-    layoutMode: "master",
-    first: { kind: "leaf", id: `L${order[0]}`, tileId: order[0] },
-    second: {
-      kind: "split",
-      id: "stack",
-      axis: "vertical",
-      ratio: 0.5,
-      first: { kind: "leaf", id: `L${order[1]}`, tileId: order[1] },
-      second: { kind: "leaf", id: `L${order[2]}`, tileId: order[2] },
-    },
+// A master-stack layout of the given tiles: the first is the master, the rest stack top to bottom.
+const masterLayout = (order) => {
+  const slot = (id) => ({ kind: "leaf", id: `L${id}`, tileId: id });
+  const stack = (rest, depth) =>
+    rest.length === 1
+      ? slot(rest[0])
+      : { kind: "split", id: `stack-${depth}`, axis: "vertical", ratio: 0.5, first: slot(rest[0]), second: stack(rest.slice(1), depth + 1) };
+  return order.length === 1
+    ? slot(order[0])
+    : { kind: "split", id: "m", axis: "horizontal", ratio: 0.6, layoutMode: "master", first: slot(order[0]), second: stack(order.slice(1), 0) };
+};
+
+const loadsOf = (page, ids) => page.evaluate((list) => Object.fromEntries(list.map((id) => [id, window.__frameLoads?.[id] ?? 0])), ids);
+const focusedInput = (page) =>
+  page.evaluate(() => {
+    const active = document.activeElement;
+    return active?.hasAttribute?.("data-input") ? active.getAttribute("data-input") : active === document.body ? "body" : active?.tagName.toLowerCase();
   });
-  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), master(["a", "b", "c"]));
+
+// Master-stack edits. React never moves a slot that holds a pane: a pane whose slot changes order goes to a new slot
+// element through the renderer's move function, and only the fewest panes do (those outside the longest run still in
+// their old order). So, for the panes that stay in the layout: no iframe reload where the browser keeps a move; without
+// it (Safari), at most as many reloads as React's own reorder caused before (an insert or a removal: none). Offsets
+// and focus in a moved pane's input are judged in both passes.
+async function masterCase(browser) {
+  // [from, to, the most panes that may reload without the keeping move (what React's own reorder moved)]
+  const edits = [
+    [["a", "b", "c"], ["b", "c", "a"], 1, "reorder"],
+    [["a", "b", "c"], ["c", "a", "b"], 1, "rotate"],
+    [["a", "b", "c"], ["b", "a", "c"], 1, "swap master and first in stack"],
+    [["a", "c"], ["a", "b", "c"], 0, "insert into the stack"],
+    [["a", "b", "c"], ["a", "c"], 0, "remove from the stack"],
+    [["b", "c"], ["a", "b", "c"], 0, "insert a new master"],
+  ];
+  for (const [from, to, mostReloads, label] of edits) {
+    const page = await freshPage(browser);
+    const keeping = await page.evaluate(() => typeof Element.prototype.moveBefore === "function");
+    await page.evaluate((layout) => window.__scrollLab.setLayout(layout), masterLayout(from));
+    await page.evaluate(frames, 3);
+    await page.waitForTimeout(400);
+    const stays = to.filter((id) => from.includes(id));
+    // The pane that the edit moves furthest: scrolled, with focus in its input.
+    const watched = stays.find((id) => from.indexOf(id) !== to.indexOf(id)) ?? stays[0];
+    await scrollPane(page, watched);
+    await page.evaluate((id) => document.querySelector(`[data-input="${id}"]`).focus({ preventScroll: true }), watched);
+    const before = await loadsOf(page, stays);
+    await page.evaluate((layout) => window.__scrollLab.setLayout(layout), masterLayout(to));
+    await page.evaluate(frames, 2);
+    const offsets = await readPane(page, watched);
+    const focus = await focusedInput(page);
+    await page.waitForTimeout(400);
+    const after = await loadsOf(page, stays);
+    const reloads = stays.reduce((sum, id) => sum + (after[id] - before[id]), 0);
+    const name = `${pass()}master ${label} (${from.join("")} -> ${to.join("")})`;
+    check(`${name}: offsets kept`, same(offsets), show(offsets));
+    check(`${name}: focus stays in the input of ${watched}`, focus === watched, `${focus}`);
+    if (keeping) {
+      check(`${name}: no iframe reloaded (the keeping move)`, reloads === 0, `${reloads} reloads`);
+    } else {
+      check(`${name}: at most ${mostReloads} iframe reload(s), as React's own reorder before`, reloads <= mostReloads, `${reloads} reloads`);
+    }
+    await page.close();
+  }
+}
+
+// A snap drag across a master-stack: the drawn tree is the layout the release would commit, so the slots reorder at
+// every place the pane settles into. No pane of the layout reloads its iframe where the browser keeps a move, and the
+// dragged pane's input keeps focus from the press to the drop.
+async function masterDragCase(browser) {
+  const page = await freshPage(browser);
+  const keeping = await page.evaluate(() => typeof Element.prototype.moveBefore === "function");
+  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), masterLayout(["a", "b", "c"]));
+  await page.evaluate((p) => window.__scrollLab.setDragPreview(p), "snap");
   await page.evaluate(frames, 3);
-  await scrollPane(page, "a");
-  const loads = () => page.evaluate(() => ["a", "b", "c"].reduce((sum, id) => sum + (window.__frameLoads?.[id] ?? 0), 0));
-  const loadsBefore = await loads();
-  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), master(["b", "c", "a"]));
-  await page.evaluate(frames, 1);
-  const once = await readPane(page, "a");
-  await page.evaluate((layout) => window.__scrollLab.setLayout(layout), master(["c", "a", "b"]));
-  await page.evaluate(frames, 1);
-  const twice = await readPane(page, "a");
-  await page.waitForTimeout(300);
-  const loadsAfter = await loads();
-  check(`${pass()}master-stack reorder: offsets kept`, same(once), show(once));
-  check(`${pass()}master-stack reorder again: offsets kept`, same(twice), show(twice));
-  // React moves the keyed slot that holds a pane itself (an insertBefore of its own); the renderer's keeping move
-  // doesn't reach it, so an iframe there reloads in every browser. Reported, not judged.
-  note(`${pass()}master-stack reorder: ${loadsAfter - loadsBefore} iframe reloads over two reorders (React's own move of keyed slots)`);
+  await page.waitForTimeout(400);
+  const before = await loadsOf(page, ["a", "b", "c"]);
+  const from = await center(page, '[data-handle="c"]');
+  const over = await center(page, '[data-pane="b"]');
+  const to = await center(page, '[data-pane="a"]');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.evaluate(() => document.querySelector('[data-input="c"]').focus({ preventScroll: true }));
+  await page.mouse.move(from.x + 30, from.y + 30, { steps: 3 });
+  await page.evaluate(frames, 2);
+  const seen = [`lift: ${await focusedInput(page)}`];
+  for (const [x, y] of [
+    [over.x, over.y],
+    [to.x, to.y],
+    [over.x, over.y],
+    [to.x, to.y],
+  ]) {
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.evaluate(frames, 2);
+    seen.push(`held: ${await focusedInput(page)}`);
+  }
+  await page.mouse.up();
+  await page.waitForTimeout(900);
+  seen.push(`drop: ${await focusedInput(page)}`);
+  const after = await loadsOf(page, ["a", "b", "c"]);
+  const reloads = Object.fromEntries(["a", "b", "c"].map((id) => [id, after[id] - before[id]]));
+  check(`${pass()}master snap drag: focus in the dragged pane's input throughout`, seen.every((entry) => entry.endsWith(": c")), seen.join("; "));
+  if (keeping) {
+    check("master snap drag: no pane's iframe reloaded (the keeping move)", Object.values(reloads).every((n) => n === 0), JSON.stringify(reloads));
+  } else {
+    note(`${pass()}master snap drag: iframe reloads ${JSON.stringify(reloads)} (no keeping move)`);
+  }
   await page.close();
 }
 
@@ -521,6 +592,7 @@ try {
   await swapCase(browser);
   await smoothCase(browser);
   await masterCase(browser);
+  await masterDragCase(browser);
   await roundTripCase(browser);
   await noMoveCase(browser);
   await maximizeCase(browser);
@@ -533,6 +605,7 @@ try {
   await focusDragCase(browser, "snap");
   await swapCase(browser);
   await masterCase(browser);
+  await masterDragCase(browser);
 } finally {
   await browser.close();
 }
