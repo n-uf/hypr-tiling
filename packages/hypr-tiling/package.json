@@ -69,8 +69,8 @@
     "release:next-version": "node ./scripts/calendar-version-bump.mjs --dry-run"
   },
   "dependencies": {
-    "@n-uf/motion": "26.11.63",
-    "@n-uf/placement": "26.11.63",
+    "@n-uf/motion": "26.12.0",
+    "@n-uf/placement": "26.12.0",
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.6.0"
   },
