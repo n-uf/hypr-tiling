@@ -12,6 +12,11 @@
  * Stand-ins, each run once by hand: key the master slots by `slot.id` again → "no plain move" and "the whole renderer"
  * go red; key them by position → "as few panes as can move" goes red on an insert; first-appearance order → "reading
  * order" goes red.
+ *
+ * A maximize moves no pane at all: the maximized pane is drawn over the whole box from its own place (each split,
+ * master-stack and group on its way gives it the whole box and hides the rest by display), and every other pane stays
+ * hidden in its own. The seeded maximize cases go red on a renderer that draws the maximized pane in a container of
+ * its own.
  */
 import { afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import * as React from "react";
@@ -20,6 +25,7 @@ import { TilingRenderer } from "../react/tiling-renderer";
 import { insertLeafAdjacent, mergeDraggedLeafIntoTarget, removeLeafTile, swapLeafTiles } from "../engine/state";
 import type {
   TilingGroupNode,
+  TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
   TilingMovePlacement,
@@ -128,16 +134,25 @@ function Pane({ args, probes }: { args: TilingRenderTileProps; probes: Map<strin
   );
 }
 
-function view(layout: TilingLayoutNode, maximizedLeafId: string | null, probes: Map<string, Probe>): React.ReactElement {
+const CONFIG: TilingLayoutConfig = { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 };
+
+function view(
+  layout: TilingLayoutNode,
+  maximizedLeafId: string | null,
+  probes: Map<string, Probe>,
+  keepGroupTabStrip: boolean = true,
+  config: TilingLayoutConfig = CONFIG,
+): React.ReactElement {
   return (
     <TilingRenderer
       layout={layout}
       tiles={TILES}
-      config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+      config={config}
       onLayoutChange={(): void => {}}
       paneIdentity="stable"
       maximizedLeafId={maximizedLeafId}
       onMaximizedLeafChange={(): void => {}}
+      interaction={{ maximize: { keepGroupTabStrip } }}
       renderTile={(args: TilingRenderTileProps): React.ReactNode => <Pane key={args.tile.id} args={args} probes={probes} />}
     />
   );
@@ -390,6 +405,161 @@ describe("React never moves an element that holds a pane", (): void => {
       }
     } finally {
       recorder.uninstall();
+    }
+  });
+});
+
+/** The layout with group `groupId` showing `memberId`. */
+function showing(layout: TilingLayoutNode, groupId: string, memberId: string): TilingLayoutNode {
+  if (layout.kind === "leaf") return layout;
+  if (layout.kind === "group") return layout.id === groupId ? { ...layout, activeMemberId: memberId } : layout;
+  return { ...layout, first: showing(layout.first, groupId, memberId), second: showing(layout.second, groupId, memberId) };
+}
+
+const groupsOf = (node: TilingLayoutNode): TilingGroupNode[] =>
+  node.kind === "leaf" ? [] : node.kind === "group" ? [node] : [...groupsOf(node.first), ...groupsOf(node.second)];
+
+const articleOf = (container: HTMLElement, tileId: string): HTMLElement | null =>
+  container.querySelector<HTMLElement>(`[data-hpt-pane="${tileId}"] article[data-tile-id="${tileId}"]`);
+
+/** Renders `layout` and shows every group member once, so every pane is mounted; ends on `layout` as given. */
+function renderAllMounted(
+  layout: TilingLayoutNode,
+  probes: Map<string, Probe>,
+  keepGroupTabStrip: boolean,
+  config: TilingLayoutConfig = CONFIG,
+): RenderResult {
+  const result: RenderResult = render(view(layout, null, probes, keepGroupTabStrip, config));
+  for (const g of groupsOf(layout)) {
+    for (const member of g.members) result.rerender(view(showing(layout, g.id, member.id), null, probes, keepGroupTabStrip, config));
+  }
+  result.rerender(view(layout, null, probes, keepGroupTabStrip, config));
+  return result;
+}
+
+/**
+ * Maximizes and restores `target`: no DOM op carries any pane (not its own node, not an element holding it), every
+ * pane keeps its slot element, the maximized pane alone is shown, and its group (if any) shows it, with the strip
+ * only where the strip is kept.
+ */
+function expectMaximizeMovesNothing(
+  result: RenderResult,
+  layout: TilingLayoutNode,
+  target: TilingLeafNode,
+  probes: Map<string, Probe>,
+  keepGroupTabStrip: boolean,
+  where: string,
+  config: TilingLayoutConfig = CONFIG,
+): void {
+  const restSeats: Map<string, Element | null> = seats(result.container);
+  const shownAtRest: string[] = leavesOf(layout)
+    .map((l: TilingLeafNode): string => l.tileId)
+    .filter((tileId: string): boolean => isDisplayed(articleOf(result.container, tileId) as HTMLElement));
+  const onMaximize = opsOn(result.container, (): void => {
+    result.rerender(view(layout, target.id, probes, keepGroupTabStrip, config));
+  });
+  expect({ where, onMaximize }).toEqual({ where, onMaximize: [] });
+  expect({ where, seats: [...seats(result.container)] }).toEqual({ where, seats: [...restSeats] });
+  const shown: string[] = leavesOf(layout)
+    .map((l: TilingLeafNode): string => l.tileId)
+    .filter((tileId: string): boolean => isDisplayed(articleOf(result.container, tileId) as HTMLElement));
+  expect({ where, shown }).toEqual({ where, shown: [target.tileId] });
+  const ownGroup: TilingGroupNode | undefined = groupsOf(layout).find((g: TilingGroupNode): boolean =>
+    g.members.some((m: TilingLeafNode): boolean => m.id === target.id),
+  );
+  if (ownGroup != null) {
+    const strips: HTMLElement[] = Array.from(
+      result.container.querySelectorAll<HTMLElement>(`[data-group-id="${ownGroup.id}"] [data-hpt-group-tab-placement]`),
+    ).filter(isDisplayed);
+    expect({ where, strip: strips.length }).toEqual({ where, strip: keepGroupTabStrip ? 1 : 0 });
+  }
+  const onRestore = opsOn(result.container, (): void => {
+    result.rerender(view(layout, null, probes, keepGroupTabStrip, config));
+  });
+  expect({ where, onRestore }).toEqual({ where, onRestore: [] });
+  const shownAfter: string[] = leavesOf(layout)
+    .map((l: TilingLeafNode): string => l.tileId)
+    .filter((tileId: string): boolean => isDisplayed(articleOf(result.container, tileId) as HTMLElement));
+  expect({ where, shownAfter }).toEqual({ where, shownAfter: shownAtRest });
+}
+
+describe("a maximize moves no pane", (): void => {
+  const layouts: ReadonlyArray<[string, TilingLayoutNode]> = [
+    [
+      "dwindle with a group",
+      {
+        kind: "split",
+        id: "root",
+        axis: "horizontal",
+        ratio: 0.5,
+        first: { kind: "split", id: "left", axis: "vertical", ratio: 0.5, first: leaf("a"), second: leaf("f") },
+        second: { kind: "split", id: "right", axis: "vertical", ratio: 0.5, first: leaf("b"), second: group("g", ["c", "d", "e"], "c") },
+      },
+    ],
+    ["master-stack with a group", master(["a", "b", group("g", ["c", "d"], "c"), "e"])],
+    [
+      "a master-stack inside a split",
+      { kind: "split", id: "outer", axis: "vertical", ratio: 0.3, first: leaf("f"), second: master(["a", group("g", ["b", "c"], "b"), "d", "e"]) },
+    ],
+  ];
+  for (const [name, layout] of layouts) {
+    for (const keepGroupTabStrip of [true, false]) {
+      it(`${name}, group strip ${keepGroupTabStrip ? "kept" : "not kept"}: maximize and restore any pane, a hidden tab too (seeded)`, (): void => {
+        for (let run = 0; run < 12; run += 1) {
+          const random: () => number = mulberry32(0x3a00 + run);
+          const probes: Map<string, Probe> = probesFor();
+          const result: RenderResult = renderAllMounted(layout, probes, keepGroupTabStrip);
+          const leaves: TilingLeafNode[] = leavesOf(layout);
+          for (let step = 0; step < 6; step += 1) {
+            const target: TilingLeafNode = leaves[Math.floor(random() * leaves.length)];
+            expectMaximizeMovesNothing(result, layout, target, probes, keepGroupTabStrip, `run ${run} step ${step}: maximize ${target.id}`);
+          }
+          for (const [tileId, probe] of probes) {
+            if (probe.mounts > 0) expect({ tileId, ...probe }).toEqual({ tileId, mounts: 1, unmounts: 0 });
+          }
+          cleanup();
+        }
+      });
+    }
+  }
+
+  it("a folded layout: maximize and restore any pane, on the open side or a folded one; the folds come back as they were", (): void => {
+    // jsdom lays nothing out: a phone-sized viewport, so the fold plan folds.
+    const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];
+    for (const [name, value] of [["clientWidth", 390], ["clientHeight", 844]] as const) {
+      stubbed.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: (): number => value });
+    }
+    try {
+      const folding: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: { width: 220, height: 200 } } };
+      const layout: TilingLayoutNode = {
+        kind: "split",
+        id: "root",
+        axis: "horizontal",
+        ratio: 0.3,
+        first: { kind: "split", id: "left", axis: "vertical", ratio: 0.6, first: group("g", ["a", "b"], "a"), second: leaf("c") },
+        second: { kind: "split", id: "right", axis: "horizontal", ratio: 0.4, first: leaf("d"), second: { kind: "split", id: "far", axis: "horizontal", ratio: 0.5, first: leaf("e"), second: leaf("f") } },
+      };
+      for (const keepGroupTabStrip of [true, false]) {
+        const probes: Map<string, Probe> = probesFor();
+        const result: RenderResult = renderAllMounted(layout, probes, keepGroupTabStrip, folding);
+        const foldsAtRest: number = result.container.querySelectorAll("[data-hpt-folded]").length;
+        expect(foldsAtRest).toBeGreaterThan(0);
+        for (const target of leavesOf(layout)) {
+          const where = `strip ${keepGroupTabStrip ? "kept" : "not kept"}: maximize ${target.id}`;
+          expectMaximizeMovesNothing(result, layout, target, probes, keepGroupTabStrip, where, folding);
+          expect({ where, folds: result.container.querySelectorAll("[data-hpt-folded]").length }).toEqual({ where, folds: foldsAtRest });
+        }
+        for (const [tileId, probe] of probes) {
+          expect({ tileId, ...probe }).toEqual({ tileId, mounts: 1, unmounts: 0 });
+        }
+        cleanup();
+      }
+    } finally {
+      for (const [name, descriptor] of stubbed) {
+        if (descriptor == null) Reflect.deleteProperty(HTMLElement.prototype, name);
+        else Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      }
     }
   });
 });
