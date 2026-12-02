@@ -28,9 +28,13 @@
 //   doesn't, the renderer put it back after each move. The dragged pane's iframe is not reloaded where the browser
 //   keeps the move (reported otherwise);
 // - a pane hidden in its place, by a maximize and by a group's tab switch: the same node, its typed text, one mount,
-//   its iframe not reloaded, its offsets kept, focus moved to the pane shown in its place, every rect back on restore.
-// A second pass runs the drag cases with `Element.moveBefore` deleted from the page, as in a browser without it
-// (Safari): the drags must still end right and keep focus; iframe reloads are reported.
+//   its iframe not reloaded, its offsets kept, focus moved to the pane shown in its place, every rect back on restore;
+//   the maximized pane itself is never moved either: the same node, its iframe not reloaded;
+// - the maximized pane over the whole viewport (under its group's strip where the strip is kept), whatever its pins or
+//   content sizing, each box printed as a `look` line to compare two builds.
+// A second pass runs the drag cases and the maximize with `Element.moveBefore` deleted from the page, as in a browser
+// without it (Safari): the drags must still end right and keep focus, iframe reloads are reported; a maximize reloads
+// nothing there either.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -507,32 +511,156 @@ const paneRects = (page) =>
 async function maximizeCase(browser) {
   const page = await freshPage(browser);
   const restBefore = await paneRects(page);
+  await page.evaluate(() => {
+    document.querySelector('[data-pane="a"]').__specMark = "same node";
+  });
+  const maximizedBefore = await readHidden(page, "a");
   await prepareHidden(page, "b");
   const before = await readHidden(page, "b");
   await page.evaluate(() => window.__scrollLab.maximize("leaf-a"));
   await page.evaluate(frames, 3);
   const hidden = await readHidden(page, "b");
+  const maximized = await readHidden(page, "a");
   await page.evaluate(() => window.__scrollLab.maximize(null));
   await page.evaluate(frames, 3);
   const shown = await readHidden(page, "b");
+  const restored = await readHidden(page, "a");
   const offsets = await readPane(page, "b");
   // At rest: the panes shown again settle in (the leaf motion), as on any restore.
   await page.waitForTimeout(1000);
   const restAfter = await paneRects(page);
-  check("maximize: the other pane stays mounted, not displayed", hidden?.mark === "same node" && hidden.displayed === false);
-  check("maximize: focus left the hidden pane for the maximized one", hidden?.focusIn === "a", `in ${hidden?.focusIn}`);
-  check("maximize: its iframe did not reload while hidden", hidden?.loads === before.loads, `${before.loads} -> ${hidden?.loads}`);
+  check(`${pass()}maximize: the other pane stays mounted, not displayed`, hidden?.mark === "same node" && hidden.displayed === false);
+  check(`${pass()}maximize: focus left the hidden pane for the maximized one`, hidden?.focusIn === "a", `in ${hidden?.focusIn}`);
+  check(`${pass()}maximize: its iframe did not reload while hidden`, hidden?.loads === before.loads, `${before.loads} -> ${hidden?.loads}`);
+  // The maximized pane is drawn from its own place: never moved, so its iframe keeps its page with or without the
+  // keeping move.
   check(
-    "restore: the same node, its typed text, one mount, no iframe reload",
+    `${pass()}maximize and restore: the maximized pane is the same node, its iframe not reloaded`,
+    maximized?.mark === "same node" &&
+      maximized.displayed &&
+      restored?.mark === "same node" &&
+      maximized.loads === maximizedBefore.loads &&
+      restored.loads === maximizedBefore.loads,
+    `loads ${maximizedBefore.loads} -> ${maximized?.loads} -> ${restored?.loads}`,
+  );
+  check(
+    `${pass()}restore: the same node, its typed text, one mount, no iframe reload`,
     shown?.mark === "same node" && shown.input === "kept in b" && shown.mounts === 1 && shown.loads === before.loads,
     JSON.stringify(shown),
   );
-  check("restore: offsets kept", same(offsets), show(offsets));
+  check(`${pass()}restore: offsets kept`, same(offsets), show(offsets));
   check(
-    "restore: every pane back at its rect",
+    `${pass()}restore: every pane back at its rect`,
     JSON.stringify(restAfter) === JSON.stringify(restBefore),
     `before ${JSON.stringify(restBefore)}, after ${JSON.stringify(restAfter)}`,
   );
+  await page.close();
+}
+
+// The maximized pane is drawn as before: over the whole viewport (under its group's strip where the strip is kept),
+// whatever its pins or content sizing ("content-sized": static with no pixel size). Every box is printed as a
+// `look` line, so two builds can be compared line by line.
+const lookLeaf = (tileId, sizing) => ({ kind: "leaf", id: `leaf-${tileId}`, tileId, ...(sizing ? { sizing } : {}) });
+const lookSplit = (id, axis, ratio, first, second, extra = {}) => ({ kind: "split", id, axis, ratio, first, second, ...extra });
+const LOOK_LAYOUTS = [
+  [
+    "pinned along",
+    lookSplit(
+      "main-root",
+      "horizontal",
+      0.5,
+      lookLeaf("a", { width: "static", widthPx: 320 }),
+      lookSplit("right", "vertical", 0.5, lookLeaf("b", { height: "static", heightPx: 220 }), lookLeaf("c")),
+    ),
+  ],
+  [
+    "pinned across",
+    lookSplit(
+      "main-root",
+      "vertical",
+      0.6,
+      lookSplit("top", "horizontal", 0.5, lookLeaf("a", { height: "static", heightPx: 240 }), lookLeaf("b")),
+      lookLeaf("c", { width: "static", widthPx: 420 }),
+    ),
+  ],
+  [
+    "pinned both",
+    lookSplit("main-root", "horizontal", 0.4, lookLeaf("a", { width: "static", height: "static", widthPx: 360, heightPx: 300 }), lookSplit("right", "vertical", 0.5, lookLeaf("b"), lookLeaf("c"))),
+  ],
+  [
+    "content-sized",
+    lookSplit(
+      "main-root",
+      "horizontal",
+      0.5,
+      lookLeaf("a", { width: "static" }),
+      lookSplit("right", "vertical", 0.5, lookLeaf("b", { height: "static" }), lookLeaf("c", { width: "static" })),
+    ),
+  ],
+  [
+    "group, strip kept",
+    lookSplit("main-root", "horizontal", 0.5, lookLeaf("a", { width: "static", widthPx: 300 }), {
+      kind: "group",
+      id: "g",
+      members: [lookLeaf("b"), lookLeaf("c")],
+      activeMemberId: "leaf-b",
+      sizing: { width: "static", widthPx: 500 },
+    }),
+  ],
+  [
+    "master-stack",
+    lookSplit("main-root", "horizontal", 0.6, lookLeaf("a", { width: "static", widthPx: 300 }), lookSplit("stack", "vertical", 0.5, lookLeaf("b"), lookLeaf("c")), {
+      layoutMode: "master",
+    }),
+  ],
+];
+
+async function maximizeLookCase(browser) {
+  const page = await freshPage(browser);
+  for (const [name, layout] of LOOK_LAYOUTS) {
+    await page.evaluate((next) => window.__scrollLab.setLayout(next), layout);
+    await page.waitForTimeout(900);
+    for (const tileId of ["a", "b", "c"]) {
+      await page.evaluate((id) => window.__scrollLab.maximize(id), `leaf-${tileId}`);
+      // The glide into the maximized box settles.
+      await page.waitForTimeout(900);
+      const look = await page.evaluate((id) => {
+        const rect = (element) => {
+          const r = element.getBoundingClientRect();
+          return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2);
+        };
+        const pane = document.querySelector(`[data-pane="${id}"]`);
+        const viewport = pane.closest("[data-hpt-viewport]");
+        const strip = [...(pane.closest("[data-group-id]")?.querySelectorAll("[data-hpt-group-tab-placement]") ?? [])].find(
+          (element) => element.getClientRects().length > 0,
+        );
+        return {
+          pane: rect(pane),
+          viewport: rect(viewport),
+          strip: strip == null ? null : rect(strip),
+          shown: [...viewport.querySelectorAll("[data-pane]")]
+            .filter((element) => element.getClientRects().length > 0)
+            .map((element) => element.getAttribute("data-pane")),
+        };
+      }, tileId);
+      note(`look ${name} ${tileId} ${JSON.stringify(look)}`);
+      const [vl, vt, vw, vh] = look.viewport;
+      const [pl, pt, pw, ph] = look.pane;
+      const top = look.strip == null ? vt : look.strip[1] + look.strip[3];
+      check(
+        `maximize ${tileId} (${name}): it alone is shown, over the whole viewport${look.strip == null ? "" : " under its strip"}`,
+        look.shown.length === 1 &&
+          look.shown[0] === tileId &&
+          Math.abs(pl - vl) <= 1 &&
+          Math.abs(pl + pw - (vl + vw)) <= 1 &&
+          Math.abs(pt + ph - (vt + vh)) <= 1 &&
+          Math.abs(pt - top) <= 1,
+        JSON.stringify(look),
+      );
+      await page.evaluate(() => window.__scrollLab.maximize(null));
+      await page.waitForTimeout(900);
+    }
+  }
   await page.close();
 }
 
@@ -606,6 +734,7 @@ try {
   await roundTripCase(browser);
   await noMoveCase(browser);
   await maximizeCase(browser);
+  await maximizeLookCase(browser);
   await tabCase(browser);
   // The fallback: the same drags in a page without the keeping move.
   withoutKeepingMove = true;
@@ -616,6 +745,7 @@ try {
   await swapCase(browser);
   await masterCase(browser);
   await masterDragCase(browser);
+  await maximizeCase(browser);
 } finally {
   await browser.close();
 }
