@@ -60,13 +60,6 @@ A master-stack reorder now keeps a pane's iframes where the browser has
   box can't hold its gutter: the layout itself leaves no other empty room (two
   collapsed siblings leave theirs on purpose and are not counted).
 
-### Folding
-
-- **With folding on, a pin no longer raises a pane's fold floor.** A pin gives
-  way before anything folds; a pin below the fold floor still lowers it, and a
-  collapsed pane's title bar still counts. A pinned group is counted at most
-  at its pin. Fewer panes fold beside pinned ones.
-
 ### API
 
 - **BREAKING (API): `renormalizeFlexibleRatios`, `FlexibleRatioChild`,
