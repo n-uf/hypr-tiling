@@ -505,7 +505,7 @@ What a move keeps and what it doesn't (measured in Chromium):
   when the pane moves. A renderer drawn into another window's document (an
   iframe or a popup, with the code running in the opener) keeps them too,
   except a scroll made before the renderer's first update: until then the
-  renderer listens on its own window's document.
+  renderer listens on the document of the window its code runs in.
 - **Iframes: kept where the browser can move a node without removing it**
   (`Element.moveBefore`: Chrome and Edge 133+, Firefox 144+, and their current
   Android versions). Every move the renderer makes goes

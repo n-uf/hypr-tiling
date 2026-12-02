@@ -342,7 +342,7 @@ describe("a stable pane keeps its scroll offsets through layout edits", (): void
     expectKept(a, "swapped back");
   });
 
-  it("a scroll made before the renderer's first update counts (the listener is there from mount)", (): void => {
+  it("a scroll a pane makes in its own mount layout effect, before the keeper's first update, counts", (): void => {
     restGeometry();
     // The panes first appear in the renderer's first update (its mount commit measures the box). A pane that puts back
     // a saved offset in its own layout effect scrolls in that commit, before the keeper's componentDidUpdate: a
