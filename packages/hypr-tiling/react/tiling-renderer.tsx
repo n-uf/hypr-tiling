@@ -147,7 +147,8 @@ import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
 import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
 import { movePaneNode } from "./move-pane-node";
-import { keepOrderKeys, type KeptOrderKey } from "./keep-order-keys";
+import type { KeptOrderKey } from "./keep-order-keys";
+import { useKeptOrderKeys, type KeptOrderKeys } from "./use-kept-order-keys";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
@@ -1409,6 +1410,28 @@ const UNDRAWN_PLACE_ATTRIBUTE: string = "data-hpt-undrawn";
 const MAXIMIZE_PATH_FILL_STYLE: React.CSSProperties = { flexGrow: 1, flexShrink: 1, flexBasis: 0 };
 
 const EMPTY_IDS: ReadonlySet<string> = new Set<string>();
+
+/**
+ * Each master-stack's place in the tree: its way down from the root, a side
+ * at a time ("r", then ".0" for a first side and ".1" for a second). Every
+ * split arm draws its sides in the same two child positions, so a place is the
+ * element React reuses there, whatever the split's id. A master-stack's slots
+ * are flattened, so nothing below one has a place of its own.
+ */
+function masterPlacesOf(layout: TilingLayoutNode): ReadonlyMap<string, string> {
+  const places: Map<string, string> = new Map<string, string>();
+  const walk = (at: TilingLayoutNode, place: string): void => {
+    if (at.kind !== "split") return;
+    if (at.layoutMode === "master") {
+      places.set(at.id, place);
+      return;
+    }
+    walk(at.first, `${place}.0`);
+    walk(at.second, `${place}.1`);
+  };
+  walk(layout, "r");
+  return places;
+}
 
 /**
  * The ids of the nodes on the way from `node` down to the leaf `leafId`, both
@@ -4220,35 +4243,14 @@ const TilingRendererComponent = React.forwardRef<
     },
     [],
   );
-  // Per master-stack split: its slots' keys in document order. React never
-  // moves an element that holds a pane: a slot whose order changed gets a new
-  // element, and its pane goes there through the one move function.
-  const masterSlotKeysRef = React.useRef<Map<string, ReadonlyArray<KeptOrderKey>>>(
-    new Map<string, ReadonlyArray<KeptOrderKey>>(),
-  );
-  const nextMasterSlotKeyRef = React.useRef<number>(0);
-  // `weightOf` is what a new element for a slot costs (the mounted panes it
-  // holds), so the cheapest slots are the ones that change element.
-  const masterSlotKeys = React.useCallback(
-    (
-      splitId: string,
-      slotIds: ReadonlyArray<string>,
-      weightOf: (slotId: string) => number,
-    ): ReadonlyArray<KeptOrderKey> => {
-      const keys: ReadonlyArray<KeptOrderKey> = keepOrderKeys(
-        masterSlotKeysRef.current.get(splitId) ?? [],
-        slotIds,
-        (): string => {
-          nextMasterSlotKeyRef.current += 1;
-          return `master-slot-${nextMasterSlotKeyRef.current}`;
-        },
-        weightOf,
-      );
-      masterSlotKeysRef.current.set(splitId, keys);
-      return keys;
-    },
-    [],
-  );
+  // Per master-stack, by its place in the tree as drawn (the element React
+  // reuses there): its slots' keys in document order. React never moves an
+  // element that holds a pane: a slot whose order changed gets a new element,
+  // and its pane goes there through the one move function. Slot mode records
+  // its slot ids, so the switch to stable keeps every slot element, and so
+  // does a master split whose id changes. The record holds only what the last
+  // commit drew; a render never changes it.
+  const masterSlotKeys: KeptOrderKeys = useKeptOrderKeys("master-slot-");
   // The tiles the last committed pool held (mounted panes). A place the frame
   // does not draw keeps only these: a pane never shown is not mounted to be
   // hidden. Written after each commit, read by the next render.
@@ -5609,6 +5611,11 @@ const TilingRendererComponent = React.forwardRef<
     (): ReadonlySet<string> =>
       activeMaximizedLeafId == null ? EMPTY_IDS : maximizePathOf(displayLayout, activeMaximizedLeafId),
     [activeMaximizedLeafId, displayLayout],
+  );
+  // Each master-stack's place in the tree as drawn (its slot keys' record).
+  const masterPlaces: ReadonlyMap<string, string> = React.useMemo(
+    (): ReadonlyMap<string, string> => masterPlacesOf(displayLayout),
+    [displayLayout],
   );
   // The folds of the tree as drawn (the live drag's reflowed tree while one
   // runs), by split id.
@@ -10239,21 +10246,31 @@ const TilingRendererComponent = React.forwardRef<
         // Stable mode: keys that never make React move a slot (a slot holds a
         // pane, and React's own move reloads its iframes in every browser).
         // Slot mode keeps the slot ids: its panes render inside the slot, so a
-        // new element would mount them again.
-        const slotKeys: ReadonlyArray<KeptOrderKey> | null =
-          paneIdentityMode === "stable"
-            ? masterSlotKeys(
-                node.id,
-                masterSlots.map((slot: TilingLayoutNode): string => slot.id),
-                weightOfMasterSlot(
-                  masterSlots,
-                  mountedPoolTilesRef.current,
-                  // The held slot of a drag (its pane is drawn elsewhere)
-                  // weighs nothing.
-                  isLiftedPane ? null : heldSlotLeafId,
-                ),
-              )
-            : null;
+        // new element would mount them again. It records them, so the first
+        // stable keys are these. (Every node drawn here is in `displayLayout`,
+        // so the id fallback is never taken. A slot with no footprint is drawn
+        // as nothing yet keeps its key: the elements drawn stay in the
+        // record's order, so React moves none.)
+        const masterPlace: string = masterPlaces.get(node.id) ?? `id:${node.id}`;
+        const masterSlotIds: ReadonlyArray<string> = masterSlots.map(
+          (slot: TilingLayoutNode): string => slot.id,
+        );
+        let slotKeys: ReadonlyArray<KeptOrderKey> | null = null;
+        if (paneIdentityMode === "stable") {
+          slotKeys = masterSlotKeys.keysFor(
+            masterPlace,
+            masterSlotIds,
+            weightOfMasterSlot(
+              masterSlots,
+              mountedPoolTilesRef.current,
+              // The held slot of a drag (its pane is drawn elsewhere)
+              // weighs nothing.
+              isLiftedPane ? null : heldSlotLeafId,
+            ),
+          );
+        } else {
+          masterSlotKeys.recordIds(masterPlace, masterSlotIds);
+        }
         // Holding the maximized pane: its slot takes the whole box, the others
         // are hidden in their places (the same elements, so nothing moves).
         const isOnMaximizePath: boolean = !isLiftedPane && maximizePathIds.has(node.id);
@@ -10811,6 +10828,7 @@ const TilingRendererComponent = React.forwardRef<
       groupContextByActiveLeafId,
       memberPlacesInOrder,
       masterSlotKeys,
+      masterPlaces,
       isMultiSelectGroupingEnabled,
       multiSelectedLeafIds,
       canGroupMultiSelectionNow,
