@@ -510,8 +510,8 @@ What a move keeps and what it doesn't (measured in Chromium):
   (`Element.moveBefore`: Chrome and Edge 133+, Firefox 144+, and their current
   Android versions). Every move the renderer makes goes
   through it: a drag's lift, each slot the snap preview settles the pane into
-  and out of, the drop, a swap, a group fold, a maximize, a master-stack
-  reorder. Where React deletes
+  and out of, the drop, a swap, a group fold, a master-stack reorder. Where
+  React deletes
   the element that holds a pane (the held layer at the drop, a slot that goes),
   the pane is taken out first, so it is never removed. React never moves an
   element that holds a pane itself: a master-stack slot that changes order gets
@@ -525,8 +525,11 @@ What a move keeps and what it doesn't (measured in Chromium):
   of the first and the last two, an insert or a remove none (measured in
   Chromium with `moveBefore` taken away, the path those browsers take). This is feature detection,
   not an option: there is one behaviour, and the browser decides how much a
-  move keeps. Hiding a pane is not a move: an iframe in a pane hidden by a
-  maximize or a tab switch keeps its page in every browser.
+  move keeps. Hiding a pane is not a move, and neither is a maximize: the
+  maximized pane is drawn from its own place (see Maximize). No DOM operation
+  takes the pane, so an iframe in the maximized pane, or in a pane hidden by a
+  maximize or a tab switch, keeps its page whether or not the browser has
+  `moveBefore` (measured in Chromium, with it and with it taken away).
 - **Keyboard focus inside the pane: kept.** Where the browser keeps the move,
   focus never leaves. Where it doesn't, focus falls to the document body and the
   renderer puts it back on the same element after the commit, without
@@ -1440,6 +1443,16 @@ Maximize is a non-destructive render mode: the focused pane fills the tiling
 viewport and siblings are hidden; the layout tree is not rewritten. Restore
 with a second maximize, `Escape`, or the header control.
 
+The maximized pane is drawn from its own place: each split, master-stack and
+group above it gives it the whole box and hides the rest with `display: none`.
+No pane moves on a maximize or a restore, the maximized one included, so its
+state, scroll offsets, focus and iframes are kept whether or not the browser
+has `moveBefore` (measured in Chromium, with it and with it taken away). Its
+pins and content sizing don't apply while it is maximized: it covers the whole
+viewport, as before, and they apply again on restore. In slot mode
+(`paneIdentity: "slot"`) the maximized pane keeps its instance too; the panes
+it covers aren't drawn, and mount again on restore.
+
 **Controlled focus and maximize.** Pass `focusedLeafId` / `maximizedLeafId`
 with their change callbacks to hold them yourself; `null` is a value ("nothing
 focused", "nothing maximized"). When a value can no longer be drawn, because
@@ -1467,9 +1480,9 @@ lasts while the renderer is mounted; to keep it across reloads, store the
 values from the callbacks and `onWorkspaceSwitch` yourself.
 
 `maximize.keepGroupTabStrip` (default `true`) keeps the group's tab strip
-when the maximized leaf is a group member. The renderer paints the GROUP
-node at viewport size and overrides `activeMemberId` to the maximized leaf
-at render time (no `onLayoutChange`). The strip height is subtracted from
+when the maximized leaf is a group member. The group is drawn over the
+viewport, in its own place, showing the maximized leaf: its `activeMemberId`
+is overridden at render time (no `onLayoutChange`). The strip height is subtracted from
 the maximized member. When the pane strip is also shown, that group row is
 the nested tier (see Tab groups). `grouping.showGroupTabStrip: false` still
 hides the strip. Set `keepGroupTabStrip: false` to fill the viewport with
