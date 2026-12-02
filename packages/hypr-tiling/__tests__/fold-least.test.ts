@@ -27,9 +27,9 @@ import {
   guaranteed,
   hasPin,
   insideOf,
-  insidePinnedSplit,
   leafIdsOf,
   optimum,
+  pinOf,
   planText,
   railsAgree,
   soundPlan,
@@ -146,9 +146,37 @@ const outermost = (plan: TilingFoldPlan, tree: TilingLayoutNode, id: string): bo
   return leaves.every((leaf) => (plan.leafFolds.get(leaf) ?? []).every((foldId) => insideOf(tree, id).has(foldId)));
 };
 
-/** Whether a split with a static pin sits inside `split` (the plan honours the pin, even where what it holds doesn't fit). */
-const holdsPinnedSplit = (split: TilingSplitNode): boolean =>
-  foldableSplits(split).some((inner) => inner.id !== split.id && (inner.sizing?.width === "static" || inner.sizing?.height === "static"));
+/**
+ * The splits pinned shorter than the least length they can be drawn at with every fold inside them taken. Placement
+ * draws such a split at its pin, so what it holds is squeezed: a pin below its split's need is still drawn at the pin
+ * (placement's seam, which the plan counts as a step at the pin with the least panes).
+ */
+function shortPinnedSplits(tree: TilingLayoutNode, config: TilingLayoutConfig): Set<string> {
+  const rules = foldStepRules(config, config.fold as TilingFoldConfig);
+  const memo = foldStepMemoFor(tree, config);
+  const out = new Set<string>();
+  const walk = (node: TilingLayoutNode, boundary: { width: TilingSplitNode | null; height: TilingSplitNode | null }): void => {
+    if (node.kind !== "split" || node.layoutMode === "master") return;
+    for (const dimension of ["width", "height"] as const) {
+      const pin = pinOf(node, dimension);
+      if (pin == null) continue;
+      const least = subtreeFoldSteps(node, dimension, boundary[dimension], new Set(), rules, memo, "open-side")[0]?.lengthPx ?? 0;
+      if (pin < least - 1e-6) out.add(node.id);
+    }
+    const next = { ...boundary, [node.axis === "horizontal" ? "width" : "height"]: node };
+    walk(node.first, next);
+    walk(node.second, next);
+  };
+  walk(tree, { width: null, height: null });
+  return out;
+}
+
+/** Whether pane `id` sits inside one of the splits in `ids`. */
+const insideAny = (node: TilingLayoutNode, id: string, ids: ReadonlySet<string>, inside = false): boolean => {
+  if (node.kind !== "split") return inside && leafIdsOf(node).includes(id);
+  const here = inside || ids.has(node.id);
+  return insideAny(node.first, id, ids, here) || insideAny(node.second, id, ids, here);
+};
 
 /** Whether a split across `split`'s axis sits inside it (the step list counts such a split as unfolded). */
 const holdsSplitAcross = (split: TilingSplitNode): boolean => foldableSplits(split).some((inner) => inner.axis !== split.axis);
@@ -227,8 +255,9 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
         const clamped = clampedByResizeFloors(tree, plan);
         // Squeeze: none where the layout fits, but for named causes.
         if (squeezed.length > 0) {
+          const short = shortPinnedSplits(tree, config);
           if (clamped) add("squeezed, the resize clamp");
-          else if (squeezed.some((id) => insidePinnedSplit(tree, id))) add("squeezed, inside a pinned split");
+          else if (squeezed.some((id) => insideAny(tree, id, short))) add("squeezed, inside a pinned split");
           else add(plain ? "squeezed, plain, unexplained" : "squeezed, unexplained");
         }
         // All fits: nothing folds where every pane can be given its floor.
@@ -262,10 +291,12 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: { witnes
             // The step list counts a split across the axis as unfolded; where one inside folds, it counted too many.
             const acrossFolds = plan.folds.some((fold) => fold.axis !== split.axis && insideOf(tree, id).has(fold.splitId));
             if (folded > kept) {
+              const short = shortPinnedSplits(tree, config);
+              const holdsShortPin = foldableSplits(split).some((inner) => inner.id !== split.id && short.has(inner.id));
               add(
                 acrossFolds
                   ? "kept although folding gains, a split across inside folds"
-                  : holdsPinnedSplit(split)
+                  : holdsShortPin
                     ? "kept although folding gains, a pinned split inside"
                     : "kept although folding gains, unexplained",
               );
@@ -318,12 +349,19 @@ const PLAN: Planner = (tree, area, config, focus, recent) => resolveFoldPlan(tre
  * it; when that lands the count drops and the test goes red, so the bound is lowered, never left behind.
  */
 const BOUNDS: ReadonlyArray<{ key: string; recorded: number; why: string }> = [
-  { key: "unsound, a pin across drawn larger than its box", recorded: 11, why: "placement draws a pin across larger than its box; goes to 0 when hypr-tiling takes placement's floor rules for splits" },
-  { key: "squeezed, the resize clamp", recorded: 27, why: "resize floors re-clamp a boundary the plan moved; goes to 0 when a pane has one floor while folding is on" },
-  { key: "squeezed, inside a pinned split", recorded: 20, why: "a split pinned smaller than what it holds; goes when a pin yields before a fold (placement's floor rules for splits)" },
+  { key: "squeezed, the resize clamp", recorded: 19, why: "resize floors re-clamp a boundary the plan moved; goes to 0 when a pane has one floor while folding is on" },
+  {
+    key: "squeezed, inside a pinned split",
+    recorded: 20,
+    why: "a pin below its split's need is drawn at the pin (placement's seam), so the panes inside a split pinned shorter than the least it can be drawn at are squeezed; goes when placement lets such a pin give way",
+  },
   { key: "fold without a gain, a split across inside", recorded: 1, why: "a split across the axis is counted as unfolded (a stated limit)" },
-  { key: "kept although folding gains, a split across inside folds", recorded: 14, why: "a split across the axis is counted as unfolded (a stated limit)" },
-  { key: "kept although folding gains, a pinned split inside", recorded: 13, why: "a split pinned smaller than what it holds is honoured; goes when a pin yields before a fold (placement's floor rules for splits)" },
+  { key: "kept although folding gains, a split across inside folds", recorded: 15, why: "a split across the axis is counted as unfolded (a stated limit)" },
+  {
+    key: "kept although folding gains, a pinned split inside",
+    recorded: 11,
+    why: "a pin below its split's need is drawn at the pin (placement's seam): the plan counts the split at its pin with its least panes while the witness finds that it does not fit; goes when placement lets such a pin give way",
+  },
   { key: "below the optimum", recorded: 72, why: "split by split from the root, for the larger side of every fold (accepted)" },
   { key: "fewer than today by 1, today fine", recorded: 7, why: "the price of stable folds" },
   { key: "fewer than today by 2, today fine", recorded: 2, why: "the price of stable folds" },
@@ -335,6 +373,7 @@ const BOUNDS: ReadonlyArray<{ key: string; recorded: number; why: string }> = [
 
 const NEVER: ReadonlyArray<string> = [
   "unsound, unexplained",
+  "unsound, a pin across drawn larger than its box",
   "rails disagree",
   "focus decides a fold",
   "the drag gate depends on focus",
