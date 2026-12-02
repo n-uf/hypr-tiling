@@ -72,8 +72,11 @@ import {
 } from "../engine/drop-intent-resolver";
 import { createDragIntent, type DragIntent } from "@n-uf/motion/drag";
 import {
+  decideSplit,
   paneRegion,
   type PaneRegionOptions,
+  type SplitDecision,
+  type SplitSide,
   type TilingAfter,
   type TilingBasis,
   type TilingDrag,
@@ -132,6 +135,8 @@ import {
   resolveMasterStackCssFootprints,
   resolveMasterStackFootprints,
   slotRepresentativeLeafId,
+  splitDecisionSides,
+  storedRatio,
   type TilingRect,
 } from "../engine/leaf-geometry";
 import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type TilingFoldPlan, type TilingFoldSide } from "../engine/fold-plan";
@@ -156,21 +161,13 @@ import {
   toggleLeafMultiSelection,
 } from "../engine/multi-selection";
 import {
-  clampByMinSize,
-  isStaticAlongSplitAxis,
-  isStaticInDimension,
-  isStaticOnCrossAxis,
+  crossAxisDimension,
   measuredStaticSizing,
-  resolveBinarySplitDistribution,
-  resolveEffectiveStaticAlong,
-  resolveRatioSafetyBounds,
+  pinPx,
   resolveSizingMode,
   splitBoundaryGutterPx,
   titleBarSizingModeId,
-  type RatioSafetyBounds,
-  type SplitChildMainSizing,
 } from "../engine/pane-sizing";
-import { resolveSplitSideFloors } from "../engine/split-fit";
 import {
   advancePaneSwitcher,
   chordRequiresModifier,
@@ -1282,6 +1279,30 @@ export function resolveSplitDividerRenderMode(
   return input.resizeHandlesVisible
     ? "render-divider-disabled-visible"
     : "render-divider-disabled-hidden";
+}
+
+/**
+ * A divider's candidate ratio as its split takes it: placement's decision with
+ * the two sides' needs and nets only, so a drag or a nudge stops each side at
+ * exactly its need (or the net's 5 %). No fixed length goes in: a fixed or kept
+ * length makes the decision ignore the ratio, and a divider is drawn only where
+ * none decides its split (the void between two collapsed panes un-collapses
+ * them on a press, before this is asked).
+ */
+function dividerRatio(
+  candidate: number,
+  extentPx: number,
+  gutterPx: number,
+  first: SplitSide,
+  second: SplitSide,
+): number {
+  return decideSplit(
+    extentPx,
+    gutterPx,
+    storedRatio(candidate),
+    { need: first.need, net: first.net },
+    { need: second.need, net: second.net },
+  ).ratio;
 }
 
 /**
@@ -4351,6 +4372,10 @@ const TilingRendererComponent = React.forwardRef<
     width: 0,
     height: 0,
   });
+  // Whether the container has a size yet: before it does (server render,
+  // hydration) every split is drawn by its stored ratio alone.
+  const isViewportMeasured: boolean =
+    viewportSize.width > 1 && viewportSize.height > 1;
   // Whether the layout folds at this size (`config.fold`). Which splits fold
   // first doesn't depend on focus, so this asks with none. Drag hit-testing
   // and landing still read the unfolded layout, so a pane drag is off while
@@ -6725,13 +6750,12 @@ const TilingRendererComponent = React.forwardRef<
         resizeState.axis === "horizontal"
           ? event.clientX - resizeState.startPointerPx
           : event.clientY - resizeState.startPointerPx;
-      const nextRatio: number = clampByMinSize(
+      const nextRatio: number = dividerRatio(
         resizeState.startRatio + deltaPx / resizeState.containerSizePx,
         resizeState.containerSizePx,
         resizeState.gapPx,
-        resizeState.firstMinPaneSizePx,
-        resizeState.secondMinPaneSizePx,
-        resizeState.ratioSafetyBounds,
+        resizeState.first,
+        resizeState.second,
       );
       scheduleResizeRatio(nextRatio);
     };
@@ -6827,11 +6851,8 @@ const TilingRendererComponent = React.forwardRef<
     (
       event: React.PointerEvent<HTMLDivElement>,
       node: TilingSplitNode,
-      resolvedGapPx: number,
-      firstMinPaneSizePx: number,
-      secondMinPaneSizePx: number,
-      ratioSafetyBounds: RatioSafetyBounds,
-      handleSizePx: number,
+      gutterPx: number,
+      sides: { a: SplitSide; b: SplitSide },
       bothCollapsedVoidLeafIds: readonly [string, string] | null,
     ): void => {
       if (!isResizeAxisEnabled(interactionCapabilities.resize, node.axis)) {
@@ -6869,31 +6890,17 @@ const TilingRendererComponent = React.forwardRef<
 
       const startPointerPx: number =
         node.axis === "horizontal" ? event.clientX : event.clientY;
-      // Store the full boundary gutter in `gapPx` so live clamp matches the
-      // divider/flexBasis reservation (gapPx + handleSizePx).
-      const boundaryGutterPx: number = splitBoundaryGutterPx(
-        resolvedGapPx,
-        handleSizePx,
-      );
-      const boundedRatio: number = clampByMinSize(
-        node.ratio,
-        containerSizePx,
-        boundaryGutterPx,
-        firstMinPaneSizePx,
-        secondMinPaneSizePx,
-        ratioSafetyBounds,
-      );
-
+      // The drag starts from where the boundary is drawn: the stored ratio as
+      // the split takes it (`gapPx` is the full gutter, gap plus handle).
       setResizeState({
         splitId: node.id,
         axis: node.axis,
         containerSizePx,
         startPointerPx,
-        startRatio: boundedRatio,
-        gapPx: boundaryGutterPx,
-        firstMinPaneSizePx,
-        secondMinPaneSizePx,
-        ratioSafetyBounds,
+        startRatio: dividerRatio(node.ratio, containerSizePx, gutterPx, sides.a, sides.b),
+        gapPx: gutterPx,
+        first: sides.a,
+        second: sides.b,
       });
 
       if (
@@ -6908,8 +6915,9 @@ const TilingRendererComponent = React.forwardRef<
 
   // Keyboard resize on a focused separator — the `layoutmsg splitratio` / `mfact`
   // analog. Arrow keys along the divider's resize axis step the split ratio
-  // through the SAME `updateSplitRatio` reducer + `clampByMinSize` floor the
-  // pointer drag uses; Home/End jump to the min/max, PageUp/PageDown take a
+  // through the SAME `updateSplitRatio` reducer + placement's decision (each
+  // side stops at its need) the pointer drag uses; Home/End jump to the
+  // min/max, PageUp/PageDown take a
   // larger step. A vertical divider (axis `"horizontal"`) responds to
   // Left/Right; a horizontal divider (axis `"vertical"`) to Up/Down. Non-axis
   // keys are left alone (they bubble) so the separator stays keyboard-graceful.
@@ -6918,10 +6926,8 @@ const TilingRendererComponent = React.forwardRef<
       event: React.KeyboardEvent<HTMLDivElement>,
       node: TilingSplitNode,
       containerSizePx: number,
-      resolvedGapPx: number,
-      firstMinPaneSizePx: number,
-      secondMinPaneSizePx: number,
-      ratioSafetyBounds: RatioSafetyBounds,
+      gutterPx: number,
+      sides: { a: SplitSide; b: SplitSide },
       bothCollapsedVoidLeafIds: readonly [string, string] | null,
     ): void => {
       if (!isResizeAxisEnabled(interactionCapabilities.resize, node.axis)) {
@@ -6963,23 +6969,16 @@ const TilingRendererComponent = React.forwardRef<
         );
         return;
       }
-      const boundedSizePx: number = containerSizePx > 1 ? containerSizePx : 1;
-      const boundaryGutterPx: number = splitBoundaryGutterPx(
-        resolvedGapPx,
-        config.handleSizePx,
-      );
-      const clampedRatio: number = clampByMinSize(
+      const clampedRatio: number = dividerRatio(
         nextRatio,
-        boundedSizePx,
-        boundaryGutterPx,
-        firstMinPaneSizePx,
-        secondMinPaneSizePx,
-        ratioSafetyBounds,
+        containerSizePx,
+        gutterPx,
+        sides.a,
+        sides.b,
       );
       commitLayoutChange(updateSplitRatio(layout, node.id, clampedRatio));
     },
     [
-      config.handleSizePx,
       expandBothCollapsedVoidSiblings,
       interactionCapabilities.resize,
       layout,
@@ -9132,21 +9131,6 @@ const TilingRendererComponent = React.forwardRef<
   }, [layout, tiles, dispatchCommand]);
 
   /**
-   * Whether a leaf may apply its stored width/height px pins. Parent splits
-   * suppress the ALONG-axis pin when the child's distribution arm is `fill` or
-   * ratio-after-failed-fit — a pinned leaf inside a growing fill wrapper leaves
-   * a dead-space void (the Round-2 gap, visible as a black hole between panes).
-   */
-  type LeafPinPermission = {
-    allowWidthPin: boolean;
-    allowHeightPin: boolean;
-  };
-  const DEFAULT_LEAF_PIN_PERMISSION: LeafPinPermission = {
-    allowWidthPin: true,
-    allowHeightPin: true,
-  };
-
-  /**
    * A press on a group's tab strip. On a tab: tear that pane off (a one-pane
    * drag held where the group's pane is; its home is the whole group, and a
    * click below the threshold still just switches tabs). On the empty part of
@@ -9257,7 +9241,6 @@ const TilingRendererComponent = React.forwardRef<
         child: TilingLayoutNode,
         widthPx: number,
         heightPx: number,
-        pinPermission: LeafPinPermission | undefined,
         isLiftedPane: boolean,
         lookup: FoldLookup,
         hidden: PaneHiddenMode,
@@ -9272,9 +9255,6 @@ const TilingRendererComponent = React.forwardRef<
       const isHorizontal: boolean = node.axis === "horizontal";
       const gapPx: number = Math.max(0, node.gapPx ?? config.gapPx);
       const spineFirst: boolean = fold.openSide === "second";
-      const fillPin: LeafPinPermission = isHorizontal
-        ? { allowWidthPin: false, allowHeightPin: true }
-        : { allowWidthPin: true, allowHeightPin: false };
       const titlesOf = (member: TilingFold): ReadonlyArray<string> =>
         member.leafIds.map((leafId: string): string => {
           const leaf: TilingLeafNode | null = findLeafById(node, leafId);
@@ -9299,7 +9279,8 @@ const TilingRendererComponent = React.forwardRef<
         child: TilingLayoutNode,
       ): React.ReactElement => {
         const open: boolean = which === fold.openSide;
-        const ownHeight: boolean = isStaticOnCrossAxis(child, node.axis);
+        // The open side fills its box: the fold plan lays it out there afresh,
+        // so a pin across the folded split is not its to keep.
         return (
           <div
             className={cn("flex min-h-0 min-w-0", overflowClass)}
@@ -9313,7 +9294,7 @@ const TilingRendererComponent = React.forwardRef<
                 }
               : {})}
             {...(!open && preview != null
-              ? { [FOLD_INCOMING_ATTRIBUTE]: foldIncomingValue(fold, preview.turned, ownHeight) }
+              ? { [FOLD_INCOMING_ATTRIBUTE]: foldIncomingValue(fold, preview.turned) }
               : {})}
             style={
               open
@@ -9322,7 +9303,6 @@ const TilingRendererComponent = React.forwardRef<
                     flexShrink: 1,
                     flexBasis: 0,
                     order: 1,
-                    ...(ownHeight ? { alignSelf: "flex-start" } : {}),
                     ...(isHorizontal ? { touchAction: "pan-y pinch-zoom" } : {}),
                   }
                 : { display: "none" }
@@ -9333,7 +9313,6 @@ const TilingRendererComponent = React.forwardRef<
                   child,
                   fold.openRect.width,
                   fold.openRect.height,
-                  fillPin,
                   false,
                   lookup,
                   hidden,
@@ -9343,12 +9322,11 @@ const TilingRendererComponent = React.forwardRef<
                     child,
                     preview.turned.openRect.width,
                     preview.turned.openRect.height,
-                    fillPin,
                     false,
                     preview.lookup,
                     foldedHidden,
                   )
-                : renderChild(child, fold.rect.width, fold.rect.height, undefined, false, lookup, foldedHidden)}
+                : renderChild(child, fold.rect.width, fold.rect.height, false, lookup, foldedHidden)}
           </div>
         );
       };
@@ -9489,7 +9467,6 @@ const TilingRendererComponent = React.forwardRef<
       node: TilingLayoutNode,
       containerWidthPx: number,
       containerHeightPx: number,
-      pinPermission: LeafPinPermission = DEFAULT_LEAF_PIN_PERMISSION,
       // The lifted pane itself (rendered outside the tree): never its own
       // held-slot reservation.
       isLiftedPane: boolean = false,
@@ -9826,47 +9803,13 @@ const TilingRendererComponent = React.forwardRef<
           observabilityColorEnables,
         };
 
-        // A leaf static in a dimension is content-sized in that dimension —
-        // UNLESS the title-bar STATIC action pinned a measured bbox px on that
-        // dimension (PART 2 freeze). When pinned, the wrapper takes the exact
-        // pixel extent (no stretch, no shrink); when static-but-unpinned it
-        // content-sizes (`h-auto`/`w-auto`, the legacy intrinsic behavior);
-        // when flexible it keeps the fill + overflow clamp.
-        const leafStaticHeight: boolean = isStaticInDimension(node, "height");
-        const leafStaticWidth: boolean = isStaticInDimension(node, "width");
-        // Suppress along-axis pins when the parent arm is fill/ratio — the leaf
-        // must stretch with its flex slot or a fixed px pin opens dead space.
-        const pinnedHeightPx: number | undefined =
-          leafStaticHeight && pinPermission.allowHeightPin
-            ? node.sizing?.heightPx
-            : undefined;
-        const pinnedWidthPx: number | undefined =
-          leafStaticWidth && pinPermission.allowWidthPin
-            ? node.sizing?.widthPx
-            : undefined;
+        // A pane fills the box the layout gives it, in both dimensions: a pin
+        // (along a split or across one) is the layout's to decide (placement's
+        // `decideSplit` and its cut across), and the split draws it on the
+        // pane's side box, so the leaf never sizes itself by its own pin.
         const leafWrapperStyle: React.CSSProperties = {};
-        if (pinnedHeightPx != null) {
-          leafWrapperStyle.height = pinnedHeightPx;
-          leafWrapperStyle.flexShrink = 0;
-        }
-        if (pinnedWidthPx != null) {
-          leafWrapperStyle.width = pinnedWidthPx;
-          leafWrapperStyle.flexShrink = 0;
-        }
-        // When an along-axis pin is suppressed, treat the leaf as flexible fill
-        // in that dimension so it absorbs the parent flex slot.
-        const leafHeightClass: string =
-          leafStaticHeight && pinPermission.allowHeightPin
-            ? pinnedHeightPx != null
-              ? ""
-              : "h-auto"
-            : "h-full max-h-full min-h-0";
-        const leafWidthClass: string =
-          leafStaticWidth && pinPermission.allowWidthPin
-            ? pinnedWidthPx != null
-              ? ""
-              : "w-auto"
-            : "w-full min-w-0";
+        const leafHeightClass: string = "h-full max-h-full min-h-0";
+        const leafWidthClass: string = "w-full min-w-0";
         const showMoveAffordance: boolean =
           isMoveSource || moveTargetPlacement != null;
         // Single-instance gate: while the pointer holds the dragged pane
@@ -10159,7 +10102,6 @@ const TilingRendererComponent = React.forwardRef<
                           member,
                           containerWidthPx,
                           memberHeightPx,
-                          undefined,
                           isLiftedPane,
                           lookup,
                           isActiveMember ? hidden : inactiveMemberMode(hidden),
@@ -10171,7 +10113,6 @@ const TilingRendererComponent = React.forwardRef<
                     activeMember,
                     containerWidthPx,
                     memberHeightPx,
-                    undefined,
                     isLiftedPane,
                     lookup,
                     hidden,
@@ -10269,7 +10210,6 @@ const TilingRendererComponent = React.forwardRef<
                       slot,
                       slotFootprint.width,
                       slotFootprint.height,
-                      undefined,
                       false,
                       lookup,
                       hidden,
@@ -10283,65 +10223,18 @@ const TilingRendererComponent = React.forwardRef<
       }
 
       const resolvedGapPx: number = node.gapPx ?? config.gapPx;
-      // Per-side floor along the split: what each side needs (a pane's
-      // resize floor, a nested split's panes' floors and gutters), from the
-      // one model the geometry and the repair use. The divider drag
-      // (`beginResize`/`handleSeparatorKeyDown`) reuses these SAME two
-      // resolutions.
-      const { first: firstFloor, second: secondFloor } = resolveSplitSideFloors(node, config);
-      const firstMinPaneSizePx: number = firstFloor.floorPx;
-      const secondMinPaneSizePx: number = secondFloor.floorPx;
-      const ratioSafetyBounds = resolveRatioSafetyBounds(firstFloor, secondFloor);
       const isHorizontal: boolean = node.axis === "horizontal";
       const axisContainerSizePx: number = isHorizontal
         ? containerWidthPx
         : containerHeightPx;
-
-      // Per-child static flags. A child static ALONG the split axis is
-      // content-sized + excluded from ratio + removes the divider; a child static
-      // on the CROSS axis content-sizes that axis (align-self:flex-start) but
-      // still shares the split-axis ratio.
-      const declaredFirstStaticAlong: boolean = isStaticAlongSplitAxis(
-        node.first,
-        node.axis,
-      );
-      const declaredSecondStaticAlong: boolean = isStaticAlongSplitAxis(
-        node.second,
-        node.axis,
-      );
-      const firstStaticCross: boolean = isStaticOnCrossAxis(
-        node.first,
-        node.axis,
-      );
-      const secondStaticCross: boolean = isStaticOnCrossAxis(
-        node.second,
-        node.axis,
-      );
-
-      // Nested branches need the TRUE along-axis px for content/fill children
-      // (pin / remainder-after-pin+gutter). Passing the parent container size for
-      // both arms was the multi-static composite defect: an inner static pin
-      // would fit-guard against the outer width and overflow the fill region.
-      const alongPinPx = (child: TilingLayoutNode): number | null => {
-        if (!isStaticAlongSplitAxis(child, node.axis)) {
-          return null;
-        }
-        const pinPx: number | undefined = isHorizontal
-          ? child.sizing?.widthPx
-          : child.sizing?.heightPx;
-        if (pinPx == null || !Number.isFinite(pinPx) || pinPx <= 0) {
-          return null;
-        }
-        return pinPx;
-      };
-      const firstPinPx: number | null = alongPinPx(node.first);
-      const secondPinPx: number | null = alongPinPx(node.second);
-      // Both-collapsed siblings: both children are
-      // LEAVES currently collapsed. Locked design prefers both stay collapsed
-      // with a split slack void over silently un-collapsing one — see
-      // `resolveEffectiveStaticAlong` / `resolveBinarySplitDistribution` /
-      // `normalizeStaticAxisFill`. The divider stays interactive so the void
-      // remains escapable (see `expandBothCollapsedVoidSiblings`).
+      const crossContainerSizePx: number = isHorizontal
+        ? containerHeightPx
+        : containerWidthPx;
+      // Both-collapsed siblings: both children are LEAVES currently collapsed.
+      // Both stay collapsed, each at its title bar, and the room left stays
+      // empty (placement's two kept lengths; `normalizeStaticAxisFill`). The
+      // divider stays interactive so the void remains escapable (see
+      // `expandBothCollapsedVoidSiblings`).
       const bothCollapsedVoidLeafIds: readonly [string, string] | null =
         node.first.kind === "leaf" &&
         node.first.collapsed === true &&
@@ -10350,32 +10243,14 @@ const TilingRendererComponent = React.forwardRef<
           ? [node.first.id, node.second.id]
           : null;
       const isBothCollapsedVoid: boolean = bothCollapsedVoidLeafIds != null;
-      // Static-along boundaries omit the resize handle but still reserve the
-      // FULL boundary gutter (`gapPx + handleSizePx`) via a transparent spacer
-      // so W•/H• locks keep gutter parity with flexible splits (and host chrome
-      // shows through — root/viewport themes must not invent a fill).
+      // A boundary with no divider still reserves the FULL gutter
+      // (`gapPx + handleSizePx`) via a transparent spacer, so a pinned side
+      // keeps gutter parity with flexible splits (and host chrome shows through
+      // — root/viewport themes must not invent a fill).
       const boundaryGutterPx: number = splitBoundaryGutterPx(
         resolvedGapPx,
         config.handleSizePx,
       );
-      // Pin fit-guard: a static pin that cannot fit demotes that child to
-      // flexible for this frame (matches leaf-geometry ratio fallback) so DOM
-      // flex never keeps a non-shrinking pin in a too-small container.
-      const effectiveStatic = resolveEffectiveStaticAlong(
-        declaredFirstStaticAlong,
-        declaredSecondStaticAlong,
-        firstPinPx,
-        secondPinPx,
-        axisContainerSizePx,
-        resolvedGapPx,
-        config.handleSizePx,
-        isBothCollapsedVoid,
-      );
-      const firstStaticAlongAxis: boolean =
-        effectiveStatic.firstStaticAlongAxis;
-      const secondStaticAlongAxis: boolean =
-        effectiveStatic.secondStaticAlongAxis;
-      const staticExtents = effectiveStatic.staticExtents;
 
       // A split the fold plan folded: one side open, the other a spine. A split
       // it kept but whose stored ratio left a pane under the fold floor: laid
@@ -10385,28 +10260,35 @@ const TilingRendererComponent = React.forwardRef<
       // A resize starts from where the boundary is drawn (the fitted ratio).
       const resizeNode: TilingSplitNode =
         fittedRatio != null ? { ...node, ratio: fittedRatio } : node;
-      const safeRatio: number = clampByMinSize(
-        fittedRatio ?? node.ratio,
-        axisContainerSizePx,
-        boundaryGutterPx,
-        firstMinPaneSizePx,
-        secondMinPaneSizePx,
-        ratioSafetyBounds,
-      );
       if (fold != null) {
         return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow, lookup, hidden);
       }
+
+      // The split's decision is placement's (`decideSplit`), made at the box
+      // the split is drawn in: each side's need as the layout measures it, its
+      // net and its fixed length (a pin; a collapsed pane's title bar, kept).
+      // The geometry (`resolveLayoutGeometry`) makes the same decision, so the
+      // drawn boxes are its rects. Before the container is measured (server
+      // render, hydration) a split is drawn by its stored ratio alone.
+      const sides: { a: SplitSide; b: SplitSide } = splitDecisionSides(node, config);
+      const decision: SplitDecision = decideSplit(
+        axisContainerSizePx,
+        boundaryGutterPx,
+        storedRatio(fittedRatio ?? node.ratio),
+        isViewportMeasured ? sides.a : {},
+        isViewportMeasured ? sides.b : {},
+      );
       const isDividerResizeEnabled: boolean = isResizeAxisEnabled(
         interactionCapabilities.resize,
         node.axis,
       );
-      // Both-collapsed-siblings void stays resizable (drag/keyboard nudge
-      // un-collapses both) even though both sides are
-      // static-along: every OTHER static combination still hides the divider
-      // (a lone collapsed pane's escape is its expand control, not a drag that
-      // has no live geometry effect while pinned).
+      // A divider where no fixed length decides the split (placement's
+      // `divider`). The both-collapsed-siblings void stays resizable too
+      // (drag/keyboard nudge un-collapses both); every other fixed length hides
+      // it (a lone collapsed pane's escape is its expand control, not a drag
+      // that has no live geometry effect while pinned).
       const isBoundaryResizable: boolean =
-        isBothCollapsedVoid || (!firstStaticAlongAxis && !secondStaticAlongAxis);
+        isBothCollapsedVoid || decision.divider;
       const dividerRenderMode: TilingSplitDividerRenderMode =
         resolveSplitDividerRenderMode({
           isBoundaryResizable,
@@ -10415,15 +10297,21 @@ const TilingRendererComponent = React.forwardRef<
         });
       const renderDivider: boolean =
         dividerRenderMode !== "render-divider-absent";
+      // The gutter as drawn: a split under its gutter (placement's no room)
+      // lays both sides at no size and its second side at the box's end, so
+      // the gutter takes the whole box there.
+      const drawnGutterPx: number =
+        decision.step === "no-room"
+          ? Math.min(boundaryGutterPx, Math.max(0, axisContainerSizePx))
+          : boundaryGutterPx;
       const renderStaticGapSpacer: boolean =
-        !renderDivider && boundaryGutterPx > 0;
+        !renderDivider && drawnGutterPx > 0;
       const isRenderedDividerInteractive: boolean =
         dividerRenderMode === "render-divider-enabled-visible" ||
         dividerRenderMode === "render-divider-enabled-hidden";
       const isDividerChromeVisible: boolean =
         dividerRenderMode === "render-divider-enabled-visible" ||
         dividerRenderMode === "render-divider-disabled-visible";
-      const splitGapOffsetPx: number = renderDivider ? boundaryGutterPx / 2 : 0;
       // An interactive divider belongs to the resize gesture from the first
       // touch: `touch-action: none` keeps the browser from taking the drag for a
       // pan (which cancels our pointer stream), and no selection or callout may
@@ -10440,80 +10328,72 @@ const TilingRendererComponent = React.forwardRef<
             )}px`,
           } as React.CSSProperties)
         : {};
-      const distribution = resolveBinarySplitDistribution(
-        firstStaticAlongAxis,
-        secondStaticAlongAxis,
-        safeRatio,
-        isBothCollapsedVoid,
-      );
-
-      const mainFlexStyle = (
-        sizing: SplitChildMainSizing,
-      ): React.CSSProperties => {
-        if (sizing.kind === "content") {
-          return { flexGrow: 0, flexShrink: 0, flexBasis: "auto" };
+      // Each side's box along the split, from the decision. Where its ratio
+      // decides the split (the ratio step, or a squeeze with no fixed length)
+      // both sides take their share of the box less half the gutter, as CSS,
+      // so the boundary sits where the ratio puts it before the box is
+      // measured too. Where a fixed or kept length decides, that side takes
+      // its decided length and the other fills the rest; two kept lengths keep
+      // their own and the room left stays empty; with no room both are empty.
+      const isRatioDrawn: boolean =
+        decision.step === "ratio" ||
+        (decision.step === "squeezed" && decision.divider);
+      const leadSide: "first" | "second" =
+        sides.a.fixed?.keep === true
+          ? "first"
+          : sides.b.fixed?.keep === true
+            ? "second"
+            : sides.a.fixed != null
+              ? "first"
+              : "second";
+      const pxBasis = (px: number): React.CSSProperties => ({
+        flexGrow: 0,
+        flexShrink: 0,
+        flexBasis: `${px}px`,
+      });
+      const mainFlexStyle = (which: "first" | "second"): React.CSSProperties => {
+        if (isRatioDrawn) {
+          const share: number =
+            which === "first" ? decision.ratio : 1 - decision.ratio;
+          return {
+            flexGrow: 0,
+            flexShrink: 0,
+            flexBasis: `calc(${share * 100}% - ${boundaryGutterPx / 2}px)`,
+          };
         }
-        if (sizing.kind === "fill") {
-          return { flexGrow: 1, flexShrink: 1, flexBasis: 0 };
+        const decidedPx: number = which === "first" ? decision.a : decision.b;
+        if (
+          decision.step === "no-room" ||
+          (decision.step === "kept" &&
+            sides.a.fixed?.keep === true &&
+            sides.b.fixed?.keep === true) ||
+          which === leadSide
+        ) {
+          return pxBasis(decidedPx);
         }
-        return {
-          flexGrow: 0,
-          flexShrink: 0,
-          flexBasis: `calc(${sizing.basisFraction * 100}% - ${splitGapOffsetPx}px)`,
-        };
+        return { flexGrow: 1, flexShrink: 1, flexBasis: 0 };
       };
-
-      const childMainPx = (sizing: SplitChildMainSizing): number => {
-        if (sizing.kind === "ratio") {
-          return Math.max(
-            0,
-            axisContainerSizePx * sizing.basisFraction - splitGapOffsetPx,
-          );
-        }
-        return axisContainerSizePx;
+      // A pin across the split: the side keeps it from the start of the cross
+      // axis where it is shorter than the box, else the side spans the box
+      // (placement's cut across). The pane inside fills its side box.
+      const acrossPinPx = (child: TilingLayoutNode): number | null => {
+        const pin: number | null = pinPx(child, crossAxisDimension(node.axis));
+        return pin != null && pin < crossContainerSizePx ? pin : null;
       };
-      const firstMainPx: number =
-        staticExtents != null
-          ? staticExtents.firstPx
-          : childMainPx(distribution.first);
-      const secondMainPx: number =
-        staticExtents != null
-          ? staticExtents.secondPx
-          : childMainPx(distribution.second);
-      const firstBranchWidthPx: number = isHorizontal
-        ? firstMainPx
-        : containerWidthPx;
-      const firstBranchHeightPx: number = isHorizontal
-        ? containerHeightPx
-        : firstMainPx;
-      const secondBranchWidthPx: number = isHorizontal
-        ? secondMainPx
-        : containerWidthPx;
-      const secondBranchHeightPx: number = isHorizontal
-        ? containerHeightPx
-        : secondMainPx;
-
-      // Along-axis pin only when the child's arm is `content`. Fill / ratio arms
-      // must stretch the leaf (suppress pin) or a fixed px pin leaves dead space
-      // inside the growing flex slot — the black void between document & review.
-      const pinPermissionFor = (
-        sizing: SplitChildMainSizing,
-      ): LeafPinPermission =>
-        isHorizontal
-          ? {
-              allowWidthPin: sizing.kind === "content",
-              allowHeightPin: true,
-            }
-          : {
-              allowWidthPin: true,
-              allowHeightPin: sizing.kind === "content",
-            };
-      const firstPinPermission: LeafPinPermission = pinPermissionFor(
-        distribution.first,
-      );
-      const secondPinPermission: LeafPinPermission = pinPermissionFor(
-        distribution.second,
-      );
+      const firstAcrossPx: number | null = acrossPinPx(node.first);
+      const secondAcrossPx: number | null = acrossPinPx(node.second);
+      const acrossStyle = (px: number | null): React.CSSProperties =>
+        px == null
+          ? {}
+          : isHorizontal
+            ? { alignSelf: "flex-start", height: px }
+            : { alignSelf: "flex-start", width: px };
+      const firstCrossPx: number = firstAcrossPx ?? crossContainerSizePx;
+      const secondCrossPx: number = secondAcrossPx ?? crossContainerSizePx;
+      const firstBranchWidthPx: number = isHorizontal ? decision.a : firstCrossPx;
+      const firstBranchHeightPx: number = isHorizontal ? firstCrossPx : decision.a;
+      const secondBranchWidthPx: number = isHorizontal ? decision.b : secondCrossPx;
+      const secondBranchHeightPx: number = isHorizontal ? secondCrossPx : decision.b;
 
       return (
         <section
@@ -10536,15 +10416,14 @@ const TilingRendererComponent = React.forwardRef<
                 : LEAF_MOTION_OVERFLOW_CLASS,
             )}
             style={{
-              ...mainFlexStyle(distribution.first),
-              ...(firstStaticCross ? { alignSelf: "flex-start" } : {}),
+              ...mainFlexStyle("first"),
+              ...acrossStyle(firstAcrossPx),
             }}
           >
             {renderBranch(
               node.first,
               firstBranchWidthPx,
               firstBranchHeightPx,
-              firstPinPermission,
               false,
               lookup,
               hidden,
@@ -10567,10 +10446,10 @@ const TilingRendererComponent = React.forwardRef<
               aria-disabled={!isRenderedDividerInteractive}
               // The split ratio is the FIRST child's fraction; surface it as a
               // 0–100 percentage for assistive tech + keyboard resize.
-              aria-valuenow={Math.round(safeRatio * 100)}
+              aria-valuenow={Math.round(decision.ratio * 100)}
               aria-valuemin={5}
               aria-valuemax={95}
-              aria-valuetext={`${Math.round(safeRatio * 100)}%`}
+              aria-valuetext={`${Math.round(decision.ratio * 100)}%`}
               data-resize-enabled={isRenderedDividerInteractive}
               // Cursor is supplied by the SDK-shipped chrome stylesheet
               // (`TILING_CHROME_CURSOR_CSS`) keyed off this attribute — NOT by
@@ -10594,11 +10473,8 @@ const TilingRendererComponent = React.forwardRef<
                       beginResize(
                         event,
                         resizeNode,
-                        resolvedGapPx,
-                        firstMinPaneSizePx,
-                        secondMinPaneSizePx,
-                        ratioSafetyBounds,
-                        config.handleSizePx,
+                        boundaryGutterPx,
+                        sides,
                         bothCollapsedVoidLeafIds,
                       )
                   : undefined
@@ -10610,10 +10486,8 @@ const TilingRendererComponent = React.forwardRef<
                         event,
                         resizeNode,
                         axisContainerSizePx,
-                        resolvedGapPx,
-                        firstMinPaneSizePx,
-                        secondMinPaneSizePx,
-                        ratioSafetyBounds,
+                        boundaryGutterPx,
+                        sides,
                         bothCollapsedVoidLeafIds,
                       )
                   : undefined
@@ -10641,20 +10515,24 @@ const TilingRendererComponent = React.forwardRef<
                 // inter-pane strip (not only the center handleSizePx paint).
                 // Theme `bg-clip-content` keeps chrome painted on the center
                 // content box only (padding stays transparent host chrome).
+                // Under its gutter the strip is the whole box, its padding cut
+                // to fit inside it.
                 isHorizontal
                   ? {
                       ...dividerTouchStyle,
-                      width: boundaryGutterPx,
+                      width: drawnGutterPx,
+                      flexShrink: 0,
                       boxSizing: "border-box",
-                      paddingLeft: resolvedGapPx / 2,
-                      paddingRight: resolvedGapPx / 2,
+                      paddingLeft: Math.min(resolvedGapPx, drawnGutterPx) / 2,
+                      paddingRight: Math.min(resolvedGapPx, drawnGutterPx) / 2,
                     }
                   : {
                       ...dividerTouchStyle,
-                      height: boundaryGutterPx,
+                      height: drawnGutterPx,
+                      flexShrink: 0,
                       boxSizing: "border-box",
-                      paddingTop: resolvedGapPx / 2,
-                      paddingBottom: resolvedGapPx / 2,
+                      paddingTop: Math.min(resolvedGapPx, drawnGutterPx) / 2,
+                      paddingBottom: Math.min(resolvedGapPx, drawnGutterPx) / 2,
                     }
               }
             />
@@ -10665,8 +10543,8 @@ const TilingRendererComponent = React.forwardRef<
               className="shrink-0 bg-transparent"
               style={
                 isHorizontal
-                  ? { width: boundaryGutterPx, height: "100%" }
-                  : { height: boundaryGutterPx, width: "100%" }
+                  ? { width: drawnGutterPx, height: "100%" }
+                  : { height: drawnGutterPx, width: "100%" }
               }
             />
           ) : null}
@@ -10679,15 +10557,14 @@ const TilingRendererComponent = React.forwardRef<
                 : LEAF_MOTION_OVERFLOW_CLASS,
             )}
             style={{
-              ...mainFlexStyle(distribution.second),
-              ...(secondStaticCross ? { alignSelf: "flex-start" } : {}),
+              ...mainFlexStyle("second"),
+              ...acrossStyle(secondAcrossPx),
             }}
           >
             {renderBranch(
               node.second,
               secondBranchWidthPx,
               secondBranchHeightPx,
-              secondPinPermission,
               false,
               lookup,
               hidden,
@@ -10703,6 +10580,7 @@ const TilingRendererComponent = React.forwardRef<
       displayFoldLookup,
       renderFoldedSplit,
       handleSeparatorKeyDown,
+      isViewportMeasured,
       moveModeState,
       config.gapPx,
       config.handleSizePx,
@@ -10982,7 +10860,6 @@ const TilingRendererComponent = React.forwardRef<
               displayLayout,
               viewportSize.width,
               viewportSize.height,
-              undefined,
               false,
               displayFoldLookup,
               maximizedRenderNode != null ? "behind-maximize" : "shown",
@@ -10995,7 +10872,6 @@ const TilingRendererComponent = React.forwardRef<
             maximizedRenderNode,
             viewportSize.width,
             viewportSize.height,
-            undefined,
             false,
             displayFoldLookup,
             "maximized",
@@ -11038,7 +10914,6 @@ const TilingRendererComponent = React.forwardRef<
               : { ...liftedSourceLeaf, sizing: undefined },
             liftGeometry.layoutRect.width,
             liftGeometry.layoutRect.height,
-            undefined,
             true,
           )}
         </div>

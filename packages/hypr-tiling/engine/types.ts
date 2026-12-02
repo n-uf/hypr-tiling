@@ -1,5 +1,5 @@
 import type * as React from "react";
-import type { RatioSafetyBounds } from "./pane-sizing";
+import type { SplitSide } from "@n-uf/placement/tiling";
 // Type-only edge (erased at build): `TilingTheme` is the react-layer theme
 // contract surfaced on `TilingRendererProps.theme`. No runtime engine→react
 // coupling (see check-guardrails.mjs rule 1).
@@ -3419,10 +3419,11 @@ export interface TilingRendererObservabilityProps {
 }
 
 /**
- * Live pointer/keyboard resize gesture state for one split divider. The two
- * floors are resolved PER SIDE — `resolveAlongAxisMinPaneSizePx`
- * — so a leaf-owned {@link TilingLeafNode.minBBoxPx} on only one side does not
- * force the other side up to match.
+ * Live pointer/keyboard resize gesture state for one split divider. A candidate
+ * ratio goes through placement's `decideSplit` with the two sides' needs and
+ * nets only: a divider exists only where no fixed length decides its split, and
+ * the void between two collapsed panes un-collapses them on a press instead of
+ * starting a drag.
  */
 export interface TilingSplitResizeState {
   splitId: string;
@@ -3430,16 +3431,10 @@ export interface TilingSplitResizeState {
   containerSizePx: number;
   startPointerPx: number;
   startRatio: number;
+  /** The split's gutter: its gap plus the handle. */
   gapPx: number;
-  /** Resolved along-axis floor (CSS px) for the split's FIRST child. */
-  firstMinPaneSizePx: number;
-  /** Resolved along-axis floor (CSS px) for the split's SECOND child. */
-  secondMinPaneSizePx: number;
-  /**
-   * Ratio-clamp safety bounds (the resize floor) resolved at gesture start —
-   * neutralized when either side resolved a "chrome" resize floor, so a
-   * legitimately small chrome floor stays reachable for the gesture's
-   * duration.
-   */
-  ratioSafetyBounds: RatioSafetyBounds;
+  /** The first side's need and net, as the layout measured them. */
+  first: SplitSide;
+  /** The second side's need and net, as the layout measured them. */
+  second: SplitSide;
 }

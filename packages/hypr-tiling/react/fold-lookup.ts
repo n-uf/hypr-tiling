@@ -69,14 +69,14 @@ export function foldPreviewsOf(
 
 /**
  * The attribute on a sideways fold's folded side giving where it stands once open, relative to its section:
- * `left top width height` in px, `height` `auto` when the pane keeps its own height across the split. The swipe reads
- * it to draw the pane coming in at its resting place.
+ * `left top width height` in px (the open side fills its box, as the fold plan lays it out). The swipe reads it to draw
+ * the pane coming in at its resting place. A `height` of `auto` is still read, as an earlier version wrote it.
  */
 export const FOLD_INCOMING_ATTRIBUTE: string = "data-hpt-fold-incoming";
 
-export function foldIncomingValue(fold: TilingFold, turned: TilingFold, ownHeight: boolean): string {
+export function foldIncomingValue(fold: TilingFold, turned: TilingFold): string {
   const r: TilingRect = turned.openRect;
-  return `${r.x - fold.rect.x} ${r.y - fold.rect.y} ${r.width} ${ownHeight ? "auto" : r.height}`;
+  return `${r.x - fold.rect.x} ${r.y - fold.rect.y} ${r.width} ${r.height}`;
 }
 
 /** Where the pane coming in stands once open, read back from {@link FOLD_INCOMING_ATTRIBUTE}; null when unmarked. */
