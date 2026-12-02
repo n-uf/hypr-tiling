@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.2 — 2026-12-01
 
 hypr-tiling now uses placement 26.12.0's split rules for its layout, its
 renderer, its dividers and its repair. Where a layout fits, a pane keeps its
