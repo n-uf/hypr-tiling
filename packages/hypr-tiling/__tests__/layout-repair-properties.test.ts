@@ -924,7 +924,8 @@ function sNoStateLostToASize(impl: Impl, cases: ReadonlyArray<SCase>, quick = fa
     const rebuiltAt = (out: TilingLayoutNode): boolean => out.kind === "split" && out.id.startsWith("split-") && !(c.tree.kind === "split" && c.tree.id.startsWith("split-"));
     // The one exception, judged by the real repair so every stand-in is judged on the same cases: where a pane is
     // under 1 px at the small size and the default tree has none, the repair still swaps in the default tree. That
-    // rebuild is older than this property; the exception goes when the repair stops rebuilding for geometry alone.
+    // rebuild is older than this property. The exception goes when the repair stops rebuilding a tree for geometry
+    // alone: a size decides how a tree is drawn and never removes what the user set.
     if (rebuiltAt(realRepair(clone(c.tree), small))) {
       bump(t, "skippedRebuiltAtSmall");
       continue;
