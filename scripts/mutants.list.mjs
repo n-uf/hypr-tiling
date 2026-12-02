@@ -177,6 +177,17 @@ export const MUTANTS = [
     grep: "under StrictMode, back from an empty workspace",
   },
 
+  // The set-mode wrapper takes its own focus from any focus report, whatever its reason.
+  {
+    name: "set wrapper: ignores a stale focus report",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (!focusControlledByHost) {\n        setOwnFocusedLeafId(leafId);",
+    replace: '      if (!focusControlledByHost && reason !== "stale") {\n        setOwnFocusedLeafId(leafId);',
+    tests: ["__tests__/workspace-memory.test.tsx"],
+    grep: "first focus is reported at mount",
+  },
+
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
   arm("fold floor: a pin above the floor yields", FOLD_PIN, "the mutant fold chain lets a pin above the floor yield"),
