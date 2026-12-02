@@ -1,12 +1,13 @@
 /**
  * Keys a keyed list of places gets so that React never moves an existing element (`react/keep-order-keys.ts`).
  * Seeded property: for random edits (reorders, inserts, removals), the survivors that keep their keys keep their old
- * relative order (so React's reconciler moves none), the rest get keys no element had, and the count of survivors
- * that change element is the fewest possible (the survivors minus their longest run still in order), never more than
- * React's own reorder of id keys moves.
+ * relative order (so React's reconciler moves none), the rest get keys no element had, and the weight of the survivors
+ * that change element (the panes they hold) is the least possible (the survivors' weight minus their heaviest run still
+ * in order; with equal weights, the survivors minus their longest run), never more than React's own reorder of id keys
+ * moves.
  */
 import { describe, expect, it } from "@jest/globals";
-import { keepOrderKeys, longestIncreasingRun, type KeptOrderKey } from "../react/keep-order-keys";
+import { heaviestIncreasingRun, keepOrderKeys, type KeptOrderKey } from "../react/keep-order-keys";
 
 function mulberry32(seed: number): () => number {
   let state: number = seed >>> 0;
@@ -31,6 +32,35 @@ function reactMoves(before: ReadonlyArray<string>, after: ReadonlyArray<string>)
     else lastPlaced = index;
   }
   return moves;
+}
+
+/** The items React's keyed reconciliation moves (its `lastPlacedIndex` rule). */
+function reactMovedIds(before: ReadonlyArray<string>, after: ReadonlyArray<string>): string[] {
+  const oldIndex: Map<string, number> = new Map(before.map((key: string, index: number): [string, number] => [key, index]));
+  let lastPlaced: number = 0;
+  const moved: string[] = [];
+  for (const key of after) {
+    const index: number | undefined = oldIndex.get(key);
+    if (index == null) continue;
+    if (index < lastPlaced) moved.push(key);
+    else lastPlaced = index;
+  }
+  return moved;
+}
+
+const sum = (values: ReadonlyArray<number>): number => values.reduce((total: number, value: number): number => total + value, 0);
+
+/** [the largest weight of a strictly increasing subsequence, the most items among those], by trying every subset. */
+function bruteBest(values: ReadonlyArray<number>, weights: ReadonlyArray<number>): [number, number] {
+  let best: [number, number] = [0, 0];
+  for (let mask = 0; mask < 1 << values.length; mask += 1) {
+    const picked: number[] = [];
+    for (let i = 0; i < values.length; i += 1) if ((mask >> i) & 1) picked.push(i);
+    if (!picked.every((p, k) => k === 0 || values[picked[k - 1]] < values[p])) continue;
+    const candidate: [number, number] = [sum(picked.map((p) => weights[p])), picked.length];
+    if (candidate[0] > best[0] || (candidate[0] === best[0] && candidate[1] > best[1])) best = candidate;
+  }
+  return best;
 }
 
 /** The longest increasing subsequence's length, by the plain O(n²) recurrence (an independent oracle). */
@@ -66,17 +96,28 @@ describe("keepOrderKeys", (): void => {
     expect(reversed.filter((entry) => start.some((s) => s.key === entry.key)).length).toBe(1);
   });
 
-  it("longestIncreasingRun returns increasing positions of increasing values, of the longest length", (): void => {
+  it("heaviestIncreasingRun: increasing positions of increasing values, of the largest weight, then the most items (brute force)", (): void => {
     const random = mulberry32(7);
-    for (let run = 0; run < 300; run += 1) {
-      const values: number[] = Array.from({ length: Math.floor(random() * 12) }, (): number => Math.floor(random() * 20));
-      const positions: number[] = longestIncreasingRun(values);
+    for (let run = 0; run < 400; run += 1) {
+      const values: number[] = Array.from({ length: Math.floor(random() * 9) }, (): number => Math.floor(random() * 20));
+      const weights: number[] = values.map((): number => Math.floor(random() * 3));
+      const positions: number[] = heaviestIncreasingRun(values, weights);
       for (let i = 1; i < positions.length; i += 1) {
         expect(positions[i]).toBeGreaterThan(positions[i - 1]);
         expect(values[positions[i]]).toBeGreaterThan(values[positions[i - 1]]);
       }
-      expect(positions.length).toBe(lisLength(values));
+      expect({ run, best: [sum(positions.map((p) => weights[p])), positions.length] }).toEqual({ run, best: bruteBest(values, weights) });
+      if (weights.every((w) => w === 1)) expect(positions.length).toBe(lisLength(values));
     }
+  });
+
+  it("a slot that holds no pane is the one given a new element when it is the cheaper choice", (): void => {
+    let next: number = 0;
+    const fresh = (): string => `k${(next += 1)}`;
+    const start = keepOrderKeys([], ["a", "b", "c"], fresh);
+    // abc -> acb: either b or c must change element; c is empty (its pane is held elsewhere), so c does.
+    const moved = keepOrderKeys(start, ["a", "c", "b"], fresh, (id: string): number => (id === "c" ? 0 : 1));
+    expect(moved.filter((entry) => entry.key !== start.find((s) => s.id === entry.id)?.key).map((e) => e.id)).toEqual(["c"]);
   });
 
   it("seeded edits: React moves no kept element, keys stay unique and fresh, and the fewest survivors change element", (): void => {
@@ -111,7 +152,9 @@ describe("keepOrderKeys", (): void => {
         }
         const before: ReadonlyArray<KeptOrderKey> = keys;
         const usedBefore: Set<string> = new Set(everKeys);
-        keys = keepOrderKeys(before, nextIds, fresh);
+        // Half the runs weigh every item 1; the others give each a weight of 0 to 2 (the panes it holds).
+        const weightOf: Map<string, number> = new Map(nextIds.map((id: string): [string, number] => [id, run % 2 === 0 ? 1 : Math.floor(random() * 3)]));
+        keys = keepOrderKeys(before, nextIds, fresh, (id: string): number => weightOf.get(id) ?? 1);
         const where = `run ${run} step ${step}: ${before.map((e) => e.id).join("")} -> ${nextIds.join("")}`;
         expect({ where, ids: keys.map((entry) => entry.id) }).toEqual({ where, ids: nextIds });
         expect({ where, unique: new Set(keys.map((entry) => entry.key)).size }).toEqual({ where, unique: keys.length });
@@ -125,10 +168,17 @@ describe("keepOrderKeys", (): void => {
           expect({ where, id, reused: usedBefore.has(keys.find((entry) => entry.id === id)?.key ?? "") }).toEqual({ where, id, reused: false });
         }
         const oldIndex: Map<string, number> = new Map(before.map((entry, index): [string, number] => [entry.id, index]));
-        const fewest: number = survivors.length - lisLength(survivors.map((id: string): number => oldIndex.get(id) as number));
-        expect({ where, changed: changed.length }).toEqual({ where, changed: fewest });
+        const survivorValues: number[] = survivors.map((id: string): number => oldIndex.get(id) as number);
+        const survivorWeights: number[] = survivors.map((id: string): number => weightOf.get(id) ?? 1);
+        const weightMoved: number = sum(changed.map((id: string): number => weightOf.get(id) ?? 1));
+        // The fewest panes change element: the survivors' weight minus their heaviest run still in order.
+        expect({ where, weightMoved }).toEqual({ where, weightMoved: sum(survivorWeights) - bruteBest(survivorValues, survivorWeights)[0] });
+        if (run % 2 === 0) {
+          expect({ where, changed: changed.length }).toEqual({ where, changed: survivors.length - lisLength(survivorValues) });
+        }
         // Never more panes change element than React's own reorder of id keys moves.
-        expect(changed.length).toBeLessThanOrEqual(reactMoves(before.map((e) => e.id), nextIds));
+        const reactMoved: number = sum(reactMovedIds(before.map((e) => e.id), nextIds).map((id: string): number => weightOf.get(id) ?? 1));
+        expect({ where, weightMoved: weightMoved <= reactMoved }).toEqual({ where, weightMoved: true });
         ids = nextIds;
       }
     }
