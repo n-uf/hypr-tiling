@@ -7,6 +7,17 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### Panes keep their state
+
+- **A master-stack keeps its slot elements when its split gets a new id**, so
+  its panes stay where they are: no iframe reloads, with or without
+  `moveBefore`. A reorder in the same update moves only the panes a reorder
+  alone would. The switch from slot to stable pane identity keeps the slot
+  elements too. The renderer keeps a master-stack's slot keys by its place in
+  the tree, and only for what it last drew.
+
 ## 26.12.2 — 2026-12-01
 
 hypr-tiling now uses placement 26.12.0's split rules for its layout, its
