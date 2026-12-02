@@ -74,7 +74,7 @@ describe("home workspaces drawn at the sizes the site is seen at", () => {
       writeFileSync(FILE, `${JSON.stringify(drawn, null, 1)}\n`);
       return;
     }
-    const pinned: Record<string, Pin> = JSON.parse(readFileSync(FILE, "utf8"));
+    const pinned = JSON.parse(readFileSync(FILE, "utf8")) as Record<string, Pin>;
     expect(Object.keys(drawn)).toEqual(Object.keys(pinned));
     for (const key of Object.keys(pinned)) {
       expect({ key, ...drawn[key] }).toEqual({ key, ...pinned[key] });
