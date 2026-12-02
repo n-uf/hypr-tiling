@@ -57,6 +57,8 @@ interface ScrollLab {
   maximize(leafId: string | null): void;
   /** The drop preview drags use ("indicator" by default here). */
   setDragPreview(preview: TilingDragPreview): void;
+  /** `interaction.maximize.keepGroupTabStrip` (`true` by default). */
+  setKeepGroupTabStrip(keep: boolean): void;
 }
 
 declare global {
@@ -159,6 +161,12 @@ function ScrollScene(): React.ReactElement {
   const [follow, setFollow] = React.useState<number>(0);
   const [maximizedLeafId, setMaximizedLeafId] = React.useState<string | null>(null);
   const [dragPreview, setDragPreview] = React.useState<TilingDragPreview>("indicator");
+  const [keepGroupTabStrip, setKeepGroupTabStrip] = React.useState<boolean>(true);
+  // Only the non-default strip setting is passed: every other case renders with no `interaction` prop.
+  const interaction = React.useMemo(
+    () => (keepGroupTabStrip ? undefined : { maximize: { keepGroupTabStrip: false } }),
+    [keepGroupTabStrip],
+  );
   const setRef = React.useRef<TilingWorkspaceSet>(set);
   setRef.current = set;
 
@@ -174,6 +182,7 @@ function ScrollScene(): React.ReactElement {
       },
       maximize: (leafId: string | null): void => setMaximizedLeafId(leafId),
       setDragPreview: (preview: TilingDragPreview): void => setDragPreview(preview),
+      setKeepGroupTabStrip: (keep: boolean): void => setKeepGroupTabStrip(keep),
     };
   }, []);
 
@@ -187,6 +196,7 @@ function ScrollScene(): React.ReactElement {
           tiles={TILES}
           config={DEFAULT_TILING_LAYOUT_CONFIG}
           dragPreview={dragPreview}
+          interaction={interaction}
           maximizedLeafId={maximizedLeafId}
           onMaximizedLeafChange={setMaximizedLeafId}
           renderTile={(args: TilingRenderTileProps): React.ReactNode => <Pane {...args} />}

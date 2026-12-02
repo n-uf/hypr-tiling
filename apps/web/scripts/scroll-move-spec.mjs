@@ -613,11 +613,49 @@ const LOOK_LAYOUTS = [
       layoutMode: "master",
     }),
   ],
+  [
+    "collapsed pane",
+    lookSplit(
+      "main-root",
+      "vertical",
+      0.5,
+      { ...lookLeaf("a"), collapsed: true, collapsedDimension: "height" },
+      lookSplit("bottom", "horizontal", 0.5, lookLeaf("b"), lookLeaf("c")),
+    ),
+  ],
+  [
+    "master-stack inside a split",
+    lookSplit("main-root", "horizontal", 0.3, lookLeaf("a"), lookSplit("inner", "horizontal", 0.5, lookLeaf("b"), lookLeaf("c"), { layoutMode: "master" })),
+  ],
+  [
+    "group inside a master-stack",
+    lookSplit(
+      "main-root",
+      "horizontal",
+      0.5,
+      lookLeaf("a"),
+      { kind: "group", id: "g", members: [lookLeaf("b"), lookLeaf("c")], activeMemberId: "leaf-b" },
+      { layoutMode: "master" },
+    ),
+  ],
+  [
+    "group, strip not kept",
+    lookSplit("main-root", "horizontal", 0.5, lookLeaf("a"), { kind: "group", id: "g", members: [lookLeaf("b"), lookLeaf("c")], activeMemberId: "leaf-b" }),
+    { keepGroupTabStrip: false },
+  ],
 ];
 
 async function maximizeLookCase(browser) {
   const page = await freshPage(browser);
-  for (const [name, layout] of LOOK_LAYOUTS) {
+  for (const [name, layout, options = {}] of LOOK_LAYOUTS) {
+    const keep = options.keepGroupTabStrip ?? true;
+    // A page from before the strip switch: only the default is measured there.
+    const canSwitch = await page.evaluate(() => typeof window.__scrollLab.setKeepGroupTabStrip === "function");
+    if (!keep && !canSwitch) {
+      note(`look ${name}: skipped (this page has no strip switch)`);
+      continue;
+    }
+    if (canSwitch) await page.evaluate((value) => window.__scrollLab.setKeepGroupTabStrip(value), keep);
     await page.evaluate((next) => window.__scrollLab.setLayout(next), layout);
     await page.waitForTimeout(900);
     for (const tileId of ["a", "b", "c"]) {
@@ -637,6 +675,7 @@ async function maximizeLookCase(browser) {
         return {
           pane: rect(pane),
           viewport: rect(viewport),
+          inGroup: pane.closest("[data-group-id]") != null,
           strip: strip == null ? null : rect(strip),
           shown: [...viewport.querySelectorAll("[data-pane]")]
             .filter((element) => element.getClientRects().length > 0)
@@ -651,6 +690,8 @@ async function maximizeLookCase(browser) {
         `maximize ${tileId} (${name}): it alone is shown, over the whole viewport${look.strip == null ? "" : " under its strip"}`,
         look.shown.length === 1 &&
           look.shown[0] === tileId &&
+          // The strip shows where the pane is a group member and the strip is kept, nowhere else.
+          (look.strip != null) === (look.inGroup && keep) &&
           Math.abs(pl - vl) <= 1 &&
           Math.abs(pl + pw - (vl + vw)) <= 1 &&
           Math.abs(pt + ph - (vt + vh)) <= 1 &&
@@ -660,6 +701,9 @@ async function maximizeLookCase(browser) {
       await page.evaluate(() => window.__scrollLab.maximize(null));
       await page.waitForTimeout(900);
     }
+  }
+  if (await page.evaluate(() => typeof window.__scrollLab.setKeepGroupTabStrip === "function")) {
+    await page.evaluate(() => window.__scrollLab.setKeepGroupTabStrip(true));
   }
   await page.close();
 }
