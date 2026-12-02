@@ -10147,11 +10147,11 @@ const TilingRendererComponent = React.forwardRef<
         // Not measured yet (server render, hydration): place the slots with
         // CSS calc() at the geometry the px footprints will have, so a
         // prerendered master layout paints right away and does not move once
-        // measured. Measured: the px footprints, as before.
-        const masterCssFootprints =
-          containerWidthPx <= 1 || containerHeightPx <= 1
-            ? resolveMasterStackCssFootprints(masterSlots, config, masterParams)
-            : null;
+        // measured. Measured: the px footprints, even for a box of 1 px or
+        // less (a master inside a split with no room is laid out at 0).
+        const masterCssFootprints = !isViewportMeasured
+          ? resolveMasterStackCssFootprints(masterSlots, config, masterParams)
+          : null;
         // Stable mode: keys that never make React move a slot (a slot holds a
         // pane, and React's own move reloads its iframes in every browser).
         // Slot mode keeps the slot ids: its panes render inside the slot, so a
