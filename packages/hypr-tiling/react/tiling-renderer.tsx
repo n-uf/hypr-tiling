@@ -1398,6 +1398,35 @@ const UNDRAWN_PLACE_ATTRIBUTE: string = "data-hpt-undrawn";
 
 const EMPTY_TILE_IDS: ReadonlySet<string> = new Set<string>();
 
+/** How many mounted panes `node` holds (every group member counts), leaving out the leaf `emptyLeafId`. */
+function mountedPanesIn(
+  node: TilingLayoutNode,
+  mounted: ReadonlySet<string>,
+  emptyLeafId: string | null,
+): number {
+  if (node.kind === "leaf") {
+    return node.id !== emptyLeafId && mounted.has(node.tileId) ? 1 : 0;
+  }
+  if (node.kind === "group") {
+    return node.members.filter(
+      (member: TilingLeafNode): boolean => member.id !== emptyLeafId && mounted.has(member.tileId),
+    ).length;
+  }
+  return mountedPanesIn(node.first, mounted, emptyLeafId) + mountedPanesIn(node.second, mounted, emptyLeafId);
+}
+
+/** Each slot's weight: the mounted panes it holds, without the leaf `emptyLeafId`. */
+function weightOfMasterSlot(
+  slots: ReadonlyArray<TilingLayoutNode>,
+  mounted: ReadonlySet<string>,
+  emptyLeafId: string | null,
+): (slotId: string) => number {
+  const weightBySlot: Map<string, number> = new Map<string, number>(
+    slots.map((slot: TilingLayoutNode): [string, number] => [slot.id, mountedPanesIn(slot, mounted, emptyLeafId)]),
+  );
+  return (slotId: string): number => weightBySlot.get(slotId) ?? 0;
+}
+
 /**
  * This renderer's pane wrapper that holds `element`: the outermost `[data-hpt-pane]` under `root` (a renderer nested
  * inside a pane has its own, deeper ones), or `null`.
@@ -4157,8 +4186,14 @@ const TilingRendererComponent = React.forwardRef<
     new Map<string, ReadonlyArray<KeptOrderKey>>(),
   );
   const nextMasterSlotKeyRef = React.useRef<number>(0);
+  // `weightOf` is what a new element for a slot costs (the mounted panes it
+  // holds), so the cheapest slots are the ones that change element.
   const masterSlotKeys = React.useCallback(
-    (splitId: string, slotIds: ReadonlyArray<string>): ReadonlyArray<KeptOrderKey> => {
+    (
+      splitId: string,
+      slotIds: ReadonlyArray<string>,
+      weightOf: (slotId: string) => number,
+    ): ReadonlyArray<KeptOrderKey> => {
       const keys: ReadonlyArray<KeptOrderKey> = keepOrderKeys(
         masterSlotKeysRef.current.get(splitId) ?? [],
         slotIds,
@@ -4166,6 +4201,7 @@ const TilingRendererComponent = React.forwardRef<
           nextMasterSlotKeyRef.current += 1;
           return `master-slot-${nextMasterSlotKeyRef.current}`;
         },
+        weightOf,
       );
       masterSlotKeysRef.current.set(splitId, keys);
       return keys;
@@ -10184,6 +10220,13 @@ const TilingRendererComponent = React.forwardRef<
             ? masterSlotKeys(
                 node.id,
                 masterSlots.map((slot: TilingLayoutNode): string => slot.id),
+                weightOfMasterSlot(
+                  masterSlots,
+                  mountedPoolTilesRef.current,
+                  // The held slot of a drag (its pane is drawn elsewhere)
+                  // weighs nothing.
+                  isLiftedPane ? null : heldSlotLeafId,
+                ),
               )
             : null;
         return (
