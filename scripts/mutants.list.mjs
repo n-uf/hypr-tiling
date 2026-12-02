@@ -11,6 +11,7 @@ const REPAIR = "__tests__/layout-repair-properties.test.ts";
 const FOLD_PIN = "__tests__/fold-pin-floor.test.ts";
 const UNIT_SQUARE = "__tests__/unit-square.test.ts";
 const SCROLL = "__tests__/stable-pane-scroll.test.tsx";
+const ARRIVAL = "__tests__/workspace-arrival-motion.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -154,6 +155,18 @@ export const MUTANTS = [
     replace: "      target instanceof Element &&",
     tests: ["__tests__/pane-scroll-keeper-realm.test.tsx"],
   },
+
+  // A change before a switched-to workspace's first painted frame does not animate: one entry per route that moves a
+  // pane in, each with its own grep, so each route shows its own kill.
+  ...["move with follow", "tab drop", "spring load"].map((route) => ({
+    name: `unpainted window: never opens (${route})`,
+    package: PKG,
+    file: RENDERER,
+    find: "unpaintedArrival.begin();",
+    replace: "void 0;",
+    tests: [ARRIVAL],
+    grep: `pane moved in .${route}`,
+  })),
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
