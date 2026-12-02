@@ -523,6 +523,64 @@ describe("a maximize moves no pane", (): void => {
     }
   }
 
+  it("widths: the maximized pane gets the whole viewport; a pane it covers keeps its width at rest", (): void => {
+    // jsdom lays nothing out: a measured viewport, so the panes get real widths.
+    const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];
+    for (const [name, value] of [["clientWidth", 1000], ["clientHeight", 600]] as const) {
+      stubbed.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: (): number => value });
+    }
+    try {
+      const layouts: ReadonlyArray<[string, TilingLayoutNode]> = [
+        [
+          "dwindle",
+          { kind: "split", id: "root", axis: "horizontal", ratio: 0.3, first: leaf("a"), second: { kind: "split", id: "right", axis: "horizontal", ratio: 0.4, first: leaf("b"), second: leaf("c") } },
+        ],
+        ["master-stack inside a split", { kind: "split", id: "outer", axis: "horizontal", ratio: 0.25, first: leaf("f"), second: master(["a", "b", "c"]) }],
+      ];
+      for (const [name, layout] of layouts) {
+        const widths: Map<string, number> = new Map<string, number>();
+        const widthView = (maximized: string | null): React.ReactElement => (
+          <TilingRenderer
+            layout={layout}
+            tiles={TILES}
+            config={CONFIG}
+            onLayoutChange={(): void => {}}
+            paneIdentity="stable"
+            maximizedLeafId={maximized}
+            onMaximizedLeafChange={(): void => {}}
+            renderTile={(args: TilingRenderTileProps): React.ReactNode => {
+              widths.set(args.tile.id, args.paneWidthPx);
+              return <article key={args.tile.id} data-tile-id={args.tile.id} />;
+            }}
+          />
+        );
+        const result: RenderResult = render(widthView(null));
+        result.rerender(widthView(null));
+        const atRest: Map<string, number> = new Map(widths);
+        // Every pane narrower than the viewport at rest, so the whole width is a change.
+        expect({ name, narrower: [...atRest.values()].every((width: number): boolean => width > 0 && width < 1000) }).toEqual({ name, narrower: true });
+        for (const target of leavesOf(layout)) {
+          result.rerender(widthView(target.id));
+          const where = `${name}: maximize ${target.id}`;
+          expect({ where, width: widths.get(target.tileId) }).toEqual({ where, width: 1000 });
+          for (const other of leavesOf(layout)) {
+            if (other.id === target.id) continue;
+            expect({ where, tile: other.tileId, width: widths.get(other.tileId) }).toEqual({ where, tile: other.tileId, width: atRest.get(other.tileId) });
+          }
+          result.rerender(widthView(null));
+          expect({ where, restored: widths.get(target.tileId) }).toEqual({ where, restored: atRest.get(target.tileId) });
+        }
+        cleanup();
+      }
+    } finally {
+      for (const [name, descriptor] of stubbed) {
+        if (descriptor == null) Reflect.deleteProperty(HTMLElement.prototype, name);
+        else Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      }
+    }
+  });
+
   it("slot mode: the maximized pane keeps its instance too; what it covered is not drawn, and mounts again on restore", (): void => {
     const probes: Map<string, Probe> = probesFor();
     const layout: TilingLayoutNode = {
