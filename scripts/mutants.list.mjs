@@ -12,6 +12,7 @@ const FOLD_PIN = "__tests__/fold-pin-floor.test.ts";
 const UNIT_SQUARE = "__tests__/unit-square.test.ts";
 const SCROLL = "__tests__/stable-pane-scroll.test.tsx";
 const ARRIVAL = "__tests__/workspace-arrival-motion.test.tsx";
+const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -196,6 +197,45 @@ export const MUTANTS = [
     replace: '      if (!focusControlledByHost && reason !== "stale") {\n        setOwnFocusedLeafId(leafId);',
     tests: ["__tests__/workspace-memory.test.tsx"],
     grep: "first focus is reported at mount",
+  },
+
+  // A maximize draws the pane from its own place (pane-node-moves: no pane moves, the maximized one alone is shown,
+  // its group shows it, the strip only where it is kept).
+  {
+    name: "maximize: a split on the way drawn as at rest",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (!isLiftedPane && maximizePathIds.has(node.id)) {\n        const maximizedSide",
+    replace: "      if (false as boolean) {\n        const maximizedSide",
+    tests: [MAXIMIZE],
+    grep: "a maximize moves no pane",
+  },
+  {
+    name: "maximize: a master-stack slot holding it drawn at its footprint",
+    package: PKG,
+    file: RENDERER,
+    find: "const holdsMaximized: boolean = isOnMaximizePath && maximizePathIds.has(slot.id);",
+    replace: "const holdsMaximized: boolean = false;",
+    tests: [MAXIMIZE],
+    grep: "a maximize moves no pane",
+  },
+  {
+    name: "maximize: a group shows its own active tab",
+    package: PKG,
+    file: RENDERER,
+    find: "!isLiftedPane && maximizePathIds.has(node.id) ? activeMaximizedLeafId : null;",
+    replace: "null;",
+    tests: [MAXIMIZE],
+    grep: "a maximize moves no pane",
+  },
+  {
+    name: "maximize: the group strip kept whatever keepGroupTabStrip says",
+    package: PKG,
+    file: RENDERER,
+    find: "(maximizedMemberId == null || keepGroupTabStrip);",
+    replace: "true;",
+    tests: [MAXIMIZE],
+    grep: "a maximize moves no pane",
   },
 
   // Stand-ins inside the property tests.
