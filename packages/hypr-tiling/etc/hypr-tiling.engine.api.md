@@ -792,7 +792,6 @@ export interface TilingFoldMinPanePx {
 
 // @public
 export interface TilingFoldPlan extends TilingLayoutGeometry {
-    fittedRatios: ReadonlyMap<string, number>;
     foldedLeafIds: ReadonlySet<string>;
     folds: ReadonlyArray<TilingFold>;
     leafFolds: ReadonlyMap<string, ReadonlyArray<string>>;

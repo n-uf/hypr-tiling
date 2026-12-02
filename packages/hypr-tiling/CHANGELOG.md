@@ -62,6 +62,41 @@ away).
   collapsed pane no longer move that choice, so in a tree that has them an
   arrow can now land on a different neighbour.
 
+### Folding
+
+- **BREAKING (behaviour): with folding on, no open pane is drawn under its
+  floor, and a divider stops there.** A pane has one floor while
+  `config.fold` is set: the larger of what the host asks for before it folds
+  (`minBBoxPx`, the split's `minPaneSizePx`, `minPanePx`, the config's
+  `minPaneSizePx`) and its resize floor (the title bar, `collapsedExtentPx`,
+  or its body floor with `resizeFloor: "body"`). The plan counts it, the
+  drawing draws it and a divider stops at it: for most hosts that is the fold
+  floor, not the title bar. A split with `minPaneSizePx: 0` opts its panes out
+  down to the title bar, not to nothing. The 26.12.1 notes' "a resize floor
+  larger than the fold floor can still hold a divider back" no longer holds:
+  that floor is part of the one floor.
+- **BREAKING (behaviour): a kept split is drawn where you set it.** A split
+  the plan keeps is drawn from its stored ratio, as placement decides any
+  split, on the needs the plan counted for its sides. A divider starts where
+  it is drawn, lands where you release it, and moves only as far as a side's
+  need asks; a press that doesn't move stores nothing.
+- **A divider never folds or unfolds anything.** What folds depends on the
+  layout, the container and the config only: each split is judged at the
+  length the split around it counted for it, not at the box its divider gave
+  it. So in some nested layouts a fold can come one step sooner than before.
+- **A pinned pane narrows for its neighbour before anything folds.** A pane
+  pinned along a split counts at the smaller of its pin and its floor, so it
+  gives way down to that floor before the split folds (a pane pinned 226 px
+  wide beside a plain one in a 390 px window shows both, at 188 and 180 px).
+  A collapsed pane's title bar counts exactly. A split pinned along its parent
+  counts at its own needs up to the pin; one pinned shorter than its least
+  need is still drawn at the pin.
+- **A spine counts where it is drawn.** A pane or split pinned across, long
+  enough to span its box whatever the dividers around it, no longer stops a
+  fold's spine from joining a rail in the count. One pinned shorter is counted
+  off the rail, so a spine is never counted free where it is drawn with its
+  cost.
+
 ### Repair
 
 - **BREAKING (behaviour): the repair no longer drops a pin because of a
@@ -85,6 +120,8 @@ away).
   `shouldRenderSplitDivider` and `SplitBoundaryStaticFlags` are removed** from
   `@n-uf/hypr-tiling/engine`: they described the old split model.
   `resolveLayoutGeometry` gives a split's ratio in effect.
+- **BREAKING (API): `TilingFoldPlan.fittedRatios` is removed.** The ratio each
+  kept split is drawn at is in `plan.splits` (`TilingSplitGeometry.ratio`).
 - Depends on `@n-uf/motion` and `@n-uf/placement` 26.12.0.
 
 ### Panes keep their state
