@@ -30,6 +30,7 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { decideSplit, type SplitSide } from "@n-uf/placement/tiling";
 import { TilingRenderer } from "../react/tiling-renderer";
+import { resolveFoldPlan } from "../engine/fold-plan";
 import { crossAxisDimension, pinPx, splitBoundaryGutterPx } from "../engine/pane-sizing";
 import { resolveLayoutGeometry, splitDecisionSides, storedRatio, type TilingLayoutGeometry, type TilingRect } from "../engine/leaf-geometry";
 import { setLeafCollapsed } from "../engine/state";
@@ -302,6 +303,54 @@ function boxDifferences(drawn: ReadonlyMap<string, LayoutBox>, geometry: Readonl
   }
   return out;
 }
+
+// ---------------------------------------------------------------- drawn as counted (folding on)
+
+/** The golden configs with folding on, at a fold floor above their resize floors, so the plan moves boundaries. */
+const FOLD_CONFIGS: Readonly<Record<string, TilingLayoutConfig>> = Object.fromEntries(
+  Object.entries(CONFIGS).map(([name, config]): [string, TilingLayoutConfig] => [name, { ...config, fold: { minPanePx: 150 } }]),
+);
+const FOLD_VIEWPORTS: ReadonlyArray<{ width: number; height: number }> = [
+  { width: 1440, height: 900 },
+  { width: 800, height: 1280 },
+];
+
+/** Where nothing folds: what `tree` draws against the fold plan, and whether the plan moved a pane off the layout. */
+function drawnAgainstPlan(name: string, tree: TilingLayoutNode, configName: string, config: TilingLayoutConfig): { differences: string[]; checked: number; moved: number } {
+  const out = { differences: [] as string[], checked: 0, moved: 0 };
+  for (const viewport of FOLD_VIEWPORTS) {
+    VIEWPORT.width = viewport.width;
+    VIEWPORT.height = viewport.height;
+    const area: TilingRect = { x: 0, y: 0, width: viewport.width, height: viewport.height };
+    const plan = resolveFoldPlan(tree, area, config, null);
+    if (plan.folds.length > 0) continue;
+    const { container } = renderTree(tree, config);
+    out.checked++;
+    if (boxDifferences(plan.leaves, resolveLayoutGeometry(tree, area, config).leaves, "").length > 0) out.moved++;
+    out.differences.push(...boxDifferences(drawnPanes(container, tree), plan.leaves, `${name} / ${configName} with folding / ${viewport.width}x${viewport.height}`));
+    cleanup();
+  }
+  return out;
+}
+
+describe("drawn as counted: with folding on, every pane's drawn box is the fold plan's rect", () => {
+  it("the golden and hand-built trees where nothing folds, the plan's boundaries moved to its floors in some", () => {
+    let checked = 0;
+    let moved = 0;
+    const differences: string[] = [];
+    for (const [configName, config] of Object.entries(FOLD_CONFIGS)) {
+      for (const { name, tree } of [...goldenTrees(), ...HAND_TREES]) {
+        const result = drawnAgainstPlan(name, tree, configName, config);
+        checked += result.checked;
+        moved += result.moved;
+        differences.push(...result.differences);
+      }
+    }
+    expect(differences).toEqual([]);
+    expect(checked).toBeGreaterThanOrEqual(150);
+    expect(moved).toBeGreaterThanOrEqual(20);
+  });
+});
 
 // ---------------------------------------------------------------- non-vacuity
 
@@ -581,6 +630,41 @@ describe("a divider stops each side at its need", () => {
     expect(drags).toBeGreaterThanOrEqual(1000);
     // Exact, so the exclusion above can't grow unnoticed.
     expect(excluded).toBe(6);
+  });
+
+  it("a press that never moves stores nothing, with folding on or off: the stored tree stays the one the host holds", () => {
+    let presses: number = 0;
+    const differences: string[] = [];
+    const cases = goldenTrees().flatMap(({ name, tree }) =>
+      [...Object.entries(CONFIGS), ...Object.entries(FOLD_CONFIGS).map(([configName, config]): [string, TilingLayoutConfig] => [`${configName} with folding`, config])].map(
+        ([configName, config]) => ({ name: `${name} / ${configName}`, tree, config }),
+      ),
+    );
+    VIEWPORT.width = 1440;
+    VIEWPORT.height = 900;
+    for (const { name, tree, config } of cases) {
+      const { container, reported } = renderTree(tree, config);
+      drawnPanes(container, tree);
+      for (const separator of Array.from(container.querySelectorAll<HTMLElement>("[role='separator']"))) {
+        const box: LayoutBox = resolvedBoxes.get(separator) ?? { x: 0, y: 0, width: 0, height: 0 };
+        const at: { clientX: number; clientY: number } = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+        const before: number = reported.length;
+        act((): void => {
+          fireEvent.pointerDown(separator, { pointerId: 4, pointerType: "mouse", isPrimary: true, button: 0, ...at });
+        });
+        act((): void => {
+          window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 4, pointerType: "mouse", ...at }));
+        });
+        act((): void => {
+          window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 4, pointerType: "mouse", ...at }));
+        });
+        if (reported.length !== before && reported[reported.length - 1] !== tree) differences.push(`${name}: a still press on ${separator.getAttribute("aria-label") ?? "a divider"} stored a layout`);
+        presses++;
+      }
+      cleanup();
+    }
+    expect(differences).toEqual([]);
+    expect(presses).toBeGreaterThanOrEqual(500);
   });
 
   it("covers dividers stopped by a need, by the net and by a squeeze", () => {

@@ -13,6 +13,10 @@ const UNIT_SQUARE = "__tests__/unit-square.test.ts";
 const SCROLL = "__tests__/stable-pane-scroll.test.tsx";
 const ARRIVAL = "__tests__/workspace-arrival-motion.test.tsx";
 const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
+const FOLD_FLOOR = "__tests__/fold-floor.test.ts";
+const FOLD_LEAST = "__tests__/fold-least.test.ts";
+const SPLIT_FIT = `${PKG}/engine/split-fit.ts`;
+const FOLD_PLAN = `${PKG}/engine/fold-plan.ts`;
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -120,22 +124,118 @@ export const MUTANTS = [
     tests: [DRAWN, REPAIR],
   },
 
-  // The fold plan.
+  // The fold plan: one floor per pane (fold-floor), pins (fold-pin-floor), rails as drawn, the plan's decisions.
   {
-    name: "fold chain: a pin is not the fold floor",
+    name: "one floor: the fold chain's asked floor alone",
     package: PKG,
-    file: `${PKG}/engine/split-fit.ts`,
-    find: "  if (pin != null) return pin;\n",
+    file: SPLIT_FIT,
+    find: "return Math.max(asked, drawable, 1);",
+    replace: "return Math.max(asked, 1);",
+    tests: [FOLD_FLOOR],
+  },
+  {
+    name: "one floor: the resize floor alone",
+    package: PKG,
+    file: SPLIT_FIT,
+    find: "return Math.max(asked, drawable, 1);",
+    replace: "return Math.max(drawable, 1);",
+    tests: [FOLD_FLOOR],
+  },
+  {
+    name: "fold chain: a collapsed pane's title bar is not exact",
+    package: PKG,
+    file: SPLIT_FIT,
+    find: '  if (pin != null && pane.kind === "leaf" && pane.collapsed === true) return pin;\n',
     replace: "",
-    tests: ["__tests__/fold-plan.test.ts", FOLD_PIN],
+    tests: [FOLD_PIN],
+  },
+  {
+    name: "fold chain: a pin is counted in full",
+    package: PKG,
+    file: SPLIT_FIT,
+    find: "return pin == null ? floor : Math.min(pin, floor);",
+    replace: "return pin == null ? floor : pin;",
+    tests: [FOLD_PIN, FOLD_FLOOR],
   },
   {
     name: "fold chain: a pin under 1 px sets a fold floor",
     package: PKG,
-    file: `${PKG}/engine/split-fit.ts`,
+    file: SPLIT_FIT,
     find: "return pin != null && pin >= 1 ? pin : null;",
     replace: "return pin;",
     tests: ["__tests__/fold-plan.test.ts"],
+  },
+  {
+    name: "fold chain: a pinned split shorter than its least step is not drawn at its pin",
+    package: PKG,
+    file: SPLIT_FIT,
+    find: "return fitting.length > 0 ? fitting : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];",
+    replace: "return fitting.length > 0 ? fitting : within;",
+    tests: [FOLD_LEAST],
+  },
+  {
+    name: "rails: a node pinned short across still reaches the rail",
+    package: PKG,
+    file: SPLIT_FIT,
+    find: "const reach: ReadonlySet<FoldRailEdge> = acrossPin != null && acrossPin < crossPx - FIT_EPSILON_PX ? NO_RAILS : rails;",
+    replace: "const reach: ReadonlySet<FoldRailEdge> = rails;",
+    tests: [FOLD_FLOOR],
+  },
+  {
+    name: "rails: a pin across judged against the box alone",
+    package: PKG,
+    file: FOLD_PLAN,
+    find: "crossMaxPx: Math.max(rect[across], room.most[across]),",
+    replace: "crossMaxPx: rect[across],",
+    tests: [FOLD_FLOOR],
+  },
+  {
+    name: "judge: the tie broken at the stored ratio, not the middle",
+    package: PKG,
+    file: FOLD_PLAN,
+    find: "const middlePx: number = extentPx / 2 - gutterPx / 2;",
+    replace: "const middlePx: number = storedRatio(split.ratio) * (extentPx - gutterPx);",
+    tests: [FOLD_LEAST],
+  },
+  {
+    name: "judge: a split judged at its drawn box, not its counted length",
+    package: PKG,
+    file: FOLD_PLAN,
+    find: "const judgedLengths: Lengths = { width: Math.max(0, Math.min(rect.width, room.counted.width)), height: Math.max(0, Math.min(rect.height, room.counted.height)) };",
+    replace: "const judgedLengths: Lengths = { width: rect.width, height: rect.height };",
+    tests: [FOLD_LEAST],
+  },
+  {
+    name: "plan: a kept split without its entry",
+    package: PKG,
+    file: FOLD_PLAN,
+    find: "    parts.kept.set(node.id, laid.kept);\n",
+    replace: "",
+    tests: [FOLD_FLOOR],
+  },
+  {
+    name: "plan: a kept split drawn from the middle, not the stored ratio",
+    package: PKG,
+    file: FOLD_PLAN,
+    find: "ratio: storedRatio(node.ratio),",
+    replace: "ratio: 0.5,",
+    tests: [FOLD_FLOOR],
+  },
+  {
+    name: "renderer: a split drawn with the resize sides, not the plan's",
+    package: PKG,
+    file: RENDERER,
+    find: "const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);",
+    replace: "const sides: { a: SplitSide; b: SplitSide } = splitDecisionSides(node, config);",
+    tests: [DRAWN],
+  },
+  {
+    name: "divider: a press that never moves writes a tree",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (!moved) {\n        setResizeState(null);\n        return;\n      }\n",
+    replace: "",
+    tests: [DRAWN],
   },
 
   // The stable pane's scroll keeper.
@@ -304,7 +404,7 @@ export const MUTANTS = [
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
-  arm("fold floor: a pin above the floor yields", FOLD_PIN, "the mutant fold chain lets a pin above the floor yield"),
-  arm("fold floor: pins dropped", FOLD_PIN, "the mutant fold chain drops pins"),
+  arm("fold floor: a pin kept in full", FOLD_PIN, "the mutant fold chain keeps a pin in full fails"),
+  arm("fold floor: pins dropped", FOLD_PIN, "the mutant fold chain drops pins fails"),
   arm("unit square: laid out with the floors", UNIT_SQUARE, "the mutant that lays the unit square out with the floors"),
 ];

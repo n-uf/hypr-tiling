@@ -1,10 +1,21 @@
 import { describe, expect, it } from "@jest/globals";
-import { judgeSplitByCount, resolveFoldPlan, resolveFoldPlanWith, type FoldJudgeInput, type TilingFoldPlan } from "../engine/fold-plan";
-import type { TilingRect } from "../engine/leaf-geometry";
+import { decideSplit } from "@n-uf/placement/tiling";
+import {
+  foldKeptSplitsOf,
+  judgeSplitByCount,
+  resolveFoldPlan,
+  resolveFoldPlanWith,
+  type FoldJudgeInput,
+  type TilingFoldPlan,
+  type TilingKeptSplit,
+} from "../engine/fold-plan";
+import { storedRatio, type TilingRect } from "../engine/leaf-geometry";
+import { normalizeLayout } from "../engine/layout-normalize";
 import { pinPx, resolveAlongAxisFloor } from "../engine/pane-sizing";
-import { foldStepRules, subtreeFoldSteps, type FoldRailEdge, type FoldStep, type FoldStepMemo } from "../engine/split-fit";
+import { foldPaneFloorPx, foldStepRules, splitGutterPx, subtreeFoldSteps, type FoldRailEdge, type FoldStep, type FoldStepMemo } from "../engine/split-fit";
 import type { TilingDimension, TilingFoldConfig, TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../engine/types";
 import { randomTree, seeded, tilesOf } from "./golden/cases";
+import { L, S, SITE, SITE_PHONE, SIZES, TESTS, box, seededTrees } from "./helpers/fold-population";
 import { leafIdsOf, squeezedPanes } from "./helpers/fold-witness";
 
 // With folding on, a pane has one floor, and a split the plan keeps open is drawn as the plan decided it:
@@ -17,16 +28,9 @@ import { leafIdsOf, squeezedPanes } from "./helpers/fold-witness";
 // - rails as drawn: the fold count uses the rails the drawing joins; a pin across no shorter than the box it sits in
 //   changes no count, because placement cuts such a pin to the box.
 
-const L = (id: string, extra: object = {}): TilingLayoutNode => ({ kind: "leaf", id, tileId: id, ...extra }) as TilingLayoutNode;
-const S = (id: string, axis: "horizontal" | "vertical", ratio: number, first: TilingLayoutNode, second: TilingLayoutNode, extra: object = {}): TilingLayoutNode =>
-  ({ kind: "split", id, axis, ratio, first, second, ...extra }) as TilingLayoutNode;
-const box = (width: number, height: number): TilingRect => ({ x: 0, y: 0, width, height });
 const foldedIds = (plan: TilingFoldPlan): string[] => plan.folds.map((fold) => fold.splitId).sort();
 const EPSILON = 1e-6;
 
-const SITE: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: 180, spineSizePx: 20 } };
-const SITE_PHONE: TilingLayoutConfig = { gapPx: 2, minPaneSizePx: 180, handleSizePx: 2, fold: { minPanePx: { width: 240, height: 180 }, spineSizePx: 14 } };
-const TESTS: TilingLayoutConfig = { gapPx: 8, handleSizePx: 6, minPaneSizePx: 96, fold: { minPanePx: { width: 220, height: 200 } } };
 /** A host with body resize floors (a pane's own minimum), folding at the site's phone sizes. */
 const BODY_PHONE: TilingLayoutConfig = { gapPx: 2, handleSizePx: 2, minPaneSizePx: 180, resizeFloor: "body", fold: { minPanePx: { width: 240, height: 180 }, spineSizePx: 14 } };
 /** Fold floors just above the 40 px title bar. */
@@ -117,31 +121,8 @@ describe("a pin gives way to its neighbour before the split folds", () => {
   });
 });
 
-/** Shapes the generator never makes: a pinned split, a group with no active member, a split floor of 0. */
-function enrich(r: () => number, node: TilingLayoutNode): TilingLayoutNode {
-  if (node.kind === "group") return r() < 0.3 ? { ...node, activeMemberId: "none" } : node;
-  if (node.kind !== "split") return node;
-  let out: TilingLayoutNode = { ...node, first: enrich(r, node.first), second: enrich(r, node.second) };
-  const roll = r();
-  if (roll < 0.08) out = { ...out, sizing: node.axis === "horizontal" ? { height: "static", heightPx: Math.round(120 + r() * 300) } : { width: "static", widthPx: Math.round(150 + r() * 400) } } as TilingLayoutNode;
-  else if (roll < 0.16) out = { ...out, sizing: node.axis === "horizontal" ? { width: "static", widthPx: Math.round(200 + r() * 400) } : { height: "static", heightPx: Math.round(200 + r() * 300) } } as TilingLayoutNode;
-  else if (roll < 0.22) out = { ...out, minPaneSizePx: 0 } as TilingLayoutNode;
-  return out;
-}
-
-/** The fold suite's seeded trees: every third rich (pins, body floors, master splits), half of those enriched. */
-function seededTrees(count: number): TilingLayoutNode[] {
-  const out: TilingLayoutNode[] = [];
-  for (let seed = 0; seed < count; seed += 1) {
-    const r = seeded(92_000 + seed);
-    const rich = seed % 3 === 0;
-    const tree = randomTree(r, tilesOf(2 + Math.floor(r() * 6)), rich);
-    out.push(rich && seed % 2 === 0 ? enrich(r, tree) : tree);
-  }
-  return out;
-}
-
-const SIZES: ReadonlyArray<TilingRect> = [box(390, 844), box(360, 740), box(844, 390), box(740, 360), box(768, 1024), box(1440, 900)];
+/** The fold suite's seeded trees. */
+const SEEDED: ReadonlyArray<TilingLayoutNode> = seededTrees(180).map(({ tree }) => tree);
 
 /** `node` with the pin across `dimension` taken off the splits for which `drop` holds. */
 function withoutPinsAcross(node: TilingLayoutNode, across: TilingDimension, drop: (split: TilingSplitNode, pin: number) => boolean): TilingLayoutNode {
@@ -295,6 +276,86 @@ describe("rails are counted as drawn", () => {
     expect(longerThanBox).toBeGreaterThan(0);
     expect(shorterThanBox).toBeGreaterThan(0);
   });
+
+  it("over trees pinned across: at every judged split against a rail, a side pinned across shorter than the most its box can measure counts as if no rail reached it", () => {
+    let checked = 0;
+    let railMatters = 0;
+    const off: string[] = [];
+    for (const [index, tree] of pinnedAcrossTrees(120).entries()) {
+      for (const focus of leafIdsOf(tree).slice(0, 3)) {
+        for (const config of [SITE, SITE_PHONE, TESTS]) {
+          for (const area of SIZES) {
+            const judge = (input: FoldJudgeInput): ReturnType<typeof judgeSplitByCount> => {
+              const { split, rails } = input;
+              const dimension: TilingDimension = split.axis === "horizontal" ? "width" : "height";
+              const across: TilingDimension = split.axis === "horizontal" ? "height" : "width";
+              const edges: [FoldRailEdge, FoldRailEdge] = split.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
+              for (const [side, edge] of [[split.first, edges[0]], [split.second, edges[1]]] as const) {
+                const pin = pinPx(side, across);
+                if (!rails.has(edge) || pin == null || pin >= input.crossMaxPx - EPSILON) continue;
+                const steps = (onRail: ReadonlySet<FoldRailEdge>): string =>
+                  JSON.stringify(subtreeFoldSteps(side, dimension, split, onRail, input.rules, new Map(), "any", input.crossMaxPx));
+                const counted = steps(new Set([edge]));
+                const offRail = steps(new Set());
+                checked += 1;
+                // Not vacuous: the rail would change this side's count if it reached it.
+                if (JSON.stringify(subtreeFoldSteps(side, dimension, split, new Set([edge]), input.rules, new Map(), "any", pin)) !== offRail) {
+                  railMatters += 1;
+                }
+                if (counted !== offRail) off.push(`tree ${index} ${area.width}x${area.height} split ${split.id} side ${side.id}: pin ${pin} under ${input.crossMaxPx}`);
+              }
+              return judgeSplitByCount(input);
+            };
+            resolveFoldPlanWith(judge, tree, area, { ...config }, focus, [focus]);
+          }
+        }
+      }
+    }
+    expect(off).toEqual([]);
+    expect(checked).toBeGreaterThan(200);
+    expect(railMatters).toBeGreaterThan(20);
+  });
+
+  it("over trees pinned across, a divider moved anywhere folds or unfolds nothing: the rails a pin lets through do not depend on the dividers around it", () => {
+    const r = seeded(95_000);
+    let moved = 0;
+    let bounds = 0;
+    const off: string[] = [];
+    // Each judged split's bound across, the most its box can measure, as the plan of `tree` passes it.
+    const boundsOf = (tree: TilingLayoutNode, area: TilingRect, config: TilingLayoutConfig, focus: string | null): { decided: string; across: Map<string, number> } => {
+      const across = new Map<string, number>();
+      const judge = (input: FoldJudgeInput): ReturnType<typeof judgeSplitByCount> => {
+        if (input.rails.size > 0) across.set(input.split.id, input.crossMaxPx);
+        return judgeSplitByCount(input);
+      };
+      const plan = resolveFoldPlanWith(judge, tree, area, { ...config }, focus, focus == null ? [] : [focus]);
+      return { decided: decisions(plan), across };
+    };
+    for (const [index, tree] of pinnedAcrossTrees(120).entries()) {
+      const focus = leafIdsOf(tree)[0] ?? null;
+      for (const config of [SITE, SITE_PHONE, TESTS]) {
+        for (const area of SIZES) {
+          const before = boundsOf(tree, area, config, focus);
+          for (const split of splitsOf(tree)) {
+            const anywhere = Math.round((0.02 + r() * 0.96) * 1000) / 1000;
+            const after = boundsOf(withRatio(tree, split.id, anywhere), area, config, focus);
+            const where = `tree ${index} ${area.width}x${area.height} split ${split.id} at ${anywhere}`;
+            moved += 1;
+            if (after.decided !== before.decided) off.push(`${where}: the plan's decisions changed`);
+            for (const [id, px] of before.across) {
+              const now = after.across.get(id);
+              if (now == null) continue;
+              bounds += 1;
+              if (Math.abs(now - px) > EPSILON) off.push(`${where}: split ${id}'s bound across moved from ${px} to ${now}`);
+            }
+          }
+        }
+      }
+    }
+    expect(off).toEqual([]);
+    expect(moved).toBeGreaterThan(5_000);
+    expect(bounds).toBeGreaterThan(1_000);
+  });
 });
 
 describe("the fold count uses the rails the drawing joins", () => {
@@ -310,7 +371,7 @@ describe("the fold count uses the rails the drawing joins", () => {
   it("at every judged split against a rail, a pin across no shorter than its box, and the judged split's own pin across, change no count", () => {
     let checked = 0;
     const differ: string[] = [];
-    for (const [index, tree] of seededTrees(180).entries()) {
+    for (const [index, tree] of SEEDED.entries()) {
       const focus = leafIdsOf(tree)[0] ?? null;
       for (const config of [SITE, SITE_PHONE, TESTS]) {
         for (const area of SIZES) {
@@ -334,5 +395,218 @@ describe("the fold count uses the rails the drawing joins", () => {
     }
     expect(checked).toBeGreaterThan(0);
     expect(differ).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- the property rows, over the seeded population
+
+interface Drawn {
+  readonly tree: TilingLayoutNode;
+  readonly config: TilingLayoutConfig;
+  readonly area: TilingRect;
+  readonly focus: string | null;
+  readonly plan: TilingFoldPlan;
+  readonly kept: ReadonlyMap<string, TilingKeptSplit>;
+}
+
+/** Every seeded tree at every size and config, planned with its first pane focused. */
+function drawnPopulation(): Drawn[] {
+  const out: Drawn[] = [];
+  for (const tree of SEEDED) {
+    const focus = leafIdsOf(tree)[0] ?? null;
+    for (const config of [SITE, SITE_PHONE, TESTS]) {
+      for (const area of SIZES) {
+        const plan = resolveFoldPlan(tree, area, config, focus, focus == null ? [] : [focus]);
+        const kept = foldKeptSplitsOf(plan);
+        if (kept == null) throw new Error("folding is on, so a plan applies");
+        out.push({ tree, config, area, focus, plan, kept });
+      }
+    }
+  }
+  return out;
+}
+
+const DRAWN: ReadonlyArray<Drawn> = drawnPopulation();
+
+/** Every split under `node`, itself included. */
+function splitsOf(node: TilingLayoutNode): TilingSplitNode[] {
+  return node.kind !== "split" ? [] : [node, ...splitsOf(node.first), ...splitsOf(node.second)];
+}
+
+const extentOf = (split: TilingSplitNode, rect: TilingRect): number => (split.axis === "horizontal" ? rect.width : rect.height);
+
+/** Each side's least length where a ratio decides the split: its need, or the 5 % net where both sides keep it. */
+function sideFloors(kept: TilingKeptSplit, extentPx: number, gutterPx: number): [number, number] {
+  const net = kept.a.net === false || kept.b.net === false ? 0 : Math.max(0, 0.05 * extentPx - gutterPx / 2);
+  return [Math.max(kept.a.need ?? 0, net), Math.max(kept.b.need ?? 0, net)];
+}
+
+/** `tree` with split `id` at `ratio`. */
+function withRatio(node: TilingLayoutNode, id: string, ratio: number): TilingLayoutNode {
+  if (node.kind !== "split") return node;
+  if (node.id === id) return { ...node, ratio };
+  return { ...node, first: withRatio(node.first, id, ratio), second: withRatio(node.second, id, ratio) };
+}
+
+/** What a plan decided, ratio-free: each fold with its open side, and each kept split's needs. */
+const decisions = (plan: TilingFoldPlan): string =>
+  JSON.stringify({
+    folds: plan.folds.map((fold) => `${fold.splitId}/${fold.openSide}`).sort(),
+    needs: [...(foldKeptSplitsOf(plan) ?? new Map())].map(([id, kept]) => `${id}:${kept.a.need ?? "-"}/${kept.b.need ?? "-"}`).sort(),
+  });
+
+describe("the property rows: one floor, one decision, the user's start, drags, dividers and pins", () => {
+  it("one floor: the need a kept split's divider stops a plain pane at is the pane's one floor, never under what it can be drawn at", () => {
+    let checked = 0;
+    const off: string[] = [];
+    for (const { tree, config, kept } of DRAWN) {
+      const fold = config.fold as TilingFoldConfig;
+      for (const split of splitsOf(tree)) {
+        const entry = kept.get(split.id);
+        if (entry == null) continue;
+        const dimension: TilingDimension = split.axis === "horizontal" ? "width" : "height";
+        for (const [pane, side] of [[split.first, entry.a], [split.second, entry.b]] as const) {
+          if (pane.kind === "split" || pinPx(pane, dimension) != null) continue;
+          const floor = foldPaneFloorPx(pane, dimension, split, config, fold);
+          const drawable = resolveAlongAxisFloor(pane, split.axis, split.minPaneSizePx, config).floorPx;
+          checked += 1;
+          if (side.need == null || Math.abs(side.need - floor) > EPSILON || side.need < drawable - EPSILON) off.push(`split ${split.id}: need ${side.need}, one floor ${floor}, drawable ${drawable}`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(2_000);
+    expect(off).toEqual([]);
+  });
+
+  it("one decision: every split drawn with a divider has the plan's entry, and placement's decision on it is the plan's ratio", () => {
+    let checked = 0;
+    const off: string[] = [];
+    for (const { tree, config, plan, kept } of DRAWN) {
+      for (const [id, geometry] of plan.splits) {
+        const split = splitsOf(tree).find((each) => each.id === id);
+        if (split == null || split.layoutMode === "master") continue;
+        const entry = kept.get(id);
+        checked += 1;
+        if (entry == null) {
+          off.push(`split ${id}: no entry`);
+          continue;
+        }
+        const decided = decideSplit(extentOf(split, geometry.rect), splitGutterPx(split, config), storedRatio(split.ratio), entry.a, entry.b);
+        if (Math.abs(decided.ratio - geometry.ratio) > 1e-9) off.push(`split ${id}: decided ${decided.ratio}, drawn ${geometry.ratio}`);
+      }
+    }
+    expect(checked).toBeGreaterThan(5_000);
+    expect(off).toEqual([]);
+  });
+
+  it("the start is the user's: a stored ratio inside both sides' floors is drawn as stored; outside, at the nearer floor", () => {
+    let inside = 0;
+    let outside = 0;
+    const off: string[] = [];
+    for (const { tree, config, plan, kept } of DRAWN) {
+      for (const [id, geometry] of plan.splits) {
+        const split = splitsOf(tree).find((each) => each.id === id);
+        const entry = kept.get(id);
+        if (split == null || split.layoutMode === "master" || entry == null || entry.a.fixed != null || entry.b.fixed != null) continue;
+        const extentPx = extentOf(split, geometry.rect);
+        const gutterPx = splitGutterPx(split, config);
+        const [floorA, floorB] = sideFloors(entry, extentPx, gutterPx);
+        if (floorA + floorB > extentPx - gutterPx + EPSILON) continue;
+        const ratio = storedRatio(split.ratio);
+        const firstPx = extentPx * ratio - gutterPx / 2;
+        const drawnFirstPx = extentPx * geometry.ratio - gutterPx / 2;
+        if (firstPx >= floorA - EPSILON && extentPx - gutterPx - firstPx >= floorB - EPSILON) {
+          inside += 1;
+          if (Math.abs(geometry.ratio - ratio) > 1e-9) off.push(`split ${id}: stored ${ratio} inside its floors, drawn at ${geometry.ratio}`);
+        } else {
+          outside += 1;
+          const expected = firstPx < floorA ? floorA : extentPx - gutterPx - floorB;
+          if (Math.abs(drawnFirstPx - expected) > 1e-6) off.push(`split ${id}: stored ${ratio} outside its floors, first side drawn ${drawnFirstPx}, the nearer floor puts it at ${expected}`);
+        }
+      }
+    }
+    expect(inside).toBeGreaterThan(1_500);
+    expect(outside).toBeGreaterThan(200);
+    expect(off).toEqual([]);
+  });
+
+  it("a drag lands where released, and a divider never folds or unfolds anything: any ratio within a kept split's stops is drawn as set; any ratio anywhere leaves every fold and need the same", () => {
+    const r = seeded(94_000);
+    let landed = 0;
+    let moved = 0;
+    const off: string[] = [];
+    for (const [index, { tree, config, area, focus, plan, kept }] of DRAWN.entries()) {
+      if (index % 3 !== 0) continue;
+      const before = decisions(plan);
+      for (const split of splitsOf(tree)) {
+        if (split.layoutMode === "master") continue;
+        // Anywhere: the same folds, the same kept needs.
+        const anywhere = Math.round((0.02 + r() * 0.96) * 1000) / 1000;
+        const elsewhere = resolveFoldPlan(withRatio(tree, split.id, anywhere), area, config, focus, focus == null ? [] : [focus]);
+        moved += 1;
+        if (decisions(elsewhere) !== before) off.push(`split ${split.id} at ${anywhere}: the plan's decisions changed`);
+        // Within the stops: drawn where released.
+        const geometry = plan.splits.get(split.id);
+        const entry = kept.get(split.id);
+        if (geometry == null || entry == null || entry.a.fixed != null || entry.b.fixed != null) continue;
+        const extentPx = extentOf(split, geometry.rect);
+        const gutterPx = splitGutterPx(split, config);
+        const [floorA, floorB] = sideFloors(entry, extentPx, gutterPx);
+        const roomPx = extentPx - gutterPx - floorA - floorB;
+        if (roomPx <= 1 || extentPx <= 0) continue;
+        const released = (floorA + 0.5 + r() * (roomPx - 1) + gutterPx / 2) / extentPx;
+        const at = resolveFoldPlan(withRatio(tree, split.id, released), area, config, focus, focus == null ? [] : [focus]).splits.get(split.id);
+        landed += 1;
+        if (at == null || Math.abs(at.ratio - released) > 1e-9) off.push(`split ${split.id}: released at ${released}, drawn at ${at?.ratio}`);
+      }
+    }
+    expect(moved).toBeGreaterThan(3_000);
+    expect(landed).toBeGreaterThan(700);
+    expect(off).toEqual([]);
+  });
+
+  it("a pin counted as drawn: a pinned pane is counted at the smaller of its pin and its floor, drawn at its pin where its neighbour's need leaves room; shrinking and growing the window gives every pin back", () => {
+    let counted = 0;
+    let atPin = 0;
+    const off: string[] = [];
+    for (const { tree, config, plan, kept } of DRAWN) {
+      const fold = config.fold as TilingFoldConfig;
+      for (const [id, geometry] of plan.splits) {
+        const split = splitsOf(tree).find((each) => each.id === id);
+        const entry = kept.get(id);
+        if (split == null || split.layoutMode === "master" || entry == null) continue;
+        const dimension: TilingDimension = split.axis === "horizontal" ? "width" : "height";
+        const extentPx = extentOf(split, geometry.rect);
+        const gutterPx = splitGutterPx(split, config);
+        for (const [pane, side, other, first] of [[split.first, entry.a, entry.b, true], [split.second, entry.b, entry.a, false]] as const) {
+          const pin = pane.kind === "leaf" && pane.collapsed !== true ? pinPx(pane, dimension) : null;
+          if (pin == null || pin < 1) continue;
+          const floor = Math.max(1, foldPaneFloorPx({ ...pane, sizing: undefined }, dimension, split, config, fold));
+          counted += 1;
+          if (side.need == null || Math.abs(side.need - Math.min(pin, floor)) > EPSILON) off.push(`split ${id}: pinned ${pin}, floor ${floor}, counted ${side.need}`);
+          const drawnPx = first ? extentPx * geometry.ratio - gutterPx / 2 : extentPx - gutterPx - (extentPx * geometry.ratio - gutterPx / 2);
+          if (extentPx - gutterPx - pin >= (other.need ?? 0) + EPSILON && (other.fixed == null || first)) {
+            atPin += 1;
+            if (Math.abs(drawnPx - pin) > 1e-6) off.push(`split ${id}: pinned ${pin} with room, drawn ${drawnPx}`);
+          }
+        }
+      }
+    }
+    expect(counted).toBeGreaterThan(120);
+    expect(atPin).toBeGreaterThan(30);
+    expect(off).toEqual([]);
+    // Shrink to a phone, then grow back: the repair writes no yielded length into a pin.
+    const pinsOf = (node: TilingLayoutNode): string[] =>
+      node.kind === "split" ? [...pinsOf(node.first), ...pinsOf(node.second), `${node.id}:${node.sizing?.widthPx}/${node.sizing?.heightPx}`] : node.kind === "leaf" ? [`${node.id}:${node.sizing?.widthPx}/${node.sizing?.heightPx}`] : [];
+    let trees = 0;
+    for (const tree of SEEDED.filter((each) => JSON.stringify(each).includes('"static"'))) {
+      for (const config of [SITE, SITE_PHONE]) {
+        const small = normalizeLayout(tree, { containerWidthPx: 360, containerHeightPx: 740, config });
+        const grown = normalizeLayout(small, { containerWidthPx: 1440, containerHeightPx: 900, config });
+        trees += 1;
+        expect(pinsOf(grown)).toEqual(pinsOf(tree));
+      }
+    }
+    expect(trees).toBeGreaterThan(40);
   });
 });
