@@ -343,11 +343,35 @@ describe("a stable pane keeps its scroll offsets through layout edits", (): void
 
   it("a scroll made before the renderer's first update counts (the listener is there from mount)", (): void => {
     restGeometry();
-    const view = render(<Host layout={TWO} />);
-    const { root } = scrollersOf(view.container, "a");
-    // No act(): straight after the mount commit, before anything re-renders.
-    model.userScroll(root, 400, 0);
-    view.rerender(<Host layout={TWO_SWAPPED} />);
+    // The panes first appear in the renderer's first update (its mount commit measures the box). A pane that puts back
+    // a saved offset in its own layout effect scrolls in that commit, before the keeper's componentDidUpdate: a
+    // listener first attached there misses it, and the next move resets the pane to 0.
+    function ScrollsAtMount({ args }: { args: TilingRenderTileProps }): React.ReactElement {
+      const ref = React.useRef<HTMLElement | null>(null);
+      React.useLayoutEffect((): void => {
+        if (args.tile.id === "a" && ref.current != null) model.userScroll(ref.current, 400, 0);
+      }, [args.tile.id]);
+      return <article ref={ref} data-scrolls-at-mount={args.tile.id} />;
+    }
+    function MountHost({ layout }: { layout: TilingLayoutNode }): React.ReactElement {
+      return (
+        <TilingRenderer
+          layout={layout}
+          tiles={TILES}
+          config={CONFIG}
+          paneIdentity="stable"
+          renderTile={(args: TilingRenderTileProps): React.ReactNode => <ScrollsAtMount args={args} />}
+          interaction={{ dragRecovery: { enable: false }, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+          onLayoutChange={(): void => undefined}
+        />
+      );
+    }
+    const view = render(<MountHost layout={TWO} />);
+    const root: HTMLElement | null = view.container.querySelector<HTMLElement>('[data-scrolls-at-mount="a"]');
+    if (root == null) throw new Error("no pane a");
+    expect(model.read(root).top).toBe(400);
+    view.rerender(<MountHost layout={TWO_SWAPPED} />);
+    expect(view.container.querySelector('[data-hpt-pane-slot="a"]')?.contains(root)).toBe(true);
     expect(model.read(root).top).toBe(400);
   });
 
