@@ -457,7 +457,9 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     }
   });
 
-  it("a master-stack reorder that moves a focused pane's keyed slot keeps focus there (React puts it back), with and without the keeping move", (): void => {
+  // React never moves the slot that holds a pane: a pane whose slot changes order gets a new slot element, and the
+  // renderer's move function takes it there. So it is the renderer, not React, that keeps (or puts back) its focus.
+  it("a master-stack reorder that moves a focused pane: a new slot element, the pane moved there by the renderer, focus on the same element, with and without the keeping move", (): void => {
     for (const keeping of [false, true]) {
       const recorder: KeepingMoveRecorder | null = keeping ? installKeepingMove() : null;
       try {
@@ -472,23 +474,20 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
           second: split("stack", "vertical", leaf(order[1]), leaf(order[2])),
         });
         const result: RenderResult = render(view(master(["a", "b", "c"]), null, probes));
-        const nodeB: HTMLElement = article(result.container, "b") as HTMLElement;
-        act((): void => nodeB.focus());
-        // The node holding b is removed and inserted by React (which drops focus), not by the renderer.
-        const observer: MutationObserver = new MutationObserver((): void => {});
-        observer.observe(result.container, { childList: true, subtree: true });
-        const slotB: Element | null = nodeB.closest("[data-hpt-pane-slot]");
-        result.rerender(view(master(["c", "a", "b"]), null, probes));
-        const removed: boolean = observer
-          .takeRecords()
-          .some((record: MutationRecord): boolean => Array.from(record.removedNodes).some((node: Node): boolean => node.contains(nodeB)));
-        observer.disconnect();
-        expect({ keeping, removed, sameSlot: nodeB.closest("[data-hpt-pane-slot]") === slotB }).toEqual({
+        const nodeA: HTMLElement = article(result.container, "a") as HTMLElement;
+        act((): void => nodeA.focus());
+        const slotA: Element | null = nodeA.closest("[data-hpt-pane-slot]");
+        // b and c keep their order, so only a changes place: its slot element is new, b's and c's are not.
+        const slotB: Element | null = article(result.container, "b")?.closest("[data-hpt-pane-slot]") ?? null;
+        result.rerender(view(master(["b", "c", "a"]), null, probes));
+        expect({
           keeping,
-          removed: true,
-          sameSlot: true,
-        });
-        expect({ keeping, focused: document.activeElement === nodeB }).toEqual({ keeping, focused: true });
+          newSlot: nodeA.closest("[data-hpt-pane-slot]") !== slotA,
+          oldSlotGone: slotA?.isConnected === false,
+          inItsSlot: nodeA.closest("[data-hpt-pane-slot]")?.getAttribute("data-hpt-pane-slot"),
+          bSlotKept: article(result.container, "b")?.closest("[data-hpt-pane-slot]") === slotB,
+        }).toEqual({ keeping, newSlot: true, oldSlotGone: true, inItsSlot: "a", bSlotKept: true });
+        expect({ keeping, focused: document.activeElement === nodeA }).toEqual({ keeping, focused: true });
         cleanup();
       } finally {
         recorder?.uninstall();
@@ -496,7 +495,7 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     }
   });
 
-  it("a master-stack reorder: React moves the keyed slot that holds the pane itself, a plain move (an iframe reloads there in every browser)", (): void => {
+  it("a master-stack reorder: React moves no slot that holds a pane; each pane that changes place moves by the keeping move", (): void => {
     const recorder: KeepingMoveRecorder = installKeepingMove();
     try {
       const probes: Map<string, Probe> = createProbes();
@@ -512,10 +511,10 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
       const result: RenderResult = render(view(master(["a", "b", "c"]), null, probes));
       recorder.watch(Array.from(result.container.querySelectorAll("[data-hpt-pane]")));
       result.rerender(view(master(["b", "c", "a"]), null, probes));
-      // The known limit: the renderer's own moves keep the pane; React's reorder of keyed siblings does not.
-      expect(recorder.plain.length).toBeGreaterThan(0);
-      // React's own placement of a keyed sibling: an insertBefore, or an appendChild for the last one.
-      expect(recorder.plain.every((entry) => entry.op === "insertBefore" || entry.op === "appendChild")).toBe(true);
+      // No plain op carried a pane: React placed no slot that holds one.
+      expect(recorder.plain).toEqual([]);
+      // Only a changed place (b and c keep their order; a goes last): out of its old slot and into its new one.
+      expect(new Set(recorder.kept.map((node: Node): string | null => (node as Element).getAttribute("data-hpt-pane")))).toEqual(new Set(["a"]));
       for (const id of ["a", "b", "c"]) {
         expect(probes.get(id)).toMatchObject({ mounts: 1, unmounts: 0 });
       }
