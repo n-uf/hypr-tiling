@@ -9,8 +9,71 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+hypr-tiling now uses placement 26.12.0's split rules for its layout, its
+renderer, its dividers and its repair. Where a layout fits, a pane keeps its
+minimum size exactly, except a pane pinned below its minimum, a pane at a
+pinned length across a split, and the panes of a pinned group narrower than
+they need (outside master layouts). A pinned pane narrows when the window gets
+too small for it and its neighbour and comes back when the window grows. In a
+window too small for its layout the panes shrink together.
+
 A master-stack reorder now keeps a pane's iframes where the browser has
 `moveBefore`, as every other move does.
+
+### Layout
+
+- **BREAKING (behaviour): a pane lands at its floor.** A divider stops where a
+  pane reaches its minimum size: up to half a gutter from where it stopped
+  before, and further beside a nested group. hypr-tiling no longer adds 2 px
+  and half a gutter to a floor. Where the layout fits, no pane is drawn under
+  1 px.
+- **BREAKING (behaviour): a pinned pane gives way only as far as its
+  neighbour needs.** It narrows smoothly as the container shrinks, down to its
+  own minimum size, and returns to its pin as the container grows. A pane whose
+  minimum size is 0 can narrow to a 1 px sliver beside a neighbour that needs
+  nearly the whole box. A pin below the pane's minimum size is drawn at the
+  pin, as before. It used to keep its pin and leave its neighbour under its
+  minimum, or fall back to the ratio.
+- **BREAKING (behaviour): a pin across a split is drawn no larger than its
+  box.**
+- **BREAKING (behaviour): a split that doesn't fit shrinks both sides in
+  proportion** to what each needs, instead of falling to equal halves.
+- **BREAKING (behaviour): a pane static along a split without a pixel size**
+  is laid out by the ratio, as `resolveLayoutGeometry` always reported, and
+  gets a divider beside it.
+- This replaces 26.12.0's "floors are a best effort: a pane at its floor can
+  land up to half a gutter under it".
+- `resolveLayoutGeometry` reports what the renderer draws under these rules.
+
+### Repair
+
+- **BREAKING (behaviour): the repair no longer drops a pin because of a
+  size.** It drops one only for a reason that has no size: two pinned
+  siblings, or a pin under 1 px. This retracts 26.12.0's "such a pin is lost to
+  a window that was once too small".
+- **BREAKING (behaviour): the repair stores the ratio a split is drawn at**
+  where that ratio decides the split, including a squeeze (where it stored 0.5
+  before). A split a pinned or collapsed pane decides keeps its stored ratio,
+  so the pin comes back to where the user left its neighbour.
+- **BREAKING (behaviour): fill slack means a box narrower than its gutter.**
+  `hasFillSlack` and `measureLayoutFillSlackPx` now report only a split whose
+  box can't hold its gutter: the layout itself leaves no other empty room (two
+  collapsed siblings leave theirs on purpose and are not counted).
+
+### Folding
+
+- **With folding on, a pin no longer raises a pane's fold floor.** A pin gives
+  way before anything folds; a pin below the fold floor still lowers it, and a
+  collapsed pane's title bar still counts. A pinned group is counted at most
+  at its pin. Fewer panes fold beside pinned ones.
+
+### API
+
+- **BREAKING (API): `renormalizeFlexibleRatios`, `FlexibleRatioChild`,
+  `shouldRenderSplitDivider` and `SplitBoundaryStaticFlags` are removed** from
+  `@n-uf/hypr-tiling/engine`: they described the old split model.
+  `resolveLayoutGeometry` gives a split's ratio in effect.
+- Depends on `@n-uf/motion` and `@n-uf/placement` 26.12.0.
 
 ### Panes keep their state
 

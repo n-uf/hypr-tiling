@@ -41,7 +41,7 @@ primitives. They move to `core/` in Stage 1.
 | `leaf-geometry.ts` | leaf-rect footprint math | `collectLeafFootprints`, `footprintsByLeafId`, `collectNormalizedLeafRects` |
 | `drop-validity.ts` | drop-legality predicate | — |
 | `drop-intent-resolver.ts` | edge-zone → drop-intent resolution | `TILING_DROP_INTENT_CONFIG`, `TilingEdgeZone` |
-| `pane-sizing.ts` | static/flex sizing math | `splitAxisDimension`, `resolveBinarySplitDistribution` |
+| `pane-sizing.ts` | static/flex sizing predicates and pin reader | `splitAxisDimension`, `pinPx` |
 | `pane-switching.ts` | keymap / pane-cycle reducers | `resolveKeymap`, `matchKeyChord` |
 | `keybindings.ts` | key-binding match | `matchKeyBinding` |
 | `commands.ts` | command gating | `isCommandEnabled` |

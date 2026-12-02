@@ -559,8 +559,9 @@ export interface TilingSplitGeometry {
   /** The box the split divides */
   rect: TilingRect;
   /**
-   * The ratio in effect: a binary split's stored ratio after the floor clamp, or where a static child puts the boundary
-   * (the middle of the gutter); a master split's master-area share of its extent less one gap
+   * The ratio in effect: where a binary split's boundary sits (the middle of the gutter) as a share of its extent, as
+   * placement decided it (the stored ratio within its sides' needs, a squeeze in proportion to them, or where a pinned
+   * or kept side puts it); a master split's master-area share of its extent less one gap
    */
   ratio: number;
 }
@@ -580,20 +581,23 @@ const toRect = (box: TilingPaneFootprint): TilingRect => ({ x: box.left, y: box.
  * also drives hit-testing, overlays and directional focus), so a host that places windows by it lands exactly where
  * the renderer would.
  *
- * - A binary split gives its first child `ratio` of the extent less half the gutter (`gapPx` + `handleSizePx`, a
- *   split's own `gapPx` first) and its second child the rest less the other half. The ratio in effect is the stored
- *   one clamped so each direct child keeps its floor; when both floors can't fit it is 0.5. Under the default
- *   `resizeFloor: "chrome"` the floor is the collapsed title bar (`collapsedExtentPx`) and the 5–95% net is off; for a
- *   minimum pane size pass `resizeFloor: "body"` with `minPaneSizePx` (a leaf's `minBBoxPx` and a split's
- *   `minPaneSizePx` win over it), and the 5–95% net applies. The floor counts against the extent less the gutter, so
- *   with a gutter a floored pane lands up to half a gutter short of it, as the renderer draws it. A child static along
- *   the split takes its px pin.
+ * - A binary split is decided by placement (`decideSplit`): its first child gets `ratio` of the extent less half the
+ *   gutter (`gapPx` + `handleSizePx`, a split's own `gapPx` first) and its second child the rest less the other half,
+ *   with the stored ratio moved as far as each side needs. A side's need is its floor, or for a nested split the needs
+ *   of what it holds plus its gutters. Where both needs fit, each side gets at least its need exactly; where they
+ *   don't, both are squeezed in proportion to them. Under the default `resizeFloor: "chrome"` a pane's floor is the
+ *   collapsed title bar (`collapsedExtentPx`) and the 5–95% net is off; for a minimum pane size pass
+ *   `resizeFloor: "body"` with `minPaneSizePx` (a leaf's `minBBoxPx` and a split's `minPaneSizePx` win over it), and
+ *   the 5–95% net applies. A pane's floor is at least 1 px.
+ * - A child pinned along the split (`sizing` with a px size) takes its pin, giving way only as far as its sibling
+ *   needs; a collapsed child keeps its title bar exactly (two collapsed siblings leave the room between them empty). A
+ *   child pinned across the split takes its pin, cut to the split's box.
  * - A `layoutMode: "master"` split lays its descendants out as a flat list: `masterCount` tiles in a master area of
  *   `ratio` (clamped 0.05–0.95) of the extent less one gap, the rest in a stack, each area divided equally with
  *   gaps. Its nested splits are not reported.
  * - A group shows its active member in the whole slot.
- * - Nothing is rounded: rects are fractional px, as the renderer lays them out. A container smaller than its gutters
- *   gives zero-size panes (never negative), which may sit past its edge.
+ * - Nothing is rounded: rects are fractional px, as the renderer lays them out. A split box narrower than its gutter
+ *   gives both sides zero size (never negative), inside the box.
  *
  * `splits` reports each laid-out split once, with its box and the ratio in effect (a static child's boundary as a
  * ratio of the extent).
