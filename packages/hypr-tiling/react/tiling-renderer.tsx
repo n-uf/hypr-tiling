@@ -139,7 +139,7 @@ import {
   storedRatio,
   type TilingRect,
 } from "../engine/leaf-geometry";
-import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type TilingFoldPlan, type TilingFoldSide } from "../engine/fold-plan";
+import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type TilingFoldPlan, type TilingFoldSide, type TilingKeptSplit } from "../engine/fold-plan";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
@@ -6796,11 +6796,19 @@ const TilingRendererComponent = React.forwardRef<
       );
     };
 
+    // A press that never moves stores nothing: the drawn ratio (which may be
+    // a boundary the fold plan moved) must not replace the one the user set.
+    let moved: boolean = false;
+
     const handlePointerMove = (event: PointerEvent): void => {
       const deltaPx: number =
         resizeState.axis === "horizontal"
           ? event.clientX - resizeState.startPointerPx
           : event.clientY - resizeState.startPointerPx;
+      if (deltaPx === 0 && !moved) {
+        return;
+      }
+      moved = true;
       const nextRatio: number = dividerRatio(
         resizeState.startRatio + deltaPx / resizeState.containerSizePx,
         resizeState.containerSizePx,
@@ -6812,9 +6820,13 @@ const TilingRendererComponent = React.forwardRef<
     };
 
     const endResize = (): void => {
+      if (!moved) {
+        setResizeState(null);
+        return;
+      }
       const flushedTree: TilingLayoutNode = takePendingResizeTree();
-      // Commit-time reconciliation is mandatory on every resize end edge.
-      // Always emit the reconciled tree (covers a flushed mid-frame ratio).
+      // Commit-time reconciliation is mandatory on every resize end edge that
+      // moved. Always emit the reconciled tree (covers a flushed mid-frame ratio).
       const normalized: TilingLayoutNode = normalizeLayout(flushedTree, {
         containerWidthPx: viewportSizeRef.current.width,
         containerHeightPx: viewportSizeRef.current.height,
@@ -10343,29 +10355,29 @@ const TilingRendererComponent = React.forwardRef<
         config.handleSizePx,
       );
 
-      // A split the fold plan folded: one side open, the other a spine. A split
-      // it kept but whose stored ratio left a pane under the fold floor: laid
-      // out at the fitted ratio (derived; the stored ratio is unchanged).
+      // A split the fold plan folded: one side open, the other a spine.
       const fold: TilingFold | null = lookup.foldBySplitId?.get(node.id) ?? null;
-      const fittedRatio: number | undefined = lookup.fittedRatios?.get(node.id);
-      // A resize starts from where the boundary is drawn (the fitted ratio).
-      const resizeNode: TilingSplitNode =
-        fittedRatio != null ? { ...node, ratio: fittedRatio } : node;
       if (fold != null && !isOnMaximizePath) {
         return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow, lookup, hidden);
       }
 
       // The split's decision is placement's (`decideSplit`), made at the box
-      // the split is drawn in: each side's need as the layout measures it, its
+      // the split is drawn in, from its stored ratio: each side's need, its
       // net and its fixed length (a pin; a collapsed pane's title bar, kept).
-      // The geometry (`resolveLayoutGeometry`) makes the same decision, so the
-      // drawn boxes are its rects. Before the container is measured (server
-      // render, hydration) a split is drawn by its stored ratio alone.
-      const sides: { a: SplitSide; b: SplitSide } = splitDecisionSides(node, config);
+      // Where a fold plan applies the sides are the plan's (the needs it
+      // counted), so the split is drawn as counted and its divider stops at
+      // the plan's floors; elsewhere they are the layout's, as
+      // `resolveLayoutGeometry` decides. Before the container is measured
+      // (server render, hydration) a split is drawn by its stored ratio alone.
+      const kept: TilingKeptSplit | undefined = lookup.keptBySplitId?.get(node.id);
+      if (lookup.keptBySplitId != null && kept == null && hidden === "shown") {
+        reportMissingKeptSplit(node.id);
+      }
+      const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);
       const decision: SplitDecision = decideSplit(
         axisContainerSizePx,
         boundaryGutterPx,
-        storedRatio(fittedRatio ?? node.ratio),
+        storedRatio(node.ratio),
         isViewportMeasured ? sides.a : {},
         isViewportMeasured ? sides.b : {},
       );
@@ -10632,7 +10644,7 @@ const TilingRendererComponent = React.forwardRef<
                   ? (event: React.PointerEvent<HTMLDivElement>): void =>
                       beginResize(
                         event,
-                        resizeNode,
+                        node,
                         boundaryGutterPx,
                         sides,
                         bothCollapsedVoidLeafIds,
@@ -10644,7 +10656,7 @@ const TilingRendererComponent = React.forwardRef<
                   ? (event: React.KeyboardEvent<HTMLDivElement>): void =>
                       handleSeparatorKeyDown(
                         event,
-                        resizeNode,
+                        node,
                         axisContainerSizePx,
                         boundaryGutterPx,
                         sides,
@@ -11486,6 +11498,24 @@ export function workspaceSetIssueFingerprint(
     .join("\n");
 }
 
+/** Split ids already reported as drawn without the fold plan's entry. */
+const reportedMissingKeptSplits: Set<string> = new Set<string>();
+
+/**
+ * Where a fold plan applies, every split drawn with a divider has the plan's entry; one without would be drawn on
+ * the layout's floors instead of the plan's, unseen. Development builds say so, once per split id.
+ */
+function reportMissingKeptSplit(splitId: string): void {
+  if (typeof process === "undefined" || process.env == null || process.env.NODE_ENV === "production") {
+    return;
+  }
+  if (reportedMissingKeptSplits.has(splitId)) {
+    return;
+  }
+  reportedMissingKeptSplits.add(splitId);
+  // eslint-disable-next-line no-console -- a development check: the fold plan and the drawing must agree
+  console.error(`[hypr-tiling] split "${splitId}" is drawn without the fold plan's entry: it is laid out on the layout's floors, not the plan's.`);
+}
 
 let warnedWheelSwipeObject: boolean = false;
 

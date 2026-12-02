@@ -1,18 +1,23 @@
 import type { FocusHistory } from "../engine/focus-history";
-import { previewFoldFlipFrom, type TilingFold, type TilingFoldPlan } from "../engine/fold-plan";
+import { foldKeptSplitsOf, previewFoldFlipFrom, type TilingFold, type TilingFoldPlan, type TilingKeptSplit } from "../engine/fold-plan";
 import type { TilingRect } from "../engine/leaf-geometry";
 import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
 
 /**
  * What the renderer reads from a fold plan while it draws a subtree: the folds by split id, the folds each rail holds
- * (outermost first), the fitted ratios, and, for the plan the tree is drawn with, each sideways fold's preview (the
- * plan once it has turned). The tree reads the plan it is drawn with; a fold's folded side, and everything in it,
+ * (outermost first), the kept splits' sides, and, for the plan the tree is drawn with, each sideways fold's preview
+ * (the plan once it has turned). The tree reads the plan it is drawn with; a fold's folded side, and everything in it,
  * reads that fold's preview, so the pane coming in is already laid out as it will be open.
  */
 export interface FoldLookup {
   readonly foldBySplitId: ReadonlyMap<string, TilingFold> | null;
   readonly railMembersBySplitId: ReadonlyMap<string, ReadonlyArray<TilingFold>> | null;
-  readonly fittedRatios: ReadonlyMap<string, number> | null;
+  /**
+   * Each kept split's sides, by split id: the renderer and the divider decide the split with these, so it is drawn
+   * as the plan counted it. `null` only where no plan applies (folding off, a maximized pane, no measured box); where
+   * one applies, every split drawn with a divider has its entry.
+   */
+  readonly keptBySplitId: ReadonlyMap<string, TilingKeptSplit> | null;
   /** Each sideways fold's preview, by split id: only on the lookup of the plan the tree is drawn with. */
   readonly previews: ReadonlyMap<string, FoldPreview> | null;
 }
@@ -23,7 +28,7 @@ export interface FoldPreview {
   readonly turned: TilingFold;
 }
 
-export const EMPTY_FOLD_LOOKUP: FoldLookup = { foldBySplitId: null, railMembersBySplitId: null, fittedRatios: null, previews: null };
+export const EMPTY_FOLD_LOOKUP: FoldLookup = { foldBySplitId: null, railMembersBySplitId: null, keptBySplitId: null, previews: null };
 
 /** A plan's lookup, without previews. */
 export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<string, FoldPreview> | null = null): FoldLookup {
@@ -38,7 +43,7 @@ export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<
   return {
     foldBySplitId: folds.length === 0 ? null : new Map(folds.map((fold: TilingFold): [string, TilingFold] => [fold.splitId, fold])),
     railMembersBySplitId: folds.length === 0 ? null : members,
-    fittedRatios: plan.fittedRatios.size > 0 ? plan.fittedRatios : null,
+    keptBySplitId: foldKeptSplitsOf(plan),
     previews,
   };
 }
