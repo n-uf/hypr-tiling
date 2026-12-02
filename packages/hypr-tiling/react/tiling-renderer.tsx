@@ -142,6 +142,7 @@ import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
 import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
 import { movePaneNode } from "./move-pane-node";
+import { keepOrderKeys, type KeptOrderKey } from "./keep-order-keys";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
@@ -4146,6 +4147,28 @@ const TilingRendererComponent = React.forwardRef<
       );
       memberPlaceOrderRef.current.set(group.id, order);
       return order.map((id: string): TilingLeafNode => byId.get(id) as TilingLeafNode);
+    },
+    [],
+  );
+  // Per master-stack split: its slots' keys in document order. React never
+  // moves an element that holds a pane: a slot whose order changed gets a new
+  // element, and its pane goes there through the one move function.
+  const masterSlotKeysRef = React.useRef<Map<string, ReadonlyArray<KeptOrderKey>>>(
+    new Map<string, ReadonlyArray<KeptOrderKey>>(),
+  );
+  const nextMasterSlotKeyRef = React.useRef<number>(0);
+  const masterSlotKeys = React.useCallback(
+    (splitId: string, slotIds: ReadonlyArray<string>): ReadonlyArray<KeptOrderKey> => {
+      const keys: ReadonlyArray<KeptOrderKey> = keepOrderKeys(
+        masterSlotKeysRef.current.get(splitId) ?? [],
+        slotIds,
+        (): string => {
+          nextMasterSlotKeyRef.current += 1;
+          return `master-slot-${nextMasterSlotKeyRef.current}`;
+        },
+      );
+      masterSlotKeysRef.current.set(splitId, keys);
+      return keys;
     },
     [],
   );
@@ -10152,6 +10175,17 @@ const TilingRendererComponent = React.forwardRef<
           containerWidthPx <= 1 || containerHeightPx <= 1
             ? resolveMasterStackCssFootprints(masterSlots, config, masterParams)
             : null;
+        // Stable mode: keys that never make React move a slot (a slot holds a
+        // pane, and React's own move reloads its iframes in every browser).
+        // Slot mode keeps the slot ids: its panes render inside the slot, so a
+        // new element would mount them again.
+        const slotKeys: ReadonlyArray<KeptOrderKey> | null =
+          paneIdentityMode === "stable"
+            ? masterSlotKeys(
+                node.id,
+                masterSlots.map((slot: TilingLayoutNode): string => slot.id),
+              )
+            : null;
         return (
           <section
             ref={(element: HTMLDivElement | null): void =>
@@ -10165,7 +10199,7 @@ const TilingRendererComponent = React.forwardRef<
             )}
           >
             {masterSlots.map(
-              (slot: TilingLayoutNode): React.ReactElement | null => {
+              (slot: TilingLayoutNode, slotIndex: number): React.ReactElement | null => {
                 const slotFootprint = masterFootprints.get(
                   slotRepresentativeLeafId(slot),
                 );
@@ -10177,7 +10211,7 @@ const TilingRendererComponent = React.forwardRef<
                 );
                 return (
                   <div
-                    key={slot.id}
+                    key={slotKeys?.[slotIndex]?.key ?? slot.id}
                     className="absolute"
                     style={
                       slotCssFootprint ?? {
@@ -10679,6 +10713,7 @@ const TilingRendererComponent = React.forwardRef<
       prefersReducedMotion,
       groupContextByActiveLeafId,
       memberPlacesInOrder,
+      masterSlotKeys,
       isMultiSelectGroupingEnabled,
       multiSelectedLeafIds,
       canGroupMultiSelectionNow,

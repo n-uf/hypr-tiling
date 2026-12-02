@@ -18,9 +18,11 @@ interface HiddenFocusKeeperProps {
    * it and the root, has another parent now (the renderer moved its pane, or React moved an ancestor). Read before the
    * commit: a browser may move the focus of an element it hides to the body before a layout effect runs.
    *
-   * A reorder of keyed siblings keeps the parent and is not counted: React puts focus back itself after its own DOM
-   * work, before any layout effect. A sibling inserted or removed beside an ancestor is not a move either, so a pane
-   * that blurs itself in such a commit stays blurred.
+   * The renderer's own keyed places never make React move an element that holds a pane: a master-stack slot that
+   * changes order gets a new element, and the pane moves there through the move function, which changes its parent
+   * (counted). A reorder of keyed siblings elsewhere (inside a pane) keeps the parent and is not counted: React puts
+   * focus back itself after its own DOM work, before any layout effect. A sibling inserted or removed beside an
+   * ancestor is not a move either, so a pane that blurs itself in such a commit stays blurred.
    */
   readonly onCommit: (focusedBefore: Element | null, moved: boolean) => void;
 }
