@@ -198,6 +198,66 @@ describe("a change before a switched-to workspace's first paint", (): void => {
     expect(atRest(c)).toBe(true);
   });
 
+  it("under StrictMode, back from an empty workspace: a maximize the host sets in the switching commit is drawn in place", async () => {
+    // An empty workspace mounts no inner renderer, so coming back mounts a new one with the arrival. StrictMode then
+    // runs its effects, their cleanups and the effects again: the window must still be open after that.
+    function EmptyHost({ activeId }: { activeId: string }): React.ReactElement {
+      const [maximized, setMaximized] = React.useState<string | null>(null);
+      const shownRef = React.useRef<string>(activeId);
+      React.useLayoutEffect((): void => {
+        if (shownRef.current !== activeId) {
+          shownRef.current = activeId;
+          // An explicit value, not a toggle: a doubled effect sets the same thing.
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- the case under test: a host that changes its state in the switching commit, before paint
+          if (activeId === "A") setMaximized("a");
+        }
+      }, [activeId]);
+      layOut(activeId, maximized);
+      return (
+        <TilingRenderer
+          workspaces={{
+            activeId,
+            workspaces: [
+              { id: "A", name: "A", layout: pair("ra", "a", "b") },
+              { id: "E", name: "E", layout: null },
+            ],
+          }}
+          onWorkspacesChange={(): void => undefined}
+          tiles={TILES}
+          config={CONFIG}
+          maximizedLeafId={maximized}
+          onMaximizedLeafChange={(leafId: string | null): void => {
+            setMaximized(leafId);
+          }}
+        />
+      );
+    }
+    const view = render(
+      <React.StrictMode>
+        <EmptyHost activeId="A" />
+      </React.StrictMode>,
+    );
+    await act(async (): Promise<void> => nextFrames());
+    act((): void => {
+      view.rerender(
+        <React.StrictMode>
+          <EmptyHost activeId="E" />
+        </React.StrictMode>,
+      );
+    });
+    await act(async (): Promise<void> => nextFrames());
+    act((): void => {
+      view.rerender(
+        <React.StrictMode>
+          <EmptyHost activeId="A" />
+        </React.StrictMode>,
+      );
+    });
+    const a: HTMLElement = wrapperOf(view.container, "a");
+    expect(GEOMETRY.get("a")).toBe(FULL);
+    expect(atRest(a)).toBe(true);
+  });
+
   it("the window closes at the next frame: a maximize applied a frame later glides", async () => {
     const view = render(<Host activeId="A" />);
     await act(async (): Promise<void> => nextFrames());
