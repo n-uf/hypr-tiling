@@ -151,6 +151,19 @@ export function isStaticInDimension(
 }
 
 /**
+ * The px pin of `node` in `dimension`: its `widthPx` / `heightPx` where it is static in that dimension and the pin is
+ * finite and above 0 (placement's "usable" length), else null. The one pin reader: the geometry's fixed lengths, the
+ * renderer, the repair and the fold chain all read a pin through it. A pin between 0 and 1 px is usable here; the
+ * repair drops it (a pin under 1 px), so only a tree that was never repaired can draw a pane under 1 px by its pin.
+ * @internal
+ */
+export function pinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
+  if (!isStaticInDimension(node, dimension)) return null;
+  const px: number | undefined = dimension === "width" ? node.sizing?.widthPx : node.sizing?.heightPx;
+  return px != null && Number.isFinite(px) && px > 0 ? px : null;
+}
+
+/**
  * True when the node is static ALONG the split's main axis → it is content-sized
  * along that axis, excluded from the split's ratio, and removes the divider on
  * that boundary.
