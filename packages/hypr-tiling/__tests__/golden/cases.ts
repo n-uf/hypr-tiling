@@ -1,10 +1,15 @@
 /**
- * Golden cases: the engine's answers over seeded inputs, recorded once from the
- * 26.11.6 release and replayed by `golden.test.ts`, so a change that moves any
+ * Golden cases: the engine's answers over seeded inputs, replayed by `golden.test.ts`, so a change that moves any
  * layout, drop region, drop, close, focus move, pane-motion frame or gesture
  * state shows up as a difference. `HPT_GOLDEN_WRITE=1 pnpm test golden` rewrites
  * the fixtures; do that only for a change meant to alter an answer, and say
- * which cases moved in its commit.
+ * which cases moved in its commit (`classify.ts` tags each moved case with what moved it).
+ *
+ * The fixtures began at the 26.11.6 release; the anchor for the split rules is commit 8a9cd2e (release 26.12.1): the
+ * answers it recorded are what `classify.ts` measures the placement-decided layout against. The `layouts`, `drops`,
+ * `edits`, `normalize`, `drop-boundary`, `drag-home`, `drag-home-return` and `drag-stage` sections were re-recorded
+ * for the layout taking placement's split decision (floors land exactly, a pin gives way only as far as its
+ * neighbour needs, a split that does not fit squeezes both sides in proportion).
  *
  * The drag sections (`regions`, `drops`, `drop-boundary`, `drag-home`, `drag-home-return`, `drag-home-column`,
  * `drag-forward-column`) were re-recorded for the drag's place coming from placement's `tilingDrag` hit: they read
@@ -339,34 +344,51 @@ function releaseLabel(run: HitRun, read: TilingHitRead<string>): string {
  * configs and two areas: `after(place).refusal`, judged on the drag's base (room) and on the layout the release
  * makes (fit); `1` taken, `0` refused, `-1` for a target the base does not draw.
  */
+export const DROP_ZONES = ["center", "top", "right", "bottom", "left"] as const;
+
+/** The place a drop of `zone` on leaf `targetId` holds, and the tree its release commits (null where the place is refused). */
+export function dropCommit(
+  tree: TilingLayoutNode,
+  sourceLeafId: string,
+  targetId: string,
+  zone: (typeof DROP_ZONES)[number],
+): { readonly place: TilingHeld<string>; readonly committed: TilingLayoutNode | null } {
+  const at = tileOfLeaf(tree, targetId)!;
+  const place: TilingHeld<string> = zone === "center" ? { kind: "swap", at } : { kind: "beside", at, side: zone };
+  const target = {
+    leafId: targetId,
+    zone,
+    action: zone === "center" ? "swap" : "edge-insert",
+    finalEdge: zone === "center" ? null : zone,
+    selectedSplitZone: zone === "center" ? null : zone,
+    place,
+  } as unknown as DragResolvedTarget;
+  // A refused place commits nothing (null): no tree, no landing. The still panes are the renderer's.
+  const committed = deriveDropCommitTree({
+    layout: tree,
+    sourceLeafId,
+    target,
+    container: { width: 1280, height: 800 },
+    config: CONFIGS.default!,
+    still: tilingStillTiles(tree, collectStaticGatedLeafIds(tree)),
+  });
+  return { place, committed };
+}
+
+/** The trees the drop cases read. */
+export const dropTrees = (): { readonly name: string; readonly tree: TilingLayoutNode }[] =>
+  goldenTrees().filter((t) => /^(plain-[1-7]|rich-10[1-8])$/.test(t.name));
+
 export function dropCases(): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const trees = goldenTrees().filter((t) => /^(plain-[1-7]|rich-10[1-8])$/.test(t.name));
-  for (const { name, tree } of trees) {
+  for (const { name, tree } of dropTrees()) {
     const ids = readLeafNodeIds(tree);
     for (const s of ids) {
       for (const t of ids) {
         if (t === s) continue;
         const at = tileOfLeaf(tree, t)!;
-        for (const zone of ["center", "top", "right", "bottom", "left"] as const) {
-          const place: TilingHeld<string> = zone === "center" ? { kind: "swap", at } : { kind: "beside", at, side: zone };
-          const target = {
-            leafId: t,
-            zone,
-            action: zone === "center" ? "swap" : "edge-insert",
-            finalEdge: zone === "center" ? null : zone,
-            selectedSplitZone: zone === "center" ? null : zone,
-            place,
-          } as unknown as DragResolvedTarget;
-          // A refused place commits nothing (null): no tree, no landing. The still panes are the renderer's.
-          const committed = deriveDropCommitTree({
-            layout: tree,
-            sourceLeafId: s,
-            target,
-            container: { width: 1280, height: 800 },
-            config: CONFIGS.default!,
-            still: tilingStillTiles(tree, collectStaticGatedLeafIds(tree)),
-          });
+        for (const zone of DROP_ZONES) {
+          const { place, committed } = dropCommit(tree, s, t, zone);
           const landing = committed == null ? null : resolveTileRect(committed, tileOfLeaf(tree, s)!, { width: 1280, height: 800 }, CONFIGS.default!);
           const valid: number[] = [];
           for (const config of [CONFIGS.default!, CONFIGS.body!]) {
@@ -386,6 +408,9 @@ export function dropCases(): Record<string, unknown> {
   }
   return out;
 }
+
+/** What the grow cases push with: a 1280 px extent, a 10 px gutter, a 96 px pane. */
+export const GROW_CONSTRAINTS = { containerSizePx: 1280, gapPx: 10, minPaneSizePx: 96 } as const;
 
 /**
  * Closing a pane, opening one, the keyboard's edge inserts and growth. A keyboard edge insert (move mode's commit) is
@@ -410,7 +435,7 @@ export function editCases(): Record<string, unknown> {
         out[`move/${name}/${side}`] = moved.refusal != null ? `refused ${moved.refusal.code}` : shape(moved.layout);
       }
       for (const dir of ["left", "right", "up", "down"] as const) {
-        out[`grow/${name}/${dir}`] = shape(growLeafToward(tree, ids[0]!, dir, { containerSizePx: 1280, gapPx: 10, minPaneSizePx: 96 }));
+        out[`grow/${name}/${dir}`] = shape(growLeafToward(tree, ids[0]!, dir, GROW_CONSTRAINTS));
       }
     }
   }
@@ -429,23 +454,35 @@ export function focusCases(): Record<string, string> {
 }
 
 /** Repair: corrupted trees healed against the expected tiles. */
+const NORMALIZE_BASE = (n: number): TilingLayoutNode => randomTree(seeded(500 + n), tilesOf(n), false, "n");
+const NORMALIZE_CORRUPTIONS: Record<string, (t: TilingLayoutNode) => TilingLayoutNode> = {
+  none: (t) => t,
+  ratio99: (t) => (t.kind === "split" ? { ...t, ratio: 0.99 } : t),
+  ratio01: (t) => (t.kind === "split" ? { ...t, ratio: 0.01 } : t),
+  duplicate: (t) => (t.kind === "split" ? { ...t, second: t.first } : t),
+  missing: (t) => (t.kind === "split" ? t.first : t),
+  unknownTile: (t) => (t.kind === "split" ? { ...t, first: { kind: "leaf", id: "L-zz", tileId: "zz" } } : t),
+};
+
+/** The container the repair cases heal in. */
+export const NORMALIZE_AREA: Rect = { x: 0, y: 0, width: 1280, height: 800 };
+
+/** One repair case: the tree `n` tiles' seeded layout heals to after `corruption`, under the `default` or `body` config. */
+export function healedTree(n: number, corruption: string, config: "default" | "body"): TilingLayoutNode {
+  return normalizeLayout(NORMALIZE_CORRUPTIONS[corruption]!(NORMALIZE_BASE(n)), {
+    containerWidthPx: NORMALIZE_AREA.width,
+    containerHeightPx: NORMALIZE_AREA.height,
+    config: CONFIGS[config]!,
+    expectedTileIds: tilesOf(n),
+  });
+}
+
 export function normalizeCases(): Record<string, string> {
   const out: Record<string, string> = {};
-  const base = (n: number): TilingLayoutNode => randomTree(seeded(500 + n), tilesOf(n), false, "n");
-  const corrupt: Record<string, (t: TilingLayoutNode) => TilingLayoutNode> = {
-    none: (t) => t,
-    ratio99: (t) => (t.kind === "split" ? { ...t, ratio: 0.99 } : t),
-    ratio01: (t) => (t.kind === "split" ? { ...t, ratio: 0.01 } : t),
-    duplicate: (t) => (t.kind === "split" ? { ...t, second: t.first } : t),
-    missing: (t) => (t.kind === "split" ? t.first : t),
-    unknownTile: (t) => (t.kind === "split" ? { ...t, first: { kind: "leaf", id: "L-zz", tileId: "zz" } } : t),
-  };
   for (const n of [1, 2, 4, 7]) {
-    const expected = tilesOf(n);
-    for (const [cname, fn] of Object.entries(corrupt)) {
+    for (const cname of Object.keys(NORMALIZE_CORRUPTIONS)) {
       for (const config of ["default", "body"] as const) {
-        const healed = normalizeLayout(fn(base(n)), { containerWidthPx: 1280, containerHeightPx: 800, config: CONFIGS[config]!, expectedTileIds: expected });
-        out[`${n}/${cname}/${config}`] = shape(healed);
+        out[`${n}/${cname}/${config}`] = shape(healedTree(n, cname, config));
       }
     }
   }

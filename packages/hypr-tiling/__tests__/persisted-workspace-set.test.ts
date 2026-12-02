@@ -571,9 +571,11 @@ describe("repairWorkspaceSet properties", (): void => {
     const r = seeded(24);
     let replaced = 0;
     let keptAsSaved = 0;
-    for (let index = 0; index < 300; index += 1) {
+    // The two smallest sizes come up more often: a tree that cannot be fixed at a size is what the kept-as-saved arm needs.
+    const pressure = [SIZES[0], SIZES[1], SIZES[1], SIZES[2], SIZES[2], SIZES[2]];
+    for (let index = 0; index < 900; index += 1) {
       const input: TilingWorkspaceSet = randomInput(r);
-      const size = SIZES[Math.floor(r() * SIZES.length)];
+      const size = pressure[Math.floor(r() * pressure.length)];
       const geometry = { config: CONFIG, ...size };
       const without = repairWorkspaceSet(input);
       const withGeometry = repairWorkspaceSet(input, { geometry });
@@ -595,6 +597,7 @@ describe("repairWorkspaceSet properties", (): void => {
       });
     }
     expect(replaced).toBeGreaterThan(40);
+    // Measured at this seed: 31 kept as saved (10 with 300 draws over the three sizes evenly).
     expect(keptAsSaved).toBeGreaterThan(20);
     // Control arm: a collapsed ratio in a tree that fits the desk is fitted (nearly always; the
     // repair cannot fix every such tree, and those stay as saved).

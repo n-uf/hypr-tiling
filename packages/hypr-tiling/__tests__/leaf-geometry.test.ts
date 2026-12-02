@@ -7,6 +7,7 @@ import {
   type TilingLeafFootprint,
 } from "../engine/leaf-geometry";
 import { insertLeafAdjacent } from "../engine/state";
+import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "../engine/types";
 import type {
   TilingLayoutConfig,
   TilingLayoutNode,
@@ -61,6 +62,8 @@ function vsplit(
   };
 }
 
+/** The default (chrome) resize floor every pane here lands at, the configs naming no other. */
+const CHROME_FLOOR: number = TILING_DEFAULT_COLLAPSED_EXTENT_PX;
 const GAP_FREE_CONFIG: TilingLayoutConfig = { gapPx: 0, minPaneSizePx: 0, handleSizePx: 0 };
 const GAPPED_CONFIG: TilingLayoutConfig = { gapPx: 10, minPaneSizePx: 0, handleSizePx: 4 };
 
@@ -124,20 +127,23 @@ describe("collectLeafFootprints — static-aware (pinned along-axis child)", ():
     expect(map.get("Y")).toEqual({ leafId: "Y", left: 200, top: 400, width: 800, height: 400 });
   });
 
-  it("falls back to ratio when a static pin does not fit the container (fit-guard)", (): void => {
-    // pin 2000 > axis container 1000 → cannot honor → ratio distribution instead.
+  it("a static pin larger than the container takes what its neighbour's floor leaves, and no more (fit-guard)", (): void => {
+    // pin 2000 > axis container 1000: the pin is cut to the room beside the neighbour, which lands on its floor.
     const layout: TilingLayoutNode = hsplit(0.5, leaf("sidebar", { width: "static", widthPx: 2000 }), leaf("main"));
     const map = byId(collectLeafFootprints(layout, 0, 0, 1000, 800, GAP_FREE_CONFIG));
-    expect(map.get("sidebar")?.width).toBe(500);
-    expect(map.get("main")?.width).toBe(500);
+    expect(map.get("sidebar")?.width).toBe(1000 - CHROME_FLOOR);
+    expect(map.get("main")?.width).toBe(CHROME_FLOOR);
+    expect(map.get("main")?.left).toBe(1000 - CHROME_FLOOR);
   });
 
-  it("falls back to ratio when pin fits the raw container but not pin+gutter", (): void => {
-    // pin 990 + gutter 14 = 1004 > 1000 → ratio, not a crushed flexible sibling.
+  it("a pin that fits the raw container but not pin + gutter keeps the gutter and gives way to its neighbour's floor", (): void => {
+    // pin 990 + gutter 14 = 1004 > 1000: the pin gives up the 4 px it lacks and a little more, so the neighbour lands on its floor.
     const layout: TilingLayoutNode = hsplit(0.5, leaf("sidebar", { width: "static", widthPx: 990 }), leaf("main"));
     const map = byId(collectLeafFootprints(layout, 0, 0, 1000, 800, GAPPED_CONFIG));
-    expect(map.get("sidebar")?.width).toBeCloseTo(500 - 7);
-    expect(map.get("main")?.width).toBeCloseTo(500 - 7);
+    const gutter: number = GAPPED_CONFIG.gapPx + GAPPED_CONFIG.handleSizePx;
+    expect(map.get("sidebar")?.width).toBeCloseTo(1000 - gutter - CHROME_FLOOR);
+    expect(map.get("main")?.width).toBeCloseTo(CHROME_FLOOR);
+    expect(map.get("main")?.left).toBeCloseTo(1000 - CHROME_FLOOR);
   });
 
   it("falls back to ratio for an UNPINNED static-along-axis child (px unknowable)", (): void => {
@@ -216,9 +222,9 @@ describe("collectLeafFootprints — multi-static composite (nested W• pins + g
 
   it("fit-guards an inner static against the FILL remainder, not the outer container", (): void => {
     // Outer pin 256 + gutter 14 leaves 330 for the inner split. Inner review pin
-    // 320 + gutter 14 = 334 does NOT fit 330 — must fall back to ratio inside the
-    // fill region (the multi-static defect used to fit-guard against the outer
-    // 600 and overflow the fill).
+    // 320 + gutter 14 = 334 does NOT fit 330: the inner pin is cut to what the fill
+    // leaves beside the document's floor, inside the fill region (the multi-static
+    // defect used to fit-guard against the outer 600 and overflow the fill).
     const tight: TilingLayoutNode = hsplit(
       0.18,
       leaf("cases", { width: "static", widthPx: 256 }),
@@ -228,10 +234,11 @@ describe("collectLeafFootprints — multi-static composite (nested W• pins + g
     const map = byId(collectLeafFootprints(tight, 0, 0, 600, 800, GAPPED_CONFIG));
     const fillWidth: number = 600 - 256 - gutter; // 330
     expect(map.get("cases")?.width).toBe(256);
-    // Inner fell back to ratio inside the fill region (offset 7 each side).
-    expect(map.get("document")?.width).toBeCloseTo(fillWidth * 0.5 - 7);
-    expect(map.get("review")?.width).toBeCloseTo(fillWidth * 0.5 - 7);
+    // The document lands on its floor, the review takes what the fill leaves (the pin cut to it), both inside the fill.
+    expect(map.get("document")?.width).toBeCloseTo(CHROME_FLOOR);
+    expect(map.get("review")?.width).toBeCloseTo(fillWidth - gutter - CHROME_FLOOR);
     expect(map.get("document")?.left).toBe(256 + gutter);
+    expect(map.get("document")!.left + map.get("document")!.width + gutter + map.get("review")!.width).toBeCloseTo(600);
   });
 
   it("chains two leading static widths with gutters before a flexible tail", (): void => {

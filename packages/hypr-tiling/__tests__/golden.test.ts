@@ -1,18 +1,31 @@
 /**
  * Replays the golden cases (`golden/cases.ts`) against the recorded answers in
  * `golden/fixtures/`. Numbers must match to 1e-9 px; everything else exactly.
- * `HPT_GOLDEN_WRITE=1` rewrites the fixtures instead (see `golden/cases.ts`).
+ * `HPT_GOLDEN_WRITE=1` rewrites the fixtures instead (see `golden/cases.ts`), and then tags every case that moved with
+ * what moved it (`golden/classify.ts`), printing the counts per tag and per fixture; a case it cannot tag fails the run.
  */
 import { describe, expect, it } from "@jest/globals";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { GOLDEN_SECTIONS } from "./golden/cases";
+import { classifyGolden, formatClassification } from "./golden/classify";
 
 const DIR = join(__dirname, "golden", "fixtures");
 const WRITE = process.env.HPT_GOLDEN_WRITE === "1";
 /** With `HPT_GOLDEN_WRITE=1`, `HPT_GOLDEN_ONLY=a,b` rewrites only those sections. */
 const ONLY: ReadonlySet<string> | null = process.env.HPT_GOLDEN_ONLY ? new Set(process.env.HPT_GOLDEN_ONLY.split(",")) : null;
 const TOLERANCE = 1e-9;
+
+/** The fixtures as committed, read before a recording writes any: what the classifier measures the new answers against. */
+const COMMITTED: Record<string, unknown> = {};
+/** The answers of this run, every section, written or not. */
+const RECORDED: Record<string, unknown> = {};
+if (WRITE) {
+  for (const name of Object.keys(GOLDEN_SECTIONS)) {
+    const file = join(DIR, `${name}.json`);
+    if (existsSync(file)) COMMITTED[name] = JSON.parse(readFileSync(file, "utf8"));
+  }
+}
 
 /** Normalise through JSON, as the fixture is stored (NaN and ±Infinity become null, undefined fields drop). */
 const asStored = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -42,11 +55,12 @@ function differences(expected: unknown, actual: unknown, path: string, out: stri
   if (expected !== actual) out.push(`${path}: ${JSON.stringify(expected)} → ${JSON.stringify(actual)}`);
 }
 
-describe("golden answers recorded from 26.11.6", () => {
+describe("golden answers (split rules anchored at 8a9cd2e)", () => {
   for (const [name, compute] of Object.entries(GOLDEN_SECTIONS)) {
     it(`${name} unchanged`, () => {
       const file = join(DIR, `${name}.json`);
       const actual = asStored(compute());
+      if (WRITE) RECORDED[name] = actual;
       if (WRITE && (ONLY == null || ONLY.has(name))) {
         if (!existsSync(DIR)) mkdirSync(DIR, { recursive: true });
         writeFileSync(file, `${JSON.stringify(actual)}\n`);
@@ -59,3 +73,14 @@ describe("golden answers recorded from 26.11.6", () => {
     });
   }
 });
+
+// A recording tags what it moved: the committed fixtures against this run's answers. Every moved case needs a tag.
+if (WRITE) {
+  describe("a recording's moved cases are tagged", () => {
+    it("leaves no moved case unmatched", () => {
+      const classification = classifyGolden(COMMITTED, RECORDED);
+      console.log(formatClassification(classification));
+      expect(classification.unmatched).toEqual([]);
+    });
+  });
+}

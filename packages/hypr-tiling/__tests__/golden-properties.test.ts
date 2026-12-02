@@ -73,8 +73,20 @@ describe("layout properties", () => {
     }
   });
 
-  it("each side keeps its floor when both floors fit; otherwise the ratio is 0.5", () => {
+  it("each side lands at its need when both needs fit; otherwise both are squeezed in proportion to their needs", () => {
     const config: TilingLayoutConfig = { gapPx: 6, handleSizePx: 4, minPaneSizePx: 96, resizeFloor: "body" };
+    const gutter = 10;
+    // A side's need, from the rules alone: a pane needs its floor (96); a split along the axis the sum of its sides and
+    // its gutter; a split across it the larger of its sides. (Plain trees: no pins, no per-split floors, and every
+    // need is far above the net's 5 % of any extent here.)
+    const need = (node: TilingLayoutNode, axis: "horizontal" | "vertical"): number =>
+      node.kind !== "split"
+        ? 96
+        : node.axis === axis
+          ? need(node.first, axis) + gutter + need(node.second, axis)
+          : Math.max(need(node.first, axis), need(node.second, axis));
+    let fitting = 0;
+    let squeezed = 0;
     for (const tree of plainTrees()) {
       for (const area of AREAS.slice(0, 3)) {
         const geometry = resolveLayoutGeometry(tree, area, config);
@@ -82,15 +94,27 @@ describe("layout properties", () => {
           const laid = geometry.splits.get(split.id);
           if (!laid) continue;
           const extent = split.axis === "horizontal" ? laid.rect.width : laid.rect.height;
-          const avail = Math.max(extent - 10, 1);
-          if (96 + 96 > avail) expect(laid.ratio).toBe(0.5);
-          else {
-            expect(laid.ratio * avail).toBeGreaterThanOrEqual(96 - 1e-9);
-            expect((1 - laid.ratio) * avail).toBeGreaterThanOrEqual(96 - 1e-9);
+          if (extent <= gutter) continue;
+          const room = extent - gutter;
+          const needFirst = need(split.first, split.axis);
+          const needSecond = need(split.second, split.axis);
+          const first = extent * laid.ratio - gutter / 2;
+          const second = extent * (1 - laid.ratio) - gutter / 2;
+          if (needFirst + needSecond <= room + 1e-9) {
+            fitting++;
+            expect(first).toBeGreaterThanOrEqual(needFirst - 1e-9);
+            expect(second).toBeGreaterThanOrEqual(needSecond - 1e-9);
+          } else {
+            squeezed++;
+            expect(first).toBeCloseTo((room * needFirst) / (needFirst + needSecond), 6);
+            expect(second).toBeCloseTo((room * needSecond) / (needFirst + needSecond), 6);
           }
         }
       }
     }
+    // Both branches are exercised.
+    expect(fitting).toBeGreaterThan(100);
+    expect(squeezed).toBeGreaterThan(100);
   });
 });
 
