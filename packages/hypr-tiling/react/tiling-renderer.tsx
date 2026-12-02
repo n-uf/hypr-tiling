@@ -4022,6 +4022,11 @@ const TilingRendererComponent = React.forwardRef<
   React.useEffect((): (() => void) => {
     return (): void => {
       unpaintedArrival.dispose();
+      // The arrival is no longer seen: where the effects run again (StrictMode's
+      // second run on mount, a renderer shown again) the arrival commit's
+      // effect opens the window again. The focus and maximize report keeps its
+      // own record, so it still reports once per arrival.
+      seenArrivalRef.current = undefined;
     };
   }, [unpaintedArrival]);
   // Refs for the layout-edit choke point — declared before any handler so

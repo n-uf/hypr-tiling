@@ -167,6 +167,15 @@ export const MUTANTS = [
     tests: [ARRIVAL],
     grep: `pane moved in .${route}`,
   })),
+  {
+    name: "unpainted window: the arrival stays seen through StrictMode's second effect run",
+    package: PKG,
+    file: RENDERER,
+    find: "seenArrivalRef.current = undefined;",
+    replace: "void 0;",
+    tests: [ARRIVAL],
+    grep: "under StrictMode, back from an empty workspace",
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
