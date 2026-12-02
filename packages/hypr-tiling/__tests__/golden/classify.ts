@@ -1,0 +1,749 @@
+/**
+ * Tags every golden case that changed between two recordings with what moved it.
+ *
+ * The anchor is commit 8a9cd2e (release 26.12.1): the fixtures it recorded are the OLD answers; the layout that takes
+ * placement's split decision (`decideSplit`) gives the NEW ones. The classifier reads the NEW layout's own facts
+ * (`layoutDecisions`: each split's step, its sides' needs and fixed lengths, the rects it laid out) and compares them
+ * with the OLD fixture's recorded numbers. It holds no copy of any old rule, so a tag says "the new layout shows this,
+ * and the old answer sat where the tag's rule says it would have".
+ *
+ * A case gets every tag it matches. The tags:
+ * - `squeezed`: a split's new step is `squeezed` and the old rects had its two sides equal (the old fallback, 0.5);
+ * - `pin yields`: a side with a fixed length lands under it, and the old rects had it at the pin;
+ * - `floor lands`: a side with no fixed length lands at or above its need (the net's 5 % included where the net applies)
+ *   and the old rect was off it by what the old landing could miss: under it by at most {@link OLD_SHORTFALL_GUTTERS}
+ *   gutter plus {@link OLD_SHORTFALL_PX} px (half a gutter of landing shortfall, half a gutter more beside a nested
+ *   split, a 2 px lift), or under it with the old sides equal (the old layout fell back to halves because its larger
+ *   need did not fit), or above it by that much with the new rect exactly on it (the old landing stopped short of the
+ *   floor by its lift);
+ * - `cross cut`: a pin across is larger than its box, the old rect exceeded the box and the new one is cut to it;
+ * - `kept exact`: a kept pair (a split whose step is `kept`) whose old rects ran past its box;
+ * - `unit square`: a `focus` case. Directional focus reads the tree's halves and nothing else, so none is expected;
+ * - `1 px guard`: a side whose need is the 1 px guard (its panes have a floor of 0 along the split) lands at exactly
+ *   1 px where the old rect was not 1 px;
+ * - `repair`: a `normalize` or `edits` case whose stored ratio changed for a split whose step is `ratio`, or `squeezed`
+ *   with a divider, or a master split (a fixed or kept length decides the others, and the repair keeps their stored
+ *   ratio).
+ *
+ * How strong the match is depends on what the fixture records, and every case says which it got (`basis`):
+ * - `rects`: the old fixture holds rects (`layouts`; `drag-stage` through the `layouts` entry of the same tree and
+ *   area; the odd stored ratios of `drop-boundary`): every tag above is tested against the old numbers. Strongest.
+ * - `landing`: `drops` records only the dropped pane's own landing rect. The tags are tested on the committed tree's
+ *   split that holds the dropped pane, with the other side's old length taken as the box less that pane and the
+ *   gutter (the box is the new one: the parents are assumed not to have moved). A split above it has no old side
+ *   lengths: its tags rest on the new facts alone, and a case that gets a tag only from such a split counts as
+ *   `facts only`.
+ * - `ratios`: `normalize` and `edits` record shapes: the old stored ratios are compared with the new ones, split by
+ *   split, and the new layout (or for the grow reducer its own extent, gutter and pane minimum) says what the split
+ *   is and where each side lands.
+ * - `facts only` (WEAKER): `drag-home`, `drag-home-return`, `drop-boundary`'s drop verdicts, `drops`' verdicts and the
+ *   `focus` cases record ids and verdict codes, not rects, so there are no old rects to compare. They are matched on the
+ *   new layout's facts alone: the tag stands if the new layout of the case shows its condition (a split squeezed, a
+ *   fixed side landed under its pin, a side landed at its need, ...), without the old half of the test. What the new
+ *   answer must show for each kind: a `drops` verdict that flipped to taken must meet placement's room rule (the
+ *   target in the base layout at least `2 * min` plus the gutter along the split and `min` across) and its fit rule
+ *   (the dropped pane and the target at least `min` in the layout the place makes), and one that flipped to refused
+ *   must break one of them, with the tags of the splits around the pane that breaks it (a refusal whose target
+ *   lands exactly on the room limit a bit under it by float error counts as a floor that lands); a `drop-boundary`
+ *   verdict must be one placement lays out with no split squeezed, short of the need by at most its 1e-9 fit
+ *   tolerance; `drag-home` and `drag-home-return` cases take the tags of the tree's layout and of the layout with the
+ *   lifted pane out (the drag's base) at the default config, which is the weakest match. Per-fixture counts of cases
+ *   matched this way are part of the printed summary, so a reader sees which fixtures rest on the weaker test.
+ *
+ * `classifyGolden` takes the old and new answers of every section and returns the tagged cases; `unmatched` must be
+ * empty. `formatClassification` prints the counts.
+ */
+import { layoutSplitTree, type Split } from "@n-uf/placement/tiling";
+import { layoutDecisions, resolveLayoutGeometry, type TilingRect } from "../../engine/leaf-geometry";
+import { findLeafByTileId } from "../../engine/drag-landing";
+import { findLeafById, growLeafToward, readLeafNodeIds, removeLeafTile } from "../../engine/state";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../../engine/types";
+import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
+
+export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "unit square" | "1 px guard" | "repair";
+
+export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "unit square", "1 px guard", "repair"];
+
+/** How a case was matched; see the header. */
+export type GoldenBasis = "rects" | "landing" | "ratios" | "facts only";
+
+export interface ClassifiedCase {
+  readonly fixture: string;
+  readonly key: string;
+  readonly tags: readonly GoldenTag[];
+  readonly basis: GoldenBasis;
+  /** Why the tags stand, or for an unmatched case what its facts were. */
+  readonly facts: string;
+}
+
+export interface GoldenClassification {
+  readonly cases: readonly ClassifiedCase[];
+  readonly unmatched: readonly ClassifiedCase[];
+  /** Cases per tag (a case with two tags counts under both). */
+  readonly byTag: Readonly<Record<string, number>>;
+  /** Per fixture: its changed cases, those with each tag, and how each was matched. */
+  readonly byFixture: Readonly<Record<string, { changed: number; tags: Record<string, number>; basis: Record<string, number> }>>;
+}
+
+/** What the old landing could miss a need by, in gutters (half a gutter of landing shortfall, and half a gutter beside a nested split). */
+export const OLD_SHORTFALL_GUTTERS = 1;
+/** And in px (the lift that kept a pane off the zero-area line). */
+export const OLD_SHORTFALL_PX = 2;
+
+const EPS = 1e-6;
+/** placement's fit tolerance. */
+const FIT = 1e-9;
+
+// ---------------------------------------------------------------- what changed
+
+type Json = unknown;
+
+function differs(a: Json, b: Json): boolean {
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) > FIT;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length !== b.length || a.some((x, i) => differs(x, b[i]));
+  if (a != null && b != null && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const k of keys) if (differs((a as Record<string, Json>)[k], (b as Record<string, Json>)[k])) return true;
+    return false;
+  }
+  return a !== b;
+}
+
+// ---------------------------------------------------------------- old rects
+
+interface R {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The old answer's rects: a leaf's, a split's box, and the split's old ratio where it was recorded. */
+interface OldRects {
+  leaf(id: string): R | undefined;
+  split(id: string): R | undefined;
+  ratio(id: string): number | undefined;
+}
+
+const toR = (row: readonly Json[]): R => ({ x: Number(row[1]), y: Number(row[2]), width: Number(row[3]), height: Number(row[4]) });
+
+/** The rects of a `layouts` entry (`leaves`: `[id, x, y, w, h]`, `splits`: `[id, x, y, w, h, ratio]`). */
+function oldFromEntry(entry: Json): OldRects {
+  const e = (entry ?? {}) as { leaves?: Json[][]; splits?: Json[][] };
+  const leaves = new Map((e.leaves ?? []).map((row) => [String(row[0]), toR(row)] as const));
+  const splits = new Map((e.splits ?? []).map((row) => [String(row[0]), { rect: toR(row), ratio: Number(row[5]) }] as const));
+  return { leaf: (id) => leaves.get(id), split: (id) => splits.get(id)?.rect, ratio: (id) => splits.get(id)?.ratio };
+}
+
+const shownLeaves = (node: TilingLayoutNode): string[] =>
+  node.kind === "leaf" ? [node.id] : node.kind === "group" ? [node.activeMemberId] : [...shownLeaves(node.first), ...shownLeaves(node.second)];
+
+const bbox = (rects: readonly (R | undefined)[]): R | undefined => {
+  const all = rects.filter((r): r is R => r != null);
+  if (all.length === 0 || all.length !== rects.length) return undefined;
+  const x = Math.min(...all.map((r) => r.x));
+  const y = Math.min(...all.map((r) => r.y));
+  return { x, y, width: Math.max(...all.map((r) => r.x + r.width)) - x, height: Math.max(...all.map((r) => r.y + r.height)) - y };
+};
+
+/** A node's rect: a leaf's, a group's active member's, a split's box (a master split: its leaves' bounding box). */
+function rectOfNode(node: TilingLayoutNode, rects: OldRects): R | undefined {
+  if (node.kind === "leaf") return rects.leaf(node.id);
+  if (node.kind === "group") return rects.leaf(node.activeMemberId);
+  const box = node.layoutMode === "master" ? undefined : rects.split(node.id);
+  return box ?? bbox(shownLeaves(node).map((id) => rects.leaf(id)));
+}
+
+const dimOf = (axis: "horizontal" | "vertical"): "width" | "height" => (axis === "horizontal" ? "width" : "height");
+const crossOf = (axis: "horizontal" | "vertical"): "width" | "height" => (axis === "horizontal" ? "height" : "width");
+const startOf = (r: R, dim: "width" | "height"): number => (dim === "width" ? r.x : r.y);
+
+/** A node's pin along `dim`: static in it with a finite px above 0, else null. */
+function pinOf(node: TilingLayoutNode, dim: "width" | "height"): number | null {
+  const sizing = node.sizing;
+  const px = dim === "width" ? sizing?.widthPx : sizing?.heightPx;
+  return sizing?.[dim] === "static" && px != null && Number.isFinite(px) && px > 0 ? px : null;
+}
+
+// ---------------------------------------------------------------- the tags of one layout
+
+interface SplitFinding {
+  readonly id: string;
+  readonly tags: Set<GoldenTag>;
+  /** True where the tags rest on the new layout's facts alone (no old rects were compared for this split). */
+  readonly weak: boolean;
+  readonly leaves: readonly string[];
+  readonly note: string;
+}
+
+interface Measure {
+  readonly tree: TilingLayoutNode;
+  readonly area: TilingRect;
+  readonly config: TilingLayoutConfig;
+  /** The old rects; absent where the fixture records none (the tags then rest on the new layout alone). */
+  readonly old?: OldRects;
+  /** `drops`: the old rect of the one pane that was recorded, and the leaf it is. The other side is taken as the box less this one and the gutter. */
+  readonly landing?: { readonly leafId: string };
+}
+
+const gutterOf = (split: TilingSplitNode, config: TilingLayoutConfig): number =>
+  Math.max(0, split.gapPx ?? config.gapPx) + Math.max(0, config.handleSizePx);
+
+/** Every non-master split of the layout, with the tags its facts show. */
+function splitFindings(m: Measure): SplitFinding[] {
+  const decisions = layoutDecisions(m.tree, m.area, m.config);
+  const geometry = resolveLayoutGeometry(m.tree, m.area, m.config);
+  const now: OldRects = {
+    leaf: (id) => geometry.leaves.get(id),
+    split: (id) => geometry.splits.get(id)?.rect,
+    ratio: (id) => geometry.splits.get(id)?.ratio,
+  };
+  const findings: SplitFinding[] = [];
+  for (const [id, d] of decisions) {
+    const split = d.split;
+    const dim = dimOf(split.axis);
+    const cross = crossOf(split.axis);
+    const box = d.geometry.rect;
+    const extent = box[dim];
+    const g = gutterOf(split, m.config);
+    const step = d.geometry.step;
+    const tags = new Set<GoldenTag>();
+    const notes: string[] = [];
+    const nodes = [split.first, split.second] as const;
+    const sides = [d.a, d.b] as const;
+    const newRects = nodes.map((n) => rectOfNode(n, now));
+    const newLen = newRects.map((r) => r?.[dim] ?? Number.NaN);
+    const known = m.landing != null ? shownLeaves(split.first).concat(shownLeaves(split.second)) : [];
+    // The old rects of the two sides; with only the landing recorded, the side holding the dropped pane is its rect and the other the rest of the box.
+    let oldRects: (R | undefined)[] = [undefined, undefined];
+    if (m.old != null) {
+      oldRects = nodes.map((n) => rectOfNode(n, m.old!));
+      if (m.landing != null) {
+        const holds = nodes.map((n) => shownLeaves(n).length === 1 && shownLeaves(n)[0] === m.landing!.leafId);
+        const at = holds.findIndex((h) => h);
+        if (at < 0 || !known.includes(m.landing.leafId)) oldRects = [undefined, undefined];
+        else {
+          const own = oldRects[at]!;
+          const rest = Math.max(0, extent - g - own[dim]);
+          const other = newRects[1 - at]!;
+          const fake: R = dim === "width" ? { ...other, width: rest } : { ...other, height: rest };
+          oldRects = at === 0 ? [own, fake] : [fake, own];
+        }
+      }
+    }
+    const oldLen = oldRects.map((r) => r?.[dim] ?? Number.NaN);
+    const haveOld = oldRects.every((r) => r != null);
+    // With only a landing recorded, a split that does not hold the dropped pane itself has no old side lengths: facts alone.
+    const weak = m.old == null || (m.landing != null && !haveOld);
+    const moved = haveOld && (Math.abs(oldLen[0]! - newLen[0]!) > EPS || Math.abs(oldLen[1]! - newLen[1]!) > EPS);
+
+    // squeezed
+    if (step === "squeezed" && (weak || (moved && Math.abs(oldLen[0]! - oldLen[1]!) <= EPS))) {
+      tags.add("squeezed");
+      notes.push(`${id}: squeezed, sides ${fmt(newLen)}${haveOld ? ` (old ${fmt(oldLen)})` : ""}`);
+    }
+    // pin yields, floor lands, 1 px guard, cross cut, per side
+    const netOn = sides[0].net !== false && sides[1].net !== false;
+    sides.forEach((side, i) => {
+      const node = nodes[i]!;
+      const len = newLen[i]!;
+      const fixed = side.fixed;
+      if (fixed != null && fixed.keep !== true && (step === "fixed" || step === "squeezed") && len < fixed.length - EPS && (weak || (haveOld && Math.abs(oldLen[i]! - fixed.length) <= EPS))) {
+        tags.add("pin yields");
+        notes.push(`${id}: side ${i} pin ${fixed.length} lands ${len.toFixed(3)}${haveOld ? ` (old ${oldLen[i]!.toFixed(3)})` : ""}`);
+      }
+      const need = side.need ?? 0;
+      const needEff = step === "ratio" && netOn ? Math.max(need, 0.05 * extent - g / 2) : need;
+      if (fixed == null && step !== "squeezed" && step !== "no-room" && len >= needEff - EPS && Number.isFinite(len)) {
+        const slack = OLD_SHORTFALL_GUTTERS * g + OLD_SHORTFALL_PX + EPS;
+        const landsOld = (): boolean => {
+          const was = oldLen[i]!;
+          // (a) the old rect was under its need by what the old landing could miss; (b) the old layout fell back to equal
+          // halves because its own (larger) need did not fit, at any shortfall; (c) the old rect stopped above the need by the
+          // lift and the new one lands exactly on it.
+          return (
+            (was < needEff - EPS && needEff - was <= slack) ||
+            (was < needEff - EPS && Math.abs(oldLen[0]! - oldLen[1]!) <= EPS) ||
+            (Math.abs(len - needEff) <= EPS && was > needEff + EPS && was - needEff <= slack)
+          );
+        };
+        if (weak ? Math.abs(len - needEff) <= EPS : haveOld && landsOld()) {
+          tags.add("floor lands");
+          notes.push(`${id}: side ${i} need ${needEff.toFixed(3)} lands ${len.toFixed(3)}${haveOld ? ` (old ${oldLen[i]!.toFixed(3)})` : ""}`);
+        }
+      }
+      // A side whose need is the 1 px guard (its panes have a floor of 0 along the split) lands exactly on it.
+      if (need <= 1 + FIT && Math.abs(len - 1) <= EPS && (weak || (haveOld && Math.abs(oldLen[i]! - 1) > EPS))) {
+        tags.add("1 px guard");
+        notes.push(`${id}: side ${i} lands 1 px at floor ${need}${haveOld ? ` (old ${oldLen[i]!.toFixed(3)})` : ""}`);
+      }
+      const pin = pinOf(node, cross);
+      const boxCross = box[cross];
+      const newCross = newRects[i]?.[cross];
+      const oldCross = oldRects[i]?.[cross];
+      if (pin != null && pin > boxCross + EPS && newCross != null && Math.abs(newCross - boxCross) <= EPS && (weak || (oldCross != null && oldCross > boxCross + EPS))) {
+        tags.add("cross cut");
+        notes.push(`${id}: side ${i} pin across ${pin} cut to ${boxCross.toFixed(3)}${oldCross != null ? ` (old ${oldCross.toFixed(3)})` : ""}`);
+      }
+    });
+    // kept exact
+    if (step === "kept") {
+      const boxEnd = startOf(box, dim) + extent;
+      const oldBox = m.old?.split(split.id);
+      const oldEnd = oldBox != null ? startOf(oldBox, dim) + oldBox[dim] : boxEnd;
+      const ran = oldRects.some((r) => r != null && startOf(r, dim) + r[dim] > oldEnd + EPS);
+      if (weak || ran) {
+        tags.add("kept exact");
+        notes.push(`${id}: kept, sides ${fmt(newLen)}${ran ? ` (old ran past the box ${fmt(oldLen)})` : ""}`);
+      }
+    }
+    findings.push({ id, tags, weak, leaves: shownLeaves(split), note: notes.join("; ") });
+  }
+  return findings;
+}
+
+const fmt = (values: readonly number[]): string => `[${values.map((v) => v.toFixed(3)).join(", ")}]`;
+
+const tagsOf = (findings: readonly SplitFinding[]): Set<GoldenTag> => {
+  const out = new Set<GoldenTag>();
+  for (const f of findings) for (const t of f.tags) out.add(t);
+  return out;
+};
+
+const factsOf = (findings: readonly SplitFinding[]): string => findings.filter((f) => f.tags.size > 0).map((f) => f.note).join("; ");
+
+/** What a case's layout shows when no old rects are compared: the tags of the layout and of the layout with `leafId` lifted out. */
+function weakFindings(tree: TilingLayoutNode, leafId: string | null, config: TilingLayoutConfig, area: TilingRect): SplitFinding[] {
+  const out = splitFindings({ tree, area, config });
+  if (leafId != null) {
+    const base = removeLeafTile(tree, leafId);
+    if (base != null) out.push(...splitFindings({ tree: base, area, config }));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- shapes
+
+/** Every split's stored ratio in a `shape()` line, by split id, in reading order. */
+function shapeRatios(shape: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of shape.matchAll(/S\[([^|\]]+)\|[hv]\|([^|\]]+)/g)) out.set(m[1]!, Number(m[2]));
+  return out;
+}
+
+/** The split ids whose stored ratio differs between two shapes, and whether everything else in them is the same. */
+function ratioChanges(oldShape: string, newShape: string): { ids: string[]; sameApartFromRatios: boolean } {
+  const a = shapeRatios(oldShape);
+  const b = shapeRatios(newShape);
+  const ids = [...b.keys()].filter((id) => a.has(id) && Math.abs(a.get(id)! - b.get(id)!) > FIT);
+  const strip = (s: string): string => s.replace(/(S\[[^|\]]+\|[hv]\|)[^|\]]+/g, "$1");
+  return { ids, sameApartFromRatios: strip(oldShape) === strip(newShape) };
+}
+
+// ---------------------------------------------------------------- the fixtures
+
+type Sections = Readonly<Record<string, unknown>>;
+
+interface Verdict {
+  readonly tags: GoldenTag[];
+  readonly basis: GoldenBasis;
+  readonly facts: string;
+}
+
+const goldenTree = (name: string): TilingLayoutNode | undefined => goldenTrees().find((t) => t.name === name)?.tree;
+const configNamed = (name: string): TilingLayoutConfig | undefined => CONFIGS[name];
+
+/**
+ * The tags the old entry of a layout (`leaves` rows `[id, x, y, w, h]`, `splits` rows `[id, x, y, w, h, ratio]`) gets
+ * against the layout of `tree` in `area` now. What `layouts` cases go through, exported so the classifier can be tried
+ * on a layout of its own making.
+ */
+export function tagLayoutEntry(tree: TilingLayoutNode, area: TilingRect, config: TilingLayoutConfig, oldEntry: unknown): GoldenTag[] {
+  return [...tagsOf(splitFindings({ tree, area, config, old: oldFromEntry(oldEntry) }))];
+}
+
+/** What in a tree reads a size in a 1-unit square: a split's own gap, a pin along or across, a collapsed pane. */
+function unitSquareReasons(tree: TilingLayoutNode): string[] {
+  const out = new Set<string>();
+  const walk = (node: TilingLayoutNode): void => {
+    if (node.kind === "split") {
+      if (node.gapPx != null && node.gapPx > 0) out.add("split gap");
+      if (node.layoutMode === "master") out.add("master");
+      walk(node.first);
+      walk(node.second);
+      return;
+    }
+    if (node.kind === "group") node.members.forEach(walk);
+    if (pinOf(node, "width") != null || pinOf(node, "height") != null) out.add("pin");
+    if (node.kind === "leaf" && node.collapsed === true) out.add("collapsed");
+    if (node.kind === "leaf" && node.minBBoxPx != null) out.add("min box");
+  };
+  walk(tree);
+  return [...out];
+}
+
+function classifyLayouts(key: string, old: Json): Verdict | null {
+  const [name, cname, ai] = key.split("/");
+  const tree = goldenTree(name ?? "");
+  const config = configNamed(cname ?? "");
+  const area = AREAS[Number(ai)];
+  if (tree == null || config == null || area == null) return null;
+  const findings = splitFindings({ tree, area, config, old: oldFromEntry(old) });
+  return { tags: [...tagsOf(findings)], basis: "rects", facts: factsOf(findings) };
+}
+
+function classifyDragStage(key: string, oldSections: Sections): Verdict | null {
+  const [name, size, leafId] = key.split("/");
+  const area = AREAS.findIndex((a) => `${a.width}x${a.height}` === size);
+  const tree = goldenTree(name ?? "");
+  const oldLayout = oldSections.layouts as Record<string, Json> | undefined;
+  if (tree == null || area < 0 || oldLayout == null || leafId == null) return null;
+  const findings = splitFindings({ tree, area: AREAS[area]!, config: CONFIGS.default!, old: oldFromEntry(oldLayout[`${name}/default/${area}`]) }).filter((f) => f.leaves.includes(leafId));
+  return { tags: [...tagsOf(findings)], basis: "rects", facts: factsOf(findings) };
+}
+
+function classifyDropLanding(key: string, oldEntry: { landing: number[] | null }, newEntry: { landing: number[] | null }): Verdict | null {
+  const [name, pair, zone] = key.split("/");
+  const [s, t] = (pair ?? "").split(">");
+  const tree = dropTrees().find((x) => x.name === name)?.tree;
+  if (tree == null || s == null || t == null || !DROP_ZONES.includes(zone as (typeof DROP_ZONES)[number]) || oldEntry.landing == null || newEntry.landing == null) return null;
+  const { committed } = dropCommit(tree, s, t, zone as (typeof DROP_ZONES)[number]);
+  const tile = findLeafById(tree, s)?.tileId;
+  // The landing is the rect of the dropped pane's tile in the tree the release commits (a swap puts it in the target's leaf).
+  const landed = committed == null || tile == null ? null : findLeafByTileId(committed, tile);
+  if (committed == null || landed == null) return null;
+  const old: OldRects = {
+    leaf: (id) => (id === landed.id ? { x: oldEntry.landing![0]!, y: oldEntry.landing![1]!, width: oldEntry.landing![2]!, height: oldEntry.landing![3]! } : undefined),
+    split: () => undefined,
+    ratio: () => undefined,
+  };
+  const findings = splitFindings({ tree: committed, area: { x: 0, y: 0, width: 1280, height: 800 }, config: CONFIGS.default!, old, landing: { leafId: landed.id } }).filter((f) => f.leaves.includes(landed.id));
+  return { tags: [...tagsOf(findings)], basis: findings.some((f) => f.tags.size > 0 && f.weak) ? "facts only" : "landing", facts: factsOf(findings) };
+}
+
+const DROP_VALID_CASES: readonly { readonly label: string; readonly config: "default" | "body"; readonly area: 0 | 2 }[] = [
+  { label: "default 1280x800", config: "default", area: 0 },
+  { label: "default 320x240", config: "default", area: 2 },
+  { label: "body 1280x800", config: "body", area: 0 },
+  { label: "body 320x240", config: "body", area: 2 },
+];
+
+/**
+ * `drops`: the verdicts (`valid`). Facts only. The drag's hit refuses a place for one of two reasons, judged on the new
+ * layouts: `room-along` / `room-across` (in the base layout, with the dropped pane lifted out, the target is under
+ * `2 * min` plus the gutter along the split, or under `min` across it) and `fit` (in the layout the place makes, the
+ * dropped pane or its target is under `min` wide or high, to within 1e-6: placement's `dropFits`). A place that flips to
+ * taken must show both rules met, with a pane landing on a limit exactly (a floor that lands) or else the tags of the
+ * splits that hold it; a place that flips to refused must show the rule it was refused by broken, and the tags of the
+ * splits around the pane that breaks it (squeezed, a pin that yields, ...).
+ */
+function classifyDropVerdicts(key: string, oldEntry: { valid: number[]; tree: string }, newEntry: { valid: number[]; tree: string }): Verdict | null {
+  const [name, pair, zone] = key.split("/");
+  const [s, t] = (pair ?? "").split(">");
+  const tree = dropTrees().find((x) => x.name === name)?.tree;
+  if (tree == null || s == null || t == null || !DROP_ZONES.includes(zone as (typeof DROP_ZONES)[number])) return null;
+  const { place } = dropCommit(tree, s, t, zone as (typeof DROP_ZONES)[number]);
+  const draggedTile = findLeafById(tree, s)?.tileId;
+  const atTile = place.kind === "swap" || place.kind === "beside" ? place.at : null;
+  const tags = new Set<GoldenTag>();
+  const notes: string[] = [];
+  let unexplained = false;
+  newEntry.valid.forEach((v, i) => {
+    if (v === oldEntry.valid[i] || v < 0 || oldEntry.valid[i]! < 0) return;
+    const c = DROP_VALID_CASES[i]!;
+    const area = AREAS[c.area]!;
+    const config = CONFIGS[c.config]!;
+    const min = config.minPaneSizePx;
+    const gutter = config.gapPx + config.handleSizePx;
+    const drag = layoutDrag(tree, s, area, config);
+    // A refused place's layout is the lift's; the layout the change makes is the one a drag with no minimum records.
+    const change = layoutDrag(tree, s, area, { ...config, minPaneSizePx: 0 })?.after(place).tree.layout ?? null;
+    const code = drag?.after(place).refusal?.code ?? null;
+    const atBase = atTile != null ? drag?.base.layout.get(atTile) : undefined;
+    if (drag == null || change == null || draggedTile == null || atTile == null || atBase == null) {
+      unexplained = true;
+      notes.push(`${c.label}: verdict ${oldEntry.valid[i]} to ${v}, nothing to read`);
+      return;
+    }
+    const sideways = place.kind === "beside" && (place.side === "left" || place.side === "right");
+    const along = sideways ? atBase.width : atBase.height;
+    const across = sideways ? atBase.height : atBase.width;
+    const roomRule = place.kind === "beside";
+    const roomAlongOk = !roomRule || along >= 2 * min + gutter - EPS;
+    const roomAcrossOk = !roomRule || across >= min - EPS;
+    const rects = resolveLayoutGeometry(change, area, config).leaves;
+    const panes = [draggedTile, atTile].flatMap((tile) => {
+      const leaf = findLeafByTileId(change, tile);
+      const r = leaf == null ? undefined : rects.get(leaf.id);
+      return leaf == null || r == null ? [] : [{ id: leaf.id, least: Math.min(r.width, r.height) }];
+    });
+    if (panes.length < 2) {
+      unexplained = true;
+      notes.push(`${c.label}: verdict ${oldEntry.valid[i]} to ${v}, a pane of the change is not drawn`);
+      return;
+    }
+    const smallest = panes.reduce((a, b) => (b.least < a.least ? b : a));
+    const fitOk = smallest.least >= min - EPS;
+    const holding = (layout: TilingLayoutNode, id: string): SplitFinding[] => splitFindings({ tree: layout, area, config }).filter((f) => f.leaves.includes(id) && f.tags.size > 0);
+    const atLeaf = findLeafByTileId(tree, atTile);
+    if (v === 1) {
+      const lands = (roomRule && (Math.abs(along - (2 * min + gutter)) <= EPS || Math.abs(across - min) <= EPS)) || Math.abs(smallest.least - min) <= EPS;
+      const around = [...holding(change, smallest.id), ...(atLeaf != null ? holding(tree, atLeaf.id) : [])];
+      if (!(roomAlongOk && roomAcrossOk && fitOk && code == null)) unexplained = true;
+      else if (lands) tags.add("floor lands");
+      else if (around.length > 0) around.forEach((f) => f.tags.forEach((tag) => tags.add(tag)));
+      else unexplained = true;
+      notes.push(`${c.label}: now taken, target ${along.toFixed(3)} x ${across.toFixed(3)} in the base (needs ${(2 * min + gutter).toFixed(3)} x ${min}), smallest pane of the change ${smallest.least.toFixed(3)}`);
+    } else {
+      const around = !roomAlongOk || !roomAcrossOk ? (atLeaf != null ? holding(tree, atLeaf.id) : []) : holding(change, smallest.id);
+      const shown = !roomAlongOk || !roomAcrossOk || !fitOk;
+      // The target lands exactly on the limit the room rule asks for (its floor), a hair under it by float error, and the room
+      // rule compares without a tolerance: a floor that lands, refused by the last bit.
+      const strict = code != null && code.startsWith("room") && roomRule && (Math.abs(along - (2 * min + gutter)) <= EPS || Math.abs(across - min) <= EPS) && (along < 2 * min + gutter || across < min);
+      if (strict) {
+        tags.add("floor lands");
+        notes.push(`${c.label}: the target lands on the room limit and the room rule has no tolerance (float noise)`);
+      } else if (!shown || code == null || around.length === 0) unexplained = true;
+      else around.forEach((f) => f.tags.forEach((tag) => tags.add(tag)));
+      notes.push(`${c.label}: now refused (${String(code)}), target ${along.toFixed(3)} x ${across.toFixed(3)} in the base, smallest pane of the change ${smallest.least.toFixed(3)}${around.length > 0 ? `, ${factsOf(around)}` : ""}`);
+    }
+  });
+  if (unexplained) tags.clear();
+  return { tags: [...tags], basis: "facts only", facts: notes.join("; ") };
+}
+
+/** `drop-boundary`'s drop verdicts: the pair after the place, laid out by placement at the stage's size. */
+function classifyDropBoundary(key: string, oldVerdicts: Json[], newVerdicts: Json[]): Verdict | null {
+  const [, gapText, handleText, minText] = key.split("/");
+  const gap = Number(gapText);
+  const handle = Number(handleText);
+  const min = Number(minText);
+  const need = min * 2 + (gap + handle);
+  const zones = ["left", "top", "center"] as const;
+  const deltas = [0, 1e-12, -1e-12, 1e-9, -1e-9];
+  const tags = new Set<GoldenTag>();
+  const notes: string[] = [];
+  oldVerdicts.forEach((was, i) => {
+    const now = newVerdicts[i];
+    if (was === now) return;
+    const zone = zones[Math.floor(i / 10)]!;
+    const delta = deltas[Math.floor((i % 10) / 2)]!;
+    const stage = i % 2;
+    const along = need + delta;
+    const across = min + delta;
+    const size =
+      zone === "top"
+        ? stage === 0 ? { width: 300, height: along } : { width: across, height: along }
+        : stage === 0 ? { width: along, height: 300 } : { width: along, height: across };
+    // The pair after the place: left and top put A first, a swap puts B first.
+    const tree: Split<string> = { id: "p", a: { pane: zone === "center" ? "B" : "A" }, b: { pane: zone === "center" ? "A" : "B" }, axis: zone === "top" ? "y" : "x", ratio: 0.5 };
+    const laid = layoutSplitTree(tree, { x: 0, y: 0, ...size }, { gap, handle, floor: () => ({ min, net: false }) });
+    const g = laid.splits.get("p")!;
+    const shortBy = need - along;
+    if (now === 1 && g.step !== "squeezed" && shortBy <= FIT + EPS * 0) {
+      tags.add("floor lands");
+      notes.push(`${zone} ${delta}: need ${need.toFixed(12)} extent ${along.toFixed(12)} fits within ${FIT}, step ${g.step}`);
+    } else notes.push(`${zone} ${delta}: ${String(was)} to ${String(now)}, step ${g.step}, short by ${shortBy}`);
+  });
+  return { tags: [...tags], basis: "facts only", facts: [...new Set(notes)].slice(0, 4).join("; ") };
+}
+
+/** `drop-boundary`'s odd stored ratios: the case's own tree, with rects. */
+function classifyOddRatio(key: string, old: Json): Verdict | null {
+  const [, name, cname, kind] = key.split("/");
+  const L = (id: string): TilingLayoutNode => ({ kind: "leaf", id, tileId: `t-${id}` });
+  const layout: TilingLayoutNode = {
+    kind: "split",
+    id: "s",
+    axis: "horizontal",
+    ratio: 0.5,
+    first: L("A"),
+    second: { kind: "split", id: "t", axis: "vertical", ratio: 0.5, first: L("B"), second: L("C") },
+  };
+  const ratios: Record<string, unknown> = { inf: Number.POSITIVE_INFINITY, "-inf": Number.NEGATIVE_INFINITY, null: null, string: "0.3", true: true };
+  const config = configNamed(cname ?? "");
+  if (config == null || name == null || !(name in ratios) || kind !== "binary") return null;
+  const tree = { ...layout, ratio: ratios[name] } as unknown as TilingLayoutNode;
+  const findings = splitFindings({ tree, area: AREAS[0]!, config, old: oldFromEntry(old) });
+  return { tags: [...tagsOf(findings)], basis: "rects", facts: factsOf(findings) };
+}
+
+function classifyNormalize(key: string, oldShape: string, newShape: string): Verdict | null {
+  const [n, corruption, cname] = key.split("/");
+  if (n == null || corruption == null || (cname !== "default" && cname !== "body")) return null;
+  return classifyStoredRatios(healedTree(Number(n), corruption, cname), NORMALIZE_AREA, CONFIGS[cname]!, oldShape, newShape);
+}
+
+/** A split of `tree` by id. */
+function splitById(tree: TilingLayoutNode, id: string): TilingSplitNode | undefined {
+  if (tree.kind === "split") return tree.id === id ? tree : splitById(tree.first, id) ?? splitById(tree.second, id);
+  return undefined;
+}
+
+/** What the grow reducer measures a split against, whatever its box: one extent, one gutter, and the pane minimum on both sides. */
+interface GrowMeasure {
+  readonly extent: number;
+  readonly gap: number;
+  readonly min: number;
+}
+
+/**
+ * A case recorded as a shape: the stored ratios that changed, each judged by the split's decision in the new tree (`repair`:
+ * a split a ratio decides, a master split included), and, where the new ratio lands a side exactly at its need and the old
+ * one left it off by what the old landing could miss, `floor lands`. The need is the layout's (the repair), or for the grow
+ * reducer its own measure (`grow`).
+ */
+function classifyStoredRatios(tree: TilingLayoutNode, area: TilingRect, config: TilingLayoutConfig, oldShape: string, newShape: string, grow?: GrowMeasure): Verdict {
+  const { ids, sameApartFromRatios } = ratioChanges(oldShape, newShape);
+  const decisions = layoutDecisions(tree, area, config);
+  const tags = new Set<GoldenTag>();
+  const notes: string[] = [];
+  if (!sameApartFromRatios) notes.push("the tree differs apart from ratios");
+  for (const id of ids) {
+    const d = decisions.get(id);
+    const node = splitById(tree, id);
+    if (node == null) {
+      notes.push(`${id}: not a split of the new tree`);
+      continue;
+    }
+    const master = node.layoutMode === "master";
+    const oldRatio = shapeRatios(oldShape).get(id)!;
+    const newRatio = shapeRatios(newShape).get(id)!;
+    // A master split is laid out by its ratio; a binary split by the step placement took.
+    const step = master ? "ratio" : d?.geometry.step;
+    const decidedByRatio = master || step === "ratio" || (step === "squeezed" && d?.geometry.divider != null);
+    if (decidedByRatio && sameApartFromRatios) {
+      tags.add("repair");
+      notes.push(`${id}: ${master ? "master" : step}, stored ${oldRatio.toFixed(6)} to ${newRatio.toFixed(6)}`);
+    }
+    const g = grow != null ? grow.gap : gutterOf(node, config);
+    const e = grow != null ? grow.extent : (d?.geometry.rect[dimOf(node.axis)] ?? Number.NaN);
+    const need = grow != null ? [grow.min, grow.min] : [d?.a.need ?? 0, d?.b.need ?? 0];
+    const netOn = grow != null || (d != null && d.a.net !== false && d.b.net !== false);
+    const needEff = need.map((nd) => (netOn ? Math.max(nd, 0.05 * e - g / 2) : nd));
+    const lens = (r: number): number[] => [r * e - g / 2, (1 - r) * e - g / 2];
+    const was = lens(oldRatio);
+    const now = lens(newRatio);
+    for (let i = 0; i < 2; i++) {
+      if (now[i]! >= needEff[i]! - EPS && was[i]! < needEff[i]! - EPS && needEff[i]! - was[i]! <= OLD_SHORTFALL_GUTTERS * g + OLD_SHORTFALL_PX + EPS && Math.abs(now[i]! - needEff[i]!) <= EPS) {
+        tags.add("floor lands");
+        notes.push(`${id}: side ${i} lands at its need ${needEff[i]!.toFixed(3)} (old ${was[i]!.toFixed(3)})`);
+      }
+    }
+  }
+  return { tags: [...tags], basis: "ratios", facts: notes.join("; ") };
+}
+
+function classifyGrow(key: string, oldShape: string, newShape: string): Verdict | null {
+  const [, name, dir] = key.split("/");
+  const tree = goldenTree(name ?? "");
+  if (tree == null || (dir !== "left" && dir !== "right" && dir !== "up" && dir !== "down")) return null;
+  const grown = growLeafToward(tree, readLeafNodeIds(tree)[0]!, dir, GROW_CONSTRAINTS);
+  // The grow reducer measures every split against its own extent, gutter and the pane minimum, not against the split's box.
+  return classifyStoredRatios(grown, { x: 0, y: 0, width: 1280, height: 800 }, CONFIGS.default!, oldShape, newShape, {
+    extent: GROW_CONSTRAINTS.containerSizePx,
+    gap: GROW_CONSTRAINTS.gapPx,
+    min: GROW_CONSTRAINTS.minPaneSizePx,
+  });
+}
+
+function classifyDragHome(key: string): Verdict | null {
+  const [name, leafId] = key.split("/");
+  const tree = goldenTree(name ?? "");
+  if (tree == null || leafId == null) return null;
+  const findings = weakFindings(tree, leafId, CONFIGS.default!, AREAS[0]!);
+  return { tags: [...tagsOf(findings)], basis: "facts only", facts: factsOf(findings) };
+}
+
+// ---------------------------------------------------------------- the whole answer
+
+/** Classifies every changed case of every section in `next` against `old`. */
+export function classifyGolden(old: Sections, next: Sections): GoldenClassification {
+  const cases: ClassifiedCase[] = [];
+  for (const fixture of Object.keys(next)) {
+    const o = (old[fixture] ?? {}) as Record<string, Json>;
+    const n = next[fixture] as Record<string, Json>;
+    for (const key of new Set([...Object.keys(o), ...Object.keys(n)])) {
+      if (!differs(o[key], n[key])) continue;
+      let verdict: Verdict | null = null;
+      switch (fixture) {
+        case "layouts":
+          verdict = classifyLayouts(key, o[key]);
+          break;
+        case "drag-stage":
+          verdict = classifyDragStage(key, old);
+          break;
+        case "drops": {
+          const oe = o[key] as { landing: number[] | null; valid: number[]; tree: string };
+          const ne = n[key] as { landing: number[] | null; valid: number[]; tree: string };
+          const landing = differs(oe.landing, ne.landing) ? classifyDropLanding(key, oe, ne) : null;
+          const verdicts = differs(oe.valid, ne.valid) || oe.tree !== ne.tree ? classifyDropVerdicts(key, oe, ne) : null;
+          const tags = [...new Set([...(landing?.tags ?? []), ...(verdicts?.tags ?? [])])];
+          // A case that moved a rect and a verdict is as strong as its weakest half.
+          verdict = {
+            tags,
+            basis: verdicts != null ? "facts only" : "landing",
+            facts: [landing?.facts, verdicts?.facts].filter((f) => f != null && f !== "").join(" | "),
+          };
+          // A half that matched nothing leaves the case unmatched: both halves must tag.
+          if ((landing != null && landing.tags.length === 0) || (verdicts != null && verdicts.tags.length === 0)) verdict = { ...verdict, tags: [] };
+          break;
+        }
+        case "edits":
+          verdict = key.startsWith("grow/") ? classifyGrow(key, o[key] as string, n[key] as string) : null;
+          break;
+        case "normalize":
+          verdict = classifyNormalize(key, o[key] as string, n[key] as string);
+          break;
+        case "focus":
+          verdict = {
+            tags: ["unit square"],
+            basis: "facts only",
+            facts: `directional focus moved: ${String(o[key])} to ${String(n[key])} (the tree has: ${unitSquareReasons(goldenTree(key.split("/")[0] ?? "") ?? ({ kind: "leaf", id: "x", tileId: "x" } as TilingLayoutNode)).join(", ") || "nothing sized"})`,
+          };
+          break;
+        case "drop-boundary":
+          verdict = key.startsWith("drop/") ? classifyDropBoundary(key, o[key] as Json[], n[key] as Json[]) : classifyOddRatio(key, o[key]);
+          break;
+        case "drag-home":
+        case "drag-home-return":
+          verdict = classifyDragHome(key);
+          break;
+        default:
+          verdict = null;
+      }
+      cases.push({ fixture, key, tags: verdict?.tags ?? [], basis: verdict?.basis ?? "facts only", facts: verdict?.facts ?? "no classifier for this fixture or key" });
+    }
+  }
+  const unmatched = cases.filter((c) => c.tags.length === 0);
+  const byTag: Record<string, number> = {};
+  const byFixture: Record<string, { changed: number; tags: Record<string, number>; basis: Record<string, number> }> = {};
+  for (const c of cases) {
+    const f = (byFixture[c.fixture] ??= { changed: 0, tags: {}, basis: {} });
+    f.changed++;
+    f.basis[c.basis] = (f.basis[c.basis] ?? 0) + 1;
+    for (const t of c.tags) {
+      byTag[t] = (byTag[t] ?? 0) + 1;
+      f.tags[t] = (f.tags[t] ?? 0) + 1;
+    }
+  }
+  return { cases, unmatched, byTag, byFixture };
+}
+
+/** The counts as text: per tag, per fixture (with how each fixture's cases were matched), and the unmatched cases with their facts. */
+export function formatClassification(c: GoldenClassification): string {
+  const lines: string[] = [`changed cases: ${c.cases.length}, unmatched: ${c.unmatched.length}`, "", "per tag (a case counts under every tag it has):"];
+  for (const t of GOLDEN_TAGS) lines.push(`  ${t.padEnd(12)} ${c.byTag[t] ?? 0}`);
+  lines.push("", "per fixture (changed; tags; matched by):");
+  for (const [fixture, f] of Object.entries(c.byFixture)) {
+    const tags = Object.entries(f.tags).map(([t, k]) => `${t} ${k}`).join(", ");
+    const basis = Object.entries(f.basis).map(([b, k]) => `${b} ${k}`).join(", ");
+    lines.push(`  ${fixture.padEnd(18)} ${String(f.changed).padStart(4)}  [${tags}]  by ${basis}`);
+  }
+  if (c.unmatched.length > 0) {
+    lines.push("", "unmatched:");
+    for (const u of c.unmatched.slice(0, 60)) lines.push(`  ${u.fixture} ${u.key}: ${u.facts}`);
+    if (c.unmatched.length > 60) lines.push(`  ... ${c.unmatched.length - 60} more`);
+  }
+  return lines.join("\n");
+}
