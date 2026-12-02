@@ -5639,6 +5639,33 @@ const TilingRendererComponent = React.forwardRef<
     // The focus history is read, not tracked: a focus change gives a new plan.
     [config, controller, displayFoldPlan, displayLayout, viewportSize.height, viewportSize.width],
   );
+  // While a pane is maximized nothing folds (the plan is off), yet what it
+  // covers keeps its box at rest: the tree is drawn from the plan it has at
+  // rest. The splits on the way draw the maximized pane over their box and
+  // read only their decision at rest from it.
+  const maximizeRestFoldLookup: FoldLookup | null = React.useMemo(
+    (): FoldLookup | null => {
+      if (
+        activeMaximizedLeafId == null ||
+        !config.fold ||
+        viewportSize.width <= 1 ||
+        viewportSize.height <= 1
+      ) {
+        return null;
+      }
+      const viewport: TilingRect = { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height };
+      const plan: TilingFoldPlan = resolveFoldPlan(
+        displayLayout,
+        viewport,
+        config,
+        foldFocusLeafId,
+        [...controller.getFocusHistory().entries].reverse(),
+      );
+      return foldLookupOf(plan, foldPreviewsOf(plan, displayLayout, viewport, config, controller.getFocusHistory()));
+    },
+    // The focus history is read, not tracked: a focus change gives a new plan.
+    [activeMaximizedLeafId, config, controller, displayLayout, foldFocusLeafId, viewportSize.height, viewportSize.width],
+  );
   const foldBySplitId: ReadonlyMap<string, TilingFold> | null = displayFoldLookup.foldBySplitId;
   // While the pane is held, a leaf of the display tree that carries it (the
   // slot the others made room around, or a root leaf with nothing to close
@@ -9988,6 +10015,12 @@ const TilingRendererComponent = React.forwardRef<
           0,
           containerHeightPx - stripHeightPx,
         );
+        // The strip a tab sits under at rest: what a tab the maximized one
+        // covers keeps, whatever strip the maximized state draws.
+        const restStripHeightPx: number =
+          showGroupTabStrip && groupNode.members.length >= 2
+            ? tabStripRenderedHeight(groupTabStrip.height, false)
+            : 0;
         const groupStripPlacement: "top" | "bottom" = groupTabStrip.placement;
         const stripMembers: ReadonlyArray<GroupTabStripMember> =
           groupNode.members.map(
@@ -10138,7 +10171,7 @@ const TilingRendererComponent = React.forwardRef<
                           member,
                           // A tab the maximized one covers keeps its size at rest.
                           isActiveMember ? containerWidthPx : restWidthPx,
-                          isActiveMember ? memberHeightPx : Math.max(0, restHeightPx - stripHeightPx),
+                          isActiveMember ? memberHeightPx : Math.max(0, restHeightPx - restStripHeightPx),
                           isLiftedPane,
                           lookup,
                           isActiveMember ? hidden : "undrawn",
@@ -10456,20 +10489,35 @@ const TilingRendererComponent = React.forwardRef<
       // Holding the maximized pane: the side that holds it takes the whole box
       // and the other is hidden in its place, at the size it has at rest. The
       // same three child slots as the split drawn at rest or folded (first,
-      // boundary, second), so nothing under it moves; no pin, fold or divider
-      // applies.
+      // boundary, second), so nothing under it moves; no pin or divider
+      // applies. A folded split's sides keep the boxes the fold gives them at
+      // rest: the open side its open box, the folded side the box it opens to
+      // (its preview), laid out from the preview's plan.
       if (isOnMaximizePath) {
         const maximizedSide: "first" | "second" = maximizePathIds.has(node.first.id) ? "first" : "second";
         const overflowClass: string = isLeafMotionOverflowWindow
           ? "overflow-visible"
           : LEAF_MOTION_OVERFLOW_CLASS;
+        const foldPreview = fold == null ? undefined : lookup.previews?.get(node.id);
+        const sideRest = (
+          which: "first" | "second",
+          widthPx: number,
+          heightPx: number,
+        ): { readonly width: number; readonly height: number; readonly lookup: FoldLookup } => {
+          if (fold == null) return { width: widthPx, height: heightPx, lookup };
+          if (which === fold.openSide) return { width: fold.openRect.width, height: fold.openRect.height, lookup };
+          return foldPreview != null
+            ? { width: foldPreview.turned.openRect.width, height: foldPreview.turned.openRect.height, lookup: foldPreview.lookup }
+            : { width: fold.rect.width, height: fold.rect.height, lookup };
+        };
         const sideBox = (
           which: "first" | "second",
           child: TilingLayoutNode,
-          sideRestWidthPx: number,
-          sideRestHeightPx: number,
+          branchWidthPx: number,
+          branchHeightPx: number,
         ): React.ReactElement => {
           const holdsMaximized: boolean = which === maximizedSide;
+          const rest = sideRest(which, branchWidthPx, branchHeightPx);
           return (
             <div
               className={cn("flex min-h-0 min-w-0", overflowClass)}
@@ -10477,12 +10525,12 @@ const TilingRendererComponent = React.forwardRef<
               {...(holdsMaximized ? {} : { [UNDRAWN_PLACE_ATTRIBUTE]: "" })}
             >
               {holdsMaximized
-                ? renderBranch(child, containerWidthPx, containerHeightPx, false, lookup, hidden, {
-                    width: sideRestWidthPx,
-                    height: sideRestHeightPx,
+                ? renderBranch(child, containerWidthPx, containerHeightPx, false, rest.lookup, hidden, {
+                    width: rest.width,
+                    height: rest.height,
                   })
                 : paneIdentityMode === "stable"
-                  ? renderBranch(child, sideRestWidthPx, sideRestHeightPx, false, lookup, "undrawn")
+                  ? renderBranch(child, rest.width, rest.height, false, rest.lookup, "undrawn")
                   : // Slot mode keeps nothing hidden: what a maximized pane
                     // covers is not drawn.
                     null}
@@ -10950,7 +10998,7 @@ const TilingRendererComponent = React.forwardRef<
           viewportSize.width,
           viewportSize.height,
           false,
-          displayFoldLookup,
+          maximizeRestFoldLookup ?? displayFoldLookup,
           "shown",
         )}
       </div>
