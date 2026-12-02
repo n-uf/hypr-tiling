@@ -18,8 +18,9 @@ A master-stack reorder now keeps a pane's iframes where the browser has
   Chrome, Edge and Firefox. React used to move the slot itself, which reloaded
   an iframe in every browser. Now a slot that changes order gets a new element
   and its pane moves there the way every other move does. In Safari and on
-  iOS a master-stack edit reloads at most as many iframes as before, and a
-  rotate of three slots reloads one where it used to reload two.
+  iOS a master-stack edit reloads at most as many iframes as before, and moving
+  the last of three slots to the front (`abc` to `cab`) reloads one where it
+  used to reload two.
 
 ## 26.12.1 — 2026-12-01
 
