@@ -159,8 +159,9 @@ export type FoldStepMemo = Map<TilingLayoutNode, Map<string, ReadonlyArray<FoldS
 const FOLD_STEP_MEMOS: WeakMap<TilingLayoutNode, WeakMap<TilingLayoutConfig, FoldStepMemo>> = new WeakMap();
 
 /**
- * The memo for `layout` under `config`. Steps read neither the container nor the focus, so every plan of one layout
- * and config (the drawn plan, the drag gate's, each fold preview) shares one memo. It holds nothing an answer depends
+ * The memo for `layout` under `config`. Steps read the focus never and the container only through the bound across,
+ * which is in every entry's key, so every plan of one layout and config (the drawn plan, the drag gate's, each fold
+ * preview, at any container size) shares one memo. It holds nothing an answer depends
  * on beyond its inputs: a new layout or config object starts a new one. It is keyed by object identity, so a layout or
  * config changed in place (rather than replaced) would read stale steps; the renderer and the engine never do that.
  */
@@ -252,7 +253,9 @@ export function subtreeFoldSteps(
   // (`"folded"`) and a fold's open side (laid out afresh) are the drawing's already.
   const acrossPin: number | null = form === "any" && rails.size > 0 ? foldPinPx(node, across) : null;
   const reach: ReadonlySet<FoldRailEdge> = acrossPin != null && acrossPin < crossPx - FIT_EPSILON_PX ? NO_RAILS : rails;
-  const key: string = `${dimension}|${boundary?.id ?? ""}|${[...reach].sort().join(",")}|${form}${reach.size > 0 ? `|${crossPx}` : ""}`;
+  // The bound across is in the key even where no rail reaches the node: a fold inside opens a rail on its spine's
+  // edge, and what lies along that rail is judged against the same bound.
+  const key: string = `${dimension}|${boundary?.id ?? ""}|${[...reach].sort().join(",")}|${form}|${crossPx}`;
   let byKey: Map<string, ReadonlyArray<FoldStep>> | undefined = memo.get(node);
   const known: ReadonlyArray<FoldStep> | undefined = byKey?.get(key);
   if (known != null) return known;

@@ -139,8 +139,7 @@ function withoutPinsAcross(node: TilingLayoutNode, across: TilingDimension, drop
 }
 
 /** The three step lists the count weighs at a judged split: each side's, on its rail edge, and its own folded ones. */
-function countedSteps(split: TilingSplitNode, rails: ReadonlySet<FoldRailEdge>, input: FoldJudgeInput): string {
-  const memo: FoldStepMemo = new Map();
+function countedSteps(split: TilingSplitNode, rails: ReadonlySet<FoldRailEdge>, input: FoldJudgeInput, memo: FoldStepMemo = new Map()): string {
   const dimension: TilingDimension = split.axis === "horizontal" ? "width" : "height";
   const [firstEdge, secondEdge]: [FoldRailEdge, FoldRailEdge] = split.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
   const onEdge = (edge: FoldRailEdge): ReadonlySet<FoldRailEdge> => (rails.has(edge) ? new Set([edge]) : new Set());
@@ -316,6 +315,38 @@ describe("rails are counted as drawn", () => {
     expect(railMatters).toBeGreaterThan(20);
   });
 
+  it("over trees pinned across, a count is the same whatever was counted before it: at size after size, shrinking then growing, every judged split's counts from the steps its layout and config share equal counts made afresh, and so does the plan", () => {
+    let judged = 0;
+    let plans = 0;
+    const off: string[] = [];
+    for (const [index, tree] of pinnedAcrossTrees(120).entries()) {
+      const focus = leafIdsOf(tree)[0] ?? null;
+      const history = focus == null ? [] : [focus];
+      for (const config of [SITE, SITE_PHONE, TESTS]) {
+        // One layout and config object for the whole walk, so every plan shares their steps.
+        const shared: TilingLayoutConfig = { ...config };
+        const sizes = [...SIZES].sort((a, b) => b.width * b.height - a.width * a.height);
+        for (const area of [...sizes, ...[...sizes].reverse()]) {
+          const where = `tree ${index} ${area.width}x${area.height}`;
+          const judge = (input: FoldJudgeInput): ReturnType<typeof judgeSplitByCount> => {
+            judged += 1;
+            if (countedSteps(input.split, input.rails, input, input.memo) !== countedSteps(input.split, input.rails, input)) {
+              off.push(`${where} split ${input.split.id}: the shared steps differ from fresh ones`);
+            }
+            return judgeSplitByCount(input);
+          };
+          const plan = resolveFoldPlanWith(judge, tree, area, shared, focus, history);
+          const fresh = resolveFoldPlan(structuredClone(tree), area, { ...config }, focus, history);
+          plans += 1;
+          if (decisions(plan) !== decisions(fresh)) off.push(`${where}: the plan differs from a fresh one`);
+        }
+      }
+    }
+    expect(off).toEqual([]);
+    expect(plans).toBeGreaterThan(4_000);
+    expect(judged).toBeGreaterThan(10_000);
+  });
+
   it("over trees pinned across, a divider moved anywhere folds or unfolds nothing: the rails a pin lets through do not depend on the dividers around it", () => {
     const r = seeded(95_000);
     let moved = 0;
@@ -452,7 +483,7 @@ function withRatio(node: TilingLayoutNode, id: string, ratio: number): TilingLay
 const decisions = (plan: TilingFoldPlan): string =>
   JSON.stringify({
     folds: plan.folds.map((fold) => `${fold.splitId}/${fold.openSide}`).sort(),
-    needs: [...(foldKeptSplitsOf(plan) ?? new Map())].map(([id, kept]) => `${id}:${kept.a.need ?? "-"}/${kept.b.need ?? "-"}`).sort(),
+    needs: [...(foldKeptSplitsOf(plan) ?? new Map<string, TilingKeptSplit>())].map(([id, kept]) => `${id}:${kept.a.need ?? "-"}/${kept.b.need ?? "-"}`).sort(),
   });
 
 describe("the property rows: one floor, one decision, the user's start, drags, dividers and pins", () => {
