@@ -254,26 +254,29 @@ export function soundPlan(plan: TilingFoldPlan, area: TilingRect): boolean {
 export function railsAgree(tree: TilingLayoutNode, plan: TilingFoldPlan): boolean {
   const folds = new Map(plan.folds.map((fold) => [fold.splitId, fold]));
   let ok = true;
-  const walk = (node: TilingLayoutNode, rails: Set<Edge>, asRoot = false): void => {
+  // A split drawn short of the box it sits in, across a rail's length, is out of that rail's reach (a pin across
+  // shorter than the box); one that spans the box keeps it.
+  const walk = (node: TilingLayoutNode, rails: Set<Edge>, outer: TilingRect | null): void => {
     if (node.kind !== "split" || node.layoutMode === "master") return;
-    if (!asRoot && pinOf(node, "height") != null) rails = new Set([...rails].filter((e) => e === "top" || e === "bottom"));
-    if (!asRoot && pinOf(node, "width") != null) rails = new Set([...rails].filter((e) => e === "left" || e === "right"));
-    const [e1, e2] = sideEdges(node);
     const fold = folds.get(node.id);
+    const rect = fold?.rect ?? plan.splits.get(node.id)?.rect;
+    if (rect == null) return;
+    if (outer != null && rect.height < outer.height - 0.5) rails = new Set([...rails].filter((e) => e === "top" || e === "bottom"));
+    if (outer != null && rect.width < outer.width - 0.5) rails = new Set([...rails].filter((e) => e === "left" || e === "right"));
+    const [e1, e2] = sideEdges(node);
     if (fold != null) {
       const spineEdge = fold.spineEdge as Edge;
       if ((fold.railSplitId !== fold.splitId) !== rails.has(spineEdge)) ok = false;
       const openEdge = fold.openSide === "first" ? e1 : e2;
       const next = new Set<Edge>([spineEdge]);
       if (rails.has(openEdge)) next.add(openEdge);
-      walk(node[fold.openSide], next, true);
+      walk(node[fold.openSide], next, fold.openRect);
       return;
     }
-    if (!plan.splits.has(node.id)) return;
-    walk(node.first, new Set(rails.has(e1) ? [e1] : []));
-    walk(node.second, new Set(rails.has(e2) ? [e2] : []));
+    walk(node.first, new Set(rails.has(e1) ? [e1] : []), rect);
+    walk(node.second, new Set(rails.has(e2) ? [e2] : []), rect);
   };
-  walk(tree, new Set());
+  walk(tree, new Set(), null);
   return ok;
 }
 
