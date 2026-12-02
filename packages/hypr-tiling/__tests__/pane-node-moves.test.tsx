@@ -523,61 +523,112 @@ describe("a maximize moves no pane", (): void => {
     }
   }
 
-  it("widths: the maximized pane gets the whole viewport; a pane it covers keeps its width at rest", (): void => {
-    // jsdom lays nothing out: a measured viewport, so the panes get real widths.
-    const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];
-    for (const [name, value] of [["clientWidth", 1000], ["clientHeight", 600]] as const) {
-      stubbed.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
-      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: (): number => value });
+  describe("widths: the maximized pane gets the whole viewport; a pane it covers keeps its width at rest", (): void => {
+    const folding: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: { width: 220, height: 200 } } };
+    interface WidthCase {
+      readonly name: string;
+      readonly layout: TilingLayoutNode;
+      readonly viewport?: readonly [number, number];
+      readonly config?: TilingLayoutConfig;
+      readonly keepGroupTabStrip?: boolean;
     }
-    try {
-      const layouts: ReadonlyArray<[string, TilingLayoutNode]> = [
-        [
-          "dwindle",
-          { kind: "split", id: "root", axis: "horizontal", ratio: 0.3, first: leaf("a"), second: { kind: "split", id: "right", axis: "horizontal", ratio: 0.4, first: leaf("b"), second: leaf("c") } },
-        ],
-        ["master-stack inside a split", { kind: "split", id: "outer", axis: "horizontal", ratio: 0.25, first: leaf("f"), second: master(["a", "b", "c"]) }],
-      ];
-      for (const [name, layout] of layouts) {
-        const widths: Map<string, number> = new Map<string, number>();
-        const widthView = (maximized: string | null): React.ReactElement => (
-          <TilingRenderer
-            layout={layout}
-            tiles={TILES}
-            config={CONFIG}
-            onLayoutChange={(): void => {}}
-            paneIdentity="stable"
-            maximizedLeafId={maximized}
-            onMaximizedLeafChange={(): void => {}}
-            renderTile={(args: TilingRenderTileProps): React.ReactNode => {
-              widths.set(args.tile.id, args.paneWidthPx);
-              return <article key={args.tile.id} data-tile-id={args.tile.id} />;
-            }}
-          />
-        );
-        const result: RenderResult = render(widthView(null));
-        result.rerender(widthView(null));
-        const atRest: Map<string, number> = new Map(widths);
-        // Every pane narrower than the viewport at rest, so the whole width is a change.
-        expect({ name, narrower: [...atRest.values()].every((width: number): boolean => width > 0 && width < 1000) }).toEqual({ name, narrower: true });
-        for (const target of leavesOf(layout)) {
-          result.rerender(widthView(target.id));
-          const where = `${name}: maximize ${target.id}`;
-          expect({ where, width: widths.get(target.tileId) }).toEqual({ where, width: 1000 });
-          for (const other of leavesOf(layout)) {
-            if (other.id === target.id) continue;
-            expect({ where, tile: other.tileId, width: widths.get(other.tileId) }).toEqual({ where, tile: other.tileId, width: atRest.get(other.tileId) });
-          }
-          result.rerender(widthView(null));
-          expect({ where, restored: widths.get(target.tileId) }).toEqual({ where, restored: atRest.get(target.tileId) });
+    const cases: ReadonlyArray<WidthCase> = [
+      {
+        name: "dwindle",
+        layout: { kind: "split", id: "root", axis: "horizontal", ratio: 0.3, first: leaf("a"), second: { kind: "split", id: "right", axis: "horizontal", ratio: 0.4, first: leaf("b"), second: leaf("c") } },
+      },
+      { name: "master-stack inside a split", layout: { kind: "split", id: "outer", axis: "horizontal", ratio: 0.25, first: leaf("f"), second: master(["a", "b", "c"]) } },
+      {
+        // A split across, on the way: what it covers keeps the width across it has at rest.
+        name: "a split across inside a split along",
+        layout: {
+          kind: "split",
+          id: "root",
+          axis: "horizontal",
+          ratio: 0.25,
+          first: leaf("f"),
+          second: { kind: "split", id: "across", axis: "vertical", ratio: 0.5, first: leaf("a"), second: { kind: "split", id: "low", axis: "horizontal", ratio: 0.4, first: leaf("b"), second: leaf("c") } },
+        },
+      },
+      // A group in a master-stack slot: the tab the maximized one covers keeps the slot's width at rest.
+      { name: "a group in a master-stack slot", layout: master([group("g", ["a", "b"], "a"), "c", "d"]) },
+      ...[true, false].map((keepGroupTabStrip: boolean): WidthCase => ({
+        name: `a group, strip ${keepGroupTabStrip ? "kept" : "not kept"}`,
+        layout: { kind: "split", id: "root", axis: "horizontal", ratio: 0.3, first: leaf("a"), second: { kind: "split", id: "right", axis: "horizontal", ratio: 0.5, first: group("g", ["b", "c"], "b"), second: leaf("d") } },
+        keepGroupTabStrip,
+      })),
+      {
+        // A phone: the fold plan folds; a folded pane keeps the box it opens to, the open one its open box.
+        name: "a folded layout",
+        viewport: [390, 844],
+        config: folding,
+        layout: {
+          kind: "split",
+          id: "root",
+          axis: "horizontal",
+          ratio: 0.3,
+          first: { kind: "split", id: "left", axis: "vertical", ratio: 0.6, first: leaf("a"), second: leaf("c") },
+          second: { kind: "split", id: "right", axis: "horizontal", ratio: 0.4, first: leaf("d"), second: { kind: "split", id: "far", axis: "horizontal", ratio: 0.5, first: leaf("e"), second: leaf("f") } },
+        },
+      },
+    ];
+    for (const { name, layout, viewport = [1000, 600], config = CONFIG, keepGroupTabStrip = true } of cases) {
+      it(name, (): void => {
+        // jsdom lays nothing out: a measured viewport, so the panes get real widths.
+        const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];
+        for (const [prop, value] of [["clientWidth", viewport[0]], ["clientHeight", viewport[1]]] as const) {
+          stubbed.push([prop, Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop)]);
+          Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: (): number => value });
         }
-        cleanup();
-      }
-    } finally {
-      for (const [name, descriptor] of stubbed) {
-        if (descriptor == null) Reflect.deleteProperty(HTMLElement.prototype, name);
-        else Object.defineProperty(HTMLElement.prototype, name, descriptor);
-      }
+        try {
+          const widths: Map<string, number> = new Map<string, number>();
+          const widthView = (shown: TilingLayoutNode, maximized: string | null): React.ReactElement => (
+            <TilingRenderer
+              layout={shown}
+              tiles={TILES}
+              config={config}
+              onLayoutChange={(): void => {}}
+              paneIdentity="stable"
+              maximizedLeafId={maximized}
+              onMaximizedLeafChange={(): void => {}}
+              interaction={{ maximize: { keepGroupTabStrip } }}
+              renderTile={(args: TilingRenderTileProps): React.ReactNode => {
+                widths.set(args.tile.id, args.paneWidthPx);
+                return <article key={args.tile.id} data-tile-id={args.tile.id} />;
+              }}
+            />
+          );
+          const result: RenderResult = render(widthView(layout, null));
+          // Every tab once, so a hidden tab is mounted and has a width at rest too.
+          for (const g of groupsOf(layout)) {
+            for (const member of g.members) result.rerender(widthView(showing(layout, g.id, member.id), null));
+          }
+          result.rerender(widthView(layout, null));
+          result.rerender(widthView(layout, null));
+          const atRest: Map<string, number> = new Map(widths);
+          const leaves: TilingLeafNode[] = leavesOf(layout);
+          expect({ name, mounted: leaves.every((other: TilingLeafNode): boolean => (atRest.get(other.tileId) ?? 0) > 0) }).toEqual({ name, mounted: true });
+          // Some pane narrower than the viewport at rest, so the whole width is a change.
+          expect({ name, narrower: [...atRest.values()].some((width: number): boolean => width < viewport[0]) }).toEqual({ name, narrower: true });
+          for (const target of leaves) {
+            result.rerender(widthView(layout, target.id));
+            const where = `${name}: maximize ${target.id}`;
+            expect({ where, width: widths.get(target.tileId) }).toEqual({ where, width: viewport[0] });
+            for (const other of leaves) {
+              if (other.id === target.id) continue;
+              expect({ where, tile: other.tileId, width: widths.get(other.tileId) }).toEqual({ where, tile: other.tileId, width: atRest.get(other.tileId) });
+            }
+            result.rerender(widthView(layout, null));
+            expect({ where, restored: widths.get(target.tileId) }).toEqual({ where, restored: atRest.get(target.tileId) });
+          }
+          cleanup();
+        } finally {
+          for (const [prop, descriptor] of stubbed) {
+            if (descriptor == null) Reflect.deleteProperty(HTMLElement.prototype, prop);
+            else Object.defineProperty(HTMLElement.prototype, prop, descriptor);
+          }
+        }
+      });
     }
   });
 
