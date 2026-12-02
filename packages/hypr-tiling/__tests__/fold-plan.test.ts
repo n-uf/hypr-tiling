@@ -13,7 +13,7 @@ import {
   type TilingRect,
   type TilingSplitNode,
 } from "../engine";
-import { clampByMinSize, clampByMinSizeOrFold } from "../engine/pane-sizing";
+import { decideSplit } from "@n-uf/placement/tiling";
 
 // The fold plan (`resolveFoldPlan`): a split that can't give both children their floor folds into a spine; one
 // that can is laid out exactly as with folding off.
@@ -76,15 +76,21 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-describe("clampByMinSizeOrFold", () => {
-  it("reports fold where clampByMinSize falls back to 0.5", () => {
-    expect(clampByMinSizeOrFold(0.3, 500, 20, 300, 300)).toBe("fold");
-    expect(clampByMinSize(0.3, 500, 20, 300, 300)).toBe(0.5);
+describe("decideSplit: where a fold begins", () => {
+  it("squeezes both sides where the two needs do not fit, which is where a split folds", () => {
+    const squeezed = decideSplit(500, 20, 0.3, { need: 300 }, { need: 300 });
+    expect(squeezed.step).toBe("squeezed");
+    expect(squeezed.ratio).toBeCloseTo(0.5, 9);
+    expect(squeezed.a + squeezed.b + 20).toBeCloseTo(500, 9);
   });
 
-  it("clamps like clampByMinSize where both floors fit", () => {
+  it("decides by the ratio, each side keeping its need, where both needs fit", () => {
     for (const ratio of [0, 0.1, 0.5, 0.9, 1]) {
-      expect(clampByMinSizeOrFold(ratio, 1000, 20, 300, 200)).toBe(clampByMinSize(ratio, 1000, 20, 300, 200));
+      const d = decideSplit(1000, 20, ratio, { need: 300 }, { need: 200 });
+      expect(d.step).toBe("ratio");
+      expect(d.a).toBeGreaterThanOrEqual(300 - 1e-9);
+      expect(d.b).toBeGreaterThanOrEqual(200 - 1e-9);
+      expect(d.a + d.b + 20).toBeCloseTo(1000, 9);
     }
   });
 });
@@ -331,9 +337,15 @@ describe("resolveFoldPlan: the floor, most specific first", () => {
     expect(folds(split("r", "horizontal", 0.5, leaf("a"), leaf("b"), { minPaneSizePx: 351 }))).toBe(true);
   });
 
-  it("a static child's px pin is its floor", () => {
+  it("a pin above the fold floor doesn't raise it: the pin gives way before anything folds", () => {
     const pinned = leaf("a", { sizing: { width: "static", widthPx: 610 } });
-    expect(folds(split("r", "horizontal", 0.5, pinned, leaf("b")))).toBe(true);
+    expect(folds(split("r", "horizontal", 0.5, pinned, leaf("b")))).toBe(false);
+  });
+
+  it("a pin below the fold floor lowers it: the pane is drawn at its pin", () => {
+    const pinned = leaf("a", { sizing: { width: "static", widthPx: 250 } });
+    expect(folds(split("r", "horizontal", 0.5, leaf("a"), leaf("b")), { ...BASE, fold: { minPanePx: 400 } })).toBe(true);
+    expect(folds(split("r", "horizontal", 0.5, pinned, leaf("b")), { ...BASE, fold: { minPanePx: 400 } })).toBe(false);
   });
 
   it("with no fold floor, the config's minPaneSizePx", () => {

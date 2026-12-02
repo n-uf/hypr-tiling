@@ -1,8 +1,15 @@
 import { describe, expect, it } from "@jest/globals";
-import { clampByMinSize } from "../engine/pane-sizing";
+import { decideSplit } from "@n-uf/placement/tiling";
+import { splitDecisionSides, storedRatio } from "../engine/leaf-geometry";
 import { directionToPlacement } from "../engine/pane-switching";
 import { findLeafByDirection, insertLeafAdjacent, readLeafNodeIds, updateSplitRatio } from "../engine/state";
-import type { TilingFocusDirection, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "../engine/types";
+import type {
+  TilingFocusDirection,
+  TilingLayoutConfig,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingSplitNode,
+} from "../engine/types";
 
 /**
  * These cover the PURE interaction models the renderer wires for keyboard
@@ -12,7 +19,7 @@ import type { TilingFocusDirection, TilingLayoutNode, TilingLeafNode, TilingSpli
  * composition the renderer calls:
  *
  * - directional focus nav  → `findLeafByDirection` (document keydown handler).
- * - keyboard separator resize → `clampByMinSize` step + `updateSplitRatio`.
+ * - keyboard separator resize → placement's `decideSplit` step + `updateSplitRatio`.
  * - keyboard move mode  → `findLeafByDirection` + `directionToPlacement` aim,
  *                         then `insertLeafAdjacent` commit (no parallel path).
  */
@@ -80,19 +87,30 @@ describe("renderer directional focus nav model (findLeafByDirection)", (): void 
 /**
  * Replicates the separator `onKeyDown` ratio step the renderer applies: a
  * decrease/increase arrow nudges the split ratio by `STEP`, Home/End jump to
- * the extremes, and every result is run through `clampByMinSize` (the same
- * floor the pointer drag uses) against the container extent.
+ * the extremes, and every result is run through placement's `decideSplit` (the
+ * decision the pointer drag makes too) with the split's sides, the gutter
+ * `gapPx + handleSizePx` and the container extent.
  */
 const SEPARATOR_RATIO_STEP: number = 0.02;
 const CONTAINER_PX: number = 600;
 const GAP_PX: number = 8;
+const HANDLE_PX: number = 4;
+const GUTTER_PX: number = GAP_PX + HANDLE_PX;
 const MIN_PANE_PX: number = 120;
+const CONFIG: TilingLayoutConfig = {
+  gapPx: GAP_PX,
+  handleSizePx: HANDLE_PX,
+  minPaneSizePx: MIN_PANE_PX,
+  resizeFloor: "body",
+};
 
 function steppedRatio(currentRatio: number, delta: number): number {
-  return clampByMinSize(currentRatio + delta, CONTAINER_PX, GAP_PX, MIN_PANE_PX);
+  const root: TilingSplitNode = baseLayout();
+  const sides = splitDecisionSides(root, CONFIG);
+  return decideSplit(CONTAINER_PX, GUTTER_PX, storedRatio(currentRatio + delta), sides.a, sides.b).ratio;
 }
 
-describe("renderer keyboard separator resize model (clampByMinSize + updateSplitRatio)", (): void => {
+describe("renderer keyboard separator resize model (decideSplit + updateSplitRatio)", (): void => {
   it("steps the split ratio down/up by the keyboard step and applies it via updateSplitRatio", (): void => {
     const layout: TilingSplitNode = baseLayout();
     const decreased: number = steppedRatio(0.5, -SEPARATOR_RATIO_STEP);
@@ -104,11 +122,15 @@ describe("renderer keyboard separator resize model (clampByMinSize + updateSplit
   });
 
   it("clamps Home/End to the min-pane-bounded extremes (never below the per-pane floor)", (): void => {
-    const minRatio: number = clampByMinSize(0, CONTAINER_PX, GAP_PX, MIN_PANE_PX);
-    const maxRatio: number = clampByMinSize(1, CONTAINER_PX, GAP_PX, MIN_PANE_PX);
-    // minPane/available = 120 / (600-8) ≈ 0.2027 ; symmetric upper bound ≈ 0.7973.
-    expect(minRatio).toBeCloseTo(120 / (CONTAINER_PX - GAP_PX), 4);
-    expect(maxRatio).toBeCloseTo(1 - 120 / (CONTAINER_PX - GAP_PX), 4);
+    const minRatio: number = steppedRatio(0, 0);
+    const maxRatio: number = steppedRatio(1, 0);
+    // The middle of the gutter lies at (need + gutter / 2) / extent from the start, so the first side
+    // lands at its need: (120 + 6) / 600 = 0.21; the upper bound is symmetric.
+    const bound: number = (MIN_PANE_PX + GUTTER_PX / 2) / CONTAINER_PX;
+    expect(minRatio).toBeCloseTo(bound, 6);
+    expect(maxRatio).toBeCloseTo(1 - bound, 6);
+    expect(CONTAINER_PX * minRatio - GUTTER_PX / 2).toBeCloseTo(MIN_PANE_PX, 6);
+    expect(CONTAINER_PX * (1 - maxRatio) - GUTTER_PX / 2).toBeCloseTo(MIN_PANE_PX, 6);
     expect(minRatio).toBeGreaterThan(0.05);
     expect(maxRatio).toBeLessThan(0.95);
   });
@@ -118,7 +140,8 @@ describe("renderer keyboard separator resize model (clampByMinSize + updateSplit
     for (let i: number = 0; i < 100; i += 1) {
       ratio = steppedRatio(ratio, -SEPARATOR_RATIO_STEP);
     }
-    expect(ratio).toBeCloseTo(120 / (CONTAINER_PX - GAP_PX), 4);
+    expect(CONTAINER_PX * ratio - GUTTER_PX / 2).toBeGreaterThanOrEqual(MIN_PANE_PX - 1e-6);
+    expect(ratio).toBeCloseTo((MIN_PANE_PX + GUTTER_PX / 2) / CONTAINER_PX, 6);
   });
 });
 

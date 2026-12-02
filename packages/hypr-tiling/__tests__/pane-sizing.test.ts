@@ -1,23 +1,16 @@
 import { describe, expect, it } from "@jest/globals";
+import { decideSplit } from "@n-uf/placement/tiling";
 import {
-  clampByMinSize,
   crossAxisDimension,
   isStaticAlongSplitAxis,
   isStaticInDimension,
   isStaticOnCrossAxis,
   layoutContainsStaticPane,
   measuredStaticSizing,
-  RATIO_SAFETY_BOUNDS_DEFAULT,
-  RATIO_SAFETY_BOUNDS_UNBOUNDED,
-  renormalizeFlexibleRatios,
+  pinPx,
   resolveAlongAxisFloor,
   resolveAlongAxisMinPaneSizePx,
-  resolveBinarySplitDistribution,
-  resolveEffectiveStaticAlong,
-  resolveRatioSafetyBounds,
-  resolveStaticAlongExtents,
   resolveSizingMode,
-  shouldRenderSplitDivider,
   splitAxisDimension,
   splitBoundaryGutterPx,
   titleBarSizingModeId,
@@ -167,248 +160,75 @@ describe("layoutContainsStaticPane (whole-tree drag gate)", () => {
   });
 });
 
-describe("shouldRenderSplitDivider (handle only between flexible-along-axis boundaries)", () => {
-  it("renders the divider only when resize enabled and neither boundary is static along the axis", () => {
-    expect(
-      shouldRenderSplitDivider({
-        resizeEnabled: true,
-        firstStaticAlongAxis: false,
-        secondStaticAlongAxis: false,
-      }),
-    ).toBe(true);
-  });
-
-  it("omits the divider when resize is disabled", () => {
-    expect(
-      shouldRenderSplitDivider({
-        resizeEnabled: false,
-        firstStaticAlongAxis: false,
-        secondStaticAlongAxis: false,
-      }),
-    ).toBe(false);
-  });
-
-  it("omits the divider when either boundary is static along the axis", () => {
-    expect(
-      shouldRenderSplitDivider({
-        resizeEnabled: true,
-        firstStaticAlongAxis: true,
-        secondStaticAlongAxis: false,
-      }),
-    ).toBe(false);
-    expect(
-      shouldRenderSplitDivider({
-        resizeEnabled: true,
-        firstStaticAlongAxis: false,
-        secondStaticAlongAxis: true,
-      }),
-    ).toBe(false);
-  });
-});
-
-describe("renormalizeFlexibleRatios (flexible-only distribution)", () => {
-  it("leaves two flexible ratios summing to 1 unchanged", () => {
-    expect(
-      renormalizeFlexibleRatios([
-        { ratio: 0.3, staticAlongAxis: false },
-        { ratio: 0.7, staticAlongAxis: false },
-      ]),
-    ).toEqual([0.3, 0.7]);
-  });
-
-  it("assigns weight 0 to static children and 1.0 to the sole flexible child", () => {
-    expect(
-      renormalizeFlexibleRatios([
-        { ratio: 0.24, staticAlongAxis: true },
-        { ratio: 0.76, staticAlongAxis: false },
-      ]),
-    ).toEqual([0, 1]);
-  });
-
-  it("renormalizes flexible ratios over flexible children only (ignoring static)", () => {
-    const weights = renormalizeFlexibleRatios([
-      { ratio: 0.2, staticAlongAxis: false },
-      { ratio: 0.5, staticAlongAxis: true },
-      { ratio: 0.6, staticAlongAxis: false },
-    ]);
-    expect(weights[1]).toBe(0);
-    expect(weights[0]).toBeCloseTo(0.25, 10);
-    expect(weights[2]).toBeCloseTo(0.75, 10);
-    expect(weights[0] + weights[2]).toBeCloseTo(1, 10);
-  });
-
-  it("splits evenly when flexible ratios sum to zero", () => {
-    expect(
-      renormalizeFlexibleRatios([
-        { ratio: 0, staticAlongAxis: false },
-        { ratio: 0, staticAlongAxis: false },
-      ]),
-    ).toEqual([0.5, 0.5]);
-  });
-
-  it("returns all-zero weights when every child is static", () => {
-    expect(
-      renormalizeFlexibleRatios([
-        { ratio: 0.5, staticAlongAxis: true },
-        { ratio: 0.5, staticAlongAxis: true },
-      ]),
-    ).toEqual([0, 0]);
-  });
-});
-
-describe("resolveBinarySplitDistribution", () => {
-  it("both flexible → ratio distribution", () => {
-    expect(resolveBinarySplitDistribution(false, false, 0.24)).toEqual({
-      first: { kind: "ratio", basisFraction: 0.24 },
-      second: { kind: "ratio", basisFraction: 0.76 },
-    });
-  });
-
-  it("first static → first content-sized, second fills the rest", () => {
-    expect(resolveBinarySplitDistribution(true, false, 0.24)).toEqual({
-      first: { kind: "content" },
-      second: { kind: "fill" },
-    });
-  });
-
-  it("second static → second content-sized, first fills the rest", () => {
-    expect(resolveBinarySplitDistribution(false, true, 0.7)).toEqual({
-      first: { kind: "fill" },
-      second: { kind: "content" },
-    });
-  });
-
-  it("both static, non-collapsed (bothCollapsedVoid omitted/false) → first content-sized, second FILLS (backstop: axis must keep a filler)", () => {
-    // Round-2 static-gap backstop: two fixed extents cannot sum to a variable
-    // container, so even a both-static-along-axis split must keep one filling
-    // child or it opens a trailing gap on container resize. This arm only
-    // reaches the renderer via an unnormalized tree — `normalizeStaticAxisFill`
-    // forbids storing it for any OTHER both-static-along-axis pair.
-    expect(resolveBinarySplitDistribution(true, true, 0.5)).toEqual({
-      first: { kind: "content" },
-      second: { kind: "fill" },
-    });
-    expect(resolveBinarySplitDistribution(true, true, 0.5, false)).toEqual({
-      first: { kind: "content" },
-      second: { kind: "fill" },
-    });
-  });
-
-  it("both static, bothCollapsedVoid=true (HT-PANE-COLLAPSE-VOID) → BOTH content-sized, no filler", () => {
-    // Both-collapsed siblings never drift with the container the way an
-    // arbitrary static pin can, so there is no Round-2 gap to guard against —
-    // the locked design prefers both stay collapsed with a split slack void.
-    expect(resolveBinarySplitDistribution(true, true, 0.5, true)).toEqual({
-      first: { kind: "content" },
-      second: { kind: "content" },
-    });
-  });
-
-  it("NO distribution branch returns two non-flexing (content) children", () => {
-    const inputs: ReadonlyArray<readonly [boolean, boolean]> = [
-      [false, false],
-      [true, false],
-      [false, true],
-      [true, true],
-    ];
-    for (const [firstStatic, secondStatic] of inputs) {
-      const distribution = resolveBinarySplitDistribution(firstStatic, secondStatic, 0.5);
-      const bothContent: boolean =
-        distribution.first.kind === "content" && distribution.second.kind === "content";
-      expect(bothContent).toBe(false);
-    }
-  });
-});
-
-describe("splitBoundaryGutterPx / resolveStaticAlongExtents", () => {
+describe("splitBoundaryGutterPx", () => {
   it("boundary gutter is gapPx + handleSizePx (flexible and static share the same total)", () => {
     expect(splitBoundaryGutterPx(8, 4)).toBe(12);
     expect(splitBoundaryGutterPx(0, 4)).toBe(4);
     expect(splitBoundaryGutterPx(8, 0)).toBe(8);
     expect(splitBoundaryGutterPx(-2, -3)).toBe(0);
   });
+});
 
-  it("static-first: pin exact, gutter reserved, flexible fills remainder", () => {
-    expect(resolveStaticAlongExtents(1000, 200, true, 10, 4)).toEqual({
-      firstPx: 200,
-      secondPx: 786,
-      gutterPx: 14,
-    });
+describe("pinPx (a static pin placement can use)", () => {
+  it("reads a static pin along the dimension, finite and above 0", () => {
+    expect(pinPx(leaf("a", { width: "static", widthPx: 256 }), "width")).toBe(256);
+    expect(pinPx(leaf("a", { width: "static", widthPx: 0.5 }), "width")).toBe(0.5);
   });
 
-  it("static-second: flexible fills leading remainder after pin + gutter", () => {
-    expect(resolveStaticAlongExtents(1000, 384, false, 8, 4)).toEqual({
-      firstPx: 1000 - 384 - 12,
-      secondPx: 384,
-      gutterPx: 12,
-    });
+  it("is null for a flexible dimension, a missing pin and a pin that is not above 0 or not finite", () => {
+    expect(pinPx(leaf("a"), "width")).toBeNull();
+    expect(pinPx(leaf("a", { width: "static" }), "width")).toBeNull();
+    expect(pinPx(leaf("a", { width: "static", widthPx: 0 }), "width")).toBeNull();
+    expect(pinPx(leaf("a", { width: "static", widthPx: -4 }), "width")).toBeNull();
+    expect(pinPx(leaf("a", { width: "static", widthPx: Number.NaN }), "width")).toBeNull();
+    expect(pinPx(leaf("a", { width: "static", widthPx: Number.POSITIVE_INFINITY }), "width")).toBeNull();
+    expect(pinPx(leaf("a", { width: "flexible", widthPx: 200 }), "width")).toBeNull();
   });
 
-  it("returns null when pin + gutter cannot fit (fit-guard)", () => {
-    expect(resolveStaticAlongExtents(1000, 990, true, 10, 4)).toBeNull();
-    expect(resolveStaticAlongExtents(1000, 0, true, 10, 4)).toBeNull();
+  it("reads only its own dimension", () => {
+    const node = leaf("a", { height: "static", heightPx: 120 });
+    expect(pinPx(node, "height")).toBe(120);
+    expect(pinPx(node, "width")).toBeNull();
   });
 });
 
-describe("resolveEffectiveStaticAlong (pin fit-guard demotes to flexible)", () => {
-  it("keeps a fitting pin as static-along and returns extents", () => {
-    const resolved = resolveEffectiveStaticAlong(true, false, 256, null, 1200, 8, 4);
-    expect(resolved.firstStaticAlongAxis).toBe(true);
-    expect(resolved.secondStaticAlongAxis).toBe(false);
-    expect(resolved.staticExtents).toEqual({
-      firstPx: 256,
-      secondPx: 1200 - 256 - 12,
-      gutterPx: 12,
-    });
+describe("a fixed pin in placement's decision (the split a static pane sits in)", () => {
+  it("static-first: the pin is exact, the gutter is reserved, the other side fills the rest", () => {
+    const d = decideSplit(1000, 14, 0.5, { fixed: { length: 200 } }, {});
+    expect(d.a).toBe(200);
+    expect(d.b).toBe(786);
+    expect(d.step).toBe("fixed");
+    expect(d.divider).toBe(false);
   });
 
-  it("demotes a non-fitting pin to flexible so DOM can fall back to ratio", () => {
-    // pin 990 + gutter 14 does not fit 1000 — treat as flexible this frame.
-    const resolved = resolveEffectiveStaticAlong(true, false, 990, null, 1000, 10, 4);
-    expect(resolved.firstStaticAlongAxis).toBe(false);
-    expect(resolved.secondStaticAlongAxis).toBe(false);
-    expect(resolved.staticExtents).toBeNull();
+  it("static-second: the other side fills the leading remainder after the pin and the gutter", () => {
+    const d = decideSplit(1000, 12, 0.5, {}, { fixed: { length: 384 } });
+    expect(d.a).toBe(1000 - 384 - 12);
+    expect(d.b).toBe(384);
+    expect(d.step).toBe("fixed");
   });
 
-  it("demotes a non-fitting second-child pin (annotate review-in-tight-fill)", () => {
-    const resolved = resolveEffectiveStaticAlong(false, true, null, 320, 330, 8, 4);
-    expect(resolved.firstStaticAlongAxis).toBe(false);
-    expect(resolved.secondStaticAlongAxis).toBe(false);
-    expect(resolved.staticExtents).toBeNull();
+  it("a pin that leaves the other side under its need is cut so both sides keep their needs", () => {
+    // pin 990 + gutter 14 does not fit 1000 beside a 96 px sibling: the pin gives way.
+    const d = decideSplit(1000, 14, 0.5, { fixed: { length: 990 }, need: 96 }, { need: 96 });
+    expect(d.a + d.b + 14).toBeCloseTo(1000, 6);
+    expect(d.b).toBeGreaterThanOrEqual(96 - 1e-6);
+    expect(d.a).toBeLessThan(990);
   });
 
-  it("bothCollapsedVoid omitted (default false): both static + both pinned still falls to the single-pin (first-wins) branch", () => {
-    const resolved = resolveEffectiveStaticAlong(true, true, 40, 40, 1000, 0, 0);
-    expect(resolved.firstStaticAlongAxis).toBe(true);
-    expect(resolved.secondStaticAlongAxis).toBe(true);
-    // Without the flag, the second child's "pin" is really the leftover
-    // container space, not its own 40px extent — the pre-HT-PANE-COLLAPSE-VOID
-    // behavior this function must NOT apply outside the both-collapsed case.
-    expect(resolved.staticExtents).toEqual({ firstPx: 40, secondPx: 960, gutterPx: 0 });
+  it("a kept length is kept whatever its sibling needs, up to the room", () => {
+    const d = decideSplit(330, 12, 0.5, { need: 96 }, { fixed: { length: 320, keep: true }, need: 96 });
+    expect(d.step).toBe("kept");
+    expect(d.b).toBe(318);
+    expect(d.a).toBe(0);
   });
 
-  it("bothCollapsedVoid=true (HT-PANE-COLLAPSE-VOID): both static + both fitting pins keep their OWN extents, leftover space unaccounted", () => {
-    const resolved = resolveEffectiveStaticAlong(true, true, 40, 40, 1000, 0, 0, true);
-    expect(resolved.firstStaticAlongAxis).toBe(true);
-    expect(resolved.secondStaticAlongAxis).toBe(true);
-    expect(resolved.staticExtents).toEqual({ firstPx: 40, secondPx: 40, gutterPx: 0 });
-  });
-
-  it("bothCollapsedVoid=true still fit-guards: a non-positive pin falls through to the single-pin branch", () => {
-    const resolved = resolveEffectiveStaticAlong(true, true, 40, 0, 1000, 0, 0, true);
-    // secondPinPx is not a usable pin (<=0) → the dual-pin arm does not apply;
-    // falls back to the first-wins single-pin branch (still fits).
-    expect(resolved.staticExtents).toEqual({ firstPx: 40, secondPx: 960, gutterPx: 0 });
-  });
-
-  it("bothCollapsedVoid=true with the void larger than the container: both pins still honored (no refuse, no demote)", () => {
-    // Two 40px collapse extents in a 50px container is a pathological edge
-    // case, but the locked design is "not refuse" — both keep their own pin
-    // rather than being demoted back to flexible.
-    const resolved = resolveEffectiveStaticAlong(true, true, 40, 40, 50, 0, 0, true);
-    expect(resolved.firstStaticAlongAxis).toBe(true);
-    expect(resolved.secondStaticAlongAxis).toBe(true);
-    expect(resolved.staticExtents).toEqual({ firstPx: 40, secondPx: 40, gutterPx: 0 });
+  it("two kept lengths keep their own, and the rest stays empty", () => {
+    const d = decideSplit(1000, 0, 0.5, { fixed: { length: 40, keep: true } }, { fixed: { length: 40, keep: true } });
+    expect(d.step).toBe("kept");
+    expect(d.a).toBe(40);
+    expect(d.b).toBe(40);
+    expect(d.divider).toBe(false);
   });
 });
 
@@ -499,25 +319,24 @@ describe("static-switch layout-sum invariant (no zero/collapsed pin, no dead spa
     const pinnedPx: number = sizing?.heightPx ?? 0;
     expect(pinnedPx).toBeGreaterThan(0);
 
-    // The pinned leaf is static-along-axis (height) in a vertical split → content,
-    // sibling → fill.
-    const distribution = resolveBinarySplitDistribution(true, false, 0.5);
-    expect(distribution.first).toEqual({ kind: "content" });
-    expect(distribution.second).toEqual({ kind: "fill" });
-
-    const fillPx: number = containerPx - pinnedPx;
-    expect(fillPx).toBeGreaterThan(0);
-    expect(pinnedPx + fillPx).toBe(containerPx);
+    // The pinned leaf is static-along-axis (height) in a vertical split: placement
+    // decides it as a fixed length, and the sibling fills the rest.
+    const gutterPx: number = 12;
+    const d = decideSplit(containerPx, gutterPx, 0.5, { fixed: { length: pinnedPx } }, {});
+    expect(d.a).toBe(pinnedPx);
+    expect(d.b).toBeGreaterThan(0);
+    expect(d.a + d.b + gutterPx).toBeCloseTo(containerPx, 9);
   });
 
   it("a missed measurement (0 px) yields no pin, so the leaf stays flexible (no collapse)", () => {
     const sizing: TilingPaneSizing | undefined = measuredStaticSizing("static-height", 412, 0);
     expect(sizing).toBeUndefined();
-    // With no static pin the leaf remains flexible-along-axis; both siblings stay
-    // ratio-distributed and reconstruct the container — no zero-collapse gap.
-    const distribution = resolveBinarySplitDistribution(false, false, 0.5);
-    expect(distribution.first).toEqual({ kind: "ratio", basisFraction: 0.5 });
-    expect(distribution.second).toEqual({ kind: "ratio", basisFraction: 0.5 });
+    // With no static pin the leaf remains flexible-along-axis; placement decides the
+    // split by its ratio and the two sides plus the gutter reconstruct the container.
+    const d = decideSplit(800, 12, 0.5, {}, {});
+    expect(d.step).toBe("ratio");
+    expect(d.a).toBeCloseTo(d.b, 9);
+    expect(d.a + d.b + 12).toBeCloseTo(800, 9);
   });
 });
 
@@ -579,32 +398,38 @@ describe("resolveAlongAxisMinPaneSizePx (HT-MIN-BBOX-PX precedence)", () => {
   });
 });
 
-describe("clampByMinSize (generalized: independent per-side floors)", () => {
-  it("is backward-compatible: a single 4th arg clamps both sides symmetrically", () => {
-    // container 1000, gap 0, min 100 → boundedMin = 0.1, boundedMax = 0.9.
-    expect(clampByMinSize(0.5, 1000, 0, 100)).toBeCloseTo(0.5);
-    expect(clampByMinSize(0.02, 1000, 0, 100)).toBeCloseTo(0.1);
-    expect(clampByMinSize(0.98, 1000, 0, 100)).toBeCloseTo(0.9);
+describe("decideSplit ratio step (independent per-side needs)", () => {
+  it("a single need on both sides clamps both ends symmetrically", () => {
+    // extent 1000, no gutter, need 100 → ratio within 0.1..0.9.
+    const at = (ratio: number) => decideSplit(1000, 0, ratio, { need: 100 }, { need: 100 }).ratio;
+    expect(at(0.5)).toBeCloseTo(0.5);
+    expect(at(0.02)).toBeCloseTo(0.1);
+    expect(at(0.98)).toBeCloseTo(0.9);
   });
 
-  it("clamps each side independently when the two floors differ", () => {
-    // container 1000, gap 0: first floor 300 → boundedMin 0.3; second floor 100 → boundedMax 0.9.
-    expect(clampByMinSize(0.05, 1000, 0, 300, 100)).toBeCloseTo(0.3);
-    expect(clampByMinSize(0.95, 1000, 0, 300, 100)).toBeCloseTo(0.9);
-    expect(clampByMinSize(0.5, 1000, 0, 300, 100)).toBeCloseTo(0.5);
+  it("clamps each side independently when the two needs differ", () => {
+    // extent 1000, no gutter: first need 300 → lower bound 0.3; second need 100 → upper bound 0.9.
+    const at = (ratio: number) => decideSplit(1000, 0, ratio, { need: 300 }, { need: 100 }).ratio;
+    expect(at(0.05)).toBeCloseTo(0.3);
+    expect(at(0.95)).toBeCloseTo(0.9);
+    expect(at(0.5)).toBeCloseTo(0.5);
   });
 
-  it("falls back to 0.5 when the two floors cannot both be satisfied", () => {
-    expect(clampByMinSize(0.5, 500, 0, 400, 400)).toBe(0.5);
+  it("squeezes both sides in proportion to their needs when the two needs cannot both be satisfied", () => {
+    const d = decideSplit(500, 0, 0.9, { need: 400 }, { need: 400 });
+    expect(d.step).toBe("squeezed");
+    expect(d.ratio).toBeCloseTo(0.5);
+    expect(d.a).toBeCloseTo(250);
+    expect(d.b).toBeCloseTo(250);
   });
 
-  it("the default 5% safety bound raises a tiny real requirement", () => {
-    // container 100000, min 40 → real fraction 0.0004, raised to the 5% floor.
-    expect(clampByMinSize(0, 100000, 0, 40)).toBeCloseTo(0.05);
+  it("the 5% net raises a tiny real need", () => {
+    // extent 100000, need 40 → real fraction 0.0004, raised to the 5% bound.
+    expect(decideSplit(100000, 0, 0, { need: 40 }, { need: 40 }).ratio).toBeCloseTo(0.05);
   });
 
-  it("RATIO_SAFETY_BOUNDS_UNBOUNDED reflects only the real per-side px requirement", () => {
-    expect(clampByMinSize(0, 100000, 0, 40, 40, RATIO_SAFETY_BOUNDS_UNBOUNDED)).toBeCloseTo(0.0004);
+  it("net: false on a side reflects only the real per-side px need", () => {
+    expect(decideSplit(100000, 0, 0, { need: 40, net: false }, { need: 40 }).ratio).toBeCloseTo(0.0004);
   });
 });
 
@@ -682,40 +507,47 @@ describe("resolveAlongAxisFloor (HT-RESIZE-FLOOR: body vs chrome size-out)", () 
   });
 });
 
-describe("resolveRatioSafetyBounds (neutralizes the 5%/95% net when either side is chrome)", () => {
+describe("a chrome floor in placement's decision (the 5%/95% net is off when either side is chrome)", () => {
   // Both sides opt into "body" explicitly — the chrome LIBRARY DEFAULT
   // (HT-RESIZE-FLOOR-DEFAULT) would otherwise make every bare leaf chrome.
-  it("keeps the default safety net when neither side is chrome", () => {
-    const first = resolveAlongAxisFloor(leaf("A", undefined, undefined, "body"), "horizontal", undefined, CONFIG);
-    const second = resolveAlongAxisFloor(leaf("B", undefined, undefined, "body"), "horizontal", undefined, CONFIG);
-    expect(resolveRatioSafetyBounds(first, second)).toBe(RATIO_SAFETY_BOUNDS_DEFAULT);
+  const sideOf = (floor: { floorPx: number; isChromeFloor: boolean }) => ({
+    need: floor.floorPx,
+    net: !floor.isChromeFloor,
   });
 
-  it("neutralizes the safety net when the FIRST side is chrome", () => {
+  it("keeps the 5% net when neither side is chrome", () => {
+    const first = resolveAlongAxisFloor(leaf("A", undefined, undefined, "body"), "horizontal", undefined, CONFIG);
+    const second = resolveAlongAxisFloor(leaf("B", undefined, undefined, "body"), "horizontal", undefined, CONFIG);
+    const d = decideSplit(2000, 0, 0.99, sideOf(first), sideOf(second));
+    expect(d.b).toBeCloseTo(100);
+  });
+
+  it("takes the net off when the FIRST side is chrome", () => {
     const first = resolveAlongAxisFloor(leaf("A", undefined, undefined, "chrome"), "horizontal", undefined, CONFIG);
     const second = resolveAlongAxisFloor(leaf("B", undefined, undefined, "body"), "horizontal", undefined, CONFIG);
-    expect(resolveRatioSafetyBounds(first, second)).toBe(RATIO_SAFETY_BOUNDS_UNBOUNDED);
+    const d = decideSplit(2000, 0, 0.01, sideOf(first), sideOf(second));
+    expect(d.a).toBeCloseTo(TILING_DEFAULT_COLLAPSED_EXTENT_PX);
   });
 
-  it("neutralizes the safety net when the SECOND side is chrome", () => {
+  it("takes the net off when the SECOND side is chrome", () => {
     const first = resolveAlongAxisFloor(leaf("A", undefined, undefined, "body"), "horizontal", undefined, CONFIG);
     const second = resolveAlongAxisFloor(leaf("B", undefined, undefined, "chrome"), "horizontal", undefined, CONFIG);
-    expect(resolveRatioSafetyBounds(first, second)).toBe(RATIO_SAFETY_BOUNDS_UNBOUNDED);
+    const d = decideSplit(2000, 0, 0.99, sideOf(first), sideOf(second));
+    expect(d.b).toBeCloseTo(TILING_DEFAULT_COLLAPSED_EXTENT_PX);
   });
 
   it("end-to-end: a chrome-floor side can shrink well below the default 5% ratio floor", () => {
     // container 2000, gap 0: a 35px chrome floor is 1.75% — under the default
-    // 5% net (which would raise it to 100px). Unbounded lets it stay at 35.
+    // 5% net (which would raise it to 100px). With the net off it stays at 35.
     // "document" opts into "body" so this stays a mixed chrome/body boundary
     // rather than both sides picking up the chrome default.
     const chromeLeaf = leaf("review", undefined, undefined, "chrome");
     const config: TilingLayoutConfig = { ...CONFIG, collapsedExtentPx: 35 };
     const first = resolveAlongAxisFloor(leaf("document", undefined, undefined, "body"), "horizontal", undefined, config);
     const second = resolveAlongAxisFloor(chromeLeaf, "horizontal", undefined, config);
-    const bounds = resolveRatioSafetyBounds(first, second);
-    const ratio = clampByMinSize(0.99, 2000, 0, first.floorPx, second.floorPx, bounds);
-    expect(ratio).toBeCloseTo(1 - 35 / 2000);
-    expect(2000 * (1 - ratio)).toBeCloseTo(35);
+    const d = decideSplit(2000, 0, 0.99, sideOf(first), sideOf(second));
+    expect(d.ratio).toBeCloseTo(1 - 35 / 2000);
+    expect(d.b).toBeCloseTo(35);
   });
 
   it("a chrome-floor pane NEVER auto-sets collapsed — resolveAlongAxisFloor touches no collapse fields", () => {
