@@ -15,12 +15,11 @@ import {
   updateSplitRatio,
 } from "../engine/state";
 import type { TilingGrowConstraints } from "../engine/state";
-import {
-  isStaticAlongSplitAxis,
-  resolveBinarySplitDistribution,
-} from "../engine/pane-sizing";
-import type { BinarySplitDistribution, SplitChildMainSizing } from "../engine/pane-sizing";
+import { isStaticAlongSplitAxis } from "../engine/pane-sizing";
+import { resolveLayoutGeometry } from "../engine/leaf-geometry";
+import type { TilingRect } from "../engine/leaf-geometry";
 import type {
+  TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
   TilingMovePlacement,
@@ -843,42 +842,15 @@ describe("removeLeafTile — nested static split collapse stays gap-safe (latent
 });
 
 describe("static-only edge: the axis sums to the full extent after a container resize (no trailing gap)", (): void => {
-  // Pure layout-sum: maps each child's distribution arm to its main-axis px.
-  function childMainPx(
-    childSizing: SplitChildMainSizing,
-    node: TilingLayoutNode,
-    axis: "horizontal" | "vertical",
-    containerPx: number,
-    contentTotalPx: number,
-  ): number {
-    if (childSizing.kind === "content") {
-      const pinned: number | undefined =
-        axis === "vertical" ? node.sizing?.heightPx : node.sizing?.widthPx;
-      return pinned ?? 0;
-    }
-    if (childSizing.kind === "fill") {
-      return containerPx - contentTotalPx;
-    }
-    return containerPx * childSizing.basisFraction;
-  }
+  // Pure layout-sum: the two panes' lengths along the split, as the layout (placement's decision) draws them.
+  const SUM_CONFIG: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 0 };
 
   function axisSumPx(split: TilingSplitNode, containerPx: number): number {
-    const distribution: BinarySplitDistribution = resolveBinarySplitDistribution(
-      isStaticAlongSplitAxis(split.first, split.axis),
-      isStaticAlongSplitAxis(split.second, split.axis),
-      split.ratio,
-    );
-    const contentTotalPx: number =
-      (distribution.first.kind === "content"
-        ? (split.axis === "vertical" ? split.first.sizing?.heightPx : split.first.sizing?.widthPx) ?? 0
-        : 0) +
-      (distribution.second.kind === "content"
-        ? (split.axis === "vertical" ? split.second.sizing?.heightPx : split.second.sizing?.widthPx) ?? 0
-        : 0);
-    return (
-      childMainPx(distribution.first, split.first, split.axis, containerPx, contentTotalPx) +
-      childMainPx(distribution.second, split.second, split.axis, containerPx, contentTotalPx)
-    );
+    const box: TilingRect = { x: 0, y: 0, width: containerPx, height: containerPx };
+    const geometry = resolveLayoutGeometry(split, box, SUM_CONFIG);
+    const along = (rect: TilingRect | undefined): number =>
+      rect == null ? 0 : split.axis === "vertical" ? rect.height : rect.width;
+    return [...geometry.leaves.values()].reduce((sum: number, rect: TilingRect): number => sum + along(rect), 0);
   }
 
   it("normalized both-static vertical split sums to the container at any extent", (): void => {

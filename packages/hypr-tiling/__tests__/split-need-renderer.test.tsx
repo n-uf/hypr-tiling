@@ -11,9 +11,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/glob
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import { clampByMinSize, resolveRatioSafetyBounds, splitBoundaryGutterPx } from "../engine/pane-sizing";
-import { resolveSplitSideFloors } from "../engine/split-fit";
-import { resolveLayoutGeometry } from "../engine/leaf-geometry";
+import { decideSplit } from "@n-uf/placement/tiling";
+import { splitBoundaryGutterPx } from "../engine/pane-sizing";
+import { resolveLayoutGeometry, splitDecisionSides } from "../engine/leaf-geometry";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
 
 const VIEWPORT: { width: number; height: number } = { width: 1440, height: 900 };
@@ -73,10 +73,10 @@ const SQUEEZED: TilingSplitNode = {
 };
 const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c", "d"].map((id): TilingTile => ({ id, title: id, rows: [`${id} body`] }));
 
-/** The least ratio the model gives the root: the row's need, landed by placement's clamp. */
+/** The least ratio the model gives the root: the row's need, landed by placement's decision. */
 function leastRootRatio(): number {
-  const floors = resolveSplitSideFloors(SQUEEZED, CONFIG);
-  return clampByMinSize(0, VIEWPORT.width, splitBoundaryGutterPx(CONFIG.gapPx, CONFIG.handleSizePx), floors.first.floorPx, floors.second.floorPx, resolveRatioSafetyBounds(floors.first, floors.second));
+  const sides = splitDecisionSides(SQUEEZED, CONFIG);
+  return decideSplit(VIEWPORT.width, splitBoundaryGutterPx(CONFIG.gapPx, CONFIG.handleSizePx), 0, sides.a, sides.b).ratio;
 }
 
 const separator = (root: HTMLElement, splitId: string): HTMLElement => {
