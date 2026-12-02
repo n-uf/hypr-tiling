@@ -3,7 +3,7 @@
  * leaves a change that nothing explains untagged, so an empty `unmatched` list at a recording means something.
  */
 import { describe, expect, it } from "@jest/globals";
-import { tagLayoutEntry } from "./golden/classify";
+import { classifyGolden, tagLayoutEntry } from "./golden/classify";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "../engine/types";
 
 const leaf = (id: string, extra: Partial<TilingLeafNode> = {}): TilingLeafNode => ({ kind: "leaf", id, tileId: id, ...extra });
@@ -76,5 +76,16 @@ describe("golden classifier", () => {
     const tree = pair(leaf("A"), leaf("B"), 0.5);
     const odd = entry([["A", 0, 0, 490, 100], ["B", 490, 0, 510, 100]], [0, 0, 1000, 100, 0.49]);
     expect(tagLayoutEntry(tree, area(1000, 100), config(), odd)).toEqual([]);
+  });
+
+  it("unit square: a focus change is explained only in a tree the old unit square read a size in", () => {
+    const moved = (key: string) => classifyGolden({ focus: { [key]: "L-A" } }, { focus: { [key]: "L-B" } });
+    // A plain tree has nothing sized: its unit square was halves before too.
+    const plain = moved("plain-1/L-C");
+    expect(plain.unmatched.map((c) => c.key)).toEqual(["plain-1/L-C"]);
+    // A rich tree has gaps, pins or collapsed panes.
+    const rich = moved("rich-104/L-A");
+    expect(rich.unmatched).toEqual([]);
+    expect(rich.byTag["unit square"]).toBe(1);
   });
 });

@@ -18,7 +18,9 @@
  *   floor by its lift);
  * - `cross cut`: a pin across is larger than its box, the old rect exceeded the box and the new one is cut to it;
  * - `kept exact`: a kept pair (a split whose step is `kept`) whose old rects ran past its box;
- * - `unit square`: a `focus` case. Directional focus reads the tree's halves and nothing else, so none is expected;
+ * - `unit square`: a `focus` case whose tree has a split's own gap, a pin or a collapsed pane, which the old unit
+ *   square read. Directional focus now reads the tree's halves and nothing else; a tree with nothing sized was halves
+ *   before too, so a focus change there stays unexplained;
  * - `1 px guard`: a side whose need is the 1 px guard (its panes have a floor of 0 along the split) lands at exactly
  *   1 px where the old rect was not 1 px;
  * - `repair`: a `normalize` or `edits` case whose stored ratio changed for a split whose step is `ratio`, or `squeezed`
@@ -695,13 +697,17 @@ export function classifyGolden(old: Sections, next: Sections): GoldenClassificat
         case "normalize":
           verdict = classifyNormalize(key, o[key] as string, n[key] as string);
           break;
-        case "focus":
+        case "focus": {
+          // Explained only where the old unit square read a size: a tree with nothing sized was halves before too.
+          const tree: TilingLayoutNode | undefined = goldenTree(key.split("/")[0] ?? "") ?? undefined;
+          const reasons: string[] = tree != null ? unitSquareReasons(tree) : [];
           verdict = {
-            tags: ["unit square"],
+            tags: reasons.length > 0 ? ["unit square"] : [],
             basis: "facts only",
-            facts: `directional focus moved: ${String(o[key])} to ${String(n[key])} (the tree has: ${unitSquareReasons(goldenTree(key.split("/")[0] ?? "") ?? ({ kind: "leaf", id: "x", tileId: "x" } as TilingLayoutNode)).join(", ") || "nothing sized"})`,
+            facts: `directional focus moved: ${String(o[key])} to ${String(n[key])} (the tree has: ${reasons.join(", ") || "nothing sized"})`,
           };
           break;
+        }
         case "drop-boundary":
           verdict = key.startsWith("drop/") ? classifyDropBoundary(key, o[key] as Json[], n[key] as Json[]) : classifyOddRatio(key, o[key]);
           break;
