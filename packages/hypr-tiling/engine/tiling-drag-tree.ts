@@ -21,6 +21,7 @@ import {
   crossAxisDimension,
   isStaticAlongSplitAxis,
   isStaticInDimension,
+  pinPx,
   splitAxisDimension,
 } from "./pane-sizing";
 import {
@@ -37,7 +38,6 @@ import {
   swapLeafTiles,
 } from "./state";
 import type {
-  TilingDimension,
   TilingGroupNode,
   TilingLayoutConfig,
   TilingLayoutNode,
@@ -694,22 +694,11 @@ export function deriveDropPreviewTree(
 }
 
 /**
- * The along-axis pixel pin for a node static ALONG `axis`, or `null` for no usable (finite, strictly-positive) pin.
- * Mirrors `leaf-geometry`'s `alongAxisPinPx`: a split with a fitting along-axis pin is geometry-resolvable
- * (static-aware footprints handle it), so it does NOT gate its flexible sibling.
+ * True when a child static-along-axis lacks a usable pin ({@link pinPx}), so its split's space distribution is
+ * unknowable. A child with a usable pin is a fixed length placement lays out, so it does NOT gate its sibling.
  */
-function alongAxisPinPx(node: TilingLayoutNode, axis: TilingSplitAxis): number | null {
-  const dimension: TilingDimension = splitAxisDimension(axis);
-  const pinPx: number | undefined = dimension === "width" ? node.sizing?.widthPx : node.sizing?.heightPx;
-  if (pinPx == null || !Number.isFinite(pinPx) || pinPx <= 0) {
-    return null;
-  }
-  return pinPx;
-}
-
-/** True when a child static-along-axis lacks a usable pin, so its split's space distribution is unknowable. */
 function childMakesSplitUnresolvable(node: TilingLayoutNode, axis: TilingSplitAxis): boolean {
-  return isStaticAlongSplitAxis(node, axis) && alongAxisPinPx(node, axis) == null;
+  return isStaticAlongSplitAxis(node, axis) && pinPx(node, splitAxisDimension(axis)) == null;
 }
 
 /**

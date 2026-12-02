@@ -249,11 +249,7 @@ export {
   isStaticInDimension,
   isStaticOnCrossAxis,
   layoutContainsStaticPane,
-  renormalizeFlexibleRatios,
   resolveSizingMode,
-  shouldRenderSplitDivider,
-  type FlexibleRatioChild,
-  type SplitBoundaryStaticFlags,
 } from "./engine/pane-sizing";
 export { isResizeAxisEnabled } from "./engine/interaction-capabilities";
 
