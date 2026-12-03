@@ -29,6 +29,7 @@ const GOLDEN_CLASSIFY = `${PKG}/__tests__/golden/classify.ts`;
 const GOLDEN_CLASSIFY_TEST = "__tests__/golden-classify.test.ts";
 const DRAG_TREE = `${PKG}/engine/tiling-drag-tree.ts`;
 const STILL = "__tests__/still-panes.test.ts";
+const MAX_DRAG = "__tests__/maximized-drag.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -766,6 +767,72 @@ export const MUTANTS = [
     find: "    still: tilingStillTiles(layout, gated),\n  });\n  if (drag == null) {",
     replace: "  });\n  if (drag == null) {",
     tests: [STILL],
+  },
+
+  // A drag over a maximized pane: the lift restores it, a cancel gives it back (maximized-drag, seeded trees).
+  {
+    name: "maximized drag: the held drag draws the maximize",
+    package: PKG,
+    file: RENDERER,
+    find: "const drawnMaximizeValue: string | null = isFrameOwnedByDrag\n    ? null",
+    replace: "const drawnMaximizeValue: string | null = false\n    ? null",
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: the lift reports no restore",
+    package: PKG,
+    file: RENDERER,
+    find: "        setLiftRestoredLeafId(controlledMaximizedLeafId);\n        setMaximizedLeaf(null);",
+    replace: "        setLiftRestoredLeafId(controlledMaximizedLeafId);",
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: the restore is reported on every render while held",
+    package: PKG,
+    file: RENDERER,
+    find: "        liftRestoredLeafId == null &&\n        isMaximizeEnabled &&",
+    replace: "        isMaximizeEnabled &&",
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: a press restores before the pane is lifted",
+    package: PKG,
+    file: RENDERER,
+    find: '    if (dragState.phase === "dragging") {\n      if (\n        liftRestoredLeafId == null &&',
+    replace: '    if (dragState.phase === "dragging" || dragState.phase === "armed") {\n      if (\n        liftRestoredLeafId == null &&',
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: a cancel gives no maximize back",
+    package: PKG,
+    file: RENDERER,
+    find: "          setMaximizedLeaf(liftRestoredLeafId);",
+    replace: "          void liftRestoredLeafId;",
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: a commit gives the maximize back too",
+    package: PKG,
+    file: RENDERER,
+    find: '      if (settleOutcome === "cancel" && liftRestoredLeafId != null',
+    replace: "      if (settleOutcome != null && liftRestoredLeafId != null",
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: a cancel's settle draws the restored tree until the report lands",
+    package: PKG,
+    file: RENDERER,
+    find: "      ? (liftRestoredLeafId ?? controlledMaximizedLeafId)\n      : controlledMaximizedLeafId;",
+    replace: "      ? controlledMaximizedLeafId\n      : controlledMaximizedLeafId;",
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: a group stops showing the tab the maximize showed while held",
+    package: PKG,
+    file: RENDERER,
+    find: "layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId ?? dragShownTabLeafId)",
+    replace: "layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId)",
+    tests: [MAX_DRAG],
   },
 
   // Stand-ins inside the property tests.
