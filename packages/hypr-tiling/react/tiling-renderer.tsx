@@ -147,7 +147,7 @@ import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
 import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
 import { movePaneNode } from "./move-pane-node";
-import { resolveStablePanePoolOrder, type KeptOrderKey } from "./keep-order-keys";
+import type { KeptOrderKey } from "./keep-order-keys";
 import { useKeptOrderKeys, type KeptOrderKeys } from "./use-kept-order-keys";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
@@ -1449,6 +1449,9 @@ function keptOrderPlacesOf(layout: TilingLayoutNode): ReadonlyMap<string, string
 
 /** The kept-order place of the lifted copy's member places (`keptOrderPlacesOf`). */
 const LIFTED_MEMBERS_PLACE: string = "lift/members";
+
+/** The kept-order place of the stable pane pool's panes (outside the tree). */
+const STABLE_PANE_POOL_PLACE: string = "pool";
 
 /** A group's members in the order its member places were first drawn at `place` (the kept-order record). */
 function membersInFirstDrawnOrder(
@@ -4232,7 +4235,6 @@ const TilingRendererComponent = React.forwardRef<
   const stablePaneEntriesRef = React.useRef<Map<string, StablePaneEntry>>(
     new Map<string, StablePaneEntry>(),
   );
-  const stablePanePoolOrderRef = React.useRef<ReadonlyArray<string>>([]);
   // The kept-order record, by each list's place in the tree as drawn (the
   // element React reuses there; `keptOrderPlacesOf`). The record holds only
   // what the last commit drew; a render never changes it.
@@ -4243,6 +4245,7 @@ const TilingRendererComponent = React.forwardRef<
   //   element, and so does a master split whose id changes.
   // - A group's member places: the order they were first drawn in, so neither
   //   a reorder of the tabs nor a new group id moves a place.
+  // - The stable pane pool: its panes in the order they were first drawn there.
   const keptOrderKeys: KeptOrderKeys = useKeptOrderKeys("master-slot-");
   // The tiles the last committed pool held (mounted panes). A place the frame
   // does not draw keeps only these: a pane never shown is not mounted to be
@@ -11211,14 +11214,12 @@ const TilingRendererComponent = React.forwardRef<
       }
     }
   }
+  // The pool's panes in the order they were first drawn there (append and
+  // remove only, on the kept-order record), so React never moves one.
   const stablePanePoolOrder: ReadonlyArray<string> =
     paneIdentityMode === "stable"
-      ? resolveStablePanePoolOrder(
-          stablePanePoolOrderRef.current,
-          new Set<string>(stablePaneEntries.keys()),
-        )
+      ? keptOrderKeys.firstDrawnOrder(STABLE_PANE_POOL_PLACE, [...stablePaneEntries.keys()])
       : [];
-  stablePanePoolOrderRef.current = stablePanePoolOrder;
   // After the commit, from what it committed: the panes the next render may
   // keep hidden, and the last renders of tiles that left the pool dropped. A
   // render React discards (StrictMode, a transition) changes neither.
