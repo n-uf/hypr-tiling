@@ -334,9 +334,8 @@ and expect the item to "leave every other workspace". The engine op is
    placement (a pin is a set-level fact the tree cannot revoke; use `unpinLeaf`
    for that).
 4. Node ids in the new tree are the caller's responsibility (per-tree
-   uniqueness, `isStructurallyValidLayout`); `setWorkspaceLayout` runs
-   `assertLayoutIntegrity` on the new tree and returns the set unchanged when
-   `requiresRebuild`.
+   uniqueness, `isStructurallyValidLayout`); `setWorkspaceLayout` returns the
+   set unchanged when the new tree fails `isStructurallyValidLayout`.
 
 ### 3.5 Default pin placement — DECISION: root-level, second side, default ratio
 
