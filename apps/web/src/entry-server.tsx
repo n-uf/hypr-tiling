@@ -2,6 +2,7 @@ import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { HomePage } from "./page";
 import { DocsPage } from "./docs-page";
+import { DOCS_PAGES } from "./docs-pages";
 import { buildLlmsTxt } from "./llms";
 import { ArticlePage, SectionIndexPage } from "./content-page";
 import { renderContentHead, renderSectionHead } from "./content-head";
@@ -40,21 +41,28 @@ export function renderHomeFirstPaintStyle(): string {
   return `<style>${homeFirstPaintCss()}</style>`;
 }
 
-// Prerender entry for the `/docs` route. `prerender.mjs` writes this into
-// `dist/docs/index.html` so the guides + generated API reference ship as static
-// HTML. No `navigate` prop is passed, so in-page links stay plain hrefs.
-export function renderDocs(): string {
+// Prerender entry for the docs pages. `prerender.mjs` writes each page of
+// `DOCS_PAGES` into `dist/<path>/index.html` (the hub at `dist/docs/index.html`)
+// so the guides + generated API reference ship as static HTML. No `navigate`
+// prop is passed, so links stay plain hrefs.
+export function renderDocs(path?: string): string {
   return renderToString(
     <React.StrictMode>
-      <DocsPage />
+      <DocsPage path={path} />
     </React.StrictMode>,
   );
 }
 
-// SEO <head> content of the home page and of `/docs` (meta tags + JSON-LD),
-// built from the single content source so meta copy never drifts from the page.
-// Injected at the `<!--app-head-->` marker.
-export { renderHead, renderDocsHead } from "./home-head";
+/** Every docs page's path, the hub first. */
+export function docsPagePaths(): ReadonlyArray<string> {
+  return DOCS_PAGES.map((page): string => page.path);
+}
+
+// SEO <head> content of the home page and of each docs page (meta tags +
+// JSON-LD), built from the single content source so meta copy never drifts from
+// the page. Injected at the `<!--app-head-->` marker.
+export { renderHead } from "./home-head";
+export { renderDocsHead } from "./docs-head";
 
 export function llmsTxt(site: ContentSite): string {
   return buildLlmsTxt(site);

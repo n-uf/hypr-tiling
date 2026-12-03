@@ -3,7 +3,6 @@ import {
   API_REFERENCE_URL,
   CHANGELOG_URL,
   Code,
-  DOCS_GUIDE_TOPICS,
   Eyebrow,
   INSTALL_SNIPPET,
   LICENSE_NAME,
@@ -30,6 +29,19 @@ import {
   API_REFERENCE_SECTIONS,
   type ApiReferenceSection,
 } from "./api-reference/generated";
+import { apiGroupOf } from "./api-groups";
+import {
+  API_GROUP_IDS,
+  DOCS_API_PATH,
+  DOCS_GUIDE_PAGES,
+  DOCS_HUB_PATH,
+  DOCS_PAGES,
+  apiGroupPath,
+  docsPageByPath,
+  type ApiGroupId,
+  type DocsNavGroup,
+  type DocsPageEntry,
+} from "./docs-pages";
 import { CONTENT_INDEX } from "./content-index.generated";
 import {
   entriesOf,
@@ -53,21 +65,22 @@ import { DashboardApp } from "./docs-examples/dashboard-app";
 import { TerminalGridApp } from "./docs-examples/terminal-grid";
 import { WorkspacesExample } from "./docs-examples/workspaces";
 
-// The prerendered /docs route: a TASK-FIRST consumer documentation experience.
+// The prerendered /docs pages: a TASK-FIRST consumer documentation experience.
+// Since 2026-12 the docs are one page per topic (`docs-pages.ts` lists them):
+// `DocsPage` renders the page at a path inside the shared frame (top bar,
+// sidebar of pages, on-this-page rail). The section notes below describe the
+// order the pages keep.
 // A "consumer" is a developer who USES `@n-uf/hypr-tiling` in their app; the docs
 // describe only the public API surface (the hand-authored `.` facade enforced by
 // API Extractor). Contributor material (architecture / internals) and the @beta
 // `/engine` escape hatch live off this site — see CONTRIBUTING.md and
 // apps/web/_agent/docs-ia.md.
 //
-// NAV MODEL — the left sidebar is the SPINE. It mirrors the ENTIRE content tree
-// (Get started · Guides · Concepts · Examples · Changelog · a collapsible API reference tree
-// grouped by category) and tracks the reader with an IntersectionObserver
-// scroll-spy: the active anchor highlights, the sidebar auto-scrolls it into
-// view, and clicking a leaf smooth-scrolls to its anchor. A right-rail
-// "on this page" mini-TOC lists the leaves of the current section. Every anchor
-// is a plain `#id` so the single prerendered page stays SEO / LLM-crawlable with
-// no JS; the scroll-spy is a hydration enhancement layered on top.
+// NAV MODEL — the left sidebar lists every docs page (Get started · Guides ·
+// Learn · API reference) and marks the current one. A right-rail "on this page"
+// mini-TOC lists the current page's own anchors (concepts, examples, releases,
+// symbols), tracked by an IntersectionObserver scroll-spy. Every link is a plain
+// href, so each prerendered page reads fully with no JS.
 //
 // Governing principle: consumer docs are TASK-FIRST, not symbol-first. Reading
 // order leads with the graceful path and DEMOTES the generated reference to last:
@@ -103,46 +116,6 @@ export default {
 };`;
 
 // --- Primitives -----------------------------------------------------------
-
-function GuideHeading({
-  id,
-  eyebrow,
-  children,
-}: {
-  id: string;
-  eyebrow: string;
-  children: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <div className="flex flex-col gap-2 scroll-mt-24" id={id}>
-      <Eyebrow>{eyebrow}</Eyebrow>
-      <h2 className="font-display text-[26px] font-medium leading-tight tracking-[-0.015em] text-stone-50">
-        {children}
-      </h2>
-    </div>
-  );
-}
-
-function GuideSection({
-  id,
-  eyebrow,
-  title,
-  children,
-}: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  children: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <section className="flex flex-col gap-4 border-t border-white/[0.08] pt-10">
-      <GuideHeading id={id} eyebrow={eyebrow}>
-        {title}
-      </GuideHeading>
-      {children}
-    </section>
-  );
-}
 
 // A sized, bordered frame that hosts a LIVE demo. The demo is a real, controlled
 // TilingRenderer app from `docs-examples/`; the same file's source is shown next
@@ -186,6 +159,11 @@ function ExampleSource({ id }: { id: ExampleId }): React.ReactElement {
   return <Pre>{EXAMPLE_SOURCES[id]}</Pre>;
 }
 
+/** A symbol's place in the reference: its API page plus its anchor there. */
+function referenceHref(section: ApiReferenceSection): string {
+  return `${apiGroupPath(apiGroupOf(section.name))}#${section.id}`;
+}
+
 // Related-links row for a guide: resolves each symbol name against
 // API_REFERENCE_SECTIONS and emits a deep link only when the symbol is actually
 // on the public barrel — broken anchors and accidental `@internal` references
@@ -217,7 +195,7 @@ function ReferenceLinks({
           (section): React.ReactElement => (
             <a
               key={section.id}
-              href={`#${section.id}`}
+              href={referenceHref(section)}
               className="rounded-md border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 font-mono text-[11px] text-amber-200/85 transition-colors hover:border-amber-300/40 hover:text-amber-100"
             >
               {section.name}
@@ -231,9 +209,10 @@ function ReferenceLinks({
 
 // A "How do I…" recipe: goal sentence → compiled snippet (+ optional live demo)
 // → the knobs → related reference links. Outcome-framed, never API enumeration.
+// Each recipe is a page of its own: the page's h1 carries the title, and the
+// wrapper keeps the recipe's old anchor id.
 function HowTo({
   id,
-  title,
   goal,
   exampleId,
   demo,
@@ -242,7 +221,8 @@ function HowTo({
   symbols,
 }: {
   id: string;
-  title: string;
+  /** The recipe's name in the source, for whoever reads it; the page's h1 shows it. */
+  title?: string;
   goal: React.ReactNode;
   exampleId: ExampleId;
   demo?: React.ReactNode;
@@ -252,9 +232,6 @@ function HowTo({
 }): React.ReactElement {
   return (
     <div className="flex flex-col gap-4 scroll-mt-24" id={id}>
-      <h3 className="font-display text-[19px] font-medium leading-snug tracking-[-0.01em] text-stone-100">
-        {title}
-      </h3>
       <SectionLead>{goal}</SectionLead>
       <ExampleSource id={exampleId} />
       {demo != null ? <DemoFrame height={demoHeight}>{demo}</DemoFrame> : null}
@@ -279,9 +256,6 @@ const STYLING_TABLE_LABELS: ReadonlyArray<string> = [
 function StylingContract(): React.ReactElement {
   return (
     <div className="flex flex-col gap-4 scroll-mt-24" id="howto-styling-contract">
-      <h3 className="font-display text-[19px] font-medium leading-snug tracking-[-0.01em] text-stone-100">
-        Colour what the library draws on its own
-      </h3>
       <SectionLead>
         The swap mark and the workspace swipe&apos;s band, name pill and card
         have no pane or tab of yours to borrow a look from. They take it from
@@ -336,125 +310,38 @@ function StylingContract(): React.ReactElement {
 }
 
 // --- Nav model ------------------------------------------------------------
-// A single tree that BOTH the sidebar spine and the "on this page" rail read
-// from, and whose flattened anchor ids drive the scroll-spy. Content sections
-// carry leaves; the reference section carries categories (each a group of symbol
-// leaves) so the generated reference is browsable from the nav, collapsed.
+// The sidebar lists the pages (docs-pages.ts); the "on this page" rail lists
+// the current page's own anchors, and those anchor ids drive the scroll-spy.
 
 interface NavLeaf {
   readonly id: string;
   readonly label: string;
 }
 
-interface NavCategory {
-  readonly id: string;
-  readonly label: string;
-  readonly leaves: ReadonlyArray<NavLeaf>;
-}
-
-interface NavSection {
-  readonly id: string;
-  readonly label: string;
-  readonly leaves?: ReadonlyArray<NavLeaf>;
-  readonly categories?: ReadonlyArray<NavCategory>;
-  readonly collapsible?: boolean;
-}
-
-// Reference categorization. The four Core categories are name-sets; every other
-// public symbol falls through to Advanced, so the grouping covers the WHOLE
-// generated surface with no symbol dropped.
-const REFERENCE_CORE_CATEGORIES: ReadonlyArray<{
-  readonly id: string;
-  readonly label: string;
-  readonly names: ReadonlySet<string>;
-}> = [
-  {
-    id: "reference-renderer",
-    label: "Renderer & tiles",
-    names: new Set<string>([
-      "TilingRenderer",
-      "TilingRendererProps",
-      "TilingRenderTileProps",
-      "TilingTile",
-      "TilingTileAccent",
-    ]),
-  },
-  {
-    id: "reference-layout",
-    label: "Layout & query",
-    names: new Set<string>([
-      "TilingLayoutNode",
-      "TilingLeafNode",
-      "TilingSplitNode",
-      "TilingGroupNode",
-      "TilingLayoutConfig",
-      "DEFAULT_TILING_LAYOUT_CONFIG",
-      "queryTilingLayout()",
-      "TilingLayoutQuery",
-    ]),
-  },
-  {
-    id: "reference-theming",
-    label: "Theming",
-    names: new Set<string>([
-      "TilingThemeProvider()",
-      "TilingTheme",
-      "useTilingTheme()",
-      "TilingThemeId",
-      "TILING_THEMES",
-      "DEFAULT_TILING_THEME_ID",
-      "resolveTilingTheme()",
-      "tilingStyleVariables()",
-      "TilingStyleVariableValues",
-    ]),
-  },
-  {
-    id: "reference-commands",
-    label: "Commands",
-    names: new Set<string>(["TilingCommand", "TilingCommandHandle"]),
-  },
+const NAV_GROUP_LABELS: ReadonlyArray<{ readonly group: DocsNavGroup; readonly label: string }> = [
+  { group: "start", label: "Get started" },
+  { group: "guides", label: "Guides" },
+  { group: "learn", label: "Learn" },
+  { group: "reference", label: "API reference" },
 ];
 
-const REFERENCE_ADVANCED_CATEGORY_ID: string = "reference-advanced";
-const REFERENCE_ADVANCED_LABEL: string = "Advanced helpers";
+// The reference pages by subject (api-groups.ts): every public symbol lands on
+// exactly one of the five pages, in the generated (alphabetical) order.
+const API_SECTIONS_BY_GROUP: ReadonlyMap<ApiGroupId, ReadonlyArray<ApiReferenceSection>> = new Map(
+  API_GROUP_IDS.map((group): [ApiGroupId, ReadonlyArray<ApiReferenceSection>] => [
+    group,
+    API_REFERENCE_SECTIONS.filter((section): boolean => apiGroupOf(section.name) === group),
+  ]),
+);
 
-function referenceCategoryIdForSection(section: ApiReferenceSection): string {
-  const core = REFERENCE_CORE_CATEGORIES.find((category): boolean =>
-    category.names.has(section.name),
-  );
-  return core != null ? core.id : REFERENCE_ADVANCED_CATEGORY_ID;
-}
-
-interface ReferenceGroup {
-  readonly id: string;
-  readonly label: string;
-  readonly sections: ReadonlyArray<ApiReferenceSection>;
-}
-
-// The reference groups in display order: the four Core categories, then Advanced.
-const REFERENCE_GROUPS: ReadonlyArray<ReferenceGroup> = [
-  ...REFERENCE_CORE_CATEGORIES.map(
-    (category): ReferenceGroup => ({
-      id: category.id,
-      label: category.label,
-      sections: API_REFERENCE_SECTIONS.filter(
-        (section): boolean => category.names.has(section.name),
-      ),
-    }),
-  ),
-  {
-    id: REFERENCE_ADVANCED_CATEGORY_ID,
-    label: REFERENCE_ADVANCED_LABEL,
-    sections: API_REFERENCE_SECTIONS.filter(
-      (section): boolean =>
-        referenceCategoryIdForSection(section) === REFERENCE_ADVANCED_CATEGORY_ID,
+const API_GROUP_LEAVES: ReadonlyMap<ApiGroupId, ReadonlyArray<NavLeaf>> = new Map(
+  API_GROUP_IDS.map((group): [ApiGroupId, ReadonlyArray<NavLeaf>] => [
+    group,
+    (API_SECTIONS_BY_GROUP.get(group) ?? []).map(
+      (section): NavLeaf => ({ id: section.id, label: section.name }),
     ),
-  },
-];
-
-const GUIDE_LEAVES: ReadonlyArray<NavLeaf> = DOCS_GUIDE_TOPICS.filter(
-  (topic): boolean => topic.section === "howto",
-).map((topic): NavLeaf => ({ id: topic.id, label: topic.title }));
+  ]),
+);
 
 const CONCEPT_LEAVES: ReadonlyArray<NavLeaf> = [
   { id: "concept-tree", label: "Layout tree" },
@@ -513,71 +400,39 @@ const SITE_SOURCE_FILES: ReadonlyArray<{ readonly path: string; readonly label: 
   },
 ];
 
-const NAV_SECTIONS: ReadonlyArray<NavSection> = [
-  {
-    id: "get-started",
-    label: "Get started",
-    leaves: [
-      { id: "overview", label: "Overview" },
-      { id: "quickstart", label: "Quickstart" },
-    ],
-  },
-  { id: "howto", label: "Guides", leaves: GUIDE_LEAVES },
-  { id: "concepts", label: "Concepts", leaves: CONCEPT_LEAVES },
-  { id: "examples", label: "Examples", leaves: EXAMPLE_LEAVES },
-  { id: "changelog", label: "Changelog", leaves: CHANGELOG_NAV_LEAVES },
-  {
-    id: "reference",
-    label: "API reference",
-    collapsible: true,
-    categories: REFERENCE_GROUPS.map(
-      (group): NavCategory => ({
-        id: group.id,
-        label: group.label,
-        leaves: group.sections.map(
-          (section): NavLeaf => ({ id: section.id, label: section.name }),
-        ),
-      }),
-    ),
-  },
+const HUB_LEAVES: ReadonlyArray<NavLeaf> = [
+  { id: "get-started", label: "Get started" },
+  { id: "howto", label: "How do I…" },
+  { id: "learn", label: "Learn" },
+  { id: "api", label: "API reference" },
 ];
 
-interface AnchorMeta {
-  readonly sectionId: string;
-  readonly categoryId?: string;
-}
+const API_INDEX_LEAVES: ReadonlyArray<NavLeaf> = [
+  { id: "api-pages", label: "Pages by subject" },
+  { id: "api-a-to-z", label: "A to Z" },
+];
 
-// id → its owning section (+ category for reference symbols), and the full
-// document-ordered anchor list the scroll-spy observes.
-function buildAnchorIndex(): {
-  order: ReadonlyArray<string>;
-  meta: ReadonlyMap<string, AnchorMeta>;
-} {
-  const order: Array<string> = [];
-  const meta = new Map<string, AnchorMeta>();
-  for (const section of NAV_SECTIONS) {
-    order.push(section.id);
-    meta.set(section.id, { sectionId: section.id });
-    for (const leaf of section.leaves ?? []) {
-      order.push(leaf.id);
-      meta.set(leaf.id, { sectionId: section.id });
-    }
-    for (const category of section.categories ?? []) {
-      order.push(category.id);
-      meta.set(category.id, { sectionId: section.id, categoryId: category.id });
-      for (const leaf of category.leaves) {
-        order.push(leaf.id);
-        meta.set(leaf.id, { sectionId: section.id, categoryId: category.id });
-      }
-    }
+const NO_LEAVES: ReadonlyArray<NavLeaf> = [];
+
+/** The current page's own anchors: the rail's list and the scroll-spy's order. */
+function railLeavesOf(page: DocsPageEntry | undefined): ReadonlyArray<NavLeaf> {
+  switch (page?.kind) {
+    case "hub":
+      return HUB_LEAVES;
+    case "concepts":
+      return CONCEPT_LEAVES;
+    case "examples":
+      return EXAMPLE_LEAVES;
+    case "changelog":
+      return CHANGELOG_NAV_LEAVES;
+    case "api-index":
+      return API_INDEX_LEAVES;
+    case "api-group":
+      return API_GROUP_LEAVES.get(page.key as ApiGroupId) ?? NO_LEAVES;
+    default:
+      return NO_LEAVES;
   }
-  return { order, meta };
 }
-
-const ANCHOR_INDEX: {
-  order: ReadonlyArray<string>;
-  meta: ReadonlyMap<string, AnchorMeta>;
-} = buildAnchorIndex();
 
 // Smooth-scroll to an anchor, enhancing the plain `#id` link (which already works
 // with JS disabled / before hydration). scroll-mt on every target absorbs the
@@ -654,167 +509,61 @@ function useScrollSpy(order: ReadonlyArray<string>): string {
 
 // --- Sidebar spine --------------------------------------------------------
 
-function SidebarLeaf({
-  leaf,
-  active,
-  onNavigate,
+/**
+ * A same-site link that moves within the app when it can (no reload; the
+ * router remounts the docs page), and is a plain href before hydration or with
+ * a modifier key.
+ */
+function PageLink({
+  href,
+  navigate,
+  className,
+  current,
+  children,
 }: {
-  leaf: NavLeaf;
-  active: boolean;
-  onNavigate: (event: React.MouseEvent<HTMLAnchorElement>, id: string) => void;
+  href: string;
+  navigate?: (to: string) => void;
+  className: string;
+  current?: boolean;
+  children: React.ReactNode;
 }): React.ReactElement {
   return (
     <a
-      href={`#${leaf.id}`}
-      data-nav-id={leaf.id}
-      onClick={(event): void => onNavigate(event, leaf.id)}
-      className={`block truncate rounded px-2 py-[3px] transition-colors ${
-        active
-          ? "bg-amber-300/10 text-amber-100"
-          : "text-stone-400 hover:text-amber-100"
-      }`}
+      href={href}
+      aria-current={current === true ? "page" : undefined}
+      onClick={(event: React.MouseEvent<HTMLAnchorElement>): void => {
+        if (navigate == null || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        event.preventDefault();
+        navigate(href);
+      }}
+      className={className}
     >
-      {leaf.label}
+      {children}
     </a>
   );
 }
 
-function ReferenceTreeNav({
-  section,
-  activeId,
-  activeMeta,
-  onNavigate,
-}: {
-  section: NavSection;
-  activeId: string;
-  activeMeta: AnchorMeta | undefined;
-  onNavigate: (event: React.MouseEvent<HTMLAnchorElement>, id: string) => void;
-}): React.ReactElement {
-  const activeInReference = activeMeta?.sectionId === section.id;
-  const [open, setOpen] = React.useState<boolean>(false);
-  const [openCategories, setOpenCategories] = React.useState<ReadonlySet<string>>(
-    new Set<string>(),
-  );
-  // Auto-open the tree and the active symbol's category when scroll-spy lands
-  // inside the reference (keeps the collapsed default but follows the reader).
-  React.useEffect((): void => {
-    if (activeInReference) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the scroll-spy into the reference, as the comment above says
-      setOpen(true);
-      if (activeMeta?.categoryId != null) {
-        const categoryId = activeMeta.categoryId;
-        setOpenCategories((prev): ReadonlySet<string> => {
-          if (prev.has(categoryId)) {
-            return prev;
-          }
-          const next = new Set<string>(prev);
-          next.add(categoryId);
-          return next;
-        });
-      }
-    }
-  }, [activeInReference, activeMeta?.categoryId]);
-  const toggleCategory = (categoryId: string): void => {
-    setOpenCategories((prev): ReadonlySet<string> => {
-      const next = new Set<string>(prev);
-      if (next.has(categoryId)) {
-        next.delete(categoryId);
-      } else {
-        next.add(categoryId);
-      }
-      return next;
-    });
-  };
-  return (
-    <div className="flex flex-col gap-1.5">
-      <button
-        type="button"
-        onClick={(): void => setOpen((value): boolean => !value)}
-        className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.28em] text-amber-300/70 transition-colors hover:text-amber-200"
-        aria-expanded={open}
-      >
-        <span
-          aria-hidden
-          className={`inline-block transition-transform ${open ? "rotate-90" : ""}`}
-        >
-          {"\u203a"}
-        </span>
-        {section.label}
-      </button>
-      {open ? (
-        <div className="flex flex-col gap-1 pl-1.5">
-          {(section.categories ?? []).map((category): React.ReactElement => {
-            const categoryOpen = openCategories.has(category.id);
-            return (
-              <div key={category.id} className="flex flex-col">
-                <button
-                  type="button"
-                  onClick={(): void => toggleCategory(category.id)}
-                  className={`flex items-center gap-1.5 rounded px-1.5 py-[3px] text-left text-[12px] transition-colors ${
-                    activeId === category.id
-                      ? "text-amber-100"
-                      : "text-stone-300 hover:text-amber-100"
-                  }`}
-                  aria-expanded={categoryOpen}
-                >
-                  <span
-                    aria-hidden
-                    className={`inline-block text-[9px] text-stone-500 transition-transform ${
-                      categoryOpen ? "rotate-90" : ""
-                    }`}
-                  >
-                    {"\u203a"}
-                  </span>
-                  {category.label}
-                  <span className="text-[10px] text-stone-600">
-                    {category.leaves.length}
-                  </span>
-                </button>
-                {categoryOpen ? (
-                  <div className="ml-3 flex flex-col border-l border-white/[0.06] pl-2 font-mono text-[11px]">
-                    {category.leaves.map(
-                      (leaf): React.ReactElement => (
-                        <SidebarLeaf
-                          key={leaf.id}
-                          leaf={leaf}
-                          active={activeId === leaf.id}
-                          onNavigate={onNavigate}
-                        />
-                      ),
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function Sidebar({
-  activeId,
-  onNavigate,
+  currentPath,
+  navigate,
 }: {
-  activeId: string;
-  onNavigate: (event: React.MouseEvent<HTMLAnchorElement>, id: string) => void;
+  currentPath: string;
+  navigate?: (to: string) => void;
 }): React.ReactElement {
   const navRef = React.useRef<HTMLElement>(null);
-  const activeMeta = ANCHOR_INDEX.meta.get(activeId);
-  // Auto-scroll the active nav item into view WITHIN the sidebar (not the page).
+  // Bring the current page's link into view WITHIN the sidebar (not the page).
   React.useEffect((): void => {
     const container = navRef.current;
     if (container == null) {
       return;
     }
-    const activeElement = container.querySelector<HTMLElement>(
-      `[data-nav-id="${activeId}"]`,
-    );
+    const activeElement = container.querySelector<HTMLElement>('[aria-current="page"]');
     if (activeElement != null) {
       activeElement.scrollIntoView({ block: "nearest" });
     }
-  }, [activeId]);
+  }, [currentPath]);
   return (
     <aside className="hidden lg:block">
       <nav
@@ -846,72 +595,49 @@ function Sidebar({
             </div>
           ),
         )}
-        {NAV_SECTIONS.map((section): React.ReactElement => {
-          if (section.collapsible === true) {
-            return (
-              <ReferenceTreeNav
-                key={section.id}
-                section={section}
-                activeId={activeId}
-                activeMeta={activeMeta}
-                onNavigate={onNavigate}
-              />
-            );
-          }
-          return (
-            <div key={section.id} className="flex flex-col gap-1.5">
-              <span className="font-mono text-[10px] uppercase tracking-[0.28em] text-amber-300/70">
-                {section.label}
-              </span>
-              {(section.leaves ?? []).map(
-                (leaf): React.ReactElement => (
-                  <SidebarLeaf
-                    key={leaf.id}
-                    leaf={leaf}
-                    active={activeId === leaf.id}
-                    onNavigate={onNavigate}
-                  />
-                ),
-              )}
-            </div>
-          );
-        })}
+        {NAV_GROUP_LABELS.map(({ group, label }): React.ReactElement => (
+          <div key={group} className="flex flex-col gap-1.5">
+            <span className="font-mono text-[10px] uppercase tracking-[0.28em] text-amber-300/70">
+              {label}
+            </span>
+            {DOCS_PAGES.filter((page): boolean => page.navGroup === group).map(
+              (page): React.ReactElement => {
+                const current: boolean = page.path === currentPath;
+                return (
+                  <PageLink
+                    key={page.path}
+                    href={page.path}
+                    navigate={navigate}
+                    current={current}
+                    className={`block truncate rounded px-2 py-[3px] transition-colors ${
+                      current
+                        ? "bg-amber-300/10 text-amber-100"
+                        : "text-stone-400 hover:text-amber-100"
+                    }`}
+                  >
+                    {page.navLabel}
+                  </PageLink>
+                );
+              },
+            )}
+          </div>
+        ))}
       </nav>
     </aside>
   );
 }
 
 // --- Right rail: "on this page" -------------------------------------------
-// Lists the leaves of the section the reader is currently in. Inside the
-// reference it narrows to the active category's symbols so the rail never
-// balloons to the full generated surface.
+// Lists the current page's own anchors (a page with none shows no rail).
 function OnThisPage({
+  leaves,
+  heading,
   activeId,
 }: {
+  leaves: ReadonlyArray<NavLeaf>;
+  heading: string;
   activeId: string;
 }): React.ReactElement | null {
-  const meta = ANCHOR_INDEX.meta.get(activeId);
-  const section = NAV_SECTIONS.find(
-    (candidate): boolean => candidate.id === meta?.sectionId,
-  );
-  if (section == null) {
-    return null;
-  }
-  let leaves: ReadonlyArray<NavLeaf> = section.leaves ?? [];
-  let heading: string = section.label;
-  if (section.categories != null) {
-    const category = section.categories.find(
-      (candidate): boolean => candidate.id === meta?.categoryId,
-    );
-    if (category != null) {
-      leaves = category.leaves;
-      heading = category.label;
-    } else {
-      leaves = section.categories.map(
-        (candidate): NavLeaf => ({ id: candidate.id, label: candidate.label }),
-      );
-    }
-  }
   if (leaves.length === 0) {
     return null;
   }
@@ -1004,9 +730,8 @@ function DocsNav({
 }
 
 // --- API reference (DEMOTED, last) ----------------------------------------
-// The generated per-symbol reference, grouped by the same categories the nav
-// tree exposes: Core (Renderer & tiles · Layout & query · Theming · Commands)
-// then Advanced helpers. Every public symbol lands in exactly one group.
+// The generated per-symbol reference, on five pages by subject (api-groups.ts)
+// plus an A-to-Z index. Every public symbol lands on exactly one page.
 
 const HTML_ATTRIBUTE_ESCAPES: Readonly<Record<string, string>> = {
   "&": "&amp;",
@@ -1044,10 +769,35 @@ function labelReferenceTableCells(html: string): string {
   });
 }
 
+const API_GROUP_BY_SECTION_ID: ReadonlyMap<string, ApiGroupId> = new Map(
+  API_REFERENCE_SECTIONS.map((section): [string, ApiGroupId] => [section.id, apiGroupOf(section.name)]),
+);
+
+function escapeHtmlText(text: string): string {
+  return text.replace(/[&"<>]/g, (char: string): string => HTML_ATTRIBUTE_ESCAPES[char]);
+}
+
+// The generated HTML's own headings ("Properties", "Parameters", "Example",
+// "Methods", "Remarks") repeat on every card; on the page they become h3s that
+// name the symbol ("TilingRenderer properties"), under the card's h2. A link to
+// a symbol on another API page points at that page. String work only, so the
+// prerender and the client render the same markup.
+export function adaptReferenceHtml(section: ApiReferenceSection, group: ApiGroupId): string {
+  const name: string = escapeHtmlText(section.name);
+  return section.html
+    .replace(/<h2>([\s\S]*?)<\/h2>/g, (_heading: string, text: string): string => `<h3>${name} ${text.trim().toLowerCase()}</h3>`)
+    .replace(/href="#(api-[^"]+)"/g, (whole: string, id: string): string => {
+      const target: ApiGroupId | undefined = API_GROUP_BY_SECTION_ID.get(id);
+      return target == null || target === group ? whole : `href="${apiGroupPath(target)}#${id}"`;
+    });
+}
+
 function ReferenceCard({
   section,
+  group,
 }: {
   section: ApiReferenceSection;
+  group: ApiGroupId;
 }): React.ReactElement {
   return (
     <article
@@ -1055,76 +805,145 @@ function ReferenceCard({
       className="ht-api scroll-mt-24 rounded-lg border border-white/[0.07] bg-white/[0.015] p-5"
     >
       <div className="mb-3 flex items-baseline gap-2.5 max-[760px]:flex-wrap max-[760px]:gap-x-2.5 max-[760px]:gap-y-1">
-        <h4 className="max-[760px]:min-w-0 max-[760px]:break-words font-mono text-[15px] font-medium text-stone-50">
+        <h2 className="max-[760px]:min-w-0 max-[760px]:break-words font-mono text-[15px] font-medium text-stone-50">
           {section.name}
-        </h4>
+        </h2>
         <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-stone-500">
           {section.kind}
         </span>
       </div>
       <div
-        dangerouslySetInnerHTML={{ __html: labelReferenceTableCells(section.html) }}
+        dangerouslySetInnerHTML={{ __html: labelReferenceTableCells(adaptReferenceHtml(section, group)) }}
       />
     </article>
   );
 }
 
-const REFERENCE_GROUP_LEADS: Record<string, React.ReactNode> = {
-  "reference-renderer": (
+const API_GROUP_LEADS: Readonly<Record<ApiGroupId, React.ReactNode>> = {
+  renderer: (
     <>
-      The <Code>TilingRenderer</Code> component, its props, and the tile + custom
-      render-prop contract.
+      The <Code>TilingRenderer</Code> component and its props, the tile and
+      custom render-prop contract, the pane primitives for a{" "}
+      <Code>renderTile</Code> of your own, drag and drop types, and folding.
     </>
   ),
-  "reference-layout": (
+  layout: (
     <>
-      The layout tree node kinds you own in state, the config, and{" "}
-      <Code>queryTilingLayout</Code> for reading structure back out.
+      The layout tree node kinds you own in state, the config,{" "}
+      <Code>queryTilingLayout</Code> for reading structure back out, and the
+      helpers that save, load and repair a layout.
     </>
   ),
-  "reference-theming": (
+  theming: (
     <>
-      Built-in themes, per-pane accents, the theme provider, and{" "}
-      <Code>useTilingTheme</Code> for reading tokens inside a custom pane.
+      Built-in themes, per-pane accents, the theme provider,{" "}
+      <Code>useTilingTheme</Code> for reading tokens inside a custom pane, the
+      tab-strip themes and the CSS custom properties.
     </>
   ),
-  "reference-commands": (
+  interaction: (
     <>
       The imperative command handle and the typed command union you dispatch from
-      your own controls.
+      your own controls, the interaction capabilities and presets, the keymap,
+      and <Code>isCommandEnabled</Code> with the command gates for a command bar
+      of your own.
     </>
   ),
-  "reference-advanced": (
+  workspaces: (
     <>
-      Power-user helpers and the resolved / capability / keymap / debug type
-      surface — <Code>isCommandEnabled</Code>, the interaction-capability shapes,
-      and the query utilities you reach for only when building custom command
-      bars, keyboard layers, and observability. Each carries a consumer-usage{" "}
-      <Code>@example</Code> in its hover-docs.
+      Several layouts over one tile pool: the workspace set and its pure
+      operations, the tabs hook, the set controller, saving and repairing a set,
+      swipe input, transitions and the page stage.
     </>
   ),
 };
 
-function ReferenceGroupBlock({
-  group,
-}: {
-  group: ReferenceGroup;
-}): React.ReactElement {
+function ApiGroupBody({ group }: { group: ApiGroupId }): React.ReactElement {
   return (
-    <div className="flex flex-col gap-5 scroll-mt-24" id={group.id}>
-      <div className="flex flex-col gap-2">
-        <Eyebrow>reference · {group.label.toLowerCase()}</Eyebrow>
-        <h3 className="font-display text-[20px] font-medium leading-tight tracking-[-0.01em] text-stone-100">
-          {group.label}
-        </h3>
-        <SectionLead>{REFERENCE_GROUP_LEADS[group.id]}</SectionLead>
+    <>
+      <SectionLead>{API_GROUP_LEADS[group]}</SectionLead>
+      <SectionLead>
+        Generated from the library&rsquo;s TSDoc; every entry is part of the
+        supported consumer contract. The guides are the way in; the{" "}
+        <Link href={DOCS_API_PATH}>A to Z index</Link> lists every symbol.
+      </SectionLead>
+      <div className="flex flex-col gap-5">
+        {(API_SECTIONS_BY_GROUP.get(group) ?? []).map(
+          (section): React.ReactElement => (
+            <ReferenceCard key={section.id} section={section} group={group} />
+          ),
+        )}
       </div>
-      {group.sections.map(
-        (section): React.ReactElement => (
-          <ReferenceCard key={section.id} section={section} />
-        ),
-      )}
-    </div>
+    </>
+  );
+}
+
+function ApiIndexBody({ navigate }: { navigate?: (to: string) => void }): React.ReactElement {
+  return (
+    <>
+      <SectionLead>
+        The generated per-symbol reference for the curated public API surface,
+        produced from the library&rsquo;s source TSDoc via API Extractor and API
+        Documenter. This is a{" "}
+        <em className="not-italic text-stone-200">fallback</em> — reach for it
+        once you already know a symbol name; the{" "}
+        <Link href={DOCS_HUB_PATH}>guides</Link> are the way in. Internal and
+        devtools-only symbols are excluded, so every entry is part of the
+        supported consumer contract. The full machine-readable report lives in
+        the <Link href={API_REFERENCE_URL}>API report</Link>.
+      </SectionLead>
+      <section className="flex flex-col gap-4 scroll-mt-24" id="api-pages">
+        <h2 className="font-display text-[22px] font-medium leading-tight text-stone-50">
+          Pages by subject
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {API_GROUP_IDS.map((group): React.ReactElement | null => {
+            const page: DocsPageEntry | undefined = docsPageByPath(apiGroupPath(group));
+            if (page == null) {
+              return null;
+            }
+            return (
+              <PageLink
+                key={group}
+                href={page.path}
+                navigate={navigate}
+                className="flex flex-col gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.015] p-4 transition-colors hover:border-amber-300/40"
+              >
+                <span className="text-[14px] font-medium text-amber-100">
+                  {page.navLabel}{" "}
+                  <span className="font-mono text-[11px] text-stone-500">
+                    {(API_SECTIONS_BY_GROUP.get(group) ?? []).length}
+                  </span>
+                </span>
+                <span className="text-[13px] leading-[1.6] text-stone-400">{page.summary}</span>
+              </PageLink>
+            );
+          })}
+        </div>
+      </section>
+      <section className="flex flex-col gap-4 scroll-mt-24" id="api-a-to-z">
+        <h2 className="font-display text-[22px] font-medium leading-tight text-stone-50">
+          A to Z
+        </h2>
+        <ul className="grid gap-x-6 gap-y-1 font-mono text-[12px] sm:grid-cols-2 xl:grid-cols-3">
+          {API_REFERENCE_SECTIONS.map(
+            (section): React.ReactElement => (
+              <li key={section.id} id={section.id} className="scroll-mt-24 truncate">
+                <a
+                  href={referenceHref(section)}
+                  className="text-amber-200/90 transition-colors hover:text-amber-100"
+                >
+                  {section.name}
+                </a>{" "}
+                <span className="text-[10px] uppercase tracking-[0.16em] text-stone-600">
+                  {section.kind}
+                </span>
+              </li>
+            ),
+          )}
+        </ul>
+      </section>
+    </>
   );
 }
 
@@ -1168,9 +987,9 @@ function ChangelogBlockView({
 }): React.ReactElement {
   if (block.kind === "heading") {
     return (
-      <h4 className="font-display text-[16px] font-medium text-stone-100">
+      <h3 className="font-display text-[16px] font-medium text-stone-100">
         {block.text}
-      </h4>
+      </h3>
     );
   }
   if (block.kind === "paragraph") {
@@ -1256,9 +1075,9 @@ function ChangelogReleaseView({
   return (
     <article className="flex flex-col gap-3 scroll-mt-24" id={release.id}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="font-display text-[19px] font-medium text-stone-100">
+        <h2 className="font-display text-[19px] font-medium text-stone-100">
           {release.versionLabel}
-        </h3>
+        </h2>
         {release.date !== null ? (
           <span className="font-mono text-[11px] tracking-[0.08em] text-stone-500">
             {release.date}
@@ -1274,9 +1093,9 @@ function ChangelogReleaseView({
   );
 }
 
-function Changelog(): React.ReactElement {
+function ChangelogBody(): React.ReactElement {
   return (
-    <GuideSection id="changelog" eyebrow="releases" title="Changelog">
+    <>
       <SectionLead>
         Newest first, including Unreleased. Calendar versioning (
         <Code>YY.M.R</Code>) cannot signal a SemVer major — breaking changes are
@@ -1291,36 +1110,7 @@ function Changelog(): React.ReactElement {
           ),
         )}
       </div>
-    </GuideSection>
-  );
-}
-
-function ApiReference(): React.ReactElement {
-  return (
-    <section className="flex flex-col gap-8 border-t border-white/[0.08] pt-10">
-      <GuideHeading
-        id="reference"
-        eyebrow="reference · for when you already know the name"
-      >
-        API reference
-      </GuideHeading>
-      <SectionLead>
-        The generated per-symbol reference for the curated public API surface,
-        produced from the library&rsquo;s source TSDoc via API Extractor and API
-        Documenter. This is a{" "}
-        <em className="not-italic text-stone-200">fallback</em> — reach for it
-        once you already know a symbol name; the guides above are the way in.
-        Internal and devtools-only symbols are excluded, so every entry is part of
-        the supported consumer contract, grouped by category and browsable from
-        the sidebar tree. The full machine-readable report lives in the{" "}
-        <Link href={API_REFERENCE_URL}>API report</Link>.
-      </SectionLead>
-      {REFERENCE_GROUPS.map(
-        (group): React.ReactElement => (
-          <ReferenceGroupBlock key={group.id} group={group} />
-        ),
-      )}
-    </section>
+    </>
   );
 }
 
@@ -1341,7 +1131,7 @@ const DOCS_PHONE_STYLES: string = `
 const API_PROSE_STYLES: string = `
 .ht-api p { margin: 0 0 0.75rem; font-size: 13px; line-height: 1.7; color: rgb(214 211 209 / 0.9); }
 .ht-api p:last-child { margin-bottom: 0; }
-.ht-api h2 { margin: 1.25rem 0 0.5rem; font-family: Fraunces, ui-serif, Georgia, serif; font-size: 15px; font-weight: 500; color: rgb(250 250 249); }
+.ht-api h3 { margin: 1.25rem 0 0.5rem; font-family: Fraunces, ui-serif, Georgia, serif; font-size: 15px; font-weight: 500; color: rgb(250 250 249); }
 .ht-api a { color: rgb(253 230 138); text-decoration: underline; text-decoration-color: rgb(251 191 36 / 0.4); text-underline-offset: 3px; }
 .ht-api a:hover { color: rgb(254 243 199); }
 .ht-api code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; color: rgb(253 230 138 / 0.92); }
@@ -1386,9 +1176,9 @@ function Step({
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-300/40 bg-amber-300/[0.08] font-mono text-[11px] text-amber-100">
           {n}
         </span>
-        <h3 className="font-display text-[17px] font-medium text-stone-100">
+        <h2 className="font-display text-[17px] font-medium text-stone-100">
           {title}
-        </h3>
+        </h2>
       </div>
       <div className="flex flex-col gap-2.5 border-l border-white/[0.08] pl-[1.85rem]">
         {children}
@@ -1413,7 +1203,7 @@ function ConceptCard({
       id={id}
       className="flex scroll-mt-24 flex-col gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.015] p-4"
     >
-      <span className="text-[13px] font-medium text-stone-100">{term}</span>
+      <h2 className="text-[13px] font-medium text-stone-100">{term}</h2>
       <span className="max-w-[62ch] text-[12px] leading-[1.7] text-stone-400">
         {children}
       </span>
@@ -1421,12 +1211,263 @@ function ConceptCard({
   );
 }
 
-export function DocsPage({
+// --- Page frame -------------------------------------------------------------
+
+function Breadcrumbs({
+  page,
   navigate,
 }: {
+  page: DocsPageEntry;
+  navigate?: (to: string) => void;
+}): React.ReactElement | null {
+  if (page.kind === "hub") {
+    return <Eyebrow>consumer documentation</Eyebrow>;
+  }
+  const trail: Array<{ readonly href: string; readonly label: string }> = [
+    { href: DOCS_HUB_PATH, label: "Docs" },
+  ];
+  if (page.kind === "api-group") {
+    trail.push({ href: DOCS_API_PATH, label: "API reference" });
+  }
+  return (
+    <nav aria-label="Breadcrumb" className="font-mono text-[10px] uppercase tracking-[0.24em] text-stone-500">
+      {trail.map(
+        (crumb): React.ReactElement => (
+          <React.Fragment key={crumb.href}>
+            <PageLink
+              href={crumb.href}
+              navigate={navigate}
+              className="text-amber-300/70 transition-colors hover:text-amber-100"
+            >
+              {crumb.label}
+            </PageLink>
+            <span aria-hidden className="px-2 text-stone-600">
+              /
+            </span>
+          </React.Fragment>
+        ),
+      )}
+      <span>{page.navLabel}</span>
+    </nav>
+  );
+}
+
+// "Used in": the use-case pages about the same job, shown while they are live
+// (the content index lists only the pages this build shows).
+function RelatedPages({ page }: { page: DocsPageEntry }): React.ReactElement | null {
+  const live = (page.related ?? []).filter((related): boolean =>
+    CONTENT_INDEX.some((entry: ContentIndexEntry): boolean => entry.path === related.href),
+  );
+  if (live.length === 0) {
+    return null;
+  }
+  return (
+    <p className="max-w-[62ch] text-[13px] leading-[1.7] text-stone-400">
+      Put to work in{" "}
+      {live.map(
+        (related, index): React.ReactElement => (
+          <React.Fragment key={related.href}>
+            {index > 0 ? " and " : null}
+            <Link href={related.href}>{related.label}</Link>
+          </React.Fragment>
+        ),
+      )}
+      .
+    </p>
+  );
+}
+
+function PrevNext({
+  page,
+  navigate,
+}: {
+  page: DocsPageEntry;
+  navigate?: (to: string) => void;
+}): React.ReactElement | null {
+  const index: number = DOCS_GUIDE_PAGES.findIndex((candidate): boolean => candidate.path === page.path);
+  if (index < 0) {
+    return null;
+  }
+  const previous: DocsPageEntry | undefined = DOCS_GUIDE_PAGES[index - 1];
+  const next: DocsPageEntry | undefined = DOCS_GUIDE_PAGES[index + 1];
+  const linkClass: string =
+    "flex min-h-11 flex-col gap-0.5 rounded-lg border border-white/[0.07] px-4 py-3 transition-colors hover:border-amber-300/40";
+  return (
+    <nav aria-label="Guides" className="grid gap-3 border-t border-white/[0.08] pt-6 sm:grid-cols-2">
+      {previous != null ? (
+        <PageLink href={previous.path} navigate={navigate} className={linkClass}>
+          <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-stone-500">Previous</span>
+          <span className="text-[14px] text-amber-100">{previous.navLabel}</span>
+        </PageLink>
+      ) : (
+        <span />
+      )}
+      {next != null ? (
+        <PageLink href={next.path} navigate={navigate} className={`${linkClass} sm:text-right`}>
+          <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-stone-500">Next</span>
+          <span className="text-[14px] text-amber-100">{next.navLabel}</span>
+        </PageLink>
+      ) : null}
+    </nav>
+  );
+}
+
+// --- The hub ------------------------------------------------------------------
+// A short page that links every docs page. Each card carries the old anchor id
+// its page took over from the single-page docs, so an old `/docs#howto-…` link
+// still lands on the right card without JavaScript (with it, the head script
+// in docs-head.ts moves the reader to the page itself).
+
+function HubCards({
+  pages,
+  navigate,
+}: {
+  pages: ReadonlyArray<DocsPageEntry>;
   navigate?: (to: string) => void;
 }): React.ReactElement {
-  const activeId = useScrollSpy(ANCHOR_INDEX.order);
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {pages.map(
+        (page): React.ReactElement => (
+          <div key={page.path} id={page.oldIds[0]} className="scroll-mt-24">
+            <PageLink
+              href={page.path}
+              navigate={navigate}
+              className="flex h-full flex-col gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.015] p-4 transition-colors hover:border-amber-300/40"
+            >
+              <span className="text-[14px] font-medium text-amber-100">{page.navLabel}</span>
+              <span className="text-[13px] leading-[1.6] text-stone-400">{page.description}</span>
+            </PageLink>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+function HubSection({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <section className="flex flex-col gap-4 scroll-mt-24" id={id}>
+      <h2 className="font-display text-[22px] font-medium leading-tight text-stone-50">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function HubBody({ navigate }: { navigate?: (to: string) => void }): React.ReactElement {
+  const guides: ReadonlyArray<DocsPageEntry> = DOCS_PAGES.filter(
+    (page): boolean => page.navGroup === "guides",
+  );
+  const learn: ReadonlyArray<DocsPageEntry> = DOCS_PAGES.filter((page): boolean => page.navGroup === "learn");
+  const reference: ReadonlyArray<DocsPageEntry> = DOCS_PAGES.filter(
+    (page): boolean => page.navGroup === "reference",
+  );
+  const quickstart: ReadonlyArray<DocsPageEntry> = DOCS_PAGES.filter(
+    (page): boolean => page.navGroup === "start" && page.kind !== "hub",
+  );
+  return (
+    <>
+      <div id="overview" className="scroll-mt-24">
+        <SectionLead>
+          {PACKAGE_NAME} is a controlled tiling renderer for React: you own a
+          layout tree in state, and the component drags, drops, resizes, groups
+          and keyboard-controls its panes at runtime. Start with the quickstart,
+          then pick the guide for what you want to do. These docs cover only the
+          public API; contributors working on the library start from{" "}
+          <Code>CONTRIBUTING.md</Code>.
+        </SectionLead>
+      </div>
+      <HubSection id="get-started" title="Get started">
+        <HubCards pages={quickstart} navigate={navigate} />
+      </HubSection>
+      <HubSection id="howto" title="How do I…">
+        <SectionLead>
+          Each guide is an outcome you want, a complete snippet that compiles
+          against the current public API, the two or three knobs that matter, and
+          where to look next.
+        </SectionLead>
+        <HubCards pages={guides} navigate={navigate} />
+      </HubSection>
+      <HubSection id="learn" title="Concepts, examples and releases">
+        <HubCards pages={learn} navigate={navigate} />
+      </HubSection>
+      <HubSection id="api" title="API reference">
+        <HubCards pages={reference} navigate={navigate} />
+      </HubSection>
+    </>
+  );
+}
+
+function NotFoundBody({ navigate }: { navigate?: (to: string) => void }): React.ReactElement {
+  return (
+    <SectionLead>
+      There is no docs page at this address. The{" "}
+      <PageLink href={DOCS_HUB_PATH} navigate={navigate} className="text-amber-200 underline">
+        docs overview
+      </PageLink>{" "}
+      links every page.
+    </SectionLead>
+  );
+}
+
+function PageBody({
+  page,
+  navigate,
+}: {
+  page: DocsPageEntry;
+  navigate?: (to: string) => void;
+}): React.ReactElement {
+  switch (page.kind) {
+    case "hub":
+      return <HubBody navigate={navigate} />;
+    case "concepts":
+      return <ConceptsBody />;
+    case "examples":
+      return <ExamplesBody />;
+    case "changelog":
+      return <ChangelogBody />;
+    case "api-index":
+      return <ApiIndexBody navigate={navigate} />;
+    case "api-group":
+      return <ApiGroupBody group={page.key as ApiGroupId} />;
+    case "guide": {
+      if (page.key === "quickstart") {
+        return <QuickstartBody />;
+      }
+      const Body: (() => React.ReactElement) | undefined = GUIDE_BODIES[page.key];
+      return Body != null ? <Body /> : <NotFoundBody navigate={navigate} />;
+    }
+  }
+}
+
+/**
+ * One docs page inside the shared frame. `path` is the page's path (`/docs`,
+ * `/docs/quickstart`); a path with no page renders the docs not-found body.
+ * The router keys this component by path, so moving to another docs page
+ * mounts it fresh (scroll-spy and hash handling start over).
+ */
+export function DocsPage({
+  path = DOCS_HUB_PATH,
+  navigate,
+}: {
+  path?: string;
+  navigate?: (to: string) => void;
+}): React.ReactElement {
+  const page: DocsPageEntry | undefined = docsPageByPath(path);
+  const railLeaves: ReadonlyArray<NavLeaf> = railLeavesOf(page);
+  const order: ReadonlyArray<string> = React.useMemo(
+    (): ReadonlyArray<string> => railLeaves.map((leaf): string => leaf.id),
+    [railLeaves],
+  );
+  const activeId = useScrollSpy(order);
 
   React.useEffect((): void => {
     const raw: string = window.location.hash;
@@ -1451,32 +1492,58 @@ export function DocsPage({
       <style dangerouslySetInnerHTML={{ __html: API_PROSE_STYLES + DOCS_PHONE_STYLES }} />
       <DocsNav navigate={navigate} />
       <div className="mx-auto grid max-w-[92rem] grid-cols-1 gap-10 px-5 py-10 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_200px]">
-        <Sidebar activeId={activeId} onNavigate={scrollToAnchor} />
+        <Sidebar currentPath={path} navigate={navigate} />
         <main className="flex min-w-0 flex-col gap-10">
-          {/* 1. OVERVIEW — one value sentence + a live layout + its copy-paste source. */}
-          <div className="flex scroll-mt-24 flex-col gap-5" id="overview">
-            <div className="flex flex-col gap-4">
-              <Eyebrow>consumer documentation</Eyebrow>
+          <article className="flex min-w-0 flex-col gap-6">
+            <header className="flex flex-col gap-3">
+              {page != null ? <Breadcrumbs page={page} navigate={navigate} /> : null}
               <h1 className="font-display text-[clamp(2rem,3vw,2.6rem)] font-medium leading-[1.05] tracking-[-0.015em] text-stone-50">
-                Render a tiling layout in React — in one paste.
+                {page?.h1 ?? "Page not found"}
               </h1>
-              <SectionLead>
-                {PACKAGE_NAME} is a controlled tiling renderer: you own a layout
-                tree in state, and the component drags, drops, resizes, groups,
-                and keyboard-controls its panes at runtime. Paste the block below
-                and you have a working, resizable layout — the guides take it from
-                there. These docs cover only the public API; contributors working
-                on the library start from <Code>CONTRIBUTING.md</Code>.
-              </SectionLead>
-            </div>
-            <ExampleSource id="quickstart" />
+            </header>
+            {page != null ? <PageBody page={page} navigate={navigate} /> : <NotFoundBody navigate={navigate} />}
+            {page != null ? <RelatedPages page={page} /> : null}
+            {page != null ? <PrevNext page={page} navigate={navigate} /> : null}
+          </article>
+          <DocsFooter />
+        </main>
+        <OnThisPage leaves={railLeaves} heading={page?.navLabel ?? ""} activeId={activeId} />
+      </div>
+    </div>
+  );
+}
+
+function DocsFooter(): React.ReactElement {
+  return (
+    <footer className="border-t border-white/[0.08] pt-6 text-[12px] leading-[1.7] text-stone-500">
+      hypr-tiling follows calendar versioning; breaking changes and release
+      notes live in the{" "}
+      <Link href="/docs/changelog">Changelog</Link>
+      {" · "}
+      <Link href={CHANGELOG_URL}>CHANGELOG.md</Link>. Source-available under{" "}
+      <Link href={LICENSE_URL}>{LICENSE_NAME}</Link> · free commercial use ·
+      no competing use.
+    </footer>
+  );
+}
+
+// The quickstart: the golden path, numbered + runnable, under a live result.
+function QuickstartBody(): React.ReactElement {
+  return (
+    <>
+          <div className="flex flex-col gap-5" id="quickstart">
+            <SectionLead>
+              {PACKAGE_NAME} is a controlled tiling renderer: you own a layout
+              tree in state, and the component drags, drops, resizes, groups,
+              and keyboard-controls its panes at runtime. The three steps below
+              give you the working, resizable layout shown here — the guides
+              take it from there.
+            </SectionLead>
             <DemoFrame height={260}>
               <Quickstart />
             </DemoFrame>
           </div>
-
-          {/* 2. QUICKSTART — the golden path, numbered + runnable. */}
-          <GuideSection id="quickstart" eyebrow="golden path" title="Quickstart">
+          <div className="flex flex-col gap-4">
             <SectionLead>
               Three steps to the layout above. Every step is runnable; there are
               no concept detours here — those come after, only as needed.
@@ -1511,20 +1578,19 @@ export function DocsPage({
             </Step>
             <SectionLead>
               Next: paint your own pane content in{" "}
-              <Link href="#howto-render-tile">Render your own content</Link>, then
-              skim <Link href="#concepts">Concepts</Link> when you want the mental
+              <Link href="/docs/render-pane-content">Render your own content</Link>, then
+              skim <Link href="/docs/concepts">Concepts</Link> when you want the mental
               model.
             </SectionLead>
-          </GuideSection>
+          </div>
+    </>
+  );
+}
 
-          {/* 3. HOW DO I… — the heart: outcome-framed recipes. */}
-          <GuideSection id="howto" eyebrow="recipes" title="How do I…">
-            <SectionLead>
-              Each recipe is an outcome you want, a complete snippet that compiles
-              against the current public API, the two or three knobs that matter,
-              and where to look next.
-            </SectionLead>
-
+// The "How do I…" recipes, one page each, by the recipe's old anchor id
+// (docs-pages.ts `key`): outcome-framed, never API enumeration.
+const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
+  "howto-initial-layout": (): React.ReactElement => (
             <HowTo
               id="howto-initial-layout"
               title="Define the initial layout"
@@ -1554,7 +1620,8 @@ export function DocsPage({
                 "TilingTile",
               ]}
             />
-
+  ),
+  "howto-render-tile": (): React.ReactElement => (
             <HowTo
               id="howto-render-tile"
               title="Render your own content in a pane"
@@ -1581,7 +1648,7 @@ export function DocsPage({
                   presentation state you style from. <Code>renderTile</Code> is a{" "}
                   full-pane render prop, not a content slot — to draw your own
                   header, buttons, and frame, see{" "}
-                  <Link href="#howto-custom-chrome">
+                  <Link href="/docs/custom-pane-chrome">
                     Render your own pane frame &amp; header
                   </Link>
                   .
@@ -1589,7 +1656,8 @@ export function DocsPage({
               }
               symbols={["TilingRenderTileProps", "TilingRendererProps", "TilingTile"]}
             />
-
+  ),
+  "howto-custom-chrome": (): React.ReactElement => (
             <HowTo
               id="howto-custom-chrome"
               title="Render your own pane frame & header (full custom look-and-feel)"
@@ -1653,7 +1721,8 @@ export function DocsPage({
                 "TilingPaneBodyRenderMode",
               ]}
             />
-
+  ),
+  "howto-theming": (): React.ReactElement => (
             <HowTo
               id="howto-theming"
               title="Theme & color panes"
@@ -1695,7 +1764,8 @@ export function DocsPage({
                 "TilingRendererProps",
               ]}
             />
-
+  ),
+  "howto-custom-theme": (): React.ReactElement => (
             <HowTo
               id="howto-custom-theme"
               title="Give the renderer your own look"
@@ -1734,9 +1804,10 @@ export function DocsPage({
                 "TilingStyleVariableValues",
               ]}
             />
-
-            <StylingContract />
-
+  ),
+  "howto-styling-contract": (): React.ReactElement => <StylingContract />,
+  "howto-capabilities": (): React.ReactElement => (
+    <>
             <HowTo
               id="howto-capabilities"
               title="Choose which interactions are allowed"
@@ -1794,7 +1865,9 @@ export function DocsPage({
               <Code>heldLook</Code> from its drag switches.
             </SectionLead>
             <ReferenceLinks symbols={["TilingDragPreview", "TilingHeldLook", "TilingRendererProps"]} />
-
+    </>
+  ),
+  "howto-save-restore": (): React.ReactElement => (
             <HowTo
               id="howto-save-restore"
               title="Save & restore a layout"
@@ -1826,7 +1899,8 @@ export function DocsPage({
               }
               symbols={["createPersistedTilingLayout", "TilingLayoutNode", "TilingRendererProps"]}
             />
-
+  ),
+  "howto-save-restore-set": (): React.ReactElement => (
             <HowTo
               id="howto-save-restore-set"
               title="Save & restore a workspace set"
@@ -1858,7 +1932,8 @@ export function DocsPage({
               }
               symbols={["createPersistedTilingWorkspaceSet", "parseWorkspaceSet", "repairWorkspaceSet"]}
             />
-
+  ),
+  "howto-workspaces": (): React.ReactElement => (
             <HowTo
               id="howto-workspaces"
               title="Run multiple workspaces over one tile pool"
@@ -1941,7 +2016,8 @@ export function DocsPage({
                 "TilingWorkspaceSwitchVia",
               ]}
             />
-
+  ),
+  "howto-commands": (): React.ReactElement => (
             <HowTo
               id="howto-commands"
               title="Trigger actions from your own buttons"
@@ -1966,7 +2042,8 @@ export function DocsPage({
               }
               symbols={["TilingCommandHandle", "TilingCommand"]}
             />
-
+  ),
+  "howto-command-bar": (): React.ReactElement => (
             <HowTo
               id="howto-command-bar"
               title="Build a command bar / keyboard shortcuts"
@@ -2006,7 +2083,8 @@ export function DocsPage({
                 "resolveJumpedPaneId",
               ]}
             />
-
+  ),
+  "howto-group-split-maximize": (): React.ReactElement => (
             <HowTo
               id="howto-group-split-maximize"
               title="Group, split & maximize panes"
@@ -2037,7 +2115,8 @@ export function DocsPage({
                 "MultiSelectModifierState",
               ]}
             />
-
+  ),
+  "howto-drag-look": (): React.ReactElement => (
             <HowTo
               id="howto-drag-look"
               title="Choose how a drag looks"
@@ -2070,7 +2149,8 @@ export function DocsPage({
               }
               symbols={["TilingDragPreview", "TilingHeldLook", "heldLookForPreview"]}
             />
-
+  ),
+  "howto-phone": (): React.ReactElement => (
             <HowTo
               id="howto-phone"
               title="Fit a phone screen"
@@ -2100,7 +2180,8 @@ export function DocsPage({
               }
               symbols={["TilingLayoutConfig", "TilingFoldConfig", "TilingFoldMinPanePx"]}
             />
-
+  ),
+  "howto-server-render": (): React.ReactElement => (
             <HowTo
               id="howto-server-render"
               title="Render on the server"
@@ -2132,7 +2213,8 @@ export function DocsPage({
               }
               symbols={["TilingPaneIdentityMode", "TilingRendererProps"]}
             />
-
+  ),
+  "howto-page-stage": (): React.ReactElement => (
             <HowTo
               id="howto-page-stage"
               title="Swipe a page of your own"
@@ -2173,13 +2255,16 @@ export function DocsPage({
                 "TilingLinearViewSection",
               ]}
             />
-          </GuideSection>
+  ),
+};
 
-          {/* 4. CONCEPTS — only what unblocks the recipes. */}
-          <GuideSection id="concepts" eyebrow="mental model" title="Concepts">
+// Concepts: only what unblocks the recipes.
+function ConceptsBody(): React.ReactElement {
+  return (
+    <>
             <SectionLead>
-              Three ideas unblock everything above. That is deliberately all —
-              there is no architecture here.
+              Three ideas unblock every guide. That is deliberately all — there
+              is no architecture here.
             </SectionLead>
             <div className="flex flex-col gap-3">
               <ConceptCard id="concept-tree" term="The layout is a tree you own">
@@ -2210,10 +2295,14 @@ export function DocsPage({
                 dev-only pane-content toggle, off by default.
               </ConceptCard>
             </div>
-          </GuideSection>
+    </>
+  );
+}
 
-          {/* 5. EXAMPLES — whole runnable apps to copy wholesale. */}
-          <GuideSection id="examples" eyebrow="copy wholesale" title="Examples gallery">
+// Examples: whole runnable apps to copy wholesale.
+function ExamplesBody(): React.ReactElement {
+  return (
+    <>
             <SectionLead>
               Complete, controlled <Code>TilingRenderer</Code> apps. Each file is
               runnable as-is and type-checked against the public API — copy one and
@@ -2223,9 +2312,9 @@ export function DocsPage({
             </SectionLead>
 
             <div className="flex flex-col gap-4 scroll-mt-24" id="examples-dashboard">
-              <h3 className="font-display text-[19px] font-medium text-stone-100">
+              <h2 className="font-display text-[19px] font-medium text-stone-100">
                 Metrics dashboard
-              </h3>
+              </h2>
               <SectionLead>
                 A master-stack of accented metric panes on the{" "}
                 <Code>clean-flat</Code> theme.
@@ -2237,9 +2326,9 @@ export function DocsPage({
             </div>
 
             <div className="flex flex-col gap-4 scroll-mt-24" id="examples-terminal">
-              <h3 className="font-display text-[19px] font-medium text-stone-100">
+              <h2 className="font-display text-[19px] font-medium text-stone-100">
                 Terminal grid
-              </h3>
+              </h2>
               <SectionLead>
                 Monospace shell / logs / htop panes on the{" "}
                 <Code>neon-terminal</Code> theme — the Hyprland homage, in the
@@ -2252,14 +2341,14 @@ export function DocsPage({
             </div>
 
             <div className="flex flex-col gap-4 scroll-mt-24" id="examples-site-source">
-              <h3 className="font-display text-[19px] font-medium text-stone-100">
+              <h2 className="font-display text-[19px] font-medium text-stone-100">
                 This site&rsquo;s source
-              </h3>
+              </h2>
               <SectionLead>
                 This site is built with hypr-tiling, and its source is public. For
                 a minimal setup, start from the{" "}
-                <Link href="#quickstart">quickstart</Link> (about 40 lines) or the{" "}
-                <Link href="#howto-workspaces">workspaces guide</Link> (about 120).
+                <Link href="/docs/quickstart">quickstart</Link> (about 40 lines) or the{" "}
+                <Link href="/docs/workspaces">workspaces guide</Link> (about 120).
               </SectionLead>
               <ul className="flex flex-col gap-2 text-[14px] leading-[1.6] text-stone-300">
                 {SITE_SOURCE_FILES.map((file): React.ReactElement => (
@@ -2284,26 +2373,6 @@ export function DocsPage({
                 resetting the layout (300), and this documentation.
               </p>
             </div>
-          </GuideSection>
-
-          {/* 6. CHANGELOG — rendered from packages/hypr-tiling/CHANGELOG.md. */}
-          <Changelog />
-
-          {/* 7. REFERENCE — DEMOTED, last, grouped by category. */}
-          <ApiReference />
-
-          <footer className="border-t border-white/[0.08] pt-6 text-[12px] leading-[1.7] text-stone-500">
-            hypr-tiling follows calendar versioning; breaking changes and release
-            notes live in the{" "}
-            <Link href="#changelog">Changelog</Link>
-            {" · "}
-            <Link href={CHANGELOG_URL}>CHANGELOG.md</Link>. Source-available under{" "}
-            <Link href={LICENSE_URL}>{LICENSE_NAME}</Link> · free commercial use ·
-            no competing use.
-          </footer>
-        </main>
-        <OnThisPage activeId={activeId} />
-      </div>
-    </div>
+    </>
   );
 }
