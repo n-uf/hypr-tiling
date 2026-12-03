@@ -3861,7 +3861,7 @@ interface TilingWorkspaceCommandBridge {
   /**
    * Set mode: present only in a render that draws a workspace other than the
    * one the wrapper last committed (a new object each such render). Opens the
-   * unpainted window (`./unpainted-arrival`), and the arrival rule of the
+   * unpainted window of the fold flip and the pop-in (`./unpainted-arrival`), and the arrival rule of the
    * stale-value effect: an inherited value is replaced by what the workspace
    * remembers.
    */
@@ -4061,8 +4061,10 @@ const TilingRendererComponent = React.forwardRef<
   }: TilingSingleLayoutRendererProps,
   ref: React.ForwardedRef<TilingCommandHandle>,
 ): React.ReactElement {
-  // A change after a workspace arrival and before its first painted frame
-  // does not animate (`./unpainted-arrival`): leaf motion and the fold flip.
+  // A fold that turns, or a pane that appears, after a workspace arrival and
+  // before its first painted frame does not slide or pop in
+  // (`./unpainted-arrival`). The panes' glides keep the same rule in the leaf
+  // motion.
   const unpaintedArrivalRef = React.useRef<UnpaintedArrival | null>(null);
   if (unpaintedArrivalRef.current == null) {
     unpaintedArrivalRef.current = createUnpaintedArrival();
@@ -6266,14 +6268,16 @@ const TilingRendererComponent = React.forwardRef<
         }
       } else if (held) {
         motion.hold(leafId, rect);
-      } else if (!known || firstSync || resized || unpaintedArrival.jumpedInWindow(leafId)) {
-        // A pane jumped since a workspace arrival and not painted since jumps
-        // again: no frame showed the rect it would glide from.
+      } else if (!known || firstSync || resized) {
+        // A first mount, a resize and a new pane jump. A pane jumped and not
+        // yet seen on a frame (a workspace arrival included) jumps again on
+        // its next target: the leaf motion never glides from a rect no frame
+        // showed.
         motion.jump(leafId, rect);
-        unpaintedArrival.noteJump(leafId);
         // A leaf that opens into a layout that stays pops in; a whole new set
-        // (first mount, a workspace switch) just appears.
-        if (!known && !firstSync && anyKnownStays) {
+        // (first mount, a workspace switch) just appears, a pane moved in with
+        // the switch included: before the arrival's first paint nothing pops in.
+        if (!known && !firstSync && anyKnownStays && !unpaintedArrival.isOpen()) {
           motion.open(leafId);
         }
       } else {
