@@ -196,14 +196,18 @@ function Host({
   return (
     <TilingRenderer
       layout={layout}
-      tiles={tilesOfTree(initial)}
+      // A claimed pane leaves the tiles with the layout.
+      tiles={tilesOfTree(layout)}
       config={CONFIG}
       dragPreview="indicator"
       heldLook="none"
       externalDragHover={hover}
       onExternalDrop={(leafId, _target, _point, _hover, subject): boolean => {
         const ids: string[] = subject.members.length > 0 ? subject.members.map((member) => member.id) : [leafId];
-        setTimeout((): void => setLayout((current) => ids.reduce(removeLeafTile, current)), claimAfterMs);
+        const without = (current: TilingLayoutNode): TilingLayoutNode => ids.reduce((tree, id) => removeLeafTile(tree, id), current);
+        // 0: in the claim itself, as a host that handles the drop does; else that much later.
+        if (claimAfterMs === 0) setLayout(without);
+        else setTimeout((): void => setLayout(without), claimAfterMs);
         return true;
       }}
       interaction={{
@@ -359,7 +363,8 @@ describe("a drag over a maximized pane", (): void => {
       const run: Run = newRun(tree, maximized, maximized);
       currentRun = run;
       restGeometry(tree);
-      const { container } = render(<Host initial={tree} run={run} echo hover={HOVER} />);
+      // The host lands its layout without the claimed pane right after the claim, as a host that handles it does.
+      const { container } = render(<Host initial={tree} run={run} echo hover={HOVER} claimAfterMs={0} />);
       await step(20);
       expect(run.latest.get(maximized)?.isMaximized).toBe(true);
       const focusBefore: number = run.focus.length;
@@ -369,15 +374,17 @@ describe("a drag over a maximized pane", (): void => {
       expect(run.maximize).toEqual([[null, "input"]]);
       expect(hiddenDrawn(run, tree, shownBy(tree, maximized)).filter((id) => id !== maximized)).toEqual([]);
       await step(20, (): void => pointer(window, "pointermove", HOVER.point.x, HOVER.point.y));
+      // Focus is never stale while the pane is held: the tab the maximize showed stays its group's shown tab.
+      expect(run.focus.slice(focusBefore).filter(([, reason]) => reason === "stale")).toEqual([]);
       await step(20, (): void => pointer(window, "pointerup", HOVER.point.x, HOVER.point.y));
       // Settling the claim, before the host's layout: every pane left is shown, nothing maximized.
       expect(run.changes).toEqual([]);
       expect(hiddenDrawn(run, tree, shownBy(tree, null)).filter((id) => findLeafById(tree, id) != null && id !== maximized && !sameGroup(tree, id, maximized))).toEqual([]);
       await step(400);
       expect(run.renders.slice(from).filter((entry) => entry.isMaximized)).toEqual([]);
-      // The restore was reported once; focus was never stale while the pane was held.
+      // The restore was reported once; the claimed pane's focus is stale once its layout lands, and only then.
       expect(run.maximize).toEqual([[null, "input"]]);
-      expect(run.focus.slice(focusBefore).filter(([, reason]) => reason === "stale").length).toBeLessThanOrEqual(1);
+      expect(run.focus.slice(focusBefore).filter(([, reason]) => reason === "stale").length).toBe(1);
       expect(hiddenDrawn(run, run.host.layout, shownBy(run.host.layout, null))).toEqual([]);
     },
   );
@@ -489,9 +496,9 @@ describe("a drag over a maximized pane: outcomes", (): void => {
     expect(run.latest.get("A")?.isMaximized).toBe(false);
     expect(run.latest.get("B")?.isHidden).toBe(false);
     await step(20, (): void => pointer(window, "pointermove", 960, 300));
+    expect(run.latest.get("A")?.isMaximized).toBe(false);
     await step(5, (): void => pointer(window, "pointerup", 960, 300));
     expect(run.changes).toHaveLength(1);
-    expect(run.latest.get("A")?.isMaximized).toBe(false);
     await step(700);
     expect(run.latest.get("A")?.isMaximized).toBe(true);
     expect(run.maximize).toEqual([[null, "input"]]);
@@ -515,7 +522,7 @@ describe("a drag over a maximized pane: outcomes", (): void => {
     const claim: Run = newRun(AB, "A", "A");
     currentRun = claim;
     restGeometry(AB);
-    const third = render(<Host initial={AB} run={claim} echo={false} hover={HOVER} />);
+    const third = render(<Host initial={AB} run={claim} echo={false} hover={HOVER} claimAfterMs={0} />);
     await step(20);
     await lift(third.container, AB, "A");
     await step(20, (): void => pointer(window, "pointermove", HOVER.point.x, HOVER.point.y));
