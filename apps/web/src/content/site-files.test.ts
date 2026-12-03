@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 import { renderContentHead, renderSectionHead } from "../content-head";
 import { DOCS_PAGES, docsPageUrl } from "../docs-pages";
 import { buildLlmsTxt } from "../llms";
@@ -6,6 +6,10 @@ import { CONTENT_SECTIONS, SECTION_INDEX_COPY } from "./constants";
 import { buildSitemap } from "./sitemap";
 import type { ContentPage, ContentSite } from "./types";
 import { charLength, DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX } from "./validate";
+
+// changelog.ts reads CHANGELOG.md with Vite's `?raw`, which jest can't resolve;
+// llms.txt only needs the markdown text.
+jest.mock("../changelog", () => ({ CHANGELOG_MARKDOWN: "## 1.0.0\n\n- First release.\n" }));
 
 function page(section: "blog" | "use-cases", slug: string, updated: string): ContentPage {
   const path = `/${section}/${slug}`;
