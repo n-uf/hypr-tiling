@@ -1453,8 +1453,9 @@ viewport, as before, and they apply again on restore. In slot mode
 (`paneIdentity: "slot"`) the maximized pane keeps its instance too; the panes
 it covers aren't drawn, and mount again on restore.
 
-**Dragging while maximized.** Lifting a pane restores the maximize, so the
-drag is drawn over the whole tree and you see where it can go. The lift
+**Dragging while maximized.** Lifting the maximized pane, or a tab of its
+group, restores the maximize, so the drag is drawn over the whole tree and you
+see where it can go. The lift
 reports `onMaximizedLeafChange(null, "input")`; after a drop the tree stays
 restored. A cancel (Escape, a release over the pane's own place) changes
 nothing: the same pane is maximized again, reported with `"input"`.
