@@ -19,6 +19,7 @@ const SPLIT_FIT = `${PKG}/engine/split-fit.ts`;
 const FOLD_PLAN = `${PKG}/engine/fold-plan.ts`;
 const KEPT_ORDER = `${PKG}/react/use-kept-order-keys.ts`;
 const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
+const UNDRAWN = "__tests__/stable-pane-undrawn.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -468,6 +469,64 @@ export const MUTANTS = [
     replace: "void masterSlotIds;",
     tests: [MAXIMIZE],
     grep: "keeps its slot elements",
+  },
+  {
+    name: "member order: the record is ignored, the order given is drawn",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "previousAt(place, ids).map((entry: KeptOrderKey): string => entry.id),",
+    replace: "ids,",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "member order: no draft is written",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "draftRef.current.set(place, byId(order));",
+    replace: "void byId;",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "member order: written to the committed record during render",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "draftRef.current.set(place, byId(order));",
+    replace: "(committedRef.current as Map<string, ReadonlyArray<KeptOrderKey>>).set(place, byId(order));",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "member order: read from the committed record only, not this render's draft first",
+    package: PKG,
+    file: KEPT_ORDER,
+    find: "previousAt(place, ids).map((entry: KeptOrderKey): string => entry.id),",
+    replace: "(committedRef.current.get(place) ?? byId(ids)).map((entry: KeptOrderKey): string => entry.id),",
+    tests: [KEPT_ORDER_TEST],
+  },
+  {
+    name: "member order: recorded by group id, not by place",
+    package: PKG,
+    file: RENDERER,
+    find: "(keptOrderPlaces.get(groupNode.id) ?? `id:${groupNode.id}/members`)",
+    replace: "`id:${groupNode.id}/members`",
+    tests: [UNDRAWN],
+    grep: "a group whose id changes keeps its member places",
+  },
+  {
+    name: "member order: a group slot's place drops its slot",
+    package: PKG,
+    file: RENDERER,
+    find: "places.set(slot.id, `${place}>${slot.id}/members`);",
+    replace: "places.set(slot.id, `${place}/members`);",
+    tests: [UNDRAWN],
+    grep: "two groups in one master-stack",
+  },
+  {
+    name: "pool order: the record is not read",
+    package: PKG,
+    file: RENDERER,
+    find: "keptOrderKeys.firstDrawnOrder(STABLE_PANE_POOL_PLACE, [...stablePaneEntries.keys()])",
+    replace: "[...stablePaneEntries.keys()]",
+    tests: [UNDRAWN],
   },
 
   // Stand-ins inside the property tests.
