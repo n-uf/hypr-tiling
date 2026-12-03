@@ -45,18 +45,16 @@ describe("collectStaticGatedLeafIds — per-subtree drag gate", (): void => {
     expect(gated.size).toBe(1);
   });
 
-  it("gates the WHOLE subtree under an UNPINNED static-along-axis child (rule 2)", (): void => {
-    // sidebar is static-width but carries no pin → its split's distribution is
-    // unknowable, so its flexible sibling subtree is gated too.
+  it("gates ONLY the static pane beside an UNPINNED static-along-axis child: the layout lays its split out by the ratio", (): void => {
+    // sidebar is static-width with no pin: the split is laid out by the ratio,
+    // so its flexible sibling subtree stays movable; the sidebar itself is still.
     const layout: TilingLayoutNode = hsplit(
       0.5,
       leaf("sidebar", { width: "static" }),
       vsplit(0.5, leaf("X"), leaf("Y")),
     );
     const gated: ReadonlySet<string> = collectStaticGatedLeafIds(layout);
-    expect(gated.has("sidebar")).toBe(true);
-    expect(gated.has("X")).toBe(true);
-    expect(gated.has("Y")).toBe(true);
+    expect([...gated]).toEqual(["sidebar"]);
   });
 
   it("gates only the static leaf for a CROSS-axis static pin (sibling along-axis is ratio)", (): void => {

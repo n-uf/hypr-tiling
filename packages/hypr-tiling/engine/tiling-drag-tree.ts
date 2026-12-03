@@ -17,13 +17,7 @@ import {
 import type { DragResolvedTarget, DragSubject } from "./drag-machine";
 import type { TilingDropIntentState, TilingEdgeZone } from "./drop-intent-resolver";
 import { mapLayoutToSplit, sizingSplitOptions } from "./leaf-geometry";
-import {
-  crossAxisDimension,
-  isStaticAlongSplitAxis,
-  isStaticInDimension,
-  pinPx,
-  splitAxisDimension,
-} from "./pane-sizing";
+import { crossAxisDimension, isStaticInDimension } from "./pane-sizing";
 import {
   extractLeafNode,
   findGroupById,
@@ -694,57 +688,43 @@ export function deriveDropPreviewTree(
 }
 
 /**
- * True when a child static-along-axis lacks a usable pin ({@link pinPx}), so its split's space distribution is
- * unknowable. A child with a usable pin is a fixed length placement lays out, so it does NOT gate its sibling.
- */
-function childMakesSplitUnresolvable(node: TilingLayoutNode, axis: TilingSplitAxis): boolean {
-  return isStaticAlongSplitAxis(node, axis) && pinPx(node, splitAxisDimension(axis)) == null;
-}
-
-/**
  * The still panes of `layout`: the leaf ids that take part in no move (neither a moved subject nor a place's target),
  * by a drag, the keyboard or a command. The drag takes their tiles as its `still` panes ({@link tilingStillTiles}).
  *
- * A leaf is still iff:
- *   1. it is static in either dimension (a content-sized pane has no ratio footprint to relocate or split), or
- *   2. it lies under a split that has a child static along its axis without a usable pin: that split's space
- *      distribution is content-determined and unknowable to pure geometry, so the whole subtree is still.
+ * A pane is still iff it is itself statically sized: a leaf static in either dimension, or a group static in either
+ * dimension by its own sizing (marked on its active member). A collapsed leaf's collapse-forced along-axis pin is a
+ * known extent, not a content size, so only its cross dimension counts.
  *
- * A split whose static-along-axis child is pinned is geometry-resolvable, so rule 2 does not fire there: only the
- * static leaf itself (rule 1) is still, and its flexible sibling stays movable. A collapsed leaf's collapse-forced
- * along-axis pin is a known extent, not a content size, so only its cross dimension counts for rule 1. A group is
- * judged as one slot, keyed by its active member.
+ * No split stills the panes under it, its own sizing included: the layout lays every split out, a child static along
+ * the split without a pixel size as a ratio side (`resolveLayoutGeometry`), so whatever it lays out a move may
+ * take.
  * @internal
  */
 export function collectStaticGatedLeafIds(layout: TilingLayoutNode): ReadonlySet<string> {
   const gated = new Set<string>();
 
-  function walk(node: TilingLayoutNode, inUnresolvableRegion: boolean, parentAxis: TilingSplitAxis | undefined): void {
+  function walk(node: TilingLayoutNode, parentAxis: TilingSplitAxis | undefined): void {
     if (node.kind === "leaf") {
       const selfStatic: boolean =
         node.collapsed === true && parentAxis != null
           ? isStaticInDimension(node, crossAxisDimension(parentAxis))
           : isStaticInDimension(node, "width") || isStaticInDimension(node, "height");
-      if (inUnresolvableRegion || selfStatic) {
+      if (selfStatic) {
         gated.add(node.id);
       }
       return;
     }
     if (node.kind === "group") {
-      const groupStatic: boolean = isStaticInDimension(node, "width") || isStaticInDimension(node, "height");
-      if (inUnresolvableRegion || groupStatic) {
+      if (isStaticInDimension(node, "width") || isStaticInDimension(node, "height")) {
         gated.add(node.activeMemberId);
       }
       return;
     }
-    const splitUnresolvable: boolean =
-      childMakesSplitUnresolvable(node.first, node.axis) || childMakesSplitUnresolvable(node.second, node.axis);
-    const childRegionGated: boolean = inUnresolvableRegion || splitUnresolvable;
-    walk(node.first, childRegionGated, node.axis);
-    walk(node.second, childRegionGated, node.axis);
+    walk(node.first, node.axis);
+    walk(node.second, node.axis);
   }
 
-  walk(layout, false, undefined);
+  walk(layout, undefined);
   return gated;
 }
 
