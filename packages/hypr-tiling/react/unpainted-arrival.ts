@@ -1,30 +1,28 @@
 /**
  * The window between a workspace arrival and its first painted frame.
  *
- * A change that lands after a workspace switch but before the browser paints the new workspace must not animate: no
- * frame showed where it would start from. Two channels read this:
+ * A switched-to workspace just appears: what lands after the switch but before the browser paints it must not
+ * animate. Two of this package's own animations read the window:
  *
- * - **Leaf motion (a stand-in).** A pane the leaf motion jumped in the window jumps again on a later commit in it,
- *   where it would otherwise glide from a rect that was never painted. This stands in for a layout-motion rule that
- *   belongs to `@n-uf/motion`: a target given before the first frame after a jump is a jump (a rect set by a jump and
- *   not yet presented on a frame was never drawn). Delete this half when the motion release with that rule is taken.
- *   A pane that was gliding from a painted rect keeps gliding, retargeted.
- * - **The fold flip.** Treated as reduced motion while the window is open: no slide. The flip is this package's own
- *   animation, so this half stays.
+ * - **The fold flip.** Treated as reduced motion while the window is open: no slide.
+ * - **The pop-in.** A pane that appears while the window is open does not pop in, even beside a pane moved in with the
+ *   switch (which stays, and would otherwise make the arrival look like panes opening into a layout).
+ *
+ * The panes' glides keep the same rule without this window. The leaf motion's layout motion (`@n-uf/motion`) never
+ * glides from a rect no frame showed: a pane put in place by a jump (the arrival, a first mount, a resize, a new pane)
+ * is seen once a frame of the shared loop has ended after it, and a target before that is a jump. In the browser that
+ * frame ends in the same animation-frame batch that closes this window.
  *
  * The window opens in the arrival commit and closes at the next animation frame (before that frame paints), or when
- * the renderer unmounts. A hidden tab runs no frames, so the window stays open and changes snap until the tab shows;
- * a switch made inside an animation-frame callback closes one frame late. Both are harmless.
+ * the renderer unmounts. A hidden tab runs no frames, so the window stays open until the tab shows; a switch made
+ * inside an animation-frame callback closes one frame late. Both are harmless. With no `requestAnimationFrame` there
+ * is no window.
  */
 export interface UnpaintedArrival {
-  /** Open the window (the arrival commit); forgets the panes jumped in an earlier window. */
+  /** Open the window (the arrival commit). */
   begin(): void;
   /** Whether the window is open. */
   isOpen(): boolean;
-  /** Note a pane (by tile id) the leaf motion jumped while the window is open. */
-  noteJump(tileId: string): void;
-  /** Whether the leaf motion jumped this pane in the open window. */
-  jumpedInWindow(tileId: string): boolean;
   /** Close the window and cancel its frame (unmount). */
   dispose(): void;
 }
@@ -47,10 +45,8 @@ function browserFrames(): FrameScheduler | null {
 export function createUnpaintedArrival(frames: FrameScheduler | null = browserFrames()): UnpaintedArrival {
   let open: boolean = false;
   let handle: number | null = null;
-  const jumped: Set<string> = new Set<string>();
   const close = (): void => {
     open = false;
-    jumped.clear();
     if (handle != null) {
       frames?.cancel(handle);
       handle = null;
@@ -70,12 +66,6 @@ export function createUnpaintedArrival(frames: FrameScheduler | null = browserFr
       });
     },
     isOpen: (): boolean => open,
-    noteJump(tileId: string): void {
-      if (open) {
-        jumped.add(tileId);
-      }
-    },
-    jumpedInWindow: (tileId: string): boolean => open && jumped.has(tileId),
     dispose: close,
   };
 }
