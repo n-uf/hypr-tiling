@@ -16,13 +16,13 @@ import { PAGE_TITLE, REPO_URL, LICENSE_NAME, LICENSE_URL, NPM_URL, PACKAGE_NAME 
 // read the same without JavaScript. The sketch behind it is
 // seo/products/hypr-tiling/sketches/article-page.html.
 
-/** Docs links the left rail and the install block use; the build checks they are real /docs anchors. */
+/** Docs links the left rail and the install block use; the build checks they are real docs pages. */
 export const RAIL_DOCS_LINKS: ReadonlyArray<{ readonly label: string; readonly href: string }> = [
-  { label: "Quickstart", href: "/docs#quickstart" },
-  { label: "Save & restore a layout", href: "/docs#howto-save-restore" },
-  { label: "API reference", href: "/docs#reference" },
+  { label: "Quickstart", href: "/docs/quickstart" },
+  { label: "Save & restore a layout", href: "/docs/save-restore-layout" },
+  { label: "API reference", href: "/docs/api" },
 ];
-export const QUICKSTART_HREF: string = "/docs#quickstart";
+export const QUICKSTART_HREF: string = "/docs/quickstart";
 
 const LABEL_CLASS: string =
   "font-mono text-[10px] font-medium uppercase leading-normal tracking-[0.32em] text-amber-300/80";

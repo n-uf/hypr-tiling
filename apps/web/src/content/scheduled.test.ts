@@ -18,7 +18,7 @@ function context(showDrafts: boolean): SiteContext {
   return {
     today: TODAY,
     showDrafts,
-    docsAnchors: new Set<string>(["quickstart"]),
+    docsAnchors: new Map<string, ReadonlySet<string>>([["/docs/quickstart", new Set<string>(["quickstart"])]]),
     reservedKeywords: new Map<string, string>([[HOME_MAIN_KEYWORD, "the home page"]]),
     inspectImage: () => ({ bytes: 1000, width: 1200, height: 630 }),
   };
@@ -61,7 +61,7 @@ function file(spec: PageSpec): ContentFile {
     '  - { q: "Fourth?", a: "Yes." }',
     "sources:",
     '  - { title: "A source", url: "https://example.com/a", checked: 2026-11-01 }',
-    `related: ${JSON.stringify(spec.related ?? ["/", "/docs#quickstart"])}`,
+    `related: ${JSON.stringify(spec.related ?? ["/", "/docs/quickstart"])}`,
     "---",
     "",
     spec.body ?? `The ${spec.keyword} answer comes first.\n\n## A heading\n\nText.\n`,

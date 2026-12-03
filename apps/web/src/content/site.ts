@@ -211,7 +211,8 @@ export interface LoadOptions {
   readonly contentRoot: string;
   /** The `public/` folder (share images are looked up under `public/og`). */
   readonly publicRoot: string;
-  readonly docsAnchors: ReadonlySet<string>;
+  /** Every id on each prerendered docs page, by the page's path. */
+  readonly docsAnchors: ReadonlyMap<string, ReadonlySet<string>>;
   /** `YYYY-MM-DD`; defaults to today, UTC. */
   readonly today?: string;
   /** Skip the share-image checks: the script that renders the images needs the pages first. */

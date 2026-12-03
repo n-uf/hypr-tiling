@@ -4,6 +4,7 @@ import {
   sectionPath,
   type ContentSection,
 } from "./constants";
+import { DOCS_HUB_PATH, DOCS_PAGES, movedDocsAnchorTarget } from "../docs-pages";
 import { isLive, isVisible } from "./live";
 import { LIVE_TARGET, resolveLiveBlocks } from "./live-blocks";
 import { RESERVED_HEADING_IDS } from "./markdown";
@@ -325,8 +326,8 @@ export interface ImageInfo {
 export interface SiteContext {
   /** `YYYY-MM-DD`, UTC. */
   readonly today: string;
-  /** Every id on the prerendered /docs page. */
-  readonly docsAnchors: ReadonlySet<string>;
+  /** Every id on each prerendered docs page, by the page's path (`/docs`, `/docs/quickstart`). */
+  readonly docsAnchors: ReadonlyMap<string, ReadonlySet<string>>;
   /** Main keywords held by pages that are not content pages: keyword -> where. */
   readonly reservedKeywords: ReadonlyMap<string, string>;
   /** The PNG at a path under public/ (e.g. `/og/blog-x.png`), or null when it does not exist. */
@@ -341,7 +342,7 @@ export interface SiteContext {
  * page in this build.
  */
 export function sitePaths(pages: ReadonlyArray<ContentPage>, showDrafts: boolean = false): ReadonlySet<string> {
-  const paths = new Set<string>(["/", "/docs"]);
+  const paths = new Set<string>(["/", ...DOCS_PAGES.map((page): string => page.path)]);
   for (const section of CONTENT_SECTIONS) {
     if (pages.some((page): boolean => page.section === section && isVisible(page, showDrafts))) {
       paths.add(sectionPath(section));
@@ -364,7 +365,7 @@ function checkInternalHref(
   from: ContentPage | null,
   pages: ReadonlyArray<ContentPage>,
   paths: ReadonlySet<string>,
-  docsAnchors: ReadonlySet<string>,
+  docsAnchors: ReadonlyMap<string, ReadonlySet<string>>,
 ): string | null {
   let target: ResolvedHref;
   if (href.startsWith("#")) {
@@ -386,8 +387,17 @@ function checkInternalHref(
   if (target.hash == null) {
     return null;
   }
-  if (target.path === "/docs") {
-    return docsAnchors.has(target.hash) ? null : `"${href}" is not an anchor on /docs`;
+  if (target.path === DOCS_HUB_PATH) {
+    // The docs were one page until 2026-12: an anchor that moved to a page of
+    // its own is linked there, not through the hub's forwarding.
+    const moved: string | null = movedDocsAnchorTarget(target.hash);
+    if (moved != null) {
+      return `"${href}" moved to its own page; link to ${moved}`;
+    }
+  }
+  const docsIds: ReadonlySet<string> | undefined = docsAnchors.get(target.path);
+  if (docsIds != null) {
+    return docsIds.has(target.hash) ? null : `"${href}" is not an anchor on ${target.path}`;
   }
   const page: ContentPage | undefined = pages.find((candidate): boolean => candidate.path === target.path);
   if (page == null) {

@@ -1,10 +1,11 @@
+import { DOCS_PAGES, docsPageUrl } from "../docs-pages";
 import { CONTENT_SECTIONS, SITE_ORIGIN, sectionPath } from "./constants";
 import { isLive } from "./live";
 import { pagesOf, type ContentSite } from "./types";
 
 /**
  * sitemap.xml: the pages that exist, each in the form its canonical uses.
- * `/` and `/docs` carry no lastmod (there is no real per-page date for them);
+ * `/` and the docs pages carry no lastmod (there is no real per-page date for them);
  * a content page's lastmod is its `updated`, a section index's is the latest
  * `updated` among its pages. `/llms.txt` is a text file, not a page, so it is
  * not listed.
@@ -12,7 +13,7 @@ import { pagesOf, type ContentSite } from "./types";
 export function buildSitemap(site: ContentSite): string {
   const entries: Array<{ readonly loc: string; readonly lastmod?: string }> = [
     { loc: `${SITE_ORIGIN}/` },
-    { loc: `${SITE_ORIGIN}/docs` },
+    ...DOCS_PAGES.map((page): { readonly loc: string } => ({ loc: docsPageUrl(page) })),
   ];
   for (const section of CONTENT_SECTIONS) {
     // Live pages only: a draft shown in a preview build is noindex, and a

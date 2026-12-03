@@ -101,7 +101,7 @@ describe("a draft gets no home link", (): void => {
   const CONTEXT: SiteContext = {
     today: "2026-11-05",
     showDrafts: false,
-    docsAnchors: new Set<string>(["quickstart"]),
+    docsAnchors: new Map<string, ReadonlySet<string>>([["/docs/quickstart", new Set<string>(["quickstart"])]]),
     reservedKeywords: new Map<string, string>([[HOME_MAIN_KEYWORD, "the home page"]]),
     inspectImage: () => ({ bytes: 1000, width: 1200, height: 630 }),
   };
@@ -127,7 +127,7 @@ describe("a draft gets no home link", (): void => {
       '  - { q: "Fourth?", a: "Yes." }',
       "sources:",
       '  - { title: "A source", url: "https://example.com/a", checked: 2026-11-01 }',
-      'related: ["/", "/docs#quickstart"]',
+      'related: ["/", "/docs/quickstart"]',
       "---",
       "",
       `The ${keyword} answer comes first.`,
