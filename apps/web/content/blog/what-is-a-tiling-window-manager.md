@@ -154,7 +154,7 @@ The tiling answer carries over: keep the layout as a tree of splits, fill the av
 
 hypr-tiling is a tiling layout engine for React, made by n-uf. It's the library behind the [react tiling window manager](/) on this site's home page, and its interaction model is inspired by [Hyprland](https://hypr.land/). We credit Hyprland for the ideas; Hyprland's authors have no part in hypr-tiling.
 
-One component, `TilingRenderer`, draws a layout tree. The tree is plain JSON with three node kinds: a `leaf` (one pane), a `split` (two children divided by a ratio along an axis) and a `group` (leaves stacked behind a tab strip). Your app keeps the tree in its own state, and every change comes back through `onLayoutChange`. The [concepts section of the docs](/docs#concepts) explains the three ideas in a page.
+One component, `TilingRenderer`, draws a layout tree. The tree is plain JSON with three node kinds: a `leaf` (one pane), a `split` (two children divided by a ratio along an axis) and a `group` (leaves stacked behind a tab strip). Your app keeps the tree in its own state, and every change comes back through `onLayoutChange`. The [concepts section of the docs](/docs/concepts) explains the three ideas in a page.
 
 Here's how the desktop vocabulary lines up:
 
@@ -179,6 +179,6 @@ Know the limits before you try it:
 - **Source-available, not open source.** The licence is PolyForm Perimeter 1.0.1: internal and commercial use is fine, a product that competes with hypr-tiling is not.
 - **Phones.** On a touch screen a pane drag starts with a long press. Since 26.11.13, with `config.fold` set (it's off by default), a split that doesn't fit folds into a spine you open with a tap or a swipe, and moving panes is off while the layout folds.
 
-If that fits, the [quickstart](/docs#quickstart) is a single component to paste in.
+If that fits, the [quickstart](/docs/quickstart) is a single component to paste in.
 
 hypr-tiling is independent of Hyprland, i3, Sway, yabai, Microsoft and Apple. It isn't affiliated with any of them, and none of them endorses it.
