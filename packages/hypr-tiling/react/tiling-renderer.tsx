@@ -1412,18 +1412,32 @@ const MAXIMIZE_PATH_FILL_STYLE: React.CSSProperties = { flexGrow: 1, flexShrink:
 const EMPTY_IDS: ReadonlySet<string> = new Set<string>();
 
 /**
- * Each master-stack's place in the tree: its way down from the root, a side
- * at a time ("r", then ".0" for a first side and ".1" for a second). Every
- * split arm draws its sides in the same two child positions, so a place is the
- * element React reuses there, whatever the split's id. A master-stack's slots
- * are flattened, so nothing below one has a place of its own.
+ * The place of each kept-order list in the tree (the kept-order record's
+ * places), by the id of the node that draws it.
+ * - A master-stack's slots: the split's way down from the root, a side at a
+ *   time ("r", then ".0" for a first side and ".1" for a second). Every split
+ *   arm draws its sides in the same two child positions, so a place is the
+ *   element React reuses there, whatever the split's id.
+ * - A group's member places: its tree place and "/members" (the list sits in
+ *   the group's content box, not where a master-stack's slots sit). In a
+ *   master-stack, slots are flattened: a group slot's place goes by its slot
+ *   id, as its slot element does (keyed by the master's record), so a group
+ *   there whose id changes gets a new slot element anyway.
+ * The lifted copy of a dragged group draws its own list, at `LIFTED_MEMBERS_PLACE`.
  */
-function masterPlacesOf(layout: TilingLayoutNode): ReadonlyMap<string, string> {
+function keptOrderPlacesOf(layout: TilingLayoutNode): ReadonlyMap<string, string> {
   const places: Map<string, string> = new Map<string, string>();
   const walk = (at: TilingLayoutNode, place: string): void => {
+    if (at.kind === "group") {
+      places.set(at.id, `${place}/members`);
+      return;
+    }
     if (at.kind !== "split") return;
     if (at.layoutMode === "master") {
       places.set(at.id, place);
+      for (const slot of collectMasterSlots(at)) {
+        if (slot.kind === "group") places.set(slot.id, `${place}>${slot.id}/members`);
+      }
       return;
     }
     walk(at.first, `${place}.0`);
@@ -1431,6 +1445,23 @@ function masterPlacesOf(layout: TilingLayoutNode): ReadonlyMap<string, string> {
   };
   walk(layout, "r");
   return places;
+}
+
+/** The kept-order place of the lifted copy's member places (`keptOrderPlacesOf`). */
+const LIFTED_MEMBERS_PLACE: string = "lift/members";
+
+/** A group's members in the order its member places were first drawn at `place` (the kept-order record). */
+function membersInFirstDrawnOrder(
+  group: TilingGroupNode,
+  place: string,
+  record: KeptOrderKeys,
+): ReadonlyArray<TilingLeafNode> {
+  const byId: Map<string, TilingLeafNode> = new Map<string, TilingLeafNode>(
+    group.members.map((member: TilingLeafNode): [string, TilingLeafNode] => [member.id, member]),
+  );
+  return record
+    .firstDrawnOrder(place, [...byId.keys()])
+    .map((id: string): TilingLeafNode => byId.get(id) as TilingLeafNode);
 }
 
 /**
@@ -4202,33 +4233,17 @@ const TilingRendererComponent = React.forwardRef<
     new Map<string, StablePaneEntry>(),
   );
   const stablePanePoolOrderRef = React.useRef<ReadonlyArray<string>>([]);
-  // Per group: its members' places in the order they first appeared (append
-  // and remove only, as the pool's), so a reorder of the tabs moves no place.
-  const memberPlaceOrderRef = React.useRef<Map<string, ReadonlyArray<string>>>(
-    new Map<string, ReadonlyArray<string>>(),
-  );
-  const memberPlacesInOrder = React.useCallback(
-    (group: TilingGroupNode): ReadonlyArray<TilingLeafNode> => {
-      const byId: Map<string, TilingLeafNode> = new Map<string, TilingLeafNode>(
-        group.members.map((member: TilingLeafNode): [string, TilingLeafNode] => [member.id, member]),
-      );
-      const order: ReadonlyArray<string> = resolveStablePanePoolOrder(
-        memberPlaceOrderRef.current.get(group.id) ?? [],
-        new Set<string>(byId.keys()),
-      );
-      memberPlaceOrderRef.current.set(group.id, order);
-      return order.map((id: string): TilingLeafNode => byId.get(id) as TilingLeafNode);
-    },
-    [],
-  );
-  // Per master-stack, by its place in the tree as drawn (the element React
-  // reuses there): its slots' keys in document order. React never moves an
-  // element that holds a pane: a slot whose order changed gets a new element,
-  // and its pane goes there through the one move function. Slot mode records
-  // its slot ids, so the switch to stable keeps every slot element, and so
-  // does a master split whose id changes. The record holds only what the last
-  // commit drew; a render never changes it.
-  const masterSlotKeys: KeptOrderKeys = useKeptOrderKeys("master-slot-");
+  // The kept-order record, by each list's place in the tree as drawn (the
+  // element React reuses there; `keptOrderPlacesOf`). The record holds only
+  // what the last commit drew; a render never changes it.
+  // - A master-stack's slots: their keys in document order. React never moves
+  //   an element that holds a pane: a slot whose order changed gets a new
+  //   element, and its pane goes there through the one move function. Slot
+  //   mode records its slot ids, so the switch to stable keeps every slot
+  //   element, and so does a master split whose id changes.
+  // - A group's member places: the order they were first drawn in, so neither
+  //   a reorder of the tabs nor a new group id moves a place.
+  const keptOrderKeys: KeptOrderKeys = useKeptOrderKeys("master-slot-");
   // The tiles the last committed pool held (mounted panes). A place the frame
   // does not draw keeps only these: a pane never shown is not mounted to be
   // hidden. Written after each commit, read by the next render.
@@ -5590,9 +5605,9 @@ const TilingRendererComponent = React.forwardRef<
       activeMaximizedLeafId == null ? EMPTY_IDS : maximizePathOf(displayLayout, activeMaximizedLeafId),
     [activeMaximizedLeafId, displayLayout],
   );
-  // Each master-stack's place in the tree as drawn (its slot keys' record).
-  const masterPlaces: ReadonlyMap<string, string> = React.useMemo(
-    (): ReadonlyMap<string, string> => masterPlacesOf(displayLayout),
+  // Each kept-order list's place in the tree as drawn (the record's places).
+  const keptOrderPlaces: ReadonlyMap<string, string> = React.useMemo(
+    (): ReadonlyMap<string, string> => keptOrderPlacesOf(displayLayout),
     [displayLayout],
   );
   // The folds of the tree as drawn (the live drag's reflowed tree while one
@@ -10152,9 +10167,16 @@ const TilingRendererComponent = React.forwardRef<
               {paneIdentityMode === "stable"
                 ? // Stable mode: every member keeps its own place, the inactive
                   // ones hidden by display, so a tab switch moves no pane. The
-                  // places keep the order they first appeared in, never the tab
-                  // order: a reorder of the tabs moves no place either.
-                  memberPlacesInOrder(groupNode).map((member: TilingLeafNode): React.ReactElement => {
+                  // places keep the order they were first drawn in at the
+                  // group's place in the tree, never the tab order: neither a
+                  // reorder of the tabs nor a new group id moves a place.
+                  membersInFirstDrawnOrder(
+                    groupNode,
+                    isLiftedPane
+                      ? LIFTED_MEMBERS_PLACE
+                      : (keptOrderPlaces.get(groupNode.id) ?? `id:${groupNode.id}/members`),
+                    keptOrderKeys,
+                  ).map((member: TilingLeafNode): React.ReactElement => {
                     const isActiveMember: boolean = member.id === activeMember.id;
                     return (
                       <div
@@ -10229,13 +10251,13 @@ const TilingRendererComponent = React.forwardRef<
         // so the id fallback is never taken. A slot with no footprint is drawn
         // as nothing yet keeps its key: the elements drawn stay in the
         // record's order, so React moves none.)
-        const masterPlace: string = masterPlaces.get(node.id) ?? `id:${node.id}`;
+        const masterPlace: string = keptOrderPlaces.get(node.id) ?? `id:${node.id}`;
         const masterSlotIds: ReadonlyArray<string> = masterSlots.map(
           (slot: TilingLayoutNode): string => slot.id,
         );
         let slotKeys: ReadonlyArray<KeptOrderKey> | null = null;
         if (paneIdentityMode === "stable") {
-          slotKeys = masterSlotKeys.keysFor(
+          slotKeys = keptOrderKeys.keysFor(
             masterPlace,
             masterSlotIds,
             weightOfMasterSlot(
@@ -10247,7 +10269,7 @@ const TilingRendererComponent = React.forwardRef<
             ),
           );
         } else {
-          masterSlotKeys.recordIds(masterPlace, masterSlotIds);
+          keptOrderKeys.recordIds(masterPlace, masterSlotIds);
         }
         // Holding the maximized pane: its slot takes the whole box, the others
         // are hidden in their places (the same elements, so nothing moves).
@@ -10804,9 +10826,8 @@ const TilingRendererComponent = React.forwardRef<
       interactionCapabilities,
       prefersReducedMotion,
       groupContextByActiveLeafId,
-      memberPlacesInOrder,
-      masterSlotKeys,
-      masterPlaces,
+      keptOrderKeys,
+      keptOrderPlaces,
       isMultiSelectGroupingEnabled,
       multiSelectedLeafIds,
       canGroupMultiSelectionNow,
@@ -11214,13 +11235,6 @@ const TilingRendererComponent = React.forwardRef<
     for (const tileId of Array.from(stablePaneSlotRefsRef.current.keys())) {
       if (!committed.has(tileId) && !stablePaneSlotRegistryRef.current.has(tileId)) {
         stablePaneSlotRefsRef.current.delete(tileId);
-      }
-    }
-    // Place orders of groups the layout no longer holds.
-    const groups: Set<string> = new Set<string>(collectGroups(layout).map((group: TilingGroupNode): string => group.id));
-    for (const groupId of Array.from(memberPlaceOrderRef.current.keys())) {
-      if (!groups.has(groupId)) {
-        memberPlaceOrderRef.current.delete(groupId);
       }
     }
   });
