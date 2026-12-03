@@ -4373,15 +4373,14 @@ const TilingRendererComponent = React.forwardRef<
       resolvedCommandGates.workspacesEnabled,
     ],
   );
-  // PER-SUBTREE static drag gate. `isRearrangeEnabled`
+  // PER-PANE static drag gate. `isRearrangeEnabled`
   // is the capability master switch, off only while the layout folds (see
   // `isLayoutFolded` below) — it is no longer ANDed with a
   // whole-tree static flag. The static geometry is handled per-leaf instead:
   // `collectLeafFootprints` is static-aware (a pinned static pane gets its exact
   // extent, the flexible sibling fills), and `rearrangeGatedLeafIds` marks the
-  // leaves that are NOT drag participants (the static panes themselves + any
-  // unpinned-static subtree whose distribution is unknowable). Flexible regions
-  // elsewhere stay fully rearrangeable. See _agent/drag-core-ssot-design.md §4.
+  // leaves that are NOT drag participants: the statically sized panes alone.
+  // Every other pane stays fully rearrangeable.
   const [viewportSize, setViewportSize] = React.useState<{
     width: number;
     height: number;
@@ -9741,8 +9740,7 @@ const TilingRendererComponent = React.forwardRef<
               }
               return;
             }
-            // Per-leaf gate: a statically-gated pane (a static pane itself, or a
-            // leaf in an unpinned-static subtree) is not a drag source.
+            // Per-leaf gate: a statically sized pane is not a drag source.
             if (!isLeafRearrangeEligible(node.id)) {
               return;
             }
