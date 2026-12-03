@@ -20,6 +20,8 @@ const FOLD_PLAN = `${PKG}/engine/fold-plan.ts`;
 const KEPT_ORDER = `${PKG}/react/use-kept-order-keys.ts`;
 const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
 const UNDRAWN = "__tests__/stable-pane-undrawn.test.tsx";
+const GOLDEN_CLASSIFY = `${PKG}/__tests__/golden/classify.ts`;
+const GOLDEN_CLASSIFY_TEST = "__tests__/golden-classify.test.ts";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -580,6 +582,24 @@ export const MUTANTS = [
     find: "keptOrderKeys.firstDrawnOrder(STABLE_PANE_POOL_PLACE, [...stablePaneEntries.keys()])",
     replace: "[...stablePaneEntries.keys()]",
     tests: [UNDRAWN],
+  },
+
+  // The golden classifier: a moved focus case is explained only by a sized reason that reaches a pane the move involves.
+  {
+    name: "golden classifier: a sized reason anywhere in the tree explains a focus case",
+    package: PKG,
+    file: GOLDEN_CLASSIFY,
+    find: "const reaches = (scope: TilingLayoutNode): boolean => readLeafNodeIds(scope).some((id) => panes.has(id));",
+    replace: "const reaches = (_scope: TilingLayoutNode): boolean => true;",
+    tests: [GOLDEN_CLASSIFY_TEST],
+  },
+  {
+    name: "golden classifier: a master split counts as a sized reason",
+    package: PKG,
+    file: GOLDEN_CLASSIFY,
+    find: "    if (node.kind === \"split\") {\n      if (node.gapPx != null && node.gapPx > 0 && reaches(node)) out.add(`split gap ${node.id}`);\n",
+    replace: "    if (node.kind === \"split\") {\n      if (node.layoutMode === \"master\" && reaches(node)) out.add(`master ${node.id}`);\n      if (node.gapPx != null && node.gapPx > 0 && reaches(node)) out.add(`split gap ${node.id}`);\n",
+    tests: [GOLDEN_CLASSIFY_TEST],
   },
 
   // Stand-ins inside the property tests.
