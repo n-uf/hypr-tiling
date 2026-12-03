@@ -19,8 +19,12 @@ at build time. They ship no tiling app JavaScript and read the same with JS off.
    (`true` or `false`, default `false`).
 3. Body: markdown with H2/H3, paragraphs, lists, tables, fenced code, links, inline
    code. No h1 (it comes from the front matter), no raw HTML, no images yet. The first
-   paragraph is the lede. Links are relative (`/docs#quickstart`, `/blog/other`), must
-   point at a real page or `/docs` anchor, and at most 2 per target.
+   paragraph is the lede. Links are relative (`/docs/quickstart`, `/blog/other`), must
+   point at a real page (a docs page from `src/docs-pages.ts`, or a use-case or blog
+   page) and, with an anchor, at an id on that page, and at most 2 per target (each
+   docs page counts as its own target). Link a moved guide by its page
+   (`/docs/save-restore-layout`), never `/docs#howto-save-restore`: the validator
+   refuses an old single-page anchor and names the new URL. See `docs-ia.md`.
 4. Render the share images: `pnpm --filter hypr-tiling-web og` (needs Chrome and
    network for the fonts), then commit `apps/web/public/og/*.png`.
 5. Nothing to regenerate: the client index (`src/content-index.generated.ts`) is
@@ -113,7 +117,7 @@ that day with no further edit.
 3. One rule decides "live": `draft !== true` (`src/content/live.ts`, `isLive`). In a
    production build (a local `pnpm build`, CI, Vercel production) a draft has no HTML
    (it answers 404), no share image in `dist`, and is absent from the sitemap, the
-   section index, "Read next" cards, `llms.txt`, the home page's and `/docs`'s links
+   section index, "Read next" cards, `llms.txt`, the home page's and the docs pages' links
    (both home copies) and the nav. A section whose pages are all drafts has no index
    page, no nav link and no sitemap entry, as if it were empty.
 4. Drafts show only on a Vercel preview (`VERCEL_ENV=preview`) or with `SHOW_DRAFTS=1`
@@ -166,7 +170,7 @@ that day with no further edit.
   with JSON-LD. `src/entry-server.tsx` exports them to `prerender.mjs`.
 - `scripts/content-index.mjs` and `scripts/render-og.mjs` bundle the same TypeScript
   with Vite (`scripts/lib/site-module.mjs`), so the build runs the checks the tests cover.
-- The page bodies never reach the client bundle: only the home page and `/docs` read
+- The page bodies never reach the client bundle: only the home page and the docs pages read
   `src/content-index.generated.ts` (section, slug, path, title, h1, description), for
   the pages the build shows.
 - The home links every live page by name, one link each under a "Guides" heading (the
@@ -177,6 +181,14 @@ that day with no further edit.
 - The site icons (`public/favicon.svg`, `icon-192.png`, `apple-touch-icon.png`,
   `favicon.ico`) are committed. After changing `public/favicon.svg`, run
   `pnpm --filter hypr-tiling-web icons` (needs Chrome) to re-render the other three from it.
-- `src/home-head.ts`: the home page's and `/docs`' head tags and JSON-LD graph (the
-  WebSite node with the site name lives here and in `src/content-head.ts`).
+- `src/home-head.ts`: the home page's head tags and JSON-LD graph (the WebSite node
+  with the site name lives here and in `src/content-head.ts`). The docs pages' heads
+  are in `src/docs-head.ts`, from the registry `src/docs-pages.ts`.
+- Docs pages: `src/docs-pages.ts` lists every prerendered docs URL. The content
+  layer reads it for three things: the paths a link may name and the sitemap
+  entries; the ids found on each page's prerendered HTML (`docsAnchorIds` in
+  `src/content/build.tsx`, which checks `/docs/<page>#id` links and the page
+  chrome's own docs links); and the map of old `/docs#id` anchors
+  (`movedDocsAnchorTarget`) behind the validator's refusal above. A new docs page
+  needs an entry there, nothing in the content layer.
 - `apps/web/scripts/publish-due.mjs` and `.github/workflows/publish.yml`: the daily flip.

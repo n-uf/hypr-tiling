@@ -1,18 +1,23 @@
-# `/docs` information architecture — task-first consumer docs
+# `/docs` information architecture — task-first, one page per topic
 
 > **Historical in part (2026-11, the held drag):** mentions of the drag ghost, its seat, hop easing, the compact chip and the cancel fly-back describe the renderer before 26.11.4; the pane itself is dragged now (see `packages/hypr-tiling/CHANGELOG.md`).
 
-Architecture record for the `apps/web` `/docs` route: the consumer/contributor
-split, the TASK-FIRST consumer IA, the compiled-examples anti-rot mechanism, the
-TSDoc-is-reference-only rule, and where each doc class lives. Structure +
+Architecture record for the `apps/web` docs: the consumer/contributor split, the
+task-first IA, the page registry and how each page is built, old-anchor
+forwarding, per-route hydration, the compiled-examples anti-rot mechanism, the
+TSDoc-is-reference-only rule, and where each doc class lives. Structure and
 rationale only.
+
+Until 2026-12 `/docs` was one 1.48 MB page with section anchors. It is now a hub
+plus one page per topic, so search can rank each guide. Old `/docs#anchor` links
+still work (see "Old anchors").
 
 ## Governing principle — task-first, not symbol-first
 
 Consumer docs are TASK-FIRST. A consumer must be able to understand and run
 things immediately, without reverse-engineering intent from a bare signature.
 Code is the primary medium; prose frames it; the generated per-symbol API
-reference is a DEMOTED fallback below the guides. Every guide is framed as an
+reference is a DEMOTED fallback, last in the order. Every guide is framed as an
 OUTCOME the reader wants ("How do I render my own content in a pane?"), never as
 API enumeration. If a page makes a consumer work out what something is FOR, it
 has failed.
@@ -24,101 +29,206 @@ has failed.
 - **Contributor** = a developer who works *on* the library (architecture,
   internals, maintenance).
 
-The public `/docs` site (and its `llms.txt` / SEO mirrors) contains **only
-consumer material**. No architecture/internals, no `_agent/*` prose. Contributor
-material is discoverable in-repo but **off** the public site:
+The public docs (and `llms.txt`) contain **only consumer material**. No
+architecture or internals, no `_agent/*` prose. Contributor material is
+discoverable in-repo but **off** the public site:
 - `CONTRIBUTING.md` (repo root) — contributor entry point; points to `_agent/*`
   and the dev/test/build/`api:check`/`api:docs` workflow.
 - `_agent/*` and `packages/hypr-tiling/_agent/*` — architecture notes and
   subsystem deep-dives.
 
-## Task-first consumer IA (`/docs`)
+## The page map
 
-Rendered by `apps/web/src/docs-page.tsx`. Reading order leads with the graceful
-path and demotes the reference to last:
+`apps/web/src/docs-pages.ts` (`DOCS_PAGES`) is the registry of every prerendered
+docs URL, in reading order. It is pure data (no React, no `?raw`), so the client
+router, the content layer and the unit tests can all import it. One entry holds
+the path, kind, body key, sidebar group and label, `<title>` (at most 60
+characters), meta description (120 to 155), h1, the `llms.txt` summary, the old
+anchor ids the page took over, and optional related use-case pages.
+
+28 pages:
+
+| Page | Path | Kind |
+|---|---|---|
+| Hub (Overview) | `/docs` | `hub` |
+| Quickstart | `/docs/quickstart` | `guide`, group Get started |
+| 17 how-to guides | `/docs/<slug>` (`initial-layout`, `render-pane-content`, `custom-pane-chrome`, `theming`, `custom-theme`, `styling-contract`, `interaction-capabilities`, `save-restore-layout`, `save-restore-workspaces`, `workspaces`, `commands`, `command-bar-shortcuts`, `group-split-maximize`, `drag-look`, `phone-screens`, `server-rendering`, `page-swipe`) | `guide`, group Guides |
+| Concepts | `/docs/concepts` | `concepts` |
+| Examples | `/docs/examples` | `examples` |
+| Changelog | `/docs/changelog` | `changelog` |
+| API index (A to Z) | `/docs/api` | `api-index` |
+| 5 API pages by subject | `/docs/api/renderer`, `layout`, `theming`, `interaction`, `workspaces` | `api-group` |
+
+`docs-pages.ts` is the single source for:
+
+- the client routes and the not-found test (`isDocsPath`, `docsPageByPath`);
+- the prerender (`docsPagePaths()` in `entry-server.tsx`, one HTML file per page);
+- every docs `<head>` (`docs-head.ts`) and the client-side title and canonical
+  switch in `app.tsx`;
+- the sidebar, the hub's cards, the guides' prev/next chain (`DOCS_GUIDE_PAGES`);
+- the sitemap (`content/sitemap.ts`) and `llms.txt` (`llms.ts`: one line per page,
+  from `title` and `summary`);
+- the content layer's link checks (`content/validate.ts`, `content/build.tsx`);
+- the old-anchor map (`movedDocsAnchorTarget`).
+
+Adding a page means adding an entry. The sidebar, hub, sitemap, `llms.txt` and
+link checks follow with no other edit; a guide also needs its body (below).
+
+A path with no entry (`/docs/anything`) renders a docs not-found body and sets
+the tab title `DOCS_NOT_FOUND_TITLE`. The live host answers it 404, since no file
+exists.
+
+### Reading order
 
 ```
-1. Overview      one value sentence + a LIVE minimal layout + its copy-paste source
-   │
-2. Quickstart    the golden path, numbered + runnable:
-   │             install → Tailwind content glob → minimal controlled
-   │             <TilingRenderer> → the live result above
-   │
-3. How do I…      the heart — outcome-framed recipes, each:
-   │             goal sentence → complete compiled snippet → the 2–3 knobs →
-   │             related reference links (+ a live demo where it helps):
-   │   ├─ Define the initial layout            (leaf / split / group tree)
-   │   ├─ Render your own content in a pane    (renderTile — body)
-   │   ├─ Render your own pane frame & header  (renderTile — FULL pane chrome + theme tokens)
-   │   ├─ Theme & color panes                  (themeId / accent / useTilingTheme)
-   │   ├─ Choose which interactions are allowed(interaction caps / presets)
-   │   ├─ Save & restore a layout              (onLayoutChange persistence)
-   │   ├─ Trigger actions from your own buttons(commands via TilingCommandHandle)
-   │   ├─ Build a command bar / shortcuts      (ADVANCED — isCommandEnabled)
-   │   └─ Group, split & maximize panes        (group-leaves / insert-adjacent / maximize)
-   │
-4. Concepts      minimal mental model — only what unblocks the recipes:
-   │             the layout tree; the renderer runs interactions, you own the tree;
-   │             capabilities are on-by-default and narrowed through one prop
-   │
-5. Examples      whole runnable apps to copy wholesale (dashboard, terminal grid)
-   │
-6. Changelog     release notes, newest first, rendered from
-   │             `packages/hypr-tiling/CHANGELOG.md` (Vite `?raw`). Calendar
-   │             versioning cannot signal majors — breaking changes are flagged
-   │             in the notes. Leaves are one per release (Unreleased, 26.9.2, …).
-   │
-7. API reference DEMOTED, last. "For when you already know the name." Grouped by
-                 category — Core (Renderer & tiles · Layout & query · Theming ·
-                 Commands) then Advanced helpers (isCommandEnabled, the
-                 interaction-capability shapes, query/keymap/debug utilities).
-                 Every public symbol lands in exactly one group (Core is
-                 name-set-matched; everything else falls through to Advanced), so
-                 the grouping covers the whole generated surface with none dropped.
+Hub          links every page; short intro, no content of its own
+ │
+Quickstart   the golden path, numbered + runnable: install → Tailwind content
+ │           glob → minimal controlled <TilingRenderer> → the live result
+ │
+Guides (17)  the heart — outcome-framed recipes, one page each:
+ │           goal sentence → complete compiled snippet → the 2–3 knobs →
+ │           related reference links (+ a live demo where it helps)
+ │
+Concepts     minimal mental model — only what unblocks the recipes: the layout
+ │           tree; the renderer runs interactions, you own the tree;
+ │           capabilities are on by default and narrowed through one prop
+ │
+Examples     whole runnable apps to copy (dashboard, terminal grid) and the
+ │           files of this site that wire the library in
+ │
+Changelog    release notes, newest first, from `packages/hypr-tiling/CHANGELOG.md`
+ │           (Vite `?raw`). Calendar versioning cannot signal majors, so
+ │           breaking changes are flagged in the notes. One leaf per release.
+ │
+API          DEMOTED, last. "For when you already know the name": an A to Z
+             index plus five pages by subject
 ```
 
-`DOCS_GUIDE_TOPICS` (in `docs.tsx`) carries a `section` field
-(`quickstart | howto | concepts | examples | changelog | reference`) that drives
-the sidebar grouping, the `llms.txt` topic index, and the JSON-LD `hasPart`. The
-prose bodies + compiled snippets live in `docs-page.tsx` keyed by the same
-anchor ids. The Changelog body is the parsed library `CHANGELOG.md`, not
-hand-duplicated prose.
+Sidebar groups: Get started (Overview, Quickstart), Guides (the 17), Learn
+(Concepts, Examples, Changelog), API reference (index and the five pages).
 
-Each recipe's related-links row uses `ReferenceLinks`, which resolves each symbol
-name against `API_REFERENCE_SECTIONS` and emits a link only when the symbol is
-actually on the public barrel — so broken anchors and accidental `@internal`
-references are structurally impossible.
+### How a guide body is chosen
 
-## Navigation model — sidebar spine + scroll-spy + on-this-page rail
+`PageBody` in `docs-page.tsx` switches on the page kind. For a `guide`:
 
-The left sidebar is the BACKBONE of the page, not a flat section list. It mirrors
-the entire content tree and is driven by a single scroll-spy so the menu follows
-the reader. Built from one `NAV_SECTIONS` model in `docs-page.tsx` (which the
-sidebar, the right rail, and the scroll-spy all read), so the three stay in sync:
+- `quickstart` renders `QuickstartBody`;
+- any other guide renders `GUIDE_BODIES[page.key]`. `GUIDE_BODIES` is keyed by
+  the guide's OLD anchor id (`howto-save-restore`), and `docs-pages.ts` stores
+  that id as the entry's `key` (the `guide(slug, oldId, …)` helper). So the
+  registry and the bodies meet on the old id.
+- a key with no body renders the not-found body.
 
-- **Sections**: Get started (Overview · Quickstart) · Guides (the "How do I…"
-  recipes, derived from `DOCS_GUIDE_TOPICS` where `section === "howto"`) ·
-  Concepts (Layout tree · Interactions · Capabilities) · Examples (Metrics
-  dashboard · Terminal grid) · Changelog (one leaf per `CHANGELOG.md` release,
-  from `CHANGELOG_NAV_LEAVES` in `changelog.ts`) · **API reference** — a COLLAPSIBLE tree (collapsed
-  by default so it doesn't drown the guides) with a per-category group
-  (Renderer & tiles · Layout & query · Theming · Commands · Advanced helpers),
-  **each symbol a navigable leaf** under its category.
-- **Scroll-spy** (`useScrollSpy`): one `IntersectionObserver` over every
-  section / category / symbol anchor (document-ordered `ANCHOR_INDEX.order`). The
-  active band sits just below the sticky header down to ~45% of the viewport; the
-  first anchor intersecting it wins. The active nav item highlights AND
-  auto-scrolls into view WITHIN the sidebar (`scrollIntoView({block:"nearest"})`);
-  scrolling into the reference auto-expands the tree + the active symbol's
-  category. Clicking any leaf smooth-scrolls to its anchor (`scrollToAnchor`), a
-  hydration enhancement over the plain `#id` link.
-- **Right rail** (`OnThisPage`): an "on this page" mini-TOC listing the leaves of
-  the current section; inside the reference it narrows to the active category's
-  symbols so it never balloons to the full generated surface.
-- SSR + first client render both start at the first anchor, so there is **no
-  hydration mismatch**; the observer refines the active id after mount. Every
-  anchor is a plain `#id`, so the single prerendered page stays SEO / LLM-
-  crawlable with JS disabled; the spine and spy are progressive enhancement.
+Each body is a `HowTo` (or a purpose-built block such as `StylingContract`)
+whose wrapper keeps the old id on its root element. The page's h1 comes from the
+registry, not from the body. Adding a guide: add the `guide(...)` entry, add the
+body to `GUIDE_BODIES` under the same key, and add its example module (see
+"Compiled examples").
+
+`ReferenceLinks` (the "Related in the reference" row) resolves each symbol name
+against `API_REFERENCE_SECTIONS` and links it to its page
+(`apiGroupPath(apiGroupOf(name))#<id>`), and only when the symbol is on the
+public barrel. A broken anchor or an accidental `@internal` reference cannot
+occur.
+
+A page may list `related` use-case pages. `RelatedPages` shows each only while
+that page is live in this build (the content index lists what the build shows).
+
+## Navigation model
+
+- **Sidebar of pages** (`Sidebar`): the use-case and blog pages first (from the
+  generated content index), then the four docs groups above, every docs page
+  listed on every page, the current one marked `aria-current="page"` and scrolled
+  into view inside the sidebar. It lists pages, not anchors, so no page carries
+  hundreds of links. Hidden below the `lg` breakpoint.
+- **On-this-page rail** (`OnThisPage`, `railLeavesOf`): the current page's own
+  anchors only, shown from `xl`. The hub lists its four sections; Concepts, Examples and the
+  API index list theirs; the Changelog lists one leaf per release
+  (`CHANGELOG_NAV_LEAVES`); an API page lists its symbols. A guide has no anchors
+  of its own, so it shows no rail.
+- **Scroll-spy** (`useScrollSpy`): one `IntersectionObserver` over the rail's
+  anchors, in document order. The active band runs from just under the sticky
+  header to 55% of the viewport; the first anchor in it wins. SSR and the first
+  client render both start at the first anchor, so there is no hydration
+  mismatch; the observer refines it after mount. A rail click smooth-scrolls to
+  the anchor (`scrollToAnchor`), an enhancement over the plain `#id` link.
+- **Prev/next** (`PrevNext`): over `DOCS_GUIDE_PAGES`, the quickstart and the 17
+  guides in registry order. Other pages show none.
+- **Breadcrumb** (`Breadcrumbs`): Docs → page; API pages add API reference in the
+  middle. The hub shows an eyebrow instead. `docs-head.ts` writes the same trail
+  as `BreadcrumbList` JSON-LD, with Home in front.
+- **Links**: `PageLink` moves inside the app with `navigate` (no reload) and is a
+  plain `href` before hydration or with a modifier key held. Every link is a real
+  URL, so each page reads with JavaScript off.
+- **Hash scroll**: on mount, `DocsPage` scrolls to `location.hash` when it names
+  an element on the page (smooth, or instant under reduced motion).
+
+## API pages
+
+The reference is generated (`pnpm api:docs` → `api-reference/generated.ts`) and
+shown on five pages by subject, so no page is huge (the old single page held all
+of it).
+
+- **Subject rules** are in `api-groups.ts` (`apiGroupOf(name)`): a list of core
+  names per group first, then name patterns in order (workspaces, theming,
+  interaction, layout), and anything unmatched lands on the renderer page. The
+  first match wins, so every symbol sits on exactly one page and a new export
+  always has one. `api-groups.test.ts` checks the split. A mis-filed symbol is
+  fixed in that file.
+- **Headings**: h1 is the page, h2 is the symbol (`TilingRenderer`), and every
+  heading inside the generated HTML (Properties, Parameters, Example, Methods,
+  Remarks) is demoted to an h3 named after the symbol ("TilingRenderer
+  properties"). `adaptReferenceHtml` does this by string work at render time, so
+  `generated.ts` stays untouched and the prerender and the client render the same
+  markup. The `.ht-api` styles target h3.
+- **Cross-page symbol links**: a generated `href="#api-x"` to a symbol on another
+  page becomes `/docs/api/<group>#api-x`; a link within the page stays `#api-x`.
+- **The index** (`/docs/api`) has the five page cards (`api-pages`) and an A to Z
+  list (`api-a-to-z`). Each entry keeps its `api-*` id and links to the symbol on
+  its page.
+
+## Old anchors
+
+The single page's anchors are linked from the web (lists, newsletters, the Show
+HN text mostly use bare `/docs`). A `#fragment` never reaches the server, so
+redirects cannot handle them. Four mechanisms do:
+
+1. **Hub cards carry the old ids.** Each card on the hub has `id=<page.oldIds[0]>`,
+   so without JavaScript `/docs#howto-save-restore` lands on the right card.
+   `overview` and `howto` stay as real hub sections.
+2. **A head script** (`oldAnchorScript` in `docs-head.ts`) runs before paint on the
+   hub and on `/docs/api` only. It maps the hash and does `location.replace` in
+   one hop: guide ids to their page; `concept-*`, `examples-*` and `changelog-*`
+   to `/docs/concepts`, `/docs/examples`, `/docs/changelog` with the id kept; each
+   `api-*` straight to its group page from an embedded id → page map. A hash it
+   does not know stays put. Client-side navigation never runs it, so no in-app
+   link may point at a moved id.
+3. **The A to Z index keeps every `api-*` id**, so an old symbol link that
+   reaches `/docs/api` without the script still finds its entry.
+4. **The validator refuses `/docs#<moved id>`** in use-case and blog pages: an
+   anchor that moved to its own page must be linked there
+   (`movedDocsAnchorTarget` in `docs-pages.ts`, `checkInternalHref` in
+   `content/validate.ts`). A link to `/docs/<page>#id` is checked against the ids
+   found in that page's prerendered HTML. The rule "at most 2 links to one
+   target" counts each docs page as its own target.
+
+## Per-route hydration
+
+The docs share one code-split chunk (`DocsRoute`, `docs-route.tsx`), kept out of
+`app.tsx` so the homepage can preload it. The built HTML of every docs page is
+prerendered, so the client must hydrate it with the same tree:
+
+- `main.tsx` awaits `preloadRoute(path)` for any docs path BEFORE `hydrateRoot`,
+  so the route renders synchronously on the first render. An unresolved lazy
+  would render the Suspense fallback and mismatch.
+- `app.tsx` keys the route by path (`<DocsRoute key={path} …>`). Moving to
+  another docs page mounts it fresh, so the scroll-spy and the hash scroll start
+  over. Once the chunk has loaded it renders without Suspense.
+- On each path change `app.tsx` sets the title, description, canonical and
+  `og:`/`twitter:` tags from the registry entry, the same data as the prerendered
+  head, so a client-side move never shows another page's title.
+- `vite dev` has no prerendered markup, so `main.tsx` falls back to a plain
+  client render there.
 
 ## Live demos + default pane chrome + the content-toggle default
 
@@ -127,11 +237,11 @@ compiled module whose source is shown), interactive on the prerendered page afte
 hydration. The generic rule that keeps them interactive: an example that does NOT
 need custom chrome passes **no `renderTile`**, so the renderer supplies its
 default pane frame + header — fully wired for drag / resize / group / maximize out
-of the box (the Examples-gallery apps and the quickstart do this). A `renderTile`
+of the box (the Examples apps and the quickstart do this). A `renderTile`
 callback is reached for ONLY to own the pane frame yourself, in which case the
 custom pane must re-wire the handles it wants (a `data-leaf-id` root, which
 `TilingPaneRoot` renders, + `onHandlePointerDown` etc.) — see the two `renderTile`
-recipes. Returning bare `tile.content` from `renderTile` (no `data-leaf-id`, no
+guides. Returning bare `tile.content` from `renderTile` (no `data-leaf-id`, no
 handlers; the renderer warns once in development) is the
 footgun that silently strips drag/focus/group; the docs never model it.
 
@@ -187,7 +297,7 @@ symbol and the example stops compiling.
 
 Adding a snippet: create `docs-examples/<name>.tsx` (public `.` API only), add its
 `?raw` import to `sources.ts`, and reference `EXAMPLE_SOURCES[<name>]` (and the
-exported component for a live demo) from `docs-page.tsx`.
+exported component for a live demo) from the guide's body in `docs-page.tsx`.
 
 ## TSDoc is for the reference + IDE hovers ONLY
 
@@ -203,13 +313,13 @@ TSDoc.
 ## Scope boundary + surface demotions
 
 Consumer docs document **only the `.` public API facade** — the hand-authored
-curated surface, rendered as generated reference cards (99 after the demotions
-and the debug/observability split below). The boundary is enforced by **API
-Extractor** (`api-extractor.index.json`, forgotten-export = error): engine-grade
-symbols are NOT re-exported from the facade and never reach the `.` report or the
-generated reference. Power users reach them through the `@beta`
-`@n-uf/hypr-tiling/engine` entry, documented for contributors and kept off this
-site.
+curated surface, rendered as generated reference cards (the count changes with
+the API; `generated.ts` is the truth, the A to Z index lists it). The boundary is
+enforced by **API Extractor** (`api-extractor.index.json`, forgotten-export =
+error): engine-grade symbols are NOT re-exported from the facade and never reach
+the `.` report or the generated reference. Power users reach them through the
+`@beta` `@n-uf/hypr-tiling/engine` entry, documented for contributors and kept
+off this site.
 
 ### Consumer-first surface hardening (debug/observability off `.`)
 
@@ -243,8 +353,9 @@ pane wiring rules so a custom `renderTile` cannot get them wrong (data-leaf-id
 root + focus/hover handlers; drag handle + `touch-action: none` + Alt/Opt group
 toggle; action buttons that stop propagation; body render-mode gate). They are a
 convenience layered over the render-prop; the raw `renderTile` args stay the full
-escape hatch. The "Render your own pane frame & header" recipe + its compiled
-example (`docs-examples/custom-chrome.tsx`) show BOTH the primitives path and the
+escape hatch. The "Render your own pane frame & header" guide
+(`/docs/custom-pane-chrome`) + its compiled example
+(`docs-examples/custom-chrome.tsx`) show BOTH the primitives path and the
 raw path side by side.
 
 Reference-legibility demotions (moved from `.` to `./engine`): the `accentHue`
@@ -255,9 +366,8 @@ already a first-class PUBLIC capability via the generic `renderTile` full-pane
 render prop (`TilingRenderTileProps` carries every handle + state flag) combined
 with theme tokens from `useTilingTheme()` (`resolveAccentText`, `resolveFocusFrame`,
 `resolvePaneAccentSurface`, the `paneShell` / `paneHeader` token groups). The
-"Render your own pane frame & header" recipe + its compiled example
-(`docs-examples/custom-chrome.tsx`) document exactly this — no host-only or
-engine-only prop is involved. Kept on
+custom-chrome guide + its compiled example document exactly this — no host-only
+or engine-only prop is involved. Kept on
 `.`: `isCommandEnabled` (dogfood-proven in `shortcuts.tsx`) and the
 drag-animation defaults/bounds that back real `TilingRendererProps` knobs
 (`DEFAULT_DRAG_HOP_EASING`, `DEFAULT_DRAG_REFLOW_EASING`,
@@ -265,26 +375,42 @@ drag-animation defaults/bounds that back real `TilingRendererProps` knobs
 
 ## Where each doc class lives
 
-| Doc class | Location | On public `/docs` site? |
+| Doc class | Location | On public docs? |
 |---|---|---|
-| Task-first guides (Overview, Quickstart, How-do-I, Concepts, Examples, Changelog) + sidebar-spine nav / scroll-spy / on-this-page rail | `apps/web/src/docs-page.tsx` | Yes |
+| Page registry: routes, heads, sidebar, hub cards, sitemap, `llms.txt`, link checks, old-anchor map | `apps/web/src/docs-pages.ts` | Yes (drives every page) |
+| Page frame, nav (sidebar, rail, scroll-spy, prev/next, breadcrumb), hub, guide / concepts / examples / API bodies | `apps/web/src/docs-page.tsx` | Yes |
+| Docs `<head>` (meta, JSON-LD, old-anchor script) | `apps/web/src/docs-head.ts` | Yes |
+| API subject rules (which API page holds a symbol) | `apps/web/src/api-groups.ts` | Yes |
+| Docs route (code-split chunk, preload) | `apps/web/src/docs-route.tsx` | Yes |
 | Compiled example modules (guide snippets + live demos) | `apps/web/src/docs-examples/*.tsx` (+ `sources.ts`) | Yes |
-| Library changelog (source of truth; docs import via `?raw`) | `packages/hypr-tiling/CHANGELOG.md` → `apps/web/src/changelog.ts` | Yes (`/docs#changelog`) |
-| Consumer topic index (sidebar / llms.txt / JSON-LD) | `apps/web/src/docs.tsx` (`DOCS_GUIDE_TOPICS`) | Yes |
-| Generated per-symbol reference (demoted, tiered) | `apps/web/src/api-reference/generated.ts` (via `pnpm api:docs`) | Yes |
+| Library changelog (source of truth; docs import via `?raw`) | `packages/hypr-tiling/CHANGELOG.md` → `apps/web/src/changelog.ts` | Yes (`/docs/changelog`) |
+| Generated per-symbol reference | `apps/web/src/api-reference/generated.ts` (via `pnpm api:docs`) | Yes (`/docs/api`, `/docs/api/<subject>`) |
 | `llms.txt` mirror | `apps/web/src/llms.ts` (`buildLlmsTxt`) | Yes |
 | Contributor entry point | `CONTRIBUTING.md` (repo root) | No |
 | Architecture / internals notes | `_agent/*`, `packages/hypr-tiling/_agent/*` | No |
 
 ## Generation & prerender chain
 
-`DOCS_GUIDE_TOPICS` (in `docs.tsx`) is the single source for the docs sidebar
-sections, the `llms.txt` topic index, and the JSON-LD `hasPart`. The compiled
-example sources are inlined via `?raw` at build. The Changelog section imports
-`packages/hypr-tiling/CHANGELOG.md` the same way (`apps/web/src/changelog.ts`)
-and `buildLlmsTxt` embeds that markdown verbatim. `apps/web/prerender.mjs` writes
-the route to static HTML at `dist/docs/index.html` (alongside `dist/index.html`
-and `dist/llms.txt`), so consumers, crawlers, and LLM fetchers read the content —
-guides AND the exact snippet text — without executing JavaScript. The reference
-bundle stays code-split. There is no separate `/changelog` route; the section
-lives at `/docs#changelog`.
+1. `pnpm api:docs` (library package) writes `api-reference/generated.ts` from the
+   TSDoc; CI fails on drift. The compiled example sources are inlined via `?raw`;
+   so is `CHANGELOG.md` (`changelog.ts`).
+2. `pnpm --filter hypr-tiling-web build` runs `vite build` (client), then
+   `vite build --ssr src/entry-server.tsx` (server bundle), then `prerender.mjs`.
+3. `prerender.mjs` loads the server bundle, renders every page of `DOCS_PAGES`
+   (`renderDocs(path)`), and then `loadSite` runs every content check against
+   those pages' HTML: it collects each page's element ids, so a content link to
+   `/docs/<page>#id` is verified, and a bad page stops the build with the whole
+   list of problems.
+4. It writes each docs page into the built client template with that page's head
+   (`renderDocsHead(path)`) and body, as `dist/docs/index.html` (hub) and
+   `dist/docs/<slug>/index.html`, `dist/docs/api/index.html` and
+   `dist/docs/api/<subject>/index.html`. Hashed asset paths are absolute, so
+   they resolve from any depth.
+5. The same run writes `dist/llms.txt` (`buildLlmsTxt`: one line per docs page, the
+   changelog markdown verbatim, every symbol linked to its API page),
+   `dist/sitemap.xml` (every docs page, no `lastmod`), `robots.txt`, and the
+   use-case and blog pages.
+
+Consumers, crawlers and LLM fetchers therefore read each page — the guide AND the
+exact snippet text — without executing JavaScript. There is no separate
+`/changelog` route; it is `/docs/changelog`.
