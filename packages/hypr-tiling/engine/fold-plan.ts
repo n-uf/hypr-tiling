@@ -39,12 +39,12 @@ import {
  * The layout is laid out from the root with the renderer's own geometry (`resolveLayoutGeometry`). At each split,
  * top-down, the plan weighs the ways to draw it: kept, with each side laid out as its steps allow (the need with
  * folding in it, {@link subtreeFoldSteps}), or folded. It takes the way that keeps the most panes open on their fold
- * floors whichever side of every fold is shown, and on a tie it stays open. Kept, it is drawn from its stored ratio
- * on the needs of the pair of steps it keeps, as placement decides a split: the boundary stays where the user set it
- * and moves only as far as a side's need asks. Folded, the side holding focus stays open in the split's box less a
- * spine and a gap, and the other side becomes a spine on the edge where it sits (left or right of a side-by-side
- * split, top or bottom of a stacked one). Each side is then laid out in its box and its own splits are judged the
- * same way: counted as drawn, drawn as counted.
+ * floors whichever side of every fold is shown, and on a tie it stays open. Each side is then decided the same way in
+ * the length counted for it. Once all is decided, the plan draws: a kept split from its stored ratio on the needs of
+ * the forms its sides chose (each at most the step kept for it), as placement decides a split, so the boundary stays
+ * where the user set it and moves only as far as a side's need asks. Folded, the side holding focus stays open in the
+ * split's box less a spine and a gap, and the other side becomes a spine on the edge where it sits (left or right of a
+ * side-by-side split, top or bottom of a stacked one). Counted as drawn, drawn as counted.
  *
  * What folds depends on the layout, the container and the config only; focus chooses which side of a fold shows, and
  * no stored ratio decides anything (a split is judged at the length its parent counted for it, not at the box a
@@ -169,8 +169,9 @@ const FLOOR_EPSILON_PX: number = 1e-6;
 export interface FoldJudgeInput {
   readonly split: TilingSplitNode;
   /**
-   * The split's box cut to the length its parent counted for it (a kept parent counts each side at the need of the
-   * step it keeps; a fold's open side at the counted length less the spine). Never larger than the box drawn.
+   * The split at the lengths its parent counted for it, never at the box a stored ratio drew: a kept parent counts
+   * each side at the need of the step it keeps (across, a side pinned shorter at its pin, as drawn); a fold's open side
+   * at the counted length less the spine and gap. Its `x` and `y` are the box's.
    */
   readonly rect: TilingRect;
   /**
@@ -242,8 +243,8 @@ export function judgeSplitByCount(input: FoldJudgeInput): "fold" | FoldKeptPair 
 }
 
 /**
- * A kept split's two sides as the plan drew it: each side's need (the step it keeps, as placement measured it), its
- * net and its fixed length. A host that decides the split again, at its drawn extent or a candidate ratio (the
+ * A kept split's two sides as the plan drew it: each side's need (of the forms chosen inside it, as placement measured
+ * it), its net and its fixed length. A host that decides the split again, at its drawn extent or a candidate ratio (the
  * renderer, a divider), calls placement's `decideSplit` with these sides and `storedRatio` of its ratio: the decision
  * the plan made. @internal
  */
@@ -482,13 +483,40 @@ const emptyParts = (): PlanParts => ({
 const RATIO_EPSILON: number = 1e-9;
 
 /**
- * The plan's walk over `layout`: `visit` judges a node in its box, in the room its parent left it; `foldSplit` draws
- * a split as folded.
+ * The plan's walk over `layout`: `visit` decides a node top-down in the room its parent left it, then draws it in its
+ * box; `foldSplit` does both for a split as folded.
  */
 interface FoldPlanner {
   visit(node: TilingLayoutNode, rect: TilingRect, room: Room, enclosing: ReadonlyArray<string>, rails: OpenRails): void;
   foldSplit(node: TilingSplitNode, rect: TilingRect, room: Room, enclosing: ReadonlyArray<string>, rails: OpenRails): void;
 }
+
+/** One side of a folded split laid out as the open one: its box, its room and rails, and what the spine takes. */
+interface OpenLayout {
+  readonly spineEdge: TilingFoldEdge;
+  readonly openRect: TilingRect;
+  readonly railRect: TilingRect;
+  readonly railSplitId: string;
+  readonly openRails: OpenRails;
+  readonly openRoom: Room;
+  /** What the spine and the split's gap take from the split's length: none where the spine joins a rail. */
+  readonly takenPx: number;
+}
+
+/** A node as the plan decided it, before it is drawn: what folds, and the forms each kept split's sides chose. */
+type Decided =
+  | { readonly kind: "pane"; readonly node: TilingLayoutNode }
+  | { readonly kind: "kept"; readonly node: TilingSplitNode; readonly first: Decided; readonly second: Decided }
+  | {
+      readonly kind: "fold";
+      readonly node: TilingSplitNode;
+      readonly room: Room;
+      readonly openSide: TilingFoldSide;
+      /** Each side decided as the open one: whichever shows, the split holds room for it. */
+      readonly sides: Readonly<Record<TilingFoldSide, { readonly layout: OpenLayout; readonly decided: Decided }>>;
+    };
+
+type DecidedFold = Extract<Decided, { kind: "fold" }>;
 
 /**
  * `base` is the layout with folding off, for telling whether a kept split moved (`null`: not asked, as in a
@@ -515,11 +543,9 @@ function createFoldPlanner(
     }
   };
 
-  const foldSplit = (node: TilingSplitNode, rect: TilingRect, room: Room, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
-    parts.rooms.set(node.id, room);
-    // Focus chooses the side that shows, and only here.
-    const openSide: TilingFoldSide = openSideOf(node, preferred);
-    const foldedSide: TilingFoldSide = openSide === "first" ? "second" : "first";
+  /** `side` of folded `node` laid out as the open one in `rect`, with the other side's spine on its edge. */
+  const openLayout = (node: TilingSplitNode, side: TilingFoldSide, rect: TilingRect, room: Room, rails: OpenRails): OpenLayout => {
+    const foldedSide: TilingFoldSide = side === "first" ? "second" : "first";
     const spineEdge: TilingFoldEdge =
       node.axis === "horizontal" ? (foldedSide === "first" ? "left" : "right") : foldedSide === "first" ? "top" : "bottom";
     const gapPx: number = Math.max(0, node.gapPx ?? config.gapPx);
@@ -530,61 +556,42 @@ function createFoldPlanner(
     const openRect: TilingRect = own == null ? { ...rect } : own.openRect;
     const railRect: TilingRect = own == null ? { ...(rail as OpenRail).rect } : own.spineRect;
     const railSplitId: string = own == null ? (rail as OpenRail).splitId : node.id;
-    const folded: TilingLayoutNode = node[foldedSide];
-    const spineLeafIds: Array<string> = shownLeafIds(folded);
-    const target: string | undefined = preferred.find((leafId: string): boolean => spineLeafIds.includes(leafId));
-    parts.folds.push({
-      splitId: node.id,
-      axis: node.axis,
-      openSide,
-      spineEdge,
-      rect: { ...rect },
-      spineRect: { ...railRect },
-      openRect,
-      railSplitId,
-      railRect,
-      leafIds: spineLeafIds,
-      targetLeafId: target ?? spineLeafIds[0] ?? null,
-      parentSplitId: enclosing.length > 0 ? enclosing[enclosing.length - 1] : null,
-    });
-    for (const leafId of allLeafIds(folded)) parts.foldedLeafIds.add(leafId);
-    const open: TilingLayoutNode = node[openSide];
     const openRails: OpenRails =
       own == null ? rails : { ...rails, [spineEdge]: { splitId: node.id, rect: railRect, boundaryPx: railBoundaryPx(openRect, spineEdge) } };
-    // The open side's room is the split's less what the spine and gap took from the box.
+    // The open side's room is the split's less what the spine and gap take: a length, not read from the box.
     const along: keyof Lengths = node.axis === "horizontal" ? "width" : "height";
-    const takenPx: number = rect[along] - openRect[along];
+    const takenPx: number = own == null ? 0 : spinePx + gapPx;
     const openRoom: Room = {
       counted: { ...room.counted, [along]: Math.max(0, room.counted[along] - takenPx) },
       most: { ...room.most, [along]: Math.max(0, room.most[along] - takenPx) },
     };
-    visit(open, openRect, openRoom, [...enclosing, node.id], openRails);
+    return { spineEdge, openRect, railRect, railSplitId, openRails, openRoom, takenPx };
   };
 
-  const visit = (node: TilingLayoutNode, rect: TilingRect, room: Room, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
-    if (node.kind !== "split") {
-      visitSlot(node, rect, enclosing);
-      return;
-    }
-    if (node.layoutMode === "master") {
-      // A master split never folds: laid out as the layout lays it out, its slots flat.
-      const geometry: TilingLayoutGeometry = resolveLayoutGeometry(node, rect, config);
-      const own: TilingSplitGeometry | undefined = geometry.splits.get(node.id);
-      if (own != null) parts.splits.set(node.id, own);
-      for (const slot of collectMasterSlots(node)) {
-        if (slot.kind !== "split") visitSlot(slot, shownLeafId(slot) == null ? undefined : geometry.leaves.get(shownLeafId(slot) as string), enclosing);
-      }
-      return;
-    }
+  /** `node` decided as folded: each side decided as the open one. Focus chooses the side that shows, and only here. */
+  const decideFold = (node: TilingSplitNode, rect: TilingRect, room: Room, rails: OpenRails): DecidedFold => {
+    const sideOf = (side: TilingFoldSide): { layout: OpenLayout; decided: Decided } => {
+      const layout: OpenLayout = openLayout(node, side, rect, room, rails);
+      return { layout, decided: decide(node[side], layout.openRect, layout.openRoom, layout.openRails) };
+    };
+    return { kind: "fold", node, room, openSide: openSideOf(node, preferred), sides: { first: sideOf("first"), second: sideOf("second") } };
+  };
+
+  /**
+   * What folds, top-down. A split is judged at the length its parent counted for it, never at its box, so no stored
+   * ratio decides anything; the box `rect` is read for edge facts only (which rails it sits against along its whole
+   * length), which no ratio moves. A kept split's sides are each counted at the need of the step kept for it, and
+   * across at the pin of a side pinned shorter, as drawn.
+   */
+  const decide = (node: TilingLayoutNode, rect: TilingRect, room: Room, rails: OpenRails): Decided => {
+    if (node.kind !== "split" || node.layoutMode === "master") return { kind: "pane", node };
     const here: ReadonlySet<FoldRailEdge> = new Set<FoldRailEdge>(
       EDGES.filter((edge: TilingFoldEdge): boolean => {
         const rail: OpenRail | undefined = rails[edge];
         return rail != null && joinsRail(rail, rect, edge);
       }),
     );
-    // Judged at the length its parent counted, never more than its box: the box follows the stored ratios above it,
-    // the counted length does not, so no divider decides what folds.
-    const judgedLengths: Lengths = { width: Math.max(0, Math.min(rect.width, room.counted.width)), height: Math.max(0, Math.min(rect.height, room.counted.height)) };
+    const judgedLengths: Lengths = { width: Math.max(0, room.counted.width), height: Math.max(0, room.counted.height) };
     const along: keyof Lengths = node.axis === "horizontal" ? "width" : "height";
     const across: keyof Lengths = along === "width" ? "height" : "width";
     const judged: "fold" | FoldKeptPair = judge({
@@ -597,25 +604,123 @@ function createFoldPlanner(
       rules,
       memo,
     });
-    if (judged === "fold") {
-      foldSplit(node, rect, { counted: judgedLengths, most: room.most }, enclosing, rails);
+    if (judged === "fold") return decideFold(node, rect, { counted: judgedLengths, most: room.most }, rails);
+    const laid = layOutKept(node, rect, judged, config);
+    const gutterPx: number = splitGutterPx(node, config);
+    const sideRoom = (child: TilingLayoutNode, needPx: number, otherNeedPx: number): Room => {
+      const pinAcross: number | null = pinPx(child, across);
+      return {
+        counted: { ...judgedLengths, [along]: needPx, [across]: pinAcross == null ? judgedLengths[across] : Math.min(pinAcross, judgedLengths[across]) },
+        most: { ...room.most, [along]: Math.max(0, room.most[along] - gutterPx - otherNeedPx) },
+      };
+    };
+    return {
+      kind: "kept",
+      node,
+      first: decide(node.first, laid.first, sideRoom(node.first, judged.firstPx, judged.secondPx), rails),
+      second: decide(node.second, laid.second, sideRoom(node.second, judged.secondPx, judged.firstPx), rails),
+    };
+  };
+
+  const chosenNeeds: WeakMap<Decided, Map<string, number>> = new WeakMap<Decided, Map<string, number>>();
+
+  /**
+   * The need along `dimension` of the forms `decided` chose, measured by `boundary` (the nearest split along it): a
+   * pane its floor; a kept split its sides' chosen needs plus its gutter along, the larger of them across; a fold the
+   * larger over its two sides each as the open one, plus what its spine takes along, so focus moves nothing outside it.
+   */
+  const chosenNeedPx = (decided: Decided, dimension: TilingDimension, boundary: TilingSplitNode | null): number => {
+    if (decided.kind === "pane") return rules.paneFloorPx(decided.node, dimension, boundary);
+    const key: string = `${dimension}|${boundary?.id ?? ""}`;
+    const known: number | undefined = chosenNeeds.get(decided)?.get(key);
+    if (known != null) return known;
+    const node: TilingSplitNode = decided.node;
+    const alongIt: boolean = splitAxisDimension(node.axis) === dimension;
+    let needPx: number = 0;
+    if (decided.kind === "kept") {
+      needPx = alongIt
+        ? chosenNeedPx(decided.first, dimension, node) + splitGutterPx(node, config) + chosenNeedPx(decided.second, dimension, node)
+        : Math.max(chosenNeedPx(decided.first, dimension, boundary), chosenNeedPx(decided.second, dimension, boundary));
+    } else {
+      for (const side of ["first", "second"] as const) {
+        const { layout, decided: open } = decided.sides[side];
+        needPx = Math.max(needPx, alongIt ? chosenNeedPx(open, dimension, node) + layout.takenPx : chosenNeedPx(open, dimension, boundary));
+      }
+    }
+    const byKey: Map<string, number> = chosenNeeds.get(decided) ?? new Map<string, number>();
+    byKey.set(key, needPx);
+    chosenNeeds.set(decided, byKey);
+    return needPx;
+  };
+
+  /** Draws `decided` in `rect`: a kept split from its stored ratio on the chosen needs of its sides. */
+  const draw = (decided: Decided, rect: TilingRect, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
+    if (decided.kind === "fold") {
+      drawFold(decided, rect, enclosing, rails);
       return;
     }
-    const laid = layOutKept(node, rect, judged, config);
+    if (decided.kind === "pane") {
+      const node: TilingLayoutNode = decided.node;
+      if (node.kind !== "split") {
+        visitSlot(node, rect, enclosing);
+        return;
+      }
+      // A master split never folds: laid out as the layout lays it out, its slots flat.
+      const geometry: TilingLayoutGeometry = resolveLayoutGeometry(node, rect, config);
+      const own: TilingSplitGeometry | undefined = geometry.splits.get(node.id);
+      if (own != null) parts.splits.set(node.id, own);
+      for (const slot of collectMasterSlots(node)) {
+        if (slot.kind !== "split") visitSlot(slot, shownLeafId(slot) == null ? undefined : geometry.leaves.get(shownLeafId(slot) as string), enclosing);
+      }
+      return;
+    }
+    const node: TilingSplitNode = decided.node;
+    const dimension: TilingDimension = splitAxisDimension(node.axis);
+    const pair: FoldKeptPair = { firstPx: chosenNeedPx(decided.first, dimension, node), secondPx: chosenNeedPx(decided.second, dimension, node) };
+    const laid = layOutKept(node, rect, pair, config);
     parts.splits.set(node.id, laid.geometry);
     parts.kept.set(node.id, laid.kept);
     if (base != null && !parts.moved) {
       const off: TilingSplitGeometry | undefined = base.splits.get(node.id);
       if (off == null || !(Math.abs(off.ratio - laid.geometry.ratio) <= RATIO_EPSILON)) parts.moved = true;
     }
-    // Each side is counted at the need of the step kept for it, and is at most what the other side's need leaves.
-    const gutterPx: number = splitGutterPx(node, config);
-    const sideRoom = (needPx: number, otherNeedPx: number): Room => ({
-      counted: { ...judgedLengths, [along]: needPx },
-      most: { ...room.most, [along]: Math.max(0, room.most[along] - gutterPx - otherNeedPx) },
+    draw(decided.first, laid.first, enclosing, rails);
+    draw(decided.second, laid.second, enclosing, rails);
+  };
+
+  /** Draws a folded split: its open side in the box less the spine, the other side a spine on its edge. */
+  const drawFold = (decided: DecidedFold, rect: TilingRect, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
+    const node: TilingSplitNode = decided.node;
+    parts.rooms.set(node.id, decided.room);
+    const openSide: TilingFoldSide = decided.openSide;
+    const layout: OpenLayout = openLayout(node, openSide, rect, decided.room, rails);
+    const folded: TilingLayoutNode = node[openSide === "first" ? "second" : "first"];
+    const spineLeafIds: Array<string> = shownLeafIds(folded);
+    const target: string | undefined = preferred.find((leafId: string): boolean => spineLeafIds.includes(leafId));
+    parts.folds.push({
+      splitId: node.id,
+      axis: node.axis,
+      openSide,
+      spineEdge: layout.spineEdge,
+      rect: { ...rect },
+      spineRect: { ...layout.railRect },
+      openRect: layout.openRect,
+      railSplitId: layout.railSplitId,
+      railRect: layout.railRect,
+      leafIds: spineLeafIds,
+      targetLeafId: target ?? spineLeafIds[0] ?? null,
+      parentSplitId: enclosing.length > 0 ? enclosing[enclosing.length - 1] : null,
     });
-    visit(node.first, laid.first, sideRoom(judged.firstPx, judged.secondPx), enclosing, rails);
-    visit(node.second, laid.second, sideRoom(judged.secondPx, judged.firstPx), enclosing, rails);
+    for (const leafId of allLeafIds(folded)) parts.foldedLeafIds.add(leafId);
+    draw(decided.sides[openSide].decided, layout.openRect, [...enclosing, node.id], layout.openRails);
+  };
+
+  const visit = (node: TilingLayoutNode, rect: TilingRect, room: Room, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
+    draw(decide(node, rect, room, rails), rect, enclosing, rails);
+  };
+
+  const foldSplit = (node: TilingSplitNode, rect: TilingRect, room: Room, enclosing: ReadonlyArray<string>, rails: OpenRails): void => {
+    drawFold(decideFold(node, rect, room, rails), rect, enclosing, rails);
   };
 
   return { visit, foldSplit };
