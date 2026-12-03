@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { renderContentHead, renderSectionHead } from "../content-head";
+import { DOCS_PAGES, docsPageUrl } from "../docs-pages";
 import { CONTENT_SECTIONS, SECTION_INDEX_COPY } from "./constants";
 import { buildSitemap } from "./sitemap";
 import type { ContentPage, ContentSite } from "./types";
@@ -49,10 +50,10 @@ describe("sitemap", (): void => {
     (match) => [match[1], match[2] ?? null],
   );
 
-  it("lists the home, docs, non-empty section indexes and every page, never /llms.txt", (): void => {
+  it("lists the home, every docs page, non-empty section indexes and every page, never /llms.txt", (): void => {
     expect(urls.map(([loc]) => loc)).toEqual([
       "https://hypr-tiling.n-uf.com/",
-      "https://hypr-tiling.n-uf.com/docs",
+      ...DOCS_PAGES.map(docsPageUrl),
       "https://hypr-tiling.n-uf.com/use-cases",
       "https://hypr-tiling.n-uf.com/use-cases/uc",
       "https://hypr-tiling.n-uf.com/blog",
@@ -65,7 +66,7 @@ describe("sitemap", (): void => {
   it("dates only the pages that have a real date", (): void => {
     expect(Object.fromEntries(urls)).toEqual({
       "https://hypr-tiling.n-uf.com/": null,
-      "https://hypr-tiling.n-uf.com/docs": null,
+      ...Object.fromEntries(DOCS_PAGES.map((docsPage) => [docsPageUrl(docsPage), null])),
       "https://hypr-tiling.n-uf.com/use-cases": "2026-11-01",
       "https://hypr-tiling.n-uf.com/use-cases/uc": "2026-11-01",
       "https://hypr-tiling.n-uf.com/blog": "2026-11-03",
