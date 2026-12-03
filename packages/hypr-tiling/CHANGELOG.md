@@ -10,7 +10,8 @@ the version number alone does not flag them.
 ## Unreleased
 
 A master-stack whose split gets a new id keeps its panes where they are, and
-so does a group in a split, so their iframes keep their page.
+so does a group in a split, so their iframes keep their page. A layout that
+doesn't fit a small window is kept and comes back when the window grows.
 
 ### Panes keep their state
 
@@ -28,6 +29,31 @@ so does a group in a split, so their iframes keep their page.
   gets a new slot element with a new id; its panes move there as on any slot
   change. The order of the stable pane pool is now kept per commit too: a
   render React throws away no longer changes it.
+
+### Layout repair
+
+- **BREAKING (behaviour): the repair never replaces a tree for its size.**
+  `repairLayout`, and the renderer's repair after a divider drag, a drop or a
+  keyboard move (and the idle settle after them), used to swap a tree for the
+  fallback or the default layout when a pane came out under 1 px and the
+  other tree fitted: for example a stack of panes in a window a few dozen
+  pixels tall. The panes then lost their groups, and a collapsed pane
+  collapsed along the other axis. Now a tree is rebuilt only when its tiles
+  are broken (empty, duplicate, missing or unknown). A tree that doesn't fit
+  the window is kept with its groups, pins and collapses, drawn as small as
+  it gets, and comes back as it was when the window grows, as the loaders
+  already did. Where a split's ratio decides it at the small size, the repair
+  still stores the ratio it is drawn at there. The 26.12.0 lines "a tree
+  rebuilt for its geometry keeps each tile's collapse" and "A tree is rebuilt
+  for its geometry only when the rebuilt tree fits" no longer apply.
+- **BREAKING (behaviour): `LayoutTileIntegrityReport.requiresRebuild` is the
+  tile check only**, with or without a container size: it is true exactly
+  when the repair would rebuild the tree. A zero-area or overlapping pane
+  sets `hasZeroAreaLeaf` / `hasOverlappingLeaves` and still makes `ok` false
+  at that size. Code that reset a layout on `requiresRebuild` with a size no
+  longer resets it for its size. `requiresRepair` is no longer true only
+  because a pane is under 1 px: it is true where the repair would change a
+  ratio, a pin or a tile.
 
 ## 26.12.2 — 2026-12-01
 
