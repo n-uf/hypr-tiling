@@ -188,7 +188,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
   }),
   guide("styling-contract", "howto-styling-contract", {
     navLabel: "Colour what the library draws",
-    title: "Colour the swap mark and swipe cues with CSS variables",
+    title: "CSS variables for the swap mark and swipe cues",
     description:
       "Every CSS custom property hypr-tiling reads for what it draws on its own, the swap mark and the swipe's band, pill and card, and how to set them.",
     h1: "Colour what the library draws on its own",
@@ -291,7 +291,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
   }),
   guide("page-swipe", "howto-page-stage", {
     navLabel: "Swipe a page of your own",
-    title: "Swipe between pages of your own in a tiling layout",
+    title: "Swipe between workspace pages in a React tiling layout",
     description:
       "Swipe between workspaces on a page the document scrolls with TilingWorkspacePageStage, or show a workspace's panes as one page with TilingLinearView.",
     h1: "Swipe a page of your own",
