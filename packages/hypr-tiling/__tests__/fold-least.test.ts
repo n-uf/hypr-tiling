@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EMPTY_FOCUS_HISTORY, FOCUS_HISTORY_DEFAULT_LIMIT, pushFocusHistory, type FocusHistory } from "../engine/focus-history";
 import * as leafGeometry from "../engine/leaf-geometry";
+import { pinPx } from "../engine/pane-sizing";
 import type { TilingRect } from "../engine/leaf-geometry";
 import { foldStepMemoFor, foldStepRules, subtreeFoldSteps, subtreeNeedPx } from "../engine/split-fit";
 import type { TilingFoldConfig, TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../engine/types";
@@ -103,6 +104,9 @@ const outermost = (plan: TilingFoldPlan, tree: TilingLayoutNode, id: string): bo
 /** Whether a split across `split`'s axis sits inside it (the step list counts such a split as unfolded). */
 const holdsSplitAcross = (split: TilingSplitNode): boolean => foldableSplits(split).some((inner) => inner.axis !== split.axis);
 
+/** `node`'s pin across `split`'s axis, if any. */
+const pinAcrossPx = (node: TilingLayoutNode, split: TilingSplitNode): number | null => pinPx(node, split.axis === "horizontal" ? "height" : "width");
+
 interface Tally {
   [key: string]: number;
 }
@@ -149,8 +153,7 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: MeasureO
         const price = plan.leaves.size < beforeOpen && beforeSqueezed === 0;
         if (price) {
           options.priceKeys?.add(key);
-          addSized(`price: ${options.causes ? priceCause(plan, beforeOpen, tree, turnedBack) : "not classified"}`);
-        }
+          addSized(`price: ${options.causes ? priceCause(plan, beforeOpen, tree, turnedBack) : "not classified"}`);        }
         // Drag gate: pane drag is off whenever anything folds.
         if (beforeFolded === 1 && plan.folds.length === 0) add("drag back");
         if (beforeFolded === 0 && plan.folds.length > 0) {
@@ -316,26 +319,16 @@ function priceCause(plan: TilingFoldPlan, beforeOpen: number, tree: TilingLayout
   return "unexplained";
 }
 
-/** The step list's limit across the axis, and what removes it. */
-const STEP_LIST_LIMIT = "the step list counts a split across the axis as if it never folds along its own axis; goes when it lets such a split fold along its own axis";
-
 /**
  * The recorded bounds, each exact: a bound with a named cause counts only cases of that cause and says what removes
  * it; when that lands the count drops and the test goes red, so the bound is lowered, never left behind. `phones` is
  * the part of `recorded` at the phone sizes.
  */
 const BOUNDS: ReadonlyArray<{ key: string; recorded: number; phones?: number; why: string }> = [
-  { key: "fold without a gain, a split across inside", recorded: 1, why: STEP_LIST_LIMIT },
-  { key: "below the optimum", recorded: 96, why: "split by split from the root, for the larger side of every fold (accepted)" },
+  { key: "below the optimum", recorded: 94, why: "split by split from the root, for the larger side of every fold (accepted)" },
   // The price of "a divider never folds anything", against the version before this change, where it drew every pane
   // on its floor: each case belongs to the first cause whose turning back removes it (PRICE_CAUSES).
-  {
-    key: "price: judged at the counted length, a split across inside",
-    recorded: 0,
-    phones: 0,
-    why: `a split is judged at the length its parent counted for it, and ${STEP_LIST_LIMIT}`,
-  },
-  { key: "price: the tie at the middle", recorded: 6, phones: 3, why: "two kept pairs guarantee the same panes; the pair nearest the middle is kept, and no divider chooses the pair (no expiry)" },
+  { key: "price: the tie at the middle", recorded: 5, phones: 2, why: "two kept pairs guarantee the same panes; the pair nearest the middle is kept, and no divider chooses the pair (no expiry)" },
   { key: "price: one floor", recorded: 0, phones: 0, why: "a pane is never counted under the floor it can be drawn at: where the version before drew one under it, a split folds (the fix)" },
   { key: "price: a pin gives way", recorded: 0, phones: 0, why: "a pin gives way down to its pane's floor and no further (the fix)" },
   { key: "price: drawn from the stored ratio", recorded: 0, phones: 0, why: "a kept split starts from its stored ratio, not from where folding off draws it: the start is the user's" },
@@ -368,6 +361,10 @@ const NEVER: ReadonlyArray<string> = [
   "price: drawn from the stored ratio, judged at the counted length",
   "fold without a gain, judged at the counted length",
   "kept although folding gains, judged at the counted length",
+  // A split across the axis is counted in the form its own judge gives it at the length it is counted at across, so
+  // no fold claims panes a stacked side cannot show: none is left.
+  "fold without a gain, a split across inside",
+  "price: judged at the counted length, a split across inside",
   // None in this population; a resize floor larger than the fold floor can cause either (one floor per pane removes
   // that), and a group with no active member keeps its floor (in the TSDoc of `minPanePx`).
   "folds where all fits, the resize clamp",
@@ -539,8 +536,8 @@ describe("fold plan: a kept split's sides are counted again", () => {
   // The judge keeps a pair of steps; the plan then counts the first side at what the second needs to keep its step's
   // panes leaves, and the second at what the first's chosen forms leave. Neither side may show fewer panes than the
   // step the judge kept for it, whatever the other took. Read from the judge's own inputs (a spy) and the drawn plan.
-  // A side holding a split across the axis is left out: its steps count that split as if it never folds along its own
-  // axis (STEP_LIST_LIMIT), so the plan can show fewer than the step with or without the second pass.
+  // A side whose split across holds a split back along the axis is left out: inside that split's own judgement such a
+  // split is counted kept (depth one), so the plan can show fewer than the step with or without the second pass.
   it("the second pass never loses: each side of every drawn kept split shows at least the panes of the step kept for it", () => {
     let sides = 0;
     let gained = 0;
@@ -565,12 +562,18 @@ describe("fold plan: a kept split's sides are counted again", () => {
             const dimension = split.axis === "horizontal" ? "width" : "height";
             const edges = split.axis === "horizontal" ? (["left", "right"] as const) : (["top", "bottom"] as const);
             (["first", "second"] as const).forEach((side, i) => {
-              if (foldableSplits(split[side]).some((inner) => inner.axis !== split.axis)) {
+              const deeper = foldableSplits(split[side]).some(
+                (inner) => inner.axis !== split.axis && foldableSplits(inner).some((back) => back.axis === split.axis),
+              );
+              if (deeper) {
                 across += 1;
                 return;
               }
               const rails = new Set(input.rails.has(edges[i]) ? [edges[i]] : []);
-              const steps = subtreeFoldSteps(split[side], dimension, split, rails, input.rules, input.memo, "any", Math.max(0, input.crossMaxPx));
+              const acrossPx = split.axis === "horizontal" ? input.rect.height : input.rect.width;
+              const pin = pinAcrossPx(split[side], split);
+              const sideAcrossPx = pin == null ? acrossPx : Math.min(pin, acrossPx);
+              const steps = subtreeFoldSteps(split[side], dimension, split, rails, input.rules, input.memo, "any", Math.max(0, input.crossMaxPx), sideAcrossPx);
               const keptPx = side === "first" ? pair.firstPx : pair.secondPx;
               const kept = Math.max(0, ...steps.filter((step) => step.lengthPx <= keptPx + 1e-6).map((step) => step.panes));
               const open = leafIdsOf(split[side]).filter((leaf) => plan.leaves.has(leaf)).length;
@@ -606,6 +609,102 @@ describe("fold plan: a kept split's sides are counted again", () => {
       expect(leafIdsOf(tree).filter((leaf) => plan.leaves.has(leaf))).toHaveLength(4);
       expect(squeezedPanes(tree, plan, config)).toEqual([]);
     }
+  });
+});
+
+describe("fold plan: a split across is counted in the form its own judge gives it", () => {
+  // A split's step list counts each split across its axis in the form that split's own judge gives it at the length it
+  // is counted at across. At every drawn split the plan judges, read along the axis across it (the step list its
+  // parent's judge counted it in) at the lengths the plan counted for it: kept, it shows at most the panes its step
+  // counts; over two panes, kept or folded, exactly that. Depth one: a split whose sides hold a split back along the
+  // read axis is counted, not asserted (its own steps count such a split kept). Read from the judge's own inputs (a spy).
+  const turned = (node: TilingLayoutNode): TilingLayoutNode =>
+    node.kind === "split" ? { ...node, axis: node.axis === "horizontal" ? "vertical" : "horizontal", first: turned(node.first), second: turned(node.second) } : node;
+  /** The nearest split along `dimension` holding `split`: the boundary its parent's step list measures it at. */
+  const nearestAlong = (tree: TilingLayoutNode, split: TilingSplitNode, dimension: "width" | "height"): TilingSplitNode | null => {
+    const axis = dimension === "width" ? "horizontal" : "vertical";
+    const walk = (node: TilingLayoutNode, near: TilingSplitNode | null): { near: TilingSplitNode | null } | undefined => {
+      if (node.kind !== "split") return undefined;
+      if (node.id === split.id) return { near };
+      const next = node.axis === axis ? node : near;
+      return walk(node.first, next) ?? walk(node.second, next);
+    };
+    return walk(tree, null)?.near ?? null;
+  };
+  const pairsAround = (): Array<{ tree: TilingLayoutNode; area: TilingRect; config: TilingLayoutConfig }> => {
+    // Stacked pairs beside panes in a row, at heights around two floors and a gutter, so a pair keeps both panes or one.
+    const out: Array<{ tree: TilingLayoutNode; area: TilingRect; config: TilingLayoutConfig }> = [];
+    const pair = (id: string): TilingLayoutNode => S(id, "vertical", 0.5, L(`${id}-a`), L(`${id}-b`));
+    const rows: ReadonlyArray<TilingLayoutNode> = [
+      S("r", "horizontal", 0.5, pair("p"), L("x")),
+      S("r", "horizontal", 0.5, S("q", "horizontal", 0.5, pair("p"), L("x")), S("t", "horizontal", 0.5, pair("u"), L("y"))),
+      S("r", "horizontal", 0.4, pair("p"), S("t", "horizontal", 0.5, L("x"), pair("u"))),
+    ];
+    for (const config of CONFIGS) {
+      const min = (config.fold as TilingFoldConfig).minPanePx;
+      const floorOf = (dimension: "width" | "height"): number => (typeof min === "number" ? min : (min?.[dimension] ?? config.minPaneSizePx));
+      const twoPx = (dimension: "width" | "height"): number => 2 * floorOf(dimension) + config.gapPx + config.handleSizePx;
+      for (const tree of rows) {
+        for (const d of [-24, -6, -1, 0, 1, 6, 24]) {
+          for (const length of [360, 560, 740, 980]) {
+            out.push({ tree, area: box(length, twoPx("height") + d), config });
+            out.push({ tree: turned(tree), area: box(twoPx("width") + d, length), config });
+          }
+        }
+      }
+    }
+    return out;
+  };
+
+  it("steps agree with the judge across: the plan shows at most what the step counts, exactly that over two panes", () => {
+    let asserted = 0;
+    let exact = 0;
+    let foldedAcross = 0;
+    let deeper = 0;
+    const off: string[] = [];
+    const cases: Array<{ tree: TilingLayoutNode; area: TilingRect; config: TilingLayoutConfig; label: string }> = [
+      ...POPULATION.flatMap(({ tree }, index) =>
+        CONFIGS.flatMap((config, ci) => PHONE_SIZES.map((area, si) => ({ tree, area, config, label: caseKey(index, ci, si) }))),
+      ),
+      ...pairsAround().map((c, i) => ({ ...c, label: `pairs ${i} ${c.area.width}x${c.area.height}` })),
+    ];
+    for (const { tree, area, config, label } of cases) {
+      const inputs = new Map<string, Parameters<FoldJudge>[0]>();
+      const spy: FoldJudge = (input) => {
+        inputs.set(input.split.id, input);
+        return judgeSplitByCount(input);
+      };
+      const plan = resolveFoldPlanWith(spy, tree, area, config, null, []);
+      for (const [id, input] of inputs) {
+        const split = input.split;
+        const own = split.axis === "horizontal" ? "width" : "height";
+        const read = own === "width" ? "height" : "width";
+        if (foldableSplits(split).some((inner) => inner.axis !== split.axis)) {
+          deeper += 1;
+          continue;
+        }
+        // Drawn only: a split inside a folded side that is not shown is judged, but shows nothing.
+        if (hasPin(split) || !(plan.splits.has(id) || plan.folds.some((fold) => fold.splitId === id))) continue;
+        const boundary = nearestAlong(tree, split, read);
+        const steps = subtreeFoldSteps(split, read, boundary, input.rails, input.rules, input.memo, "any", Number.POSITIVE_INFINITY, input.rect[own]);
+        const counted = Math.max(0, ...steps.filter((step) => step.lengthPx <= input.rect[read] + 1e-6).map((step) => step.panes));
+        const shown = leafIdsOf(split).filter((leaf) => plan.leaves.has(leaf)).length;
+        const onePane = (side: TilingLayoutNode): boolean =>
+          side.kind === "leaf" || (side.kind === "group" && side.members.some((member) => member.id === side.activeMemberId));
+        const panesOnly = onePane(split.first) && onePane(split.second);
+        const kept = plan.splits.has(id);
+        asserted += 1;
+        if (!kept) foldedAcross += 1;
+        if (panesOnly) exact += 1;
+        // A fold shows its open side, which may hold more than the count it guarantees whichever side is open.
+        if ((kept && shown > counted) || (panesOnly && shown !== counted)) off.push(`${label} ${id}: shows ${shown}, its step counts ${counted}`);
+      }
+    }
+    expect(off.slice(0, 5)).toEqual([]);
+    expect(asserted).toBeGreaterThan(1000);
+    expect(exact).toBeGreaterThan(200);
+    expect(foldedAcross).toBeGreaterThan(50);
+    expect(deeper).toBeGreaterThan(0);
   });
 });
 
