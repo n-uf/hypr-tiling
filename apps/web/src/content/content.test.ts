@@ -21,7 +21,11 @@ const GOOD_IMAGE: ImageInfo = { bytes: 60_000, width: 1200, height: 630 };
 
 const CONTEXT: SiteContext = {
   today: TODAY,
-  docsAnchors: new Set<string>(["overview", "quickstart", "howto-save-restore"]),
+  docsAnchors: new Map<string, ReadonlySet<string>>([
+    ["/docs", new Set<string>(["overview", "howto", "quickstart", "howto-save-restore"])],
+    ["/docs/quickstart", new Set<string>(["quickstart"])],
+    ["/docs/save-restore-layout", new Set<string>(["howto-save-restore"])],
+  ]),
   reservedKeywords: new Map<string, string>([
     [HOME_MAIN_KEYWORD, "the home page"],
     [DOCS_MAIN_KEYWORD, "the docs page"],
@@ -287,7 +291,7 @@ describe("markdown checks", (): void => {
 describe("page set checks", (): void => {
   it("accepts two good pages that link to each other and the docs", (): void => {
     const problems = check([
-      file("one.md", { mainKeyword: "one thing", related: ["/", "/blog/two"] }, "Sample keyword one thing.\n\nSee [two](/blog/two#first-heading) and [docs](/docs#quickstart).\n"),
+      file("one.md", { mainKeyword: "one thing", related: ["/", "/blog/two"] }, "Sample keyword one thing.\n\nSee [two](/blog/two#first-heading) and [docs](/docs/quickstart#quickstart).\n"),
       file("two.md", { mainKeyword: "two things", related: ["/docs", "/blog/one"] }),
     ]);
     expect(problems).toEqual([]);
@@ -322,8 +326,9 @@ describe("page set checks", (): void => {
     const body = [
       "Lede.",
       "",
-      "[a](/nope) [b](/docs#nope) [c](/docs#quickstart) [d](#first-heading) [e](#nope)",
+      "[a](/nope) [b](/docs#nope) [c](/docs/quickstart#quickstart) [d](#first-heading) [e](#nope)",
       "[f](/docs/) [g](http://example.com) [h](https://hypr-tiling.n-uf.com/docs) [i](../x) [j](/docs?a=1)",
+      "[l](/docs/quickstart#nope)",
       "",
       "## First heading",
       "",
@@ -338,6 +343,14 @@ describe("page set checks", (): void => {
       expect.stringMatching(/"https:\/\/hypr-tiling.n-uf.com\/docs" points at this site/),
       expect.stringMatching(/link "..\/x" must be a relative/),
       expect.stringMatching(/link "\/docs\?a=1" has a query string/),
+      expect.stringMatching(/link "\/docs\/quickstart#nope" is not an anchor on \/docs\/quickstart/),
+    ]);
+  });
+
+  it("refuses a link to an old /docs anchor that moved to a page of its own, even though the hub still carries it", (): void => {
+    const body = "Lede.\n\n[a](/docs#howto-save-restore) and [b](/docs/save-restore-layout).\n";
+    expect(check([file("one.md", {}, body)])).toEqual([
+      expect.stringMatching(/link "\/docs#howto-save-restore" moved to its own page; link to \/docs\/save-restore-layout/),
     ]);
   });
 
@@ -348,8 +361,8 @@ describe("page set checks", (): void => {
   });
 
   it("allows two links to one target and fails the third, ignoring the anchor", (): void => {
-    const two = "Lede.\n\n[a](/docs) and [b](/docs#quickstart).\n";
-    const three = "Lede.\n\n[a](/docs) and [b](/docs#quickstart) and [c](/docs#overview).\n";
+    const two = "Lede.\n\n[a](/docs) and [b](/docs#howto).\n";
+    const three = "Lede.\n\n[a](/docs) and [b](/docs#howto) and [c](/docs#overview).\n";
     expect(check([file("one.md", {}, two)])).toEqual([]);
     expect(check([file("one.md", {}, three)])).toEqual([
       expect.stringMatching(/3 links to \/docs; the limit is 2 per target/),

@@ -9,7 +9,10 @@ import type { SiteContext } from "./content/validate";
 
 const CONTEXT: SiteContext = {
   today: "2026-11-03",
-  docsAnchors: new Set<string>(["quickstart", "reference", "howto-save-restore"]),
+  docsAnchors: new Map<string, ReadonlySet<string>>([
+    ["/docs", new Set<string>(["overview"])],
+    ["/docs/quickstart", new Set<string>(["quickstart"])],
+  ]),
   reservedKeywords: new Map<string, string>([[HOME_MAIN_KEYWORD, "the home page"]]),
   inspectImage: () => ({ bytes: 1000, width: 1200, height: 630 }),
 };
@@ -31,14 +34,14 @@ faq:
   - { q: "Fourth?", a: "Yes." }
 sources:
   - { title: "A source", url: "https://example.com/a", checked: 2026-11-01 }
-related: ["/", "/docs#quickstart"]
+related: ["/", "/docs/quickstart"]
 ---
 
 The sample keyword answer comes first, in one paragraph.
 
 ## Why it matters
 
-Text with a [link](/docs#quickstart) and \`code\`.
+Text with a [link](/docs/quickstart#quickstart) and \`code\`.
 
 | A | B |
 |---|---|
@@ -97,7 +100,7 @@ describe("the article page", (): void => {
 
   it("links the section and the docs from the rails with plain anchors", (): void => {
     expect(html).toContain('href="/blog/sample"');
-    expect(html).toContain('href="/docs#quickstart"');
+    expect(html).toContain('href="/docs/quickstart"');
     expect(html).toContain('aria-current="page"');
   });
 });
