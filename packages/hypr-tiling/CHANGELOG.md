@@ -85,8 +85,8 @@ small window is kept and comes back when the window grows.
 
 ### Maximize
 
-- **BREAKING (behaviour): lifting a pane while a pane is maximized restores
-  the maximize.** The drag is drawn over the restored tree, so the places it
+- **BREAKING (behaviour): lifting the maximized pane, or a tab of its group,
+  restores the maximize.** The drag is drawn over the restored tree, so the places it
   offers can be seen, and every pane of the tree is shown while the pane is
   held and while a drop or a host's claim settles. The lift reports
   `onMaximizedLeafChange(null, "input")` once, and the tree stays restored
@@ -96,7 +96,8 @@ small window is kept and comes back when the window grows.
   group did not show stays the group's shown tab while it is held. A
   controlled host that keeps its maximize sees the restored tree while the
   pane is held. The held pane keeps the size it had when it was lifted, as in
-  every drag. Before, the drag ran over the maximized pane: the places it
+  every drag. A drag carried into a maximized workspace by a spring-loaded tab
+  keeps that workspace's maximize, as before. Before, the drag ran over the maximized pane: the places it
   offered were hidden, a drop maximized the pane at its new place, and only a
   drop the host claimed showed the restored tree while it settled.
 
