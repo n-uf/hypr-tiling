@@ -168,6 +168,13 @@ function tilesOfTree(tree: TilingLayoutNode): TilingTile[] {
   return tiles;
 }
 
+/** What the host holds after each of its commits. */
+function recordHost(run: Run, layout: TilingLayoutNode, maximized: string | null, focused: string | null): void {
+  run.host.layout = layout;
+  run.host.maximized = maximized;
+  run.host.focused = focused;
+}
+
 /**
  * The host: holds layout, maximize and focus. `echo` applies the maximize reports (focus reports always); a claim is
  * taken, and the host's layout without what the drag moved lands `claimAfterMs` later.
@@ -190,9 +197,7 @@ function Host({
   const [layout, setLayout] = React.useState<TilingLayoutNode>(initial);
   const [maximized, setMaximized] = React.useState<string | null>(run.host.maximized);
   const [focused, setFocused] = React.useState<string | null>(run.host.focused);
-  run.host.layout = layout;
-  run.host.maximized = maximized;
-  run.host.focused = focused;
+  React.useLayoutEffect((): void => recordHost(run, layout, maximized, focused));
   return (
     <TilingRenderer
       layout={layout}
