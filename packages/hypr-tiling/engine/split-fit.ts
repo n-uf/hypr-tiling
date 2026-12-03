@@ -215,7 +215,8 @@ function leastLengthFor(steps: ReadonlyArray<FoldStep>, panes: number): number {
  * - A pane (a leaf, a group, a master split): one step, its floor and the leaves it shows (a pinned pane at the
  *   smaller of its pin and its floor, see {@link foldPaneFloorPx}).
  * - A split with a pin along `dimension`: its own steps up to the pin, since placement lets the pin give way down to
- *   them; one pinned shorter than its least step is drawn at the pin, so that step counts at the pin.
+ *   them; one pinned shorter than its least step is drawn at that step, since placement holds a pin no shorter than
+ *   its side's need.
  * - A node inside pinned across `dimension` shorter than `crossPx` (the judged box's length across) doesn't span the
  *   box, so no rail on that length reaches it; one pinned no shorter is cut to the box and spans it, as drawn.
  * - A split across `dimension`: each pair of its sides' steps, the larger length, the panes added. A split across is
@@ -275,10 +276,10 @@ function buildFoldSteps(
   const pin: number | null = foldPinPx(node, dimension);
   if (pin != null && form === "any") {
     // A pinned split gives way down to its own needs, as a pinned pane does: its steps up to the pin. One pinned
-    // shorter than its least step is drawn at the pin (placement's seam), so it counts that step at the pin.
+    // shorter than its least step is drawn at that step (placement holds a fixed length no shorter than its need).
     const within: ReadonlyArray<FoldStep> = subtreeFoldSteps(node, dimension, boundary, rails, rules, memo, "open-side", crossPx);
     const fitting: Array<FoldStep> = within.filter((step: FoldStep): boolean => step.lengthPx <= pin);
-    return fitting.length > 0 ? fitting : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];
+    return fitting.length > 0 ? fitting : within.slice(0, 1);
   }
   if (splitAxisDimension(node.axis) !== dimension) {
     const a: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.first, dimension, boundary, NO_RAILS, rules, memo);

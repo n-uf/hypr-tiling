@@ -46,7 +46,6 @@ import {
   leafIdsOf,
   movedFromGeometry,
   optimum,
-  pinOf,
   planText,
   railsAgree,
   soundPlan,
@@ -99,58 +98,6 @@ const flipOf = (planner: Planner, tree: TilingLayoutNode, area: TilingRect, conf
 const outermost = (plan: TilingFoldPlan, tree: TilingLayoutNode, id: string): boolean => {
   const leaves = leafIdsOf(findSplit(tree, id) as TilingSplitNode);
   return leaves.every((leaf) => (plan.leafFolds.get(leaf) ?? []).every((foldId) => insideOf(tree, id).has(foldId)));
-};
-
-/**
- * The splits pinned shorter than the least length they can be drawn at with every fold inside them taken. Placement
- * draws such a split at its pin, so what it holds is squeezed: a pin below its split's need is still drawn at the pin
- * (placement's seam, which the plan counts as a step at the pin with the least panes).
- */
-function shortPinnedSplits(tree: TilingLayoutNode, config: TilingLayoutConfig): Set<string> {
-  return new Set(shortPins(tree, config).keys());
-}
-
-/** Each split pinned shorter than its least step: by split id, each short pin's dimension and that least step. */
-function shortPins(tree: TilingLayoutNode, config: TilingLayoutConfig): Map<string, Array<{ dimension: "width" | "height"; leastPx: number }>> {
-  const rules = foldStepRules(config, config.fold as TilingFoldConfig);
-  const memo = foldStepMemoFor(tree, config);
-  const out = new Map<string, Array<{ dimension: "width" | "height"; leastPx: number }>>();
-  const walk = (node: TilingLayoutNode, boundary: { width: TilingSplitNode | null; height: TilingSplitNode | null }): void => {
-    if (node.kind !== "split" || node.layoutMode === "master") return;
-    for (const dimension of ["width", "height"] as const) {
-      const pin = pinOf(node, dimension);
-      if (pin == null) continue;
-      const leastPx = subtreeFoldSteps(node, dimension, boundary[dimension], new Set(), rules, memo, "open-side")[0]?.lengthPx ?? 0;
-      if (pin < leastPx - 1e-6) out.set(node.id, [...(out.get(node.id) ?? []), { dimension, leastPx }]);
-    }
-    const next = { ...boundary, [node.axis === "horizontal" ? "width" : "height"]: node };
-    walk(node.first, next);
-    walk(node.second, next);
-  };
-  walk(tree, { width: null, height: null });
-  return out;
-}
-
-/**
- * `tree` with each short pin lengthened to its split's least step: what placement draws once a pinned split shorter
- * than its panes' need is drawn at that need. A case of the seam must be gone in it.
- */
-function withShortPinsLengthened(tree: TilingLayoutNode, config: TilingLayoutConfig): TilingLayoutNode {
-  const short = shortPins(tree, config);
-  const walk = (node: TilingLayoutNode): TilingLayoutNode => {
-    if (node.kind !== "split") return node;
-    let sizing = node.sizing;
-    for (const { dimension, leastPx } of short.get(node.id) ?? []) sizing = { ...sizing, [`${dimension}Px`]: leastPx } as typeof sizing;
-    return { ...node, sizing, first: walk(node.first), second: walk(node.second) } as TilingLayoutNode;
-  };
-  return walk(tree);
-}
-
-/** Whether pane `id` sits inside one of the splits in `ids`. */
-const insideAny = (node: TilingLayoutNode, id: string, ids: ReadonlySet<string>, inside = false): boolean => {
-  if (node.kind !== "split") return inside && leafIdsOf(node).includes(id);
-  const here = inside || ids.has(node.id);
-  return insideAny(node.first, id, ids, here) || insideAny(node.second, id, ids, here);
 };
 
 /** Whether a split across `split`'s axis sits inside it (the step list counts such a split as unfolded). */
@@ -257,19 +204,8 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: MeasureO
         if (Number.isNaN(best) || best < 0) return;
         add("fitting");
         const squeezed = squeezedPanes(tree, plan, config);
-        // Squeeze: none where the layout fits, but for named causes.
-        if (squeezed.length > 0) {
-          const short = shortPinnedSplits(tree, config);
-          if (squeezed.some((id) => insideAny(tree, id, short))) {
-            add("squeezed, inside a pinned split");
-            // The seam expires: with each short pin lengthened to its split's least step, the squeeze is gone.
-            if (options.causes) {
-              const longer = withShortPinsLengthened(tree, config);
-              const again = planner(longer, area, config, focus, recent);
-              if (squeezedPanes(longer, again, config).some((id) => insideAny(longer, id, short))) add("the seam, still there with its pins lengthened");
-            }
-          } else add(plain ? "squeezed, plain, unexplained" : "squeezed, unexplained");
-        }
+        // Squeeze: none where the layout fits.
+        if (squeezed.length > 0) add(plain ? "squeezed, plain, unexplained" : "squeezed, unexplained");
         // All fits: nothing folds where every pane can be given its floor.
         if (allOpenFits(tree, area, config) && plan.folds.length > 0) add("folds where all fits, unexplained");
         // Fewest folds: against the witness's optimum and against the previous rule.
@@ -302,23 +238,8 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: MeasureO
             // The step list counts a split across the axis as unfolded; where one inside folds, it counted too many.
             const acrossFolds = plan.folds.some((fold) => fold.axis !== split.axis && insideOf(tree, id).has(fold.splitId));
             if (folded > kept) {
-              const short = shortPinnedSplits(tree, config);
-              const holdsShortPin = foldableSplits(split).some((inner) => inner.id !== split.id && short.has(inner.id));
               if (acrossFolds) add("kept although folding gains, a split across inside folds");
-              else if (holdsShortPin) {
-                add("kept although folding gains, a pinned split inside");
-                // The seam expires: with each short pin lengthened to its split's least step, the case is gone.
-                if (options.causes) {
-                  const longer = withShortPinsLengthened(tree, config);
-                  const again = planner(longer, area, config, focus, recent).splits.get(id);
-                  const longerSplit = findSplit(longer, id);
-                  if (again != null && longerSplit != null) {
-                    const keptAgain = guaranteed(longerSplit, again.rect.width, again.rect.height, config, false);
-                    const foldedAgain = guaranteed(longerSplit, again.rect.width, again.rect.height, config, true);
-                    if (foldedAgain > keptAgain) add("the seam, still there with its pins lengthened");
-                  }
-                }
-              } else if (options.causes && turnedBack(AT_DRAWN_BOX).folds.some((each) => each.splitId === id)) {
+              else if (options.causes && turnedBack(AT_DRAWN_BOX).folds.some((each) => each.splitId === id)) {
                 // Judged at the length its parent counted, the split stays open where its box would fold it.
                 addSized("kept although folding gains, judged at the counted length");
               } else add("kept although folding gains, unexplained");
@@ -399,8 +320,6 @@ function priceCause(plan: TilingFoldPlan, beforeOpen: number, tree: TilingLayout
  * The recorded bounds, each exact: a bound with a named cause counts only cases of that cause and says what removes
  * it; when that lands the count drops and the test goes red, so the bound is lowered, never left behind.
  */
-const SEAM = "a pin below its split's need is drawn at the pin (placement's seam)";
-const SEAM_GOES = "goes when placement draws a split pinned shorter than its panes' need at that need (each case is checked gone with its pins lengthened to it)";
 const STEP_LIST_LIMIT = "the step list counts a split across the axis as if it never folds along its own axis; goes when it lets such a split fold along its own axis";
 const JUDGING_GOES = "goes when each side is judged at its share with the divider at the middle and the chosen forms' needs are passed up";
 
@@ -410,11 +329,8 @@ const JUDGING_GOES = "goes when each side is judged at its share with the divide
  * the part of `recorded` at the phone sizes.
  */
 const BOUNDS: ReadonlyArray<{ key: string; recorded: number; phones?: number; why: string }> = [
-  { key: "squeezed, inside a pinned split", recorded: 20, why: `${SEAM}, so the panes inside a split pinned shorter than the least it can be drawn at are squeezed; ${SEAM_GOES}` },
   { key: "fold without a gain, a split across inside", recorded: 1, why: STEP_LIST_LIMIT },
-  { key: "kept although folding gains, a split across inside folds", recorded: 9, why: STEP_LIST_LIMIT },
-  { key: "kept although folding gains, a pinned split inside", recorded: 11, why: `${SEAM}: the plan counts the split at its pin with its least panes while the witness finds that it does not fit; ${SEAM_GOES}` },
-  { key: "below the optimum", recorded: 99, why: "split by split from the root, for the larger side of every fold (accepted)" },
+  { key: "below the optimum", recorded: 102, why: "split by split from the root, for the larger side of every fold (accepted)" },
   // The price of "a divider never folds anything", against the version before this change, where it drew every pane
   // on its floor: each case belongs to the first cause whose turning back removes it (PRICE_CAUSES).
   {
@@ -457,7 +373,9 @@ const NEVER: ReadonlyArray<string> = [
   "kept although folding gains, unexplained",
   "price: unexplained",
   "drag lost, unexplained",
-  "the seam, still there with its pins lengthened",
+  // Every case of this key held a split pinned shorter than its need. Such a split is now drawn at that need, and the
+  // step list counts it at its least step, as drawn, so none is left.
+  "kept although folding gains, a split across inside folds",
   // None in this population; a resize floor larger than the fold floor can cause either (one floor per pane removes
   // that), and a group with no active member keeps its floor (in the TSDoc of `minPanePx`).
   "folds where all fits, the resize clamp",
@@ -465,7 +383,7 @@ const NEVER: ReadonlyArray<string> = [
 ];
 
 const GROWTH_BOUNDS: ReadonlyArray<{ key: string; recorded: number; why: string }> = [
-  { key: "a pane closes", recorded: 12, why: "the guarantee is for every focus; the real focus can show more (accepted)" },
+  { key: "a pane closes", recorded: 13, why: "the guarantee is for every focus; the real focus can show more (accepted)" },
   { key: "the count drops", recorded: 0, why: "accepted" },
   { key: "the guaranteed count drops, plain", recorded: 0, why: "growth keeps the guarantee in plain trees" },
   { key: "the guaranteed count drops, pins", recorded: 0, why: "recorded" },
