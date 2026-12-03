@@ -11,10 +11,13 @@ import {
 } from "./leaf-geometry";
 import { crossAxisDimension, pinPx, splitAxisDimension } from "./pane-sizing";
 import {
+  countRule,
   foldStepMemoFor,
   foldStepRules,
+  leastKeepingPx,
   splitGutterPx,
   subtreeFoldSteps,
+  type FoldKeptSteps,
   type FoldRailEdge,
   type FoldStep,
   type FoldStepMemo,
@@ -159,9 +162,6 @@ function shownLeafIds(node: TilingLayoutNode, out: Array<string> = []): Array<st
 const positivePx = (px: number | undefined): number | undefined =>
   px != null && Number.isFinite(px) && px > 0 ? px : undefined;
 
-/** Px this close count as fitting. */
-const FLOOR_EPSILON_PX: number = 1e-6;
-
 /**
  * What a split is judged on: the length counted for it, the rail edges its box sits against, and the fold rules with
  * their memo. Never the focus and never a stored ratio: what folds depends on the layout and the container only.
@@ -217,29 +217,20 @@ export function judgeSplitByCount(input: FoldJudgeInput): "fold" | FoldKeptPair 
   const onEdge = (edge: FoldRailEdge): ReadonlySet<FoldRailEdge> => (rails.has(edge) ? new Set<FoldRailEdge>([edge]) : NO_RAIL_EDGES);
   // Rails as drawn: a node inside pinned across reaches a rail where its pin spans the box across, whatever the ratios.
   const crossPx: number = Math.max(0, input.crossMaxPx);
-  const firstSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(split.first, dimension, split, onEdge(firstEdge), rules, memo, "any", crossPx);
-  const secondSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(split.second, dimension, split, onEdge(secondEdge), rules, memo, "any", crossPx);
-  const roomPx: number = Math.max(0, extentPx - gutterPx) + FLOOR_EPSILON_PX;
+  // Each side is counted across at the split's counted length across, or at its pin there where shorter, as drawn.
+  const acrossPx: number = Math.max(0, split.axis === "horizontal" ? rect.height : rect.width);
+  const firstSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(split.first, dimension, split, onEdge(firstEdge), rules, memo, "any", crossPx, sideAcrossPx(split.first, split, acrossPx));
+  const secondSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(split.second, dimension, split, onEdge(secondEdge), rules, memo, "any", crossPx, sideAcrossPx(split.second, split, acrossPx));
+  const foldedSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(split, dimension, null, rails, rules, memo, "folded", crossPx, acrossPx);
   const middlePx: number = extentPx / 2 - gutterPx / 2;
-  let best: { panes: number; movePx: number; firstPx: number; secondPx: number } | null = null;
-  for (const a of firstSteps) {
-    for (const b of secondSteps) {
-      if (a.lengthPx + b.lengthPx > roomPx && a.lengthPx + b.lengthPx > 0) continue;
-      const highPx: number = extentPx - gutterPx - b.lengthPx;
-      const movePx: number = middlePx < a.lengthPx ? a.lengthPx - middlePx : middlePx > highPx ? middlePx - highPx : 0;
-      const panes: number = a.panes + b.panes;
-      if (best == null || panes > best.panes || (panes === best.panes && movePx < best.movePx - FLOOR_EPSILON_PX)) {
-        best = { panes, movePx, firstPx: a.lengthPx, secondPx: b.lengthPx };
-      }
-    }
-  }
-  if (best == null) return "fold";
-  let foldedPanes: number = -1;
-  for (const step of subtreeFoldSteps(split, dimension, null, rails, rules, memo, "folded", crossPx)) {
-    if (step.lengthPx <= extentPx + FLOOR_EPSILON_PX) foldedPanes = Math.max(foldedPanes, step.panes);
-  }
-  if (foldedPanes > best.panes) return "fold";
-  return { firstPx: best.firstPx, secondPx: best.secondPx };
+  const judged: "fold" | FoldKeptSteps = countRule(firstSteps, secondSteps, foldedSteps, extentPx, gutterPx, middlePx);
+  return judged === "fold" ? "fold" : { firstPx: judged.firstPx, secondPx: judged.secondPx };
+}
+
+/** A kept split's side counted across: at the split's length across, or at the side's pin there where shorter. */
+function sideAcrossPx(side: TilingLayoutNode, split: TilingSplitNode, acrossPx: number): number {
+  const pin: number | null = pinPx(side, crossAxisDimension(split.axis));
+  return pin == null ? acrossPx : Math.min(pin, acrossPx);
 }
 
 /**
@@ -526,19 +517,6 @@ type Decided =
 type DecidedFold = Extract<Decided, { kind: "fold" }>;
 
 /**
- * The least length among `steps` that keeps as many panes open as the most `pairPx` keeps: what a side needs to keep
- * its pair's panes. `pairPx` where no step fits in it (a judge that keeps a length off the step list).
- */
-function leastKeepingPx(steps: ReadonlyArray<FoldStep>, pairPx: number): number {
-  let panes: number = -1;
-  for (const step of steps) if (step.lengthPx <= pairPx + FLOOR_EPSILON_PX) panes = Math.max(panes, step.panes);
-  if (panes < 0) return pairPx;
-  let least: number = pairPx;
-  for (const step of steps) if (step.panes >= panes) least = Math.min(least, step.lengthPx);
-  return least;
-}
-
-/**
  * `base` is the layout with folding off, for telling whether a kept split moved (`null`: not asked, as in a
  * preview, which always holds a fold).
  */
@@ -644,7 +622,7 @@ function createFoldPlanner(
     const roomPx: number = Math.max(0, judgedLengths[along] - gutterPx);
     const secondEdge: FoldRailEdge = node.axis === "horizontal" ? "right" : "bottom";
     const secondRails: ReadonlySet<FoldRailEdge> = here.has(secondEdge) ? new Set<FoldRailEdge>([secondEdge]) : NO_RAIL_EDGES;
-    const secondSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.second, dimension, node, secondRails, rules, memo, "any", Math.max(0, crossMaxPx));
+    const secondSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.second, dimension, node, secondRails, rules, memo, "any", Math.max(0, crossMaxPx), sideAcrossPx(node.second, node, judgedLengths[across]));
     const secondLeastPx: number = leastKeepingPx(secondSteps, judged.secondPx);
     const first: Decided = decide(node.first, laid.first, sideRoom(node.first, Math.max(0, roomPx - secondLeastPx), secondLeastPx), rails);
     const firstNeedPx: number = chosenNeedPx(first, dimension, node);
