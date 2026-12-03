@@ -12,7 +12,7 @@ import {
   type SplitOptions,
   type SplitSide,
 } from "@n-uf/placement/tiling";
-import { crossAxisDimension, pinPx, resolveAlongAxisFloor, splitAxisDimension } from "./pane-sizing";
+import { crossAxisDimension, pinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension } from "./pane-sizing";
 import type {
   TilingGroupNode,
   TilingLayoutConfig,
@@ -201,11 +201,14 @@ const SPLIT_OWN_FLOOR: MinLength = { min: 0, net: false };
 /**
  * A pane's own floor along `axis` (a leaf, a group, or a master split, which placement lays out flat): its resize
  * floor by `resolveAlongAxisFloor`'s chain, measured by the split whose `minPaneSizePx` is `splitMinPaneSizePx`, and at
- * least {@link LEAST_PANE_PX}. A chrome floor takes the 5–95 % net off.
+ * least {@link LEAST_PANE_PX}; a pane pinned along `axis` reports the smaller of its pin and that floor
+ * ({@link pinnedFloorPx}, the fold plan's own pin rule), since placement holds a pin no shorter than its side's need.
+ * A chrome floor takes the 5–95 % net off.
  */
 function paneFloor(node: TilingLayoutNode, axis: TilingSplitAxis, splitMinPaneSizePx: number | undefined, config: TilingLayoutConfig): MinLength {
   const resolved = resolveAlongAxisFloor(node, axis, splitMinPaneSizePx, config);
-  return { min: Math.max(resolved.floorPx, LEAST_PANE_PX), net: !resolved.isChromeFloor };
+  const floor: number = Math.max(resolved.floorPx, LEAST_PANE_PX);
+  return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor), net: !resolved.isChromeFloor };
 }
 
 /**

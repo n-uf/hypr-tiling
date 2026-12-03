@@ -23,6 +23,12 @@
  *   reads the tree's halves and nothing else; a change no sized reason reaches stays unexplained;
  * - `1 px guard`: a side whose need is the 1 px guard (its panes have a floor of 0 along the split) lands at exactly
  *   1 px where the old rect was not 1 px;
+ * - `pin need`: a pane pinned along a split's axis under the floor it has unpinned now counts at its pin, so the side
+ *   holding it needs less, by at most what such pins give back (each pin's floor less the pin, summed over the side;
+ *   a collapsed pane's title bar in the dimension it collapsed in gives nothing back). The old rects sat where the
+ *   larger need put them: a `squeezed` split's old sides in the ratio of its needs with that side's need raised by
+ *   more than 0 and at most that much; at any other step the old side at its need raised by that much, and the new
+ *   side shorter. Rects only;
  * - `repair`: a `normalize` or `edits` case whose stored ratio changed for a split whose step is `ratio`, or `squeezed`
  *   with a divider, or a master split (a fixed or kept length decides the others, and the repair keeps their stored
  *   ratio).
@@ -59,12 +65,13 @@ import { layoutSplitTree, type Split } from "@n-uf/placement/tiling";
 import { layoutDecisions, resolveLayoutGeometry, type TilingRect } from "../../engine/leaf-geometry";
 import { findLeafByTileId } from "../../engine/drag-landing";
 import { findLeafById, growLeafToward, readLeafNodeIds, removeLeafTile } from "../../engine/state";
+import { resolveAlongAxisFloor } from "../../engine/pane-sizing";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../../engine/types";
 import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
 
-export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "unit square" | "1 px guard" | "repair";
+export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "pin need" | "unit square" | "1 px guard" | "repair";
 
-export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "unit square", "1 px guard", "repair"];
+export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "pin need", "unit square", "1 px guard", "repair"];
 
 /** How a case was matched; see the header. */
 export type GoldenBasis = "rects" | "landing" | "ratios" | "facts only";
@@ -165,6 +172,23 @@ function pinOf(node: TilingLayoutNode, dim: "width" | "height"): number | null {
   const sizing = node.sizing;
   const px = dim === "width" ? sizing?.widthPx : sizing?.heightPx;
   return sizing?.[dim] === "static" && px != null && Number.isFinite(px) && px > 0 ? px : null;
+}
+
+/**
+ * What the panes inside `node` pinned along `dim` under their own floor give back to its need: each one's floor (by
+ * `resolveAlongAxisFloor`, measured by the nearest split along `dim`, at least 1 px) less its pin of at least 1 px,
+ * summed. A collapsed pane's title bar in the dimension it collapsed in gives nothing back.
+ */
+function pinGiveBack(node: TilingLayoutNode, dim: "width" | "height", measuring: TilingSplitNode, config: TilingLayoutConfig): number {
+  if (node.kind === "split" && node.layoutMode !== "master") {
+    const next = dimOf(node.axis) === dim ? node : measuring;
+    return pinGiveBack(node.first, dim, next, config) + pinGiveBack(node.second, dim, next, config);
+  }
+  const pin = pinOf(node, dim);
+  if (pin == null || pin < 1) return 0;
+  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dim) === dim) return 0;
+  const floor = Math.max(resolveAlongAxisFloor(node, dim === "width" ? "horizontal" : "vertical", measuring.minPaneSizePx, config).floorPx, 1);
+  return Math.max(0, floor - pin);
 }
 
 // ---------------------------------------------------------------- the tags of one layout
@@ -288,6 +312,27 @@ function splitFindings(m: Measure): SplitFinding[] {
         notes.push(`${id}: side ${i} pin across ${pin} cut to ${boxCross.toFixed(3)}${oldCross != null ? ` (old ${oldCross.toFixed(3)})` : ""}`);
       }
     });
+    // pin need: a side holding panes pinned under their floors needs less by at most what those pins give back.
+    if (haveOld && !weak && moved && m.landing == null) {
+      sides.forEach((side, i) => {
+        const back = pinGiveBack(nodes[i]!, dim, split, m.config);
+        const need = side.need ?? 0;
+        const otherNeed = sides[1 - i]!.need ?? 0;
+        if (back <= EPS) return;
+        const raised =
+          step === "squeezed"
+            ? oldLen[1 - i]! > EPS && otherNeed > 0
+              ? (oldLen[i]! * otherNeed) / oldLen[1 - i]! - need
+              : Number.NaN
+            : newLen[i]! < oldLen[i]! - EPS
+              ? oldLen[i]! - need
+              : Number.NaN;
+        if (raised > EPS && raised <= back + EPS) {
+          tags.add("pin need");
+          notes.push(`${id}: side ${i} need ${need.toFixed(3)} was ${(need + raised).toFixed(3)} (pins under their floors give back ${back.toFixed(3)})`);
+        }
+      });
+    }
     // kept exact
     if (step === "kept") {
       const boxEnd = startOf(box, dim) + extent;

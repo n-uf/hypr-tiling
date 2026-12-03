@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@jest/globals";
 import { judgeSplitByCount, resolveFoldPlan, resolveFoldPlanWith, type FoldJudge, type TilingFoldPlan } from "../engine/fold-plan";
-import type { TilingRect } from "../engine/leaf-geometry";
+import type { Split } from "@n-uf/placement/tiling";
+import { mapLayoutToSplit, sizingSplitOptions, type TilingRect } from "../engine/leaf-geometry";
 import { pinPx } from "../engine/pane-sizing";
 import { foldPaneFloorPx } from "../engine/split-fit";
 import type { TilingDimension, TilingFoldConfig, TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../engine/types";
-import { seeded } from "./golden/cases";
+import { goldenTrees, seeded } from "./golden/cases";
 
 // What a pin does to a pane's fold floor. A pin is a length, not a floor: a pinned pane counts at the smaller of its pin
 // and its own floor, and the plan hands placement the needs it counted, so the pin gives way down to that need, and no
@@ -344,5 +345,57 @@ describe("fold floor of a pinned pane", () => {
       expect(fits.folds).toEqual([]);
       expect(fits.leaves.get("P")?.width).toBe(56);
     });
+  });
+});
+
+describe("one pin rule for the plan's floors and the geometry's", () => {
+  // Placement holds a pin no shorter than its side's need, so the floor the geometry hands it for a pinned pane is what
+  // the pin may give way to. The plan counts the same: each reports, for a pane pinned along the split that measures it
+  // (a pin of at least 1 px), the smaller of its pin and the floor it reports for the same pane unpinned, and a
+  // collapsed pane's title bar exactly, in the dimension it collapsed in only. Each pane is measured by its own split
+  // and by the same split turned across, so a collapsed pane's pin in its other dimension is read too. Restated here
+  // from that sentence, over the golden trees in every config.
+  const unpinned = (node: TilingLayoutNode): TilingLayoutNode => ({ ...node, sizing: undefined }) as TilingLayoutNode;
+  /** The geometry's floor of `child` along `split`, as the layout options report it. */
+  const geometryFloor = (config: TilingLayoutConfig, split: TilingSplitNode, child: TilingLayoutNode): number => {
+    const nodes = new Map<Split<string>, TilingLayoutNode>();
+    const tree: TilingSplitNode = { ...split, first: child, second: split.second === child ? split.first : split.second } as TilingSplitNode;
+    const mapped = mapLayoutToSplit<string>(tree, (slot) => slot.id, (s) => s.id, (m, node) => nodes.set(m, node));
+    const options = sizingSplitOptions<string>(config, (m) => nodes.get(m), (m) => (nodes.get(m)?.kind === "split" ? (nodes.get(m) as TilingSplitNode) : undefined));
+    const axis = split.axis === "horizontal" ? "x" : "y";
+    return options.floor!((mapped as { a: Split<string> }).a, axis, mapped).min;
+  };
+
+  it("a pinned pane counts at the smaller of its pin and its unpinned floor, a collapsed one at its title bar in the dimension it collapsed in, in the plan and in the geometry alike", () => {
+    let checked = 0;
+    let collapsedAcross = 0;
+    const wrong: string[] = [];
+    const visit = (node: TilingLayoutNode, config: TilingLayoutConfig): void => {
+      if (node.kind !== "split" || node.layoutMode === "master") return;
+      for (const child of [node.first, node.second]) {
+        visit(child, config);
+        if (child.kind === "split" && child.layoutMode !== "master") continue;
+        const turned: TilingSplitNode = { ...node, axis: node.axis === "horizontal" ? "vertical" : "horizontal" };
+        for (const measuring of [node, turned]) {
+          const dimension = alongOf(measuring.axis);
+          const pin = pinPx(child, dimension);
+          if (pin == null || pin < 1) continue;
+          const collapsed = child.kind === "leaf" && child.collapsed === true;
+          const exact = collapsed && (child.collapsedDimension ?? dimension) === dimension;
+          checked += 1;
+          if (collapsed && !exact) collapsedAcross += 1;
+          const planWant = exact ? pin : Math.min(pin, foldPaneFloorPx(unpinned(child), dimension, measuring, config, foldConfigOf(config)));
+          const geometryWant = exact ? pin : Math.min(pin, geometryFloor(config, measuring, unpinned(child)));
+          const planGot = foldPaneFloorPx(child, dimension, measuring, config, foldConfigOf(config));
+          const geometryGot = geometryFloor(config, measuring, child);
+          if (Math.abs(planGot - planWant) > EPSILON) wrong.push(`plan ${child.id} ${dimension}: ${planGot}, want ${planWant}`);
+          if (Math.abs(geometryGot - geometryWant) > EPSILON) wrong.push(`geometry ${child.id} ${dimension}: ${geometryGot}, want ${geometryWant}`);
+        }
+      }
+    };
+    for (const { tree } of goldenTrees()) for (const config of CONFIGS) visit(tree, config);
+    expect(wrong.slice(0, 5)).toEqual([]);
+    expect(checked).toBeGreaterThan(100);
+    expect(collapsedAcross).toBeGreaterThan(0);
   });
 });
