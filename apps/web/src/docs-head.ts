@@ -13,7 +13,6 @@ import {
   DOCS_API_PATH,
   DOCS_HUB_PATH,
   DOCS_PAGES,
-  apiGroupPath,
   docsPageByPath,
   docsPageUrl,
   movedDocsAnchorTarget,
@@ -39,11 +38,12 @@ function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
+const API_ID_PREFIX: string = "api-";
+
 /**
- * Old `/docs#id` → its new URL, for every id that moved somewhere other than a
- * page's prefix rule: the ids a page took over, and each API symbol straight to
- * its group page (one hop). Releases, concepts and examples keep their ids and
- * are forwarded by prefix in the script itself.
+ * Old `/docs#id` → its new URL, for every id a page took over. Releases,
+ * concepts and examples keep their ids and are forwarded by prefix in the
+ * script itself; API symbols are in `oldApiGroups`.
  */
 export function oldAnchorMap(): Readonly<Record<string, string>> {
   const map: Record<string, string> = {};
@@ -55,10 +55,25 @@ export function oldAnchorMap(): Readonly<Record<string, string>> {
       }
     }
   }
-  for (const section of API_REFERENCE_SECTIONS) {
-    map[section.id] = `${apiGroupPath(apiGroupOf(section.name))}#${section.id}`;
-  }
   return map;
+}
+
+/**
+ * Each API group name with the symbol ids it holds, minus the `api-` prefix
+ * (the script adds it back and builds `/docs/api/<group>#<id>`): the script
+ * forwards a symbol straight to its group page, one hop, and this shape keeps
+ * the inline map small (an id once, no path).
+ */
+export function oldApiGroups(): ReadonlyArray<readonly [string, ReadonlyArray<string>]> {
+  const byGroup: Map<string, Array<string>> = new Map();
+  for (const section of API_REFERENCE_SECTIONS) {
+    if (!section.id.startsWith(API_ID_PREFIX)) {
+      throw new Error(`API reference id "${section.id}" does not start with "${API_ID_PREFIX}"`);
+    }
+    const group: string = apiGroupOf(section.name);
+    byGroup.set(group, [...(byGroup.get(group) ?? []), section.id.slice(API_ID_PREFIX.length)]);
+  }
+  return [...byGroup];
 }
 
 /**
@@ -75,8 +90,11 @@ export function oldAnchorScript(): string {
   ];
   return (
     `<script>(function(){var h=location.hash.slice(1);if(!h)return;try{h=decodeURIComponent(h)}catch(e){}` +
-    `var m=${scriptJson(oldAnchorMap())},p=${scriptJson(prefixes)},t=Object.prototype.hasOwnProperty.call(m,h)?m[h]:null;` +
-    `for(var i=0;!t&&i<p.length;i++){if(h.indexOf(p[i][0])===0&&h.length>p[i][0].length){t=p[i][1]+"#"+h}}` +
+    `var m=${scriptJson(oldAnchorMap())},a=${scriptJson(oldApiGroups())},p=${scriptJson(prefixes)},` +
+    `t=Object.prototype.hasOwnProperty.call(m,h)?m[h]:null,i;` +
+    `if(!t&&h.indexOf(${scriptJson(API_ID_PREFIX)})===0){for(i=0;i<a.length;i++){` +
+    `if(a[i][1].indexOf(h.slice(${API_ID_PREFIX.length}))>=0){t=${scriptJson(`${DOCS_API_PATH}/`)}+a[i][0]+"#"+h;break}}}` +
+    `for(i=0;!t&&i<p.length;i++){if(h.indexOf(p[i][0])===0&&h.length>p[i][0].length){t=p[i][1]+"#"+h}}` +
     `if(t&&t!==location.pathname+location.hash){location.replace(t)}})();</script>`
   );
 }
