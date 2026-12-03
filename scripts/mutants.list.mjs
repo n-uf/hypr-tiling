@@ -21,6 +21,8 @@ const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
 const FOLD_FLOOR = "__tests__/fold-floor.test.ts";
 const FOLD_LEAST = "__tests__/fold-least.test.ts";
 const SPLIT_FIT = `${PKG}/engine/split-fit.ts`;
+const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
+const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
 const FOLD_PLAN = `${PKG}/engine/fold-plan.ts`;
 const KEPT_ORDER = `${PKG}/react/use-kept-order-keys.ts`;
 const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
@@ -209,35 +211,51 @@ export const MUTANTS = [
     tests: [FOLD_FLOOR],
   },
   {
-    name: "fold chain: a collapsed pane's title bar is not exact",
+    name: "pin rule: a collapsed pane's title bar is not exact",
     package: PKG,
-    file: SPLIT_FIT,
-    find: '  if (pin != null && pane.kind === "leaf" && pane.collapsed === true) return pin;\n',
+    file: PANE_SIZING,
+    find: '  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;\n',
     replace: "",
     tests: [FOLD_PIN],
   },
   {
-    name: "fold chain: a pin is counted in full",
+    name: "pin rule: a collapsed pane's pin is exact in its other dimension too",
     package: PKG,
-    file: SPLIT_FIT,
-    find: "return pin == null ? floor : Math.min(pin, floor);",
-    replace: "return pin == null ? floor : pin;",
+    file: PANE_SIZING,
+    find: '  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;\n',
+    replace: '  if (node.kind === "leaf" && node.collapsed === true) return pin;\n',
+    tests: [FOLD_PIN],
+  },
+  {
+    name: "pin rule: a pin is counted in full",
+    package: PKG,
+    file: PANE_SIZING,
+    find: "return Math.min(pin, floorPx);",
+    replace: "return pin;",
     tests: [FOLD_PIN, FOLD_FLOOR],
   },
   {
-    name: "fold chain: a pin under 1 px sets a fold floor",
+    name: "pin rule: a pin under 1 px sets a floor",
     package: PKG,
-    file: SPLIT_FIT,
+    file: PANE_SIZING,
     find: "return pin != null && pin >= 1 ? pin : null;",
     replace: "return pin;",
     tests: ["__tests__/fold-plan.test.ts"],
   },
   {
-    name: "fold chain: a pinned split shorter than its least step is not drawn at its pin",
+    name: "pin rule: the geometry's floor ignores the pin",
+    package: PKG,
+    file: LEAF_GEOMETRY,
+    find: "return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor), net: !resolved.isChromeFloor };",
+    replace: "return { min: floor, net: !resolved.isChromeFloor };",
+    tests: [FOLD_PIN, REPAIR],
+  },
+  {
+    name: "fold chain: a pinned split shorter than its least step is counted at its pin",
     package: PKG,
     file: SPLIT_FIT,
-    find: "return fitting.length > 0 ? fitting : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];",
-    replace: "return fitting.length > 0 ? fitting : within;",
+    find: "return fitting.length > 0 ? fitting : within.slice(0, 1);",
+    replace: "return fitting.length > 0 ? fitting : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];",
     tests: [FOLD_LEAST],
   },
   {
