@@ -110,6 +110,9 @@ small window is kept and comes back when the window grows.
   the fold plan already counted it, so its neighbours get the room it does not
   use. A collapsed pane's title bar is exact only in the dimension it
   collapsed in; its pin in the other dimension is an ordinary pin.
+- **In nested layouts a group that had to fold beside a single pane, although
+  the room was there, now stays open**: each side of a split is sized again
+  for what its neighbour actually uses.
 
 ## 26.12.2 — 2026-12-01
 
