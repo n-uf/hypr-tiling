@@ -153,7 +153,8 @@ function measure(planner: Planner, cases: ReadonlyArray<Case>, options: MeasureO
         const price = plan.leaves.size < beforeOpen && beforeSqueezed === 0;
         if (price) {
           options.priceKeys?.add(key);
-          addSized(`price: ${options.causes ? priceCause(plan, beforeOpen, tree, turnedBack) : "not classified"}`);        }
+          addSized(`price: ${options.causes ? priceCause(plan, beforeOpen, tree, turnedBack) : "not classified"}`);
+        }
         // Drag gate: pane drag is off whenever anything folds.
         if (beforeFolded === 1 && plan.folds.length === 0) add("drag back");
         if (beforeFolded === 0 && plan.folds.length > 0) {
