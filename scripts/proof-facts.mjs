@@ -4,7 +4,8 @@
 // (each entry plus every chunk it loads; and the root entry again with the
 // whole @n-uf/motion and @n-uf/placement modules it imports), runtime dependencies,
 // React peer ranges, license, and version. The docs prebuild runs this so the
-// committed snapshot matches the package that the site is built from.
+// site states what the package it is built from has; CI fails when the
+// committed file differs from what its build wrote.
 
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
