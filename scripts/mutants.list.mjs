@@ -30,6 +30,7 @@ const GOLDEN_CLASSIFY_TEST = "__tests__/golden-classify.test.ts";
 const DRAG_TREE = `${PKG}/engine/tiling-drag-tree.ts`;
 const STILL = "__tests__/still-panes.test.ts";
 const MAX_DRAG = "__tests__/maximized-drag.test.tsx";
+const DRAG_MACHINE = `${PKG}/engine/drag-machine.ts`;
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -797,10 +798,18 @@ export const MUTANTS = [
   {
     name: "maximized drag: a press restores before the pane is lifted",
     package: PKG,
-    file: RENDERER,
-    find: '    if (dragState.phase === "dragging") {\n      if (\n        liftRestoredLeafId == null &&',
-    replace: '    if (dragState.phase === "dragging" || dragState.phase === "armed") {\n      if (\n        liftRestoredLeafId == null &&',
+    file: DRAG_MACHINE,
+    find: '  if (state.phase !== "dragging" || maximizedLeafId == null) {',
+    replace: '  if (state.phase === "idle" || maximizedLeafId == null) {',
     tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: a drag that only arrives over a maximize restores it",
+    package: PKG,
+    file: DRAG_MACHINE,
+    find: "  if (state.sourceLeafId === maximizedLeafId) {",
+    replace: "  if (state.sourceLeafId !== maximizedLeafId) {",
+    tests: [ARRIVAL],
   },
   {
     name: "maximized drag: a cancel gives no maximize back",
