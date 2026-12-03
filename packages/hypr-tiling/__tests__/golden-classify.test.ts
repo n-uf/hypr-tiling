@@ -2,8 +2,10 @@
  * The golden classifier (`golden/classify.ts`) on layouts of its own making: each tag matches a change it names and
  * leaves a change that nothing explains untagged, so an empty `unmatched` list at a recording means something.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
-import { classifyGolden, tagLayoutEntry } from "./golden/classify";
+import { classifyGolden, tagFocusCase, tagLayoutEntry, unitSquareReasons } from "./golden/classify";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "../engine/types";
 
 const leaf = (id: string, extra: Partial<TilingLeafNode> = {}): TilingLeafNode => ({ kind: "leaf", id, tileId: id, ...extra });
@@ -78,14 +80,52 @@ describe("golden classifier", () => {
     expect(tagLayoutEntry(tree, area(1000, 100), config(), odd)).toEqual([]);
   });
 
-  it("unit square: a focus change is explained only in a tree the old unit square read a size in", () => {
-    const moved = (key: string) => classifyGolden({ focus: { [key]: "L-A" } }, { focus: { [key]: "L-B" } });
-    // A plain tree has nothing sized: its unit square was halves before too.
-    const plain = moved("plain-1/L-C");
-    expect(plain.unmatched.map((c) => c.key)).toEqual(["plain-1/L-C"]);
-    // A rich tree has gaps, pins or collapsed panes.
-    const rich = moved("rich-104/L-A");
-    expect(rich.unmatched).toEqual([]);
-    expect(rich.byTag["unit square"]).toBe(1);
+  describe("unit square: a focus change needs a sized reason that reaches a pane the move involves", () => {
+    // s: [t: A over B] beside [u: C over D]. The move: from A, down was nothing and is now B (A and B involved).
+    const quad = (t: Partial<TilingLayoutNode> = {}, u: Partial<TilingLayoutNode> = {}, panes: Record<string, Partial<TilingLeafNode>> = {}): TilingLayoutNode => ({
+      kind: "split",
+      id: "s",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: { kind: "split", id: "t", axis: "vertical", ratio: 0.5, first: leaf("A", panes.A), second: leaf("B", panes.B), ...t } as TilingLayoutNode,
+      second: { kind: "split", id: "u", axis: "vertical", ratio: 0.5, first: leaf("C", panes.C), second: leaf("D", panes.D), ...u } as TilingLayoutNode,
+    });
+    const tagged = (tree: TilingLayoutNode) => tagFocusCase(tree, "A", "- C - -", "- C - B").tags;
+    const pinned = { sizing: { height: "static", heightPx: 120 } } as const;
+
+    it("a pin, a gap or a collapsed pane in the split that holds a moved pane explains it", () => {
+      expect(tagged(quad({}, {}, { B: pinned }))).toEqual(["unit square"]);
+      expect(tagged(quad({}, {}, { A: { sizing: { width: "static", widthPx: 300 } } }))).toEqual(["unit square"]);
+      expect(tagged(quad({ gapPx: 8 }))).toEqual(["unit square"]);
+      expect(tagged(quad({}, {}, { B: { collapsed: true, collapsedDimension: "height" } }))).toEqual(["unit square"]);
+      // A pin in the other column reaches the moved panes when the move's old or new target is there.
+      expect(tagFocusCase(quad({}, {}, { D: pinned }), "A", "- C - -", "- D - -").tags).toEqual(["unit square"]);
+    });
+
+    it("the same reasons where no moved pane is leave it unmatched", () => {
+      expect(tagged(quad({}, {}, { D: pinned }))).toEqual([]);
+      expect(tagged(quad({}, { gapPx: 8 }))).toEqual([]);
+      expect(tagged(quad({}, {}, { C: { collapsed: true, collapsedDimension: "height" } }))).toEqual([]);
+    });
+
+    it("a master split or a pane's minimum box is not a sized reason", () => {
+      expect(tagged(quad({ layoutMode: "master", masterCount: 1 } as Partial<TilingLayoutNode>))).toEqual([]);
+      expect(tagged(quad({}, {}, { A: { minBBoxPx: { widthPx: 200, heightPx: 150 } }, B: { minBBoxPx: { widthPx: 200, heightPx: 150 } } }))).toEqual([]);
+      expect(tagged(quad())).toEqual([]);
+      expect(unitSquareReasons(quad({}, { gapPx: 8 }, { D: pinned }), new Set(["C"]))).toEqual(["split gap u", "pin D"]);
+    });
+
+    it("on the golden trees: a plain tree stays unmatched, and every focus case the split decision moved is explained", () => {
+      const plain = classifyGolden({ focus: { "plain-1/L-C": "L-B L-D L-A -" } }, { focus: { "plain-1/L-C": "L-B L-D - -" } });
+      expect(plain.unmatched.map((c) => c.key)).toEqual(["plain-1/L-C"]);
+      // The 74 focus cases that moved between the recording at 8a9cd2e and the split decision's, frozen as [old, new].
+      const moved = JSON.parse(readFileSync(join(__dirname, "golden/focus-moved.json"), "utf8")) as Record<string, [string, string]>;
+      const keys = Object.keys(moved);
+      const pick = (at: 0 | 1) => Object.fromEntries(keys.map((k) => [k, moved[k]![at]]));
+      const real = classifyGolden({ focus: pick(0) }, { focus: pick(1) });
+      expect(keys).toHaveLength(74);
+      expect(real.unmatched.map((c) => `${c.key}: ${c.facts}`)).toEqual([]);
+      expect(real.byTag["unit square"]).toBe(74);
+    });
   });
 });

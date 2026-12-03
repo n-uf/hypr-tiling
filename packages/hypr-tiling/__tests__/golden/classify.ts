@@ -18,9 +18,9 @@
  *   floor by its lift);
  * - `cross cut`: a pin across is larger than its box, the old rect exceeded the box and the new one is cut to it;
  * - `kept exact`: a kept pair (a split whose step is `kept`) whose old rects ran past its box;
- * - `unit square`: a `focus` case whose tree has a split's own gap, a pin or a collapsed pane, which the old unit
- *   square read. Directional focus now reads the tree's halves and nothing else; a tree with nothing sized was halves
- *   before too, so a focus change there stays unexplained;
+ * - `unit square`: a `focus` case where a split's own gap, a pin or a collapsed pane, which the old unit square read,
+ *   reaches the pane focus starts from or a target that changed ({@link unitSquareReasons}). Directional focus now
+ *   reads the tree's halves and nothing else; a change no sized reason reaches stays unexplained;
  * - `1 px guard`: a side whose need is the 1 px guard (its panes have a floor of 0 along the split) lands at exactly
  *   1 px where the old rect was not 1 px;
  * - `repair`: a `normalize` or `edits` case whose stored ratio changed for a split whose step is `ratio`, or `squeezed`
@@ -364,24 +364,49 @@ export function tagLayoutEntry(tree: TilingLayoutNode, area: TilingRect, config:
   return [...tagsOf(splitFindings({ tree, area, config, old: oldFromEntry(oldEntry) }))];
 }
 
-/** What in a tree reads a size in a 1-unit square: a split's own gap, a pin along or across, a collapsed pane. */
-function unitSquareReasons(tree: TilingLayoutNode): string[] {
+/**
+ * The sized reasons in `tree` that reach one of `panes`: what the old unit square read a size from, and only where it
+ * could move one of them. A split's own gap reaches the panes of that split; a pin (along or across) and a collapsed
+ * pane reach the panes of the split they are a side of (the whole tree for the root). A master split and a pane's
+ * `minBBoxPx` are not reasons: the old unit square laid a master split out by its stored ratio as now, and a px floor
+ * cannot fit a 1-unit box, so its split fell back to halves as now.
+ */
+export function unitSquareReasons(tree: TilingLayoutNode, panes: ReadonlySet<string>): string[] {
   const out = new Set<string>();
-  const walk = (node: TilingLayoutNode): void => {
+  const reaches = (scope: TilingLayoutNode): boolean => readLeafNodeIds(scope).some((id) => panes.has(id));
+  const walk = (node: TilingLayoutNode, scope: TilingLayoutNode): void => {
     if (node.kind === "split") {
-      if (node.gapPx != null && node.gapPx > 0) out.add("split gap");
-      if (node.layoutMode === "master") out.add("master");
-      walk(node.first);
-      walk(node.second);
+      if (node.gapPx != null && node.gapPx > 0 && reaches(node)) out.add(`split gap ${node.id}`);
+      walk(node.first, node);
+      walk(node.second, node);
       return;
     }
-    if (node.kind === "group") node.members.forEach(walk);
-    if (pinOf(node, "width") != null || pinOf(node, "height") != null) out.add("pin");
-    if (node.kind === "leaf" && node.collapsed === true) out.add("collapsed");
-    if (node.kind === "leaf" && node.minBBoxPx != null) out.add("min box");
+    if (node.kind === "group") node.members.forEach((member) => walk(member, scope));
+    if ((pinOf(node, "width") != null || pinOf(node, "height") != null) && reaches(scope)) out.add(`pin ${node.id}`);
+    if (node.kind === "leaf" && node.collapsed === true && reaches(scope)) out.add(`collapsed ${node.id}`);
   };
-  walk(tree);
+  walk(tree, tree);
   return [...out];
+}
+
+/**
+ * A `focus` case: `old` and `next` are the recorded neighbours (`left right up down`, `-` for none) of `from`. Tagged
+ * `unit square` only where a sized reason reaches the pane focus starts from or a target that changed (old or new);
+ * otherwise no tag, so the case stays unmatched.
+ */
+export function tagFocusCase(tree: TilingLayoutNode, from: string, old: string, next: string): { tags: GoldenTag[]; facts: string } {
+  const was = old.split(" ");
+  const now = next.split(" ");
+  const panes = new Set<string>([from]);
+  now.forEach((id, i) => {
+    if (id === was[i]) return;
+    for (const target of [id, was[i]]) if (target != null && target !== "-") panes.add(target);
+  });
+  const reasons = unitSquareReasons(tree, panes);
+  return {
+    tags: reasons.length > 0 ? ["unit square"] : [],
+    facts: `directional focus moved: ${old} to ${next} (sized reasons reaching ${[...panes].join(", ")}: ${reasons.join(", ") || "none"})`,
+  };
 }
 
 function classifyLayouts(key: string, old: Json): Verdict | null {
@@ -698,14 +723,11 @@ export function classifyGolden(old: Sections, next: Sections): GoldenClassificat
           verdict = classifyNormalize(key, o[key] as string, n[key] as string);
           break;
         case "focus": {
-          // Explained only where the old unit square read a size: a tree with nothing sized was halves before too.
-          const tree: TilingLayoutNode | undefined = goldenTree(key.split("/")[0] ?? "") ?? undefined;
-          const reasons: string[] = tree != null ? unitSquareReasons(tree) : [];
-          verdict = {
-            tags: reasons.length > 0 ? ["unit square"] : [],
-            basis: "facts only",
-            facts: `directional focus moved: ${String(o[key])} to ${String(n[key])} (the tree has: ${reasons.join(", ") || "nothing sized"})`,
-          };
+          // Explained only where a sized reason the old unit square read reaches a pane the move involves.
+          const [name, from] = key.split("/");
+          const tree = goldenTree(name ?? "");
+          const focus = tree != null && from != null && typeof o[key] === "string" && typeof n[key] === "string" ? tagFocusCase(tree, from, o[key], n[key]) : null;
+          verdict = focus != null ? { ...focus, basis: "facts only" } : null;
           break;
         }
         case "drop-boundary":
