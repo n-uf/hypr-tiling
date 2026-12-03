@@ -49,7 +49,6 @@ small window is kept and comes back when the window grows.
   change. The order of the stable pane pool is now kept per commit too: a
   render React throws away no longer changes it.
 
-<<<<<<< HEAD
 ### Layout repair
 
 - **BREAKING (behaviour): the repair never replaces a tree for its size.**
