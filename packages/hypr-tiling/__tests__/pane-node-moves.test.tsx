@@ -359,9 +359,21 @@ describe("React never moves an element that holds a pane", (): void => {
         for (let step = 0; step < 12; step += 1) {
           recorder.watch(wrappers(result.container));
           const leaves: TilingLeafNode[] = leavesOf(layout);
-          const kind: number = Math.floor(random() * 6);
+          const kind: number = Math.floor(random() * 7);
           let label: string;
-          if (kind === 0 && layout.kind === "split") {
+          // A group of the layout, given a new id (members and active tab kept), when there is one.
+          const renameAGroup = (node: TilingLayoutNode): TilingLayoutNode => {
+            if (node.kind === "leaf") return node;
+            if (node.kind === "group") return { ...node, id: `${node.id}-r${step}` };
+            const first: TilingLayoutNode = renameAGroup(node.first);
+            if (first !== node.first) return { ...node, first };
+            const second: TilingLayoutNode = renameAGroup(node.second);
+            return second !== node.second ? { ...node, second } : node;
+          };
+          if (kind === 6 && renameAGroup(layout) !== layout) {
+            layout = renameAGroup(layout);
+            label = "rename a group";
+          } else if (kind === 0 && layout.kind === "split") {
             layout = { ...layout, layoutMode: layout.layoutMode === "master" ? undefined : "master" };
             label = `layout mode ${layout.layoutMode ?? "dwindle"}`;
           } else if (kind === 1 && leaves.length >= 2) {
