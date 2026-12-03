@@ -464,6 +464,40 @@ describe("normalizeLayout", (): void => {
     expect(layoutCoversExpectedTiles(repaired, ["a", "b"])).toBe(true);
   });
 
+  it("keeps a tree that doesn't fit the window, collapse axis included, and gives it back when the window grows", (): void => {
+    // A stack laid out across the short side of a long, low window: its panes come out under 1 px while the default
+    // row would fit. The repair keeps the stack; it used to swap in the row and collapse D sideways.
+    const site: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8 };
+    const collapsedD: TilingLeafNode = {
+      ...leaf("D", "d", { height: "static", heightPx: 40 }),
+      collapsed: true,
+      collapsedDimension: "height",
+      collapsedRestore: { height: "flexible" },
+    };
+    const stack: TilingSplitNode = {
+      kind: "split",
+      id: "s0",
+      axis: "vertical",
+      ratio: 0.7,
+      first: {
+        kind: "split",
+        id: "s1",
+        axis: "vertical",
+        ratio: 0.5,
+        first: leaf("A", "a"),
+        second: { kind: "split", id: "s2", axis: "vertical", ratio: 0.5, first: leaf("B", "b"), second: leaf("C", "c") },
+      },
+      second: collapsedD,
+    };
+    const low = { containerWidthPx: 1440, containerHeightPx: 60, config: site };
+    const report = assertLayoutIntegrity(stack, low);
+    expect([report.hasZeroAreaLeaf, report.requiresRebuild, report.requiresRepair, report.ok]).toEqual([true, false, false, false]);
+    const repaired: TilingLayoutNode = repairLayout(stack, low);
+    expect(repaired).toBe(stack);
+    expect(repairLayout(stack, { ...low, fallbackLayout: leaf("X", "x") })).toBe(stack);
+    expect(repairLayout(repaired, { containerWidthPx: 1440, containerHeightPx: 900, config: site })).toBe(stack);
+  });
+
   it("keeps a pinned split's ratio as the layout reads it, so the neighbour comes back where it was", (): void => {
     // Ratios as a loaded layout may carry them: the layout reads "0.3" as 0.3, Infinity as 1 and a missing ratio as
     // 0.5; the repair keeps that, not 0.5 for every ratio that is not a finite number.

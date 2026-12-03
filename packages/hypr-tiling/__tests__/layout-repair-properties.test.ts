@@ -70,6 +70,8 @@ const SMALL: ReadonlyArray<readonly [number, number]> = [[320, 240], [240, 160]]
 /** Sizes down to under every config's gutter (the site's is 22 px). */
 const TINY: ReadonlyArray<readonly [number, number]> = [[97.5, 61.3], [30, 20], [12, 9], [4, 3], [0.5, 0.5]];
 const LARGE: readonly [number, number] = [1440, 900];
+/** The id a test fallback's root carries, so a swap to it shows. */
+const SENTINEL_ID = "fallback-sentinel";
 
 type Size = { readonly config: TilingLayoutConfig; readonly containerWidthPx: number; readonly containerHeightPx: number };
 type Extra = { readonly expectedTileIds?: ReadonlyArray<string>; readonly fallbackLayout?: TilingLayoutNode };
@@ -557,12 +559,41 @@ function barePinFamily(): Case[] {
 
 /**
  * A row of four that doesn't fit a window narrower than its gutters (panes at 0 px), with a stacked fallback that
- * does: the repair's own rebuild for geometry (a loader never swaps a tree for its size, see L1).
+ * does. The repair keeps the row: a tree is never swapped for another one for its size (K, P1).
  */
 function geometryRebuildFamily(): Case[] {
   const tree: TilingLayoutNode = S("s0", "horizontal", 0.995, S("s1", "horizontal", 0.5, L("A"), S("s2", "horizontal", 0.5, L("B"), L("C"))), L("D"));
   const fallbackLayout: TilingLayoutNode = S("fb0", "vertical", 0.5, S("fb1", "vertical", 0.5, L("A"), L("B")), S("fb2", "vertical", 0.5, L("C"), L("D")));
   return [40, 50, 60].map((w): Case => ({ name: `geometry rebuild @${w}`, tree, size: sizeOf(SITE, [w, 900]), extra: { fallbackLayout } }));
+}
+
+/**
+ * Stacks laid out across the short side of a long window, on the site's config: a pane comes out under 1 px while the
+ * default row (across the long side) would fit. A collapsed pane, a pin and a tab group ride along, and some cases
+ * carry a host fallback that fits.
+ */
+function longSideFamily(): Case[] {
+  const out: Case[] = [];
+  const group: TilingGroupNode = { kind: "group", id: "G-hero", activeMemberId: "L-H", members: [L("H"), L("P"), L("Q")] };
+  const stack = S("s0", "vertical", 0.7, S("s1", "vertical", 0.5, L("A"), S("s2", "vertical", 0.5, L("B"), L("C"))), collapsedPane("D", "vertical", { height: "flexible" }));
+  const row = S("r0", "horizontal", 0.5, L("A", { sizing: widthPin(300) }), S("r1", "horizontal", 0.5, group, collapsedPane("C", "horizontal", { width: "flexible" })));
+  const home = S("h0", "horizontal", 0.26, S("h1", "vertical", 0.675, group, L("E")), S("h2", "horizontal", 0.305, L("F"), S("h3", "horizontal", 0.585, L("I"), L("U"))));
+  const fallbackOf = (tree: TilingLayoutNode): TilingLayoutNode => {
+    const dwindle = buildDefaultDwindleLayout(tileIdsOf(tree));
+    return dwindle.kind === "split" ? { ...dwindle, id: SENTINEL_ID } : dwindle;
+  };
+  const sized: ReadonlyArray<readonly [string, TilingLayoutNode, ReadonlyArray<readonly [number, number]>]> = [
+    ["stack", stack, [[1440, 60], [1440, 40], [1440, 19], [1440, 900]]],
+    ["row", row, [[60, 900], [40, 900], [19, 900], [1440, 900]]],
+    ["home", home, [[1256, 19], [1256, 10], [1256, 30], [1256, 776]]],
+  ];
+  for (const [name, tree, sizes] of sized) {
+    for (const wh of sizes) {
+      out.push({ name: `long side ${name}@${wh[0]}x${wh[1]}`, tree, size: sizeOf(SITE, wh) });
+      out.push({ name: `long side ${name} with a fallback@${wh[0]}x${wh[1]}`, tree, size: sizeOf(SITE, wh), extra: { fallbackLayout: fallbackOf(tree) } });
+    }
+  }
+  return out;
 }
 
 /** Two panes where the 5 % net raises the need: a tiny floor beside a large one, and each in a nested row. */
@@ -586,7 +617,10 @@ const P1_CASES: Case[] = [
   ...randomCases(41, 40, 6, true, SIZES, true),
   ...unsettlingFamily(),
   ...geometryRebuildFamily(),
+  ...longSideFamily(),
 ];
+/** K's and R's inputs: every sample above (the tile-broken ones are skipped by K), the long side included. */
+const K_CASES: Case[] = [...MAIN_CASES, ...TINY_CASES, ...P1_CASES];
 
 // ── tallies ───────────────────────────────────────────────────────────────────
 
@@ -921,16 +955,8 @@ function sNoStateLostToASize(impl: Impl, cases: ReadonlyArray<SCase>, quick = fa
     const between = c.between ?? ((tree: TilingLayoutNode) => tree);
     const small = sizeOf(c.config, c.small);
     const large = sizeOf(c.config, LARGE);
-    const rebuiltAt = (out: TilingLayoutNode): boolean => out.kind === "split" && out.id.startsWith("split-") && !(c.tree.kind === "split" && c.tree.id.startsWith("split-"));
-    // The one exception, judged by the real repair so every stand-in is judged on the same cases: where a pane is
-    // under 1 px at the small size and the default tree has none, the repair still swaps in the default tree. That
-    // rebuild is older than this property. The exception goes when the repair stops rebuilding a tree for geometry
-    // alone: a size decides how a tree is drawn and never removes what the user set.
-    if (rebuiltAt(realRepair(clone(c.tree), small))) {
-      bump(t, "skippedRebuiltAtSmall");
-      continue;
-    }
     t.judged += 1;
+    if (assertLayoutIntegrity(clone(c.tree), small).hasZeroAreaLeaf) bump(t, "zeroAreaAtSmall");
     const reference = stateByTile(between(realRepair(clone(c.tree), sizeOf(c.config, [0, 0]))));
     const atSmall = impl.repair(clone(c.tree), small);
     const steps = impl.draw(atSmall, small).splits;
@@ -1059,8 +1085,115 @@ function p5HealthyUntouched(impl: Impl, cases: ReadonlyArray<Case>, quick = fals
   return t;
 }
 
+/** Deep equality that tells `Infinity`, `NaN`, `null` and `-0` apart (the JSON one doesn't); an `undefined` field is no field. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysOf = (o: object): string[] => Object.keys(o).filter((k) => (o as Record<string, unknown>)[k] !== undefined);
+  const ka = keysOf(a);
+  const kb = keysOf(b);
+  return ka.length === kb.length && ka.every((k) => kb.includes(k) && sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/** Tiles sound: no empty or repeated tile id, and an expected list (when given) is exactly the tree's tiles. */
+function tilesSound(c: Case): boolean {
+  const ids = tileIdsOf(c.tree);
+  if (ids.some((id, i) => id === "" || ids.indexOf(id) !== i)) return false;
+  const expected = c.extra?.expectedTileIds;
+  return expected == null || (expected.length === ids.length && expected.every((id) => ids.includes(id)));
+}
+
+/** The collapsed panes of a tree with the dimension each collapses on and is pinned on, for a readable failure. */
+const collapsesOf = (tree: TilingLayoutNode): string =>
+  leaves(tree)
+    .filter((leaf) => leaf.collapsed === true)
+    .map((leaf) => `${leaf.tileId}:${leaf.collapsedDimension ?? "?"}/${leaf.sizing?.width === "static" ? "w" : ""}${leaf.sizing?.height === "static" ? "h" : ""}`)
+    .join(",");
+
+/**
+ * K: a tree with sound tiles keeps its shape at any size. With `Z` the size-free repair of the same input, the repair
+ * at a size differs from `Z` only in split ratios: the same nodes in the same places, every pin and collapse on the
+ * same tile and dimension, a group still a group, whatever the fallback. And where the size-free settles have nothing
+ * to do (`Z` is the input), every subtree the repair leaves equal to the input's is the input's own object: nothing is
+ * copied that has nothing to write, the whole tree by reference where no ratio changes.
+ */
+function kKeepsTree(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    if (!tilesSound(c)) continue;
+    t.judged += 1;
+    const input = clone(c.tree);
+    const z = realRepair(input, sizeOf(c.size.config, [0, 0]), c.extra);
+    const out = impl.repair(input, c.size, c.extra);
+    const sized = c.size.containerWidthPx > 1 && c.size.containerHeightPx > 1;
+    if (sized) {
+      const report = assertLayoutIntegrity(input, c.size);
+      if (report.hasZeroAreaLeaf) {
+        bump(t, "zeroArea");
+        if (!assertLayoutIntegrity(buildDefaultDwindleLayout(tileIdsOf(input)), c.size).hasZeroAreaLeaf) bump(t, "defaultWouldFit");
+        if (out === input) bump(t, "zeroAreaSameReference");
+        if (collapsedCount(input) > 0) bump(t, "zeroAreaCollapsed");
+      }
+      if (out === input) bump(t, "sameReference");
+    }
+    if (ratioDifferences(out, z).structure) {
+      fail(t, c.name, c.tree, `the shape changed: root ${z.id} became ${out.id}, collapses ${collapsesOf(z)} became ${collapsesOf(out)}`);
+      continue;
+    }
+    if (z !== input) continue;
+    bump(t, "settled");
+    let copied = "";
+    let shared = false;
+    const walk = (o: TilingLayoutNode, i: TilingLayoutNode): void => {
+      if (copied !== "") return;
+      if (o === i) {
+        if (out !== input) shared = true;
+        return;
+      }
+      if (sameValue(o, i)) {
+        copied = o.id;
+        return;
+      }
+      if (o.kind === "split" && i.kind === "split") {
+        walk(o.first, i.first);
+        walk(o.second, i.second);
+      }
+    };
+    walk(out, input);
+    if (shared) bump(t, "subtreeShared");
+    if (copied !== "") fail(t, c.name, c.tree, `${copied}: equal to the input's but a copy`);
+  }
+  return t;
+}
+
+/**
+ * R: the report's rebuild flag is the tile check. With a container size, `requiresRebuild` is what it is without one
+ * (the repair rebuilds only broken tiles), and a zero-area or overlapping pane makes `ok` false. `zeroAreaUntouched`
+ * counts zero-area trees the repair leaves as they are (where `requiresRepair` alone doesn't already make `ok` false).
+ */
+function rReport(cases: ReadonlyArray<Case>): Tally {
+  const t = tally();
+  for (const c of cases) {
+    if (!(c.size.containerWidthPx > 1 && c.size.containerHeightPx > 1)) continue;
+    t.judged += 1;
+    const tree = clone(c.tree);
+    const expectedTileIds = c.extra?.expectedTileIds;
+    const report = assertLayoutIntegrity(tree, { ...c.size, expectedTileIds });
+    const bare = assertLayoutIntegrity(tree, { expectedTileIds });
+    const problems: string[] = [];
+    if (report.requiresRebuild !== bare.requiresRebuild) problems.push(`requiresRebuild ${report.requiresRebuild} with a size, ${bare.requiresRebuild} without`);
+    if ((report.hasZeroAreaLeaf || report.hasOverlappingLeaves) && report.ok) problems.push("ok with a zero-area or overlapping pane");
+    if (report.hasZeroAreaLeaf) {
+      bump(t, "zeroArea");
+      if (!report.requiresRepair) bump(t, "zeroAreaUntouched");
+    }
+    if (problems.length > 0) fail(t, c.name, c.tree, problems.join("; "));
+  }
+  return t;
+}
+
 /** P7: a tree where every split fits is never replaced by the fallback or the default dwindle. */
-const SENTINEL_ID = "fallback-sentinel";
 function p7NeverRebuilt(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
   const t = tally();
   for (const c of cases) {
@@ -1163,6 +1296,34 @@ const REPAIR_STAND_INS: Record<string, Repair> = {
       return read != null && read.step === "squeezed" && !read.divider ? { ...split, ratio: read.ratio } : split;
     }),
   ),
+  // At a size where a pane is under 1 px, every collapsed pane collapses along the other axis, as a rebuild under a
+  // parent of the other axis used to leave it.
+  "a collapse turns to the other axis": afterRepair((tree, _splits, size) => {
+    if (!assertLayoutIntegrity(tree, size).hasZeroAreaLeaf) return tree;
+    let out = tree;
+    for (const leaf of leaves(tree)) {
+      if (leaf.collapsed !== true) continue;
+      const from: TilingDimension = leaf.collapsedDimension ?? "width";
+      const to: TilingDimension = from === "width" ? "height" : "width";
+      const px = pinOf(leaf, from) ?? 40;
+      out = replaceLeaf(out, leaf.id, (l) => ({
+        ...l,
+        collapsedDimension: to,
+        sizing: to === "width" ? { width: "static", widthPx: px } : { height: "static", heightPx: px },
+      }));
+    }
+    return out;
+  }),
+  // Where the repair changed something, every subtree it left alone comes back as a fresh copy.
+  "a fresh copy of what the repair left alone": (tree, size, extra) => {
+    const out = repairLayout(tree, { ...size, ...extra });
+    if (out === tree) return out;
+    const copy = (o: TilingLayoutNode, i: TilingLayoutNode): TilingLayoutNode => {
+      if (o === i) return structuredClone(o);
+      return o.kind === "split" && i.kind === "split" ? { ...o, first: copy(o.first, i.first), second: copy(o.second, i.second) } : o;
+    };
+    return copy(out, tree);
+  },
   // The repair's old size-driven rules, put back after the real repair.
   "keep rule 2": afterRepair((tree, splits, size) =>
     mapSplits(tree, (split) => {
@@ -1265,6 +1426,8 @@ const MUTANTS: Record<string, { readonly impl: Impl; readonly owner: string }> =
   "repair writes a ratio under a fixed lead": { impl: { ...REAL, repair: REPAIR_STAND_INS["repair writes a ratio under a fixed lead"]! }, owner: "S" },
   "keep rule 2": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 2"]! }, owner: "S" },
   "keep rule 3": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 3"]! }, owner: "S" },
+  "a collapse turns to the other axis": { impl: { ...REAL, repair: REPAIR_STAND_INS["a collapse turns to the other axis"]! }, owner: "K" },
+  "a fresh copy of what the repair left alone": { impl: { ...REAL, repair: REPAIR_STAND_INS["a fresh copy of what the repair left alone"]! }, owner: "K" },
   "no 1 px guard": { impl: { ...REAL, draw: DRAW_STAND_INS["no 1 px guard"]! }, owner: "P2" },
   "floor callback still lifts": { impl: { ...REAL, draw: DRAW_STAND_INS["floor callback still lifts"]! }, owner: "F" },
   "nested half gutter kept": { impl: { ...REAL, draw: DRAW_STAND_INS["nested half gutter kept"]! }, owner: "F" },
@@ -1357,7 +1520,8 @@ describe("the layout repair (properties)", () => {
     const t = record("P1", p1Settles(REAL, P1_CASES));
     expect(t.sample).toBeUndefined();
     expect(counted(t, "rebuilds")).toBeGreaterThan(2000);
-    expect(counted(t, "geometryRebuilds")).toBeGreaterThanOrEqual(geometryRebuildFamily().length);
+    // A tree with sound tiles is never swapped for the fallback or the default for its size (K has the cases).
+    expect(counted(t, "geometryRebuilds")).toBe(0);
     expect(p1Settles(REAL, unsettlingFamily()).failed).toBe(0);
   });
 
@@ -1387,8 +1551,8 @@ describe("the layout repair (properties)", () => {
   it("S: repaired at a small size, then at a large one: no pin or collapse is lost, ratios differ only where a ratio decided", () => {
     const t = record("S", sNoStateLostToASize(REAL, sCases(35, 80)));
     expect(t.sample).toBeUndefined();
-    // The cases the repair still rebuilds for geometry at the small size (see the exception in S): exactly these.
-    expect(counted(t, "skippedRebuiltAtSmall")).toBe(20);
+    // A pane under 1 px at the small size: the repair keeps the tree there, so it comes back at the large one.
+    expect(counted(t, "zeroAreaAtSmall")).toBeGreaterThanOrEqual(20);
     expect(counted(t, "pinsJudged")).toBeGreaterThan(650);
     expect(counted(t, "pinSqueezed")).toBeGreaterThan(60);
     expect(counted(t, "pinDecided")).toBeGreaterThan(150);
@@ -1419,6 +1583,25 @@ describe("the layout repair (properties)", () => {
     const t = record("P7", p7NeverRebuilt(REAL, [...MAIN_CASES, ...squeezedFamily()]));
     expect(t.sample).toBeUndefined();
     expect(counted(t, "changed")).toBeGreaterThanOrEqual(squeezedFamily().length / 2);
+  });
+
+  it("K: a tree with sound tiles keeps its shape at any size, and what the repair leaves alone by reference", () => {
+    const t = record("K", kKeepsTree(REAL, K_CASES));
+    expect(t.sample).toBeUndefined();
+    expect(t.judged).toBeGreaterThan(5000);
+    expect(counted(t, "zeroArea")).toBeGreaterThan(550);
+    // The cases the repair used to swap: a pane under 1 px, and the default row would have none.
+    expect(counted(t, "defaultWouldFit")).toBeGreaterThan(150);
+    expect(counted(t, "zeroAreaCollapsed")).toBeGreaterThan(150);
+    expect(counted(t, "zeroAreaSameReference")).toBeGreaterThan(200);
+    expect(counted(t, "subtreeShared")).toBeGreaterThan(2500);
+  });
+
+  it("R: requiresRebuild is the tile check at any size; a zero-area pane is never ok", () => {
+    const t = record("R", rReport(K_CASES));
+    expect(t.sample).toBeUndefined();
+    expect(counted(t, "zeroArea")).toBeGreaterThan(550);
+    expect(counted(t, "zeroAreaUntouched")).toBeGreaterThan(200);
   });
 
   it("fill slack is placement's: only a split box narrower than its gutter (two kept lengths aside), by that shortfall", () => {
@@ -1549,6 +1732,7 @@ describe("the mutant arm: every stand-in fails at least one property", () => {
   const ARM_TREES: TreeCase[] = [...MAIN_TREES.filter((_, i) => i % 3 === 0), ...netFamily()];
   const ARM_S: SCase[] = sCases(35, 20);
   const ARM_P1: Case[] = P1_CASES.filter((_, i) => i % 10 === 0);
+  const ARM_K: Case[] = [...longSideFamily(), ...MAIN_CASES.filter((_, i) => i % 4 === 0)];
   /**
    * A property over its arm sample. A stand-in is judged only on the cases the real code passes, so a kill is the
    * stand-in's own and never a case the real code fails too; "the real code fails none" judges every case.
@@ -1575,6 +1759,7 @@ describe("the mutant arm: every stand-in fails at least one property", () => {
     P4: armProperty(ARM_CASES, p4OneLayout),
     P5: armProperty(ARM_CASES, p5HealthyUntouched),
     P7: armProperty(ARM_CASES, p7NeverRebuilt),
+    K: armProperty(ARM_K, kKeepsTree),
   };
   const KILLS: Record<string, string[]> = {};
   afterAll(() => console.log(`mutant kills\n${Object.entries(KILLS).map(([name, by]) => `${name}: ${by.join(" ")}`).join("\n")}`));
@@ -1589,6 +1774,6 @@ describe("the mutant arm: every stand-in fails at least one property", () => {
 
   it("the real code fails none", () => {
     const failed = Object.fromEntries(Object.entries(ARM).map(([property, p]) => [property, p.all(REAL)]));
-    expect(failed).toEqual({ F: 0, X: 0, P1: 0, P2: 0, L: 0, Sound: 0, S: 0, P3: 0, P4: 0, P5: 0, P7: 0 });
+    expect(failed).toEqual({ F: 0, X: 0, P1: 0, P2: 0, L: 0, Sound: 0, S: 0, P3: 0, P4: 0, P5: 0, P7: 0, K: 0 });
   });
 });
