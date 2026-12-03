@@ -49,6 +49,7 @@ small window is kept and comes back when the window grows.
   change. The order of the stable pane pool is now kept per commit too: a
   render React throws away no longer changes it.
 
+<<<<<<< HEAD
 ### Layout repair
 
 - **BREAKING (behaviour): the repair never replaces a tree for its size.**
@@ -100,6 +101,15 @@ small window is kept and comes back when the window grows.
   keeps that workspace's maximize, as before. Before, the drag ran over the maximized pane: the places it
   offered were hidden, a drop maximized the pane at its new place, and only a
   drop the host claimed showed the restored tree while it settled.
+
+### Folding
+
+- **A group pinned shorter than its panes need is now drawn at that need**
+  where its neighbour leaves room, instead of squeezing the panes inside it.
+- **A pane pinned under its floor counts at its pin in the layout too**, as
+  the fold plan already counted it, so its neighbours get the room it does not
+  use. A collapsed pane's title bar is exact only in the dimension it
+  collapsed in; its pin in the other dimension is an ordinary pin.
 
 ## 26.12.2 — 2026-12-01
 

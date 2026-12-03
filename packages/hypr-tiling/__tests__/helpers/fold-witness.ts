@@ -69,7 +69,8 @@ export const spineOf = (config: TilingLayoutConfig): number => (config.fold as T
 
 /**
  * The exact length `node` needs along `dimension` with the folds in `folded`, each showing `side(split)`, at free
- * ratios. A pinned node gives way down to what it holds needs, so it fits only where that fits inside its pin; a fold's
+ * ratios. A pinned node gives way down to what it holds needs, so it fits where that fits inside its pin, or, pinned
+ * shorter than the least it can be drawn at, at that least; a fold's
  * open side is laid out afresh in the open box, its own pins aside (`asRoot`).
  */
 export function forcedNeed(
@@ -110,12 +111,44 @@ export function forcedNeed(
       forcedNeed(node.second, dimension, node, new Set(rails.has(e2) ? [e2] : []), folded, side, config)
     );
   };
-  // A pin gives way down to what the split holds needs, no further: one pinned shorter than that is drawn at the pin
-  // and doesn't fit (placement's seam).
+  // A pin gives way down to what the split holds needs: a fold set that fits inside the pin is drawn at its need. One
+  // pinned shorter than the least it can be drawn at is drawn at that least, so only the fold sets that need no more.
   const pin = asRoot ? null : pinOf(node, dimension);
-  if (pin == null) return inner();
   const need = inner();
-  return need <= pin + 1e-6 ? need : Infinity;
+  if (pin == null || need <= pin + 1e-6) return need;
+  const least = leastNeed(node, dimension, boundary, rails, config);
+  return pin < least - 1e-6 && need <= least + 1e-6 ? need : Infinity;
+}
+
+const LEAST: WeakMap<TilingLayoutNode, Map<string, number>> = new WeakMap();
+
+/**
+ * The least length `node` can be drawn at along `dimension`, its own pin aside: over every fold set, the worst of its
+ * side choices, and the least of those. The witness's own exhaustive search, memoized per node and context.
+ */
+function leastNeed(node: TilingSplitNode, dimension: TilingDimension, boundary: TilingSplitNode | null, rails: Set<Edge>, config: TilingLayoutConfig): number {
+  const key = `${dimension}|${boundary?.id ?? ""}|${[...rails].sort().join(",")}|${JSON.stringify(config)}`;
+  let byKey = LEAST.get(node);
+  const known = byKey?.get(key);
+  if (known != null) return known;
+  const splits = foldableSplits(node);
+  let least = Infinity;
+  for (let mask = 0; mask < 1 << splits.length; mask += 1) {
+    const set = new Set(splits.filter((_, i) => (mask >> i) & 1).map((split) => split.id));
+    const folds = [...set];
+    let worst = 0;
+    for (let sides = 0; sides < 1 << folds.length; sides += 1) {
+      const choice = new Map(folds.map((id, i): [string, Side] => [id, ((sides >> i) & 1) === 1 ? "second" : "first"]));
+      worst = Math.max(worst, forcedNeed(node, dimension, boundary, new Set(rails), set, (split) => choice.get(split.id) ?? "first", config, true));
+    }
+    least = Math.min(least, worst);
+  }
+  if (byKey == null) {
+    byKey = new Map();
+    LEAST.set(node, byKey);
+  }
+  byKey.set(key, least);
+  return least;
 }
 
 export function openCount(node: TilingLayoutNode, folded: Set<string>, side: (split: TilingSplitNode) => Side): number {
