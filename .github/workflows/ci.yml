@@ -63,6 +63,18 @@ jobs:
       - name: Built-artifact tests (engine entry React-free)
         run: pnpm --filter @n-uf/hypr-tiling test:dist
 
+      # The facts the site states about the package (test suite and test counts,
+      # gzip bytes per entry, runtime dependencies, React peers, version,
+      # license) come from a generated, committed file. The build above rewrote
+      # it (the web app's prebuild runs scripts/proof-facts.mjs): fail if the
+      # committed copy differs. The diff shows each stale value.
+      - name: Site proof facts up to date
+        run: |
+          if ! git diff --exit-code -- apps/web/src/proof-facts.generated.ts; then
+            echo "::error file=apps/web/src/proof-facts.generated.ts::Stale proof facts. Rebase on main, run 'pnpm build' and commit this file."
+            exit 1
+          fi
+
       # Generated API reference must not drift from the source TSDoc: regenerate
       # and fail on any diff to the committed snapshot.
       - name: API docs snapshot up to date
