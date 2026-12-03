@@ -74,6 +74,15 @@ small window is kept and comes back when the window grows.
   because a pane is under 1 px: it is true where the repair would change a
   ratio, a pin or a tile.
 
+### Moving panes
+
+- **(behaviour) Every pane under a split with a child static along it and no
+  pixel size can be moved and takes a drop.** Such a split is laid out by the
+  ratio (26.12.2), so a drag, move mode and the `swap-panes` and
+  `insert-adjacent` commands no longer treat the whole subtree as statically
+  sized. A statically sized pane or tab group itself still takes no drop and
+  is never moved.
+
 ## 26.12.2 — 2026-12-01
 
 hypr-tiling now uses placement 26.12.0's split rules for its layout, its
