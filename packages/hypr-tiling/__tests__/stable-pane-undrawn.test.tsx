@@ -259,6 +259,18 @@ function withMembers(node: TilingLayoutNode, groupId: string, order: ReadonlyArr
   return { ...node, first: withMembers(node.first, groupId, order), second: withMembers(node.second, groupId, order) };
 }
 
+/** The layout with group `groupId` given the id `nextId` (members and active tab kept). */
+function withGroupId(node: TilingLayoutNode, groupId: string, nextId: string): TilingLayoutNode {
+  if (node.kind === "leaf") return node;
+  if (node.kind === "group") return node.id === groupId ? { ...node, id: nextId } : node;
+  return { ...node, first: withGroupId(node.first, groupId, nextId), second: withGroupId(node.second, groupId, nextId) };
+}
+
+/** A group's member place elements, in document order. */
+function memberPlaces(container: HTMLElement, groupId: string): Element[] {
+  return Array.from(container.querySelectorAll(`[data-group-id="${groupId}"] [data-hpt-group-member]`));
+}
+
 // ── Cases ───────────────────────────────────────────────────────────────────
 
 describe("a pane the layout holds keeps its place, hidden", (): void => {
@@ -801,6 +813,66 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
     }
   });
 
+  it.each([false, true])(
+    "a group whose id changes keeps its member places, after its tabs were reordered: no pane moves, every member place is the element it was (StrictMode: %s)",
+    (strictMode: boolean): void => {
+      const probes: Map<string, Probe> = createProbes();
+      const draw = (layout: TilingLayoutNode): React.ReactElement =>
+        strictMode ? <React.StrictMode>{view(layout, null, probes)}</React.StrictMode> : view(layout, null, probes);
+      const result: RenderResult = render(draw(baseLayout()));
+      result.rerender(draw(withActiveMember(baseLayout(), "g", "leaf-d")));
+      result.rerender(draw(withActiveMember(baseLayout(), "g", "leaf-e")));
+      result.rerender(draw(baseLayout()));
+      // The places were first drawn c, d, e; the tabs now read e, c, d.
+      const reordered: TilingLayoutNode = withMembers(baseLayout(), "g", ["leaf-e", "leaf-c", "leaf-d"]);
+      result.rerender(draw(reordered));
+      const places: Element[] = memberPlaces(result.container, "g");
+      expect(places.map((place: Element): string | null => place.getAttribute("data-hpt-group-member"))).toEqual(["leaf-c", "leaf-d", "leaf-e"]);
+      const renamed: string[] = panesMovedBy(result.container, (): void => {
+        result.rerender(draw(withGroupId(reordered, "g", "g2")));
+      });
+      expect(renamed).toEqual([]);
+      expect(memberPlaces(result.container, "g2")).toEqual(places);
+      // A new id and a reorder in the same update.
+      const both: string[] = panesMovedBy(result.container, (): void => {
+        result.rerender(draw(withGroupId(withMembers(reordered, "g", ["leaf-d", "leaf-e", "leaf-c"]), "g", "g3")));
+      });
+      expect(both).toEqual([]);
+      expect(memberPlaces(result.container, "g3")).toEqual(places);
+      for (const id of ["c", "d", "e"]) {
+        const probe: Probe | undefined = probes.get(id);
+        expect({ id, live: (probe?.mounts ?? 0) - (probe?.unmounts ?? 0) }).toEqual({ id, live: 1 });
+      }
+    },
+  );
+
+  it("two groups in one master-stack: reordering both groups' tabs moves no pane", (): void => {
+    const probes: Map<string, Probe> = createProbes();
+    const masterOf = (g1: TilingGroupNode, g2: TilingGroupNode): TilingLayoutNode => ({
+      ...split("m", "horizontal", g1, split("stack", "vertical", g2, leaf("e"))),
+      layoutMode: "master",
+    });
+    const tabs = (g1: ReadonlyArray<string>, g2: ReadonlyArray<string>, a1: string = "a", a2: string = "c"): TilingLayoutNode =>
+      masterOf(group("g1", g1, a1), group("g2", g2, a2));
+    const result: RenderResult = render(view(tabs(["a", "b"], ["c", "d"]), null, probes));
+    // Every tab shown once: four mounted panes in the groups.
+    result.rerender(view(tabs(["a", "b"], ["c", "d"], "b", "d"), null, probes));
+    result.rerender(view(tabs(["a", "b"], ["c", "d"]), null, probes));
+    for (const [g1, g2] of [
+      [["b", "a"], ["d", "c"]],
+      [["a", "b"], ["d", "c"]],
+      [["b", "a"], ["c", "d"]],
+    ] as const) {
+      const moved: string[] = panesMovedBy(result.container, (): void => {
+        result.rerender(view(tabs(g1, g2), null, probes));
+      });
+      expect({ g1, g2, moved }).toEqual({ g1, g2, moved: [] });
+    }
+    for (const id of ["a", "b", "c", "d"]) {
+      expect(probes.get(id)).toMatchObject({ mounts: 1, unmounts: 0 });
+    }
+  });
+
   it("focus is never left in a hidden pane: a maximize moves it to the maximized pane", (): void => {
     const probes: Map<string, Probe> = createProbes();
     const layout: TilingLayoutNode = split("root", "horizontal", leaf("a"), leaf("b"));
@@ -844,7 +916,7 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
       for (let step: number = 0; step < 12; step += 1) {
         const leaves: TilingLeafNode[] = leavesOf(layout);
         const groups: TilingGroupNode[] = groupsOf(layout);
-        const kind: number = Math.floor(random() * 11);
+        const kind: number = Math.floor(random() * 12);
         let hideOnly: boolean = false;
         let label: string = "";
         if (kind <= 2) {
@@ -896,6 +968,20 @@ describe("a pane the layout holds keeps its place, hidden", (): void => {
           layout = withMembers(layout, target.id, order);
           hideOnly = true;
           label = `reorder ${target.id} ${order.join(",")}`;
+        } else if (kind === 11 && groups.length > 0) {
+          // A new id for a group, its tabs shuffled in the same update half the time: its member places stay.
+          const target: TilingGroupNode = pick(groups);
+          const order: string[] = target.members.map((m: TilingLeafNode): string => m.id);
+          if (random() < 0.5) {
+            for (let i: number = order.length - 1; i > 0; i -= 1) {
+              const j: number = Math.floor(random() * (i + 1));
+              [order[i], order[j]] = [order[j], order[i]];
+            }
+          }
+          const nextId: string = `${target.id}-r${step}`;
+          layout = withGroupId(withMembers(layout, target.id, order), target.id, nextId);
+          hideOnly = true;
+          label = `rename ${target.id} -> ${nextId}, tabs ${order.join(",")}`;
         }
         if (maximized != null && !leavesOf(layout).some((l: TilingLeafNode): boolean => l.id === maximized)) {
           maximized = null;

@@ -21,6 +21,8 @@ interface Drawn {
   readonly ids: ReadonlyArray<string>;
   /** Drawn keyed by the ids themselves (the slot-mode pass). */
   readonly byId?: boolean;
+  /** Drawn in the order its ids were first drawn there (a group's member places). */
+  readonly firstDrawn?: boolean;
 }
 
 interface Seen {
@@ -28,6 +30,8 @@ interface Seen {
   /** The committed places as each render read them, after drawing. */
   readInRender: Array<ReadonlyArray<string>>;
   keys: Map<string, ReadonlyArray<KeptOrderKey>>;
+  /** Each `firstDrawnOrder` answer, in call order. */
+  orders: Array<{ place: string; order: ReadonlyArray<string> }>;
 }
 
 function Lists({ drawn, seen, suspend }: { drawn: ReadonlyArray<Drawn>; seen: Seen; suspend?: Promise<void> }): React.ReactElement {
@@ -36,6 +40,7 @@ function Lists({ drawn, seen, suspend }: { drawn: ReadonlyArray<Drawn>; seen: Se
   seen.record = record;
   for (const list of drawn) {
     if (list.byId === true) record.recordIds(list.place, list.ids);
+    else if (list.firstDrawn === true) seen.orders.push({ place: list.place, order: record.firstDrawnOrder(list.place, list.ids) });
     else seen.keys.set(list.place, record.keysFor(list.place, list.ids));
   }
   seen.readInRender.push(record.committedPlaces());
@@ -44,7 +49,20 @@ function Lists({ drawn, seen, suspend }: { drawn: ReadonlyArray<Drawn>; seen: Se
   return <div />;
 }
 
-const seenFor = (): Seen => ({ record: null, readInRender: [], keys: new Map() });
+const seenFor = (): Seen => ({ record: null, readInRender: [], keys: new Map(), orders: [] });
+const lastOrder = (seen: Seen, place: string): ReadonlyArray<string> | undefined =>
+  seen.orders.filter((entry): boolean => entry.place === place).at(-1)?.order;
+
+function mulberry32(seed: number): () => number {
+  let a: number = seed >>> 0;
+  return (): number => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t: number = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 const keysOf = (keys: ReadonlyArray<KeptOrderKey> | undefined): string[] => (keys ?? []).map((entry: KeptOrderKey): string => entry.key);
 
 describe("useKeptOrderKeys", (): void => {
@@ -121,5 +139,89 @@ describe("useKeptOrderKeys", (): void => {
       const fresh: string[] = after.map((entry: KeptOrderKey): string => entry.key).filter((key: string): boolean => !before.has(key));
       expect({ step, idsAmongFresh: fresh.filter((key: string): boolean => ids.includes(key)) }).toEqual({ step, idsAmongFresh: [] });
     }
+  });
+});
+
+describe("useKeptOrderKeys: first-drawn order (a group's member places)", (): void => {
+  it("property: the survivors keep the order they were first drawn in, whatever order the ids come in; new ids append in the order given (200 seeded runs × 10 steps)", (): void => {
+    const pool: string[] = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    for (let run = 0; run < 200; run += 1) {
+      const random: () => number = mulberry32(0x0d7a + run);
+      const shuffled = (items: ReadonlyArray<string>): string[] => {
+        const out: string[] = [...items];
+        for (let i = out.length - 1; i > 0; i -= 1) {
+          const j: number = Math.floor(random() * (i + 1));
+          [out[i], out[j]] = [out[j], out[i]];
+        }
+        return out;
+      };
+      const seen: Seen = seenFor();
+      let ids: string[] = shuffled(pool).slice(0, 2 + Math.floor(random() * 4));
+      const result = render(<Lists drawn={[{ place: "g", ids, firstDrawn: true }]} seen={seen} />);
+      // The model: at a place with no record, the order given.
+      let model: string[] = [...ids];
+      expect({ run, order: lastOrder(seen, "g") }).toEqual({ run, order: model });
+      for (let step = 0; step < 10; step += 1) {
+        const kept: string[] = ids.filter((): boolean => random() < 0.8);
+        const added: string[] = pool.filter((id: string): boolean => !ids.includes(id) && random() < 0.25);
+        ids = shuffled([...kept, ...added]);
+        model = [...model.filter((id: string): boolean => ids.includes(id)), ...ids.filter((id: string): boolean => !model.includes(id))];
+        result.rerender(<Lists drawn={[{ place: "g", ids, firstDrawn: true }]} seen={seen} />);
+        expect({ run, step, ids, order: lastOrder(seen, "g") }).toEqual({ run, step, ids, order: model });
+      }
+      cleanup();
+    }
+  });
+
+  it("two reads at one place in one render agree: the second reads the first's draft", (): void => {
+    const seen: Seen = seenFor();
+    render(
+      <Lists
+        drawn={[
+          { place: "g", ids: ["a", "b", "c"], firstDrawn: true },
+          { place: "g", ids: ["c", "b", "a"], firstDrawn: true },
+        ]}
+        seen={seen}
+      />,
+    );
+    expect(seen.orders.map((entry): ReadonlyArray<string> => entry.order)).toEqual([
+      ["a", "b", "c"],
+      ["a", "b", "c"],
+    ]);
+  });
+
+  it("only what the last commit drew: a place not drawn in a commit is gone, and drawn again it starts from the order given", (): void => {
+    const seen: Seen = seenFor();
+    const result = render(<Lists drawn={[{ place: "g1", ids: ["a", "b"], firstDrawn: true }, { place: "g2", ids: ["c", "d"], firstDrawn: true }]} seen={seen} />);
+    result.rerender(<Lists drawn={[{ place: "g1", ids: ["b", "a"], firstDrawn: true }]} seen={seen} />);
+    expect((seen.record as KeptOrderKeys).committedPlaces()).toEqual(["g1"]);
+    expect(lastOrder(seen, "g1")).toEqual(["a", "b"]);
+    result.rerender(<Lists drawn={[{ place: "g1", ids: ["b", "a"], firstDrawn: true }, { place: "g2", ids: ["d", "c"], firstDrawn: true }]} seen={seen} />);
+    expect(lastOrder(seen, "g2")).toEqual(["d", "c"]);
+  });
+
+  it("nothing written in render: a render React throws away leaves the order the last commit made", (): void => {
+    const seen: Seen = seenFor();
+    const never: Promise<void> = new Promise<void>((): void => {});
+    const result = render(
+      <React.Suspense fallback={null}>
+        <Lists drawn={[{ place: "g", ids: ["a", "b"], firstDrawn: true }]} seen={seen} />
+      </React.Suspense>,
+    );
+    // An update where "c" first appears, ahead of the others, and then suspends: React throws that render away.
+    result.rerender(
+      <React.Suspense fallback={null}>
+        <Lists drawn={[{ place: "g", ids: ["c", "a", "b"], firstDrawn: true }]} seen={seen} suspend={never} />
+      </React.Suspense>,
+    );
+    expect((seen.record as KeptOrderKeys).committedPlaces()).toEqual(["g"]);
+    // From the last commit's record [a, b]: b survives, d and c are new and append in the order given: [b, d, c].
+    // Had the thrown-away render written [a, b, c], c would survive ahead of d: [b, c, d].
+    result.rerender(
+      <React.Suspense fallback={null}>
+        <Lists drawn={[{ place: "g", ids: ["d", "c", "b"], firstDrawn: true }]} seen={seen} />
+      </React.Suspense>,
+    );
+    expect(lastOrder(seen, "g")).toEqual(["b", "d", "c"]);
   });
 });
