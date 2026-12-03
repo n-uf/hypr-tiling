@@ -147,7 +147,7 @@ import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
 import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
 import { movePaneNode } from "./move-pane-node";
-import type { KeptOrderKey } from "./keep-order-keys";
+import { resolveStablePanePoolOrder, type KeptOrderKey } from "./keep-order-keys";
 import { useKeptOrderKeys, type KeptOrderKeys } from "./use-kept-order-keys";
 import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, foldLookupOf, foldPreviewsOf, type FoldLookup } from "./fold-lookup";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
@@ -1826,28 +1826,6 @@ export function restingRetainedPaneEntry(
     },
     undrawn: true,
   };
-}
-
-/**
- * Append-only pool order: keep the previous order minus departed tiles, then
- * append tiles seen for the first time. Pure; the renderer threads the previous
- * order through a ref.
- */
-export function resolveStablePanePoolOrder(
-  previousOrder: ReadonlyArray<string>,
-  presentTileIds: ReadonlySet<string>,
-): ReadonlyArray<string> {
-  const order: string[] = previousOrder.filter((tileId: string): boolean =>
-    presentTileIds.has(tileId),
-  );
-  const seen: Set<string> = new Set<string>(order);
-  for (const tileId of presentTileIds) {
-    if (!seen.has(tileId)) {
-      seen.add(tileId);
-      order.push(tileId);
-    }
-  }
-  return order;
 }
 
 /**
