@@ -113,6 +113,10 @@ small window is kept and comes back when the window grows.
 - **In nested layouts a group that had to fold beside a single pane, although
   the room was there, now stays open**: each side of a split is sized again
   for what its neighbour actually uses.
+- **A stack too short to show both its panes counts as one**: where panes
+  are stacked across the row being judged and the height (or width) holds
+  only one of them, the fold plan counts the one it can show, so no split
+  folds for panes it cannot show.
 
 ## 26.12.2 — 2026-12-01
 
