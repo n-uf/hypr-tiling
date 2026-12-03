@@ -506,7 +506,14 @@ interface OpenLayout {
 /** A node as the plan decided it, before it is drawn: what folds, and the forms each kept split's sides chose. */
 type Decided =
   | { readonly kind: "pane"; readonly node: TilingLayoutNode }
-  | { readonly kind: "kept"; readonly node: TilingSplitNode; readonly first: Decided; readonly second: Decided }
+  | {
+      readonly kind: "kept";
+      readonly node: TilingSplitNode;
+      /** The pair of steps the judge kept: what each side keeps at the least. */
+      readonly pair: FoldKeptPair;
+      readonly first: Decided;
+      readonly second: Decided;
+    }
   | {
       readonly kind: "fold";
       readonly node: TilingSplitNode;
@@ -517,6 +524,19 @@ type Decided =
     };
 
 type DecidedFold = Extract<Decided, { kind: "fold" }>;
+
+/**
+ * The least length among `steps` that keeps as many panes open as the most `pairPx` keeps: what a side needs to keep
+ * its pair's panes. `pairPx` where no step fits in it (a judge that keeps a length off the step list).
+ */
+function leastKeepingPx(steps: ReadonlyArray<FoldStep>, pairPx: number): number {
+  let panes: number = -1;
+  for (const step of steps) if (step.lengthPx <= pairPx + FLOOR_EPSILON_PX) panes = Math.max(panes, step.panes);
+  if (panes < 0) return pairPx;
+  let least: number = pairPx;
+  for (const step of steps) if (step.panes >= panes) least = Math.min(least, step.lengthPx);
+  return least;
+}
 
 /**
  * `base` is the layout with folding off, for telling whether a kept split moved (`null`: not asked, as in a
@@ -580,8 +600,13 @@ function createFoldPlanner(
   /**
    * What folds, top-down. A split is judged at the length its parent counted for it, never at its box, so no stored
    * ratio decides anything; the box `rect` is read for edge facts only (which rails it sits against along its whole
-   * length), which no ratio moves. A kept split's sides are each counted at the need of the step kept for it, and
-   * across at the pin of a side pinned shorter, as drawn.
+   * length), which no ratio moves.
+   *
+   * A kept split's sides are counted one after the other (across, a side pinned shorter at its pin, as drawn): the
+   * first at what the second needs to keep its pair's panes leaves ({@link leastKeepingPx}), then the second at what
+   * the first's chosen forms leave. So slack a side cannot use goes to the other, each side is decided once, the two
+   * fit by construction, and neither keeps fewer panes than the pair the judge kept. Where both sides could use the
+   * slack, the first takes it: the order is the tree's, never a ratio's or the focus's.
    */
   const decide = (node: TilingLayoutNode, rect: TilingRect, room: Room, rails: OpenRails): Decided => {
     if (node.kind !== "split" || node.layoutMode === "master") return { kind: "pane", node };
@@ -594,10 +619,11 @@ function createFoldPlanner(
     const judgedLengths: Lengths = { width: Math.max(0, room.counted.width), height: Math.max(0, room.counted.height) };
     const along: keyof Lengths = node.axis === "horizontal" ? "width" : "height";
     const across: keyof Lengths = along === "width" ? "height" : "width";
+    const crossMaxPx: number = Math.max(rect[across], room.most[across]);
     const judged: "fold" | FoldKeptPair = judge({
       split: node,
       rect: { x: rect.x, y: rect.y, ...judgedLengths },
-      crossMaxPx: Math.max(rect[across], room.most[across]),
+      crossMaxPx,
       rails: here,
       config,
       fold,
@@ -614,12 +640,18 @@ function createFoldPlanner(
         most: { ...room.most, [along]: Math.max(0, room.most[along] - gutterPx - otherNeedPx) },
       };
     };
-    return {
-      kind: "kept",
-      node,
-      first: decide(node.first, laid.first, sideRoom(node.first, judged.firstPx, judged.secondPx), rails),
-      second: decide(node.second, laid.second, sideRoom(node.second, judged.secondPx, judged.firstPx), rails),
-    };
+    const dimension: TilingDimension = splitAxisDimension(node.axis);
+    const roomPx: number = Math.max(0, judgedLengths[along] - gutterPx);
+    const secondEdge: FoldRailEdge = node.axis === "horizontal" ? "right" : "bottom";
+    const secondRails: ReadonlySet<FoldRailEdge> = here.has(secondEdge) ? new Set<FoldRailEdge>([secondEdge]) : NO_RAIL_EDGES;
+    const secondSteps: ReadonlyArray<FoldStep> = subtreeFoldSteps(node.second, dimension, node, secondRails, rules, memo, "any", Math.max(0, crossMaxPx));
+    const secondLeastPx: number = leastKeepingPx(secondSteps, judged.secondPx);
+    const first: Decided = decide(node.first, laid.first, sideRoom(node.first, Math.max(0, roomPx - secondLeastPx), secondLeastPx), rails);
+    const firstNeedPx: number = chosenNeedPx(first, dimension, node);
+    // The second side's box with the first at its chosen need: no divider draws it longer than what the first leaves.
+    const secondRect: TilingRect = layOutKept(node, rect, { firstPx: firstNeedPx, secondPx: secondLeastPx }, config).second;
+    const second: Decided = decide(node.second, secondRect, sideRoom(node.second, Math.max(0, roomPx - firstNeedPx), firstNeedPx), rails);
+    return { kind: "kept", node, pair: judged, first, second };
   };
 
   const chosenNeeds: WeakMap<Decided, Map<string, number>> = new WeakMap<Decided, Map<string, number>>();
