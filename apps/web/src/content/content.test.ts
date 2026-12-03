@@ -354,6 +354,13 @@ describe("page set checks", (): void => {
     ]);
   });
 
+  it("refuses a link to /docs/api#api-…: the symbol is linked on its API page", (): void => {
+    const body = "Lede.\n\n[a](/docs/api#api-tilingrenderer) and [b](/docs/api).\n";
+    expect(check([file("one.md", {}, body)])).toEqual([
+      expect.stringMatching(/link "\/docs\/api#api-tilingrenderer" is an API symbol; link the symbol on its API page/),
+    ]);
+  });
+
   it("reports a malformed https URL instead of crashing", (): void => {
     expect(check([file("one.md", {}, "Lede.\n\n[a](https://exa mple.com/)\n\n[b](https://[bad/)\n")]).join("\n")).toMatch(
       /is not a valid URL|must be a relative/,
