@@ -7144,6 +7144,7 @@ const TilingRendererComponent = React.forwardRef<
         findLeafById(layout, controlledMaximizedLeafId) != null
       ) {
         liftGaveBackRef.current = false;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the lift's restore is reported before paint; the id it took is kept for a cancel
         setLiftRestoredLeafId(controlledMaximizedLeafId);
         setMaximizedLeaf(null);
       }
@@ -7161,8 +7162,6 @@ const TilingRendererComponent = React.forwardRef<
     if (liftRestoredLeafId != null) {
       setLiftRestoredLeafId(null);
     }
-    // `dragState` is read by phase and outcome only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dragState.phase, settleOutcome, liftRestoredLeafId, controlledMaximizedLeafId, isMaximizeEnabled, layout, setMaximizedLeaf]);
 
   const toggleMaximizeLeaf = React.useCallback(
