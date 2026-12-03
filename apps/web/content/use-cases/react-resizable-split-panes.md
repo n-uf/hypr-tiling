@@ -139,7 +139,7 @@ export function SplitPanes(): ReactElement {
 }
 ```
 
-That's the whole component. Drag either divider and `setLayout` receives a new tree with the changed `ratio`. To split the right-hand side top and bottom instead, change the inner split's `axis` to `"vertical"`. The docs' [initial layout recipe](/docs#howto-initial-layout) builds a larger tree with a tab group in it.
+That's the whole component. Drag either divider and `setLayout` receives a new tree with the changed `ratio`. To split the right-hand side top and bottom instead, change the inner split's `axis` to `"vertical"`. The docs' [initial layout recipe](/docs/initial-layout) builds a larger tree with a tab group in it.
 
 ## Pin a pane to pixels, or let it flex
 
@@ -209,7 +209,7 @@ const persisted = createPersistedTilingLayout({
 // persisted.reset() restores the fallback tree
 ```
 
-`load()` checks the saved tree and repairs a damaged one, or returns your fallback when nothing is stored. The storage key, tile ids and fallback are yours. The [save and restore recipe](/docs#howto-save-restore) has the full component, and the [drag-and-drop dashboard](/use-cases/react-drag-and-drop-dashboard) page covers saving per user to an API. hypr-tiling has no server-side persistence, accounts or sync.
+`load()` checks the saved tree and repairs a damaged one, or returns your fallback when nothing is stored. The storage key, tile ids and fallback are yours. The [save and restore recipe](/docs/save-restore-layout) has the full component, and the [drag-and-drop dashboard](/use-cases/react-drag-and-drop-dashboard) page covers saving per user to an API. hypr-tiling has no server-side persistence, accounts or sync.
 
 Because the README warns that a release may change the saved layout format, a saved tree can come back repaired or replaced by your fallback after an upgrade.
 

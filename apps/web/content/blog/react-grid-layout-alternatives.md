@@ -240,6 +240,6 @@ Latest GitHub releases on 4 November 2026, for reference: react-grid-layout 2.3.
 - **An MIT or Apache-2.0 licence:** react-grid-layout, gridstack.js, dnd-kit, dockview (its enterprise package is separate) and react-mosaic. Not hypr-tiling; the two suite components come under their vendors' own terms.
 - **Empty space or a layout per screen width:** not hypr-tiling, which has neither. react-grid-layout and gridstack.js have both.
 
-If a tiled screen is what you want, start with the [quickstart](/docs#quickstart), then the [save and restore recipe](/docs#howto-save-restore) for keeping each user's layout. The [hypr-tiling home page](/) shows the library running. For a dashboard built step by step, see the [react drag and drop dashboard](/use-cases/react-drag-and-drop-dashboard) page; its table sets hypr-tiling against react-grid-layout and gridstack row by row.
+If a tiled screen is what you want, start with the [quickstart](/docs/quickstart), then the [save and restore recipe](/docs/save-restore-layout) for keeping each user's layout. The [hypr-tiling home page](/) shows the library running. For a dashboard built step by step, see the [react drag and drop dashboard](/use-cases/react-drag-and-drop-dashboard) page; its table sets hypr-tiling against react-grid-layout and gridstack row by row.
 
 hypr-tiling is made by n-uf. It isn't affiliated with react-grid-layout, gridstack, dnd-kit, react-mosaic, dockview, Syncfusion, Telerik (KendoReact) or Hyprland, and none of them endorses it.

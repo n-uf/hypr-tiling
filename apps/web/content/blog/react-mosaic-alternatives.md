@@ -228,7 +228,7 @@ Know the limits before you pick it:
 - It's source-available under PolyForm Perimeter 1.0.1, not open source. Internal and commercial use is allowed; a product that competes with hypr-tiling is not.
 - Versions are calendar-based (`YY.M.R`). The README says it's in active development, releases may break compatibility, and you should pin an exact version and read the changelog before upgrading.
 
-It makes sense when you want a Hyprland-style tiled screen with keyboard control and workspaces, you're on React 19 with Tailwind, and the licence suits you. The [quickstart](/docs#quickstart) is a single component you can paste in, and the [hypr-tiling site](/) is itself built from the library's panes.
+It makes sense when you want a Hyprland-style tiled screen with keyboard control and workspaces, you're on React 19 with Tailwind, and the licence suits you. The [quickstart](/docs/quickstart) is a single component you can paste in, and the [hypr-tiling site](/) is itself built from the library's panes.
 
 ## Comparison table
 
@@ -308,6 +308,6 @@ There's no converter, so you map it by hand. In react-mosaic, `direction: "row"`
 
 Two shapes don't map one to one. A hypr-tiling split has exactly two children, so a react-mosaic split with three children becomes two nested splits. A react-mosaic `tabs` node becomes a `group` node holding leaves, with an `activeMemberId` instead of an index.
 
-Layouts users already saved need the same conversion once. After that, [saving and restoring a layout](/docs#howto-save-restore) works through `onLayoutChange` or `createPersistedTilingLayout`, and the docs have the full API reference. If your react-mosaic screen is a dashboard, the [drag-and-drop dashboard](/use-cases/react-drag-and-drop-dashboard) page covers that case.
+Layouts users already saved need the same conversion once. After that, [saving and restoring a layout](/docs/save-restore-layout) works through `onLayoutChange` or `createPersistedTilingLayout`, and the docs have the full API reference. If your react-mosaic screen is a dashboard, the [drag-and-drop dashboard](/use-cases/react-drag-and-drop-dashboard) page covers that case.
 
 hypr-tiling is made by n-uf. It isn't affiliated with react-mosaic, Palantir, dockview (Dockview Ltd), Caplin (FlexLayout), Golden Layout, ticlo (rc-dock), react-resizable-panels, Allotment or Hyprland, and none of them endorse it.

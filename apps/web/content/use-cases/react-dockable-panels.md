@@ -110,7 +110,7 @@ A tab strip takes the drop before the body of the pane it sits on. A pane right 
 
 To undock, the strip has two controls at its right end. Eject moves the active tab out into a pane beside the group; ungroup breaks the whole group back into separate panes. Both are on by default.
 
-A loose pane has no strip to drop on. Users start a group by Alt/Opt+clicking two or more pane headers and pressing the Group button that appears on them. Alt+G groups the focused pane with its reading-order neighbour, or ungroups it if it's already in a group.
+A loose pane has no strip to drop on. Users start a group by Alt/Opt+clicking two or more pane headers and pressing the Group button that appears on them. Alt+G groups the focused pane with its reading-order neighbour, or ungroups it if it's already in a group. The [group, split and maximize guide](/docs/group-split-maximize) drives the same moves from your own code.
 
 Other gestures work on the same tree. Alt+Enter maximizes the focused pane without rewriting the layout, and Escape restores it; a maximized group member keeps its tab strip unless you set `maximize.keepGroupTabStrip` to `false`. Alt+M starts keyboard move mode: arrow keys pick a destination pane, Enter commits and Escape cancels. Move mode follows the drag's rules, so it never picks a destination a drag would refuse. On a touch screen a pane drag starts with a long press (`interaction.touchDrag`, on by default). A split that doesn't fit a small screen folds when you set `config.fold` (26.11.13); moving panes, move mode included, is off while the layout folds, for now.
 
@@ -124,7 +124,7 @@ Install the package with its React 19 peers:
 pnpm add @n-uf/hypr-tiling react react-dom
 ```
 
-Versions follow the calendar (`YY.M.R`), and the README says releases may break compatibility, so pin an exact version. The package ships no stylesheet to import: the renderer emits Tailwind utility classes, so your Tailwind build has to scan the package's `dist` folder (an `@source` line in v4, the `content` array in v3) or the panes render unstyled. The [quickstart](/docs#quickstart) walks through it.
+Versions follow the calendar (`YY.M.R`), and the README says releases may break compatibility, so pin an exact version. The package ships no stylesheet to import: the renderer emits Tailwind utility classes, so your Tailwind build has to scan the package's `dist` folder (an `@source` line in v4, the `content` array in v3) or the panes render unstyled. The [quickstart](/docs/quickstart) walks through it.
 
 The layout below is the docs' initial-layout example with the tiles given some content. Files sit on the left; the editor sits above a group that holds Terminal and Problems behind a tab strip:
 
@@ -219,7 +219,7 @@ const dockFilesRight = (): void =>
   });
 ```
 
-A command for a capability you've turned off is a safe no-op. The [buttons recipe](/docs#howto-commands) has the full component.
+A command for a capability you've turned off is a safe no-op. The [buttons recipe](/docs/commands) has the full component.
 
 Because you own the tree, you can also change it with the pure reducers. Each takes a layout and returns a new one:
 

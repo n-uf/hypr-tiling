@@ -150,7 +150,7 @@ hypr-tiling is n-uf's own tiling layout engine, so its limits come first. One co
 - **Source-available.** PolyForm Perimeter 1.0.1 allows internal and commercial use but not a product that competes with hypr-tiling. It isn't open source.
 - **Phones.** A pane drag on touch starts with a long press. Since 26.11.13, `config.fold` (off by default) folds a split that doesn't fit into a spine you open by tap or swipe; moving panes is off while the layout folds.
 
-The [quickstart](/docs#quickstart) is one component to paste in, and the [hypr-tiling home page](/) is itself a tiled screen.
+The [quickstart](/docs/quickstart) is one component to paste in, and the [hypr-tiling home page](/) is itself a tiled screen.
 
 ## How do the libraries compare?
 

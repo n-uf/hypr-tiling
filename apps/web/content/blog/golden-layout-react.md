@@ -201,7 +201,7 @@ The limits of hypr-tiling: it needs React 19 and Tailwind (the package ships no 
 
 - **You're not in React, or you're already running Golden Layout:** stay on it, and read the version 2 docs rather than the old tutorial.
 - **React, and users must pop windows out:** FlexLayout, dockview or rc-dock.
-- **React, tabs and splits in one tree, no floating windows, and you want to own the tree in state:** react-mosaic, or hypr-tiling if React 19, Tailwind and an unstable API are acceptable. The [quickstart](/docs#quickstart) is one component.
+- **React, tabs and splits in one tree, no floating windows, and you want to own the tree in state:** react-mosaic, or hypr-tiling if React 19, Tailwind and an unstable API are acceptable. The [quickstart](/docs/quickstart) is one component.
 - **A layout you want to keep for years without surprises:** pick on the facts above, and read each project's release history.
 
 hypr-tiling is made by n-uf. It isn't affiliated with Golden Layout, FlexLayout, Caplin, dockview, rc-dock, react-mosaic or Hyprland, and none of them endorses it.

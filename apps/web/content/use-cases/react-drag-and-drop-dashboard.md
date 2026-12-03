@@ -104,7 +104,7 @@ The package ships no stylesheet to import, and this is the step people miss. The
 @source "../node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}";
 ```
 
-Skip it and the panes render unstyled. The [quickstart](/docs#quickstart) covers the install in three steps.
+Skip it and the panes render unstyled. The [quickstart](/docs/quickstart) covers the install in three steps.
 
 Now the dashboard. Each panel is a tile: an `id`, a `title` and the `content` it shows. The layout is a tree of plain objects. A `split` divides its space between two children along an `axis` by a `ratio`, and a `leaf` seats one tile. This one has four metric panes, in a horizontal split whose halves are each split vertically.
 
@@ -194,7 +194,7 @@ const [layout, setLayout] = useState<TilingLayoutNode>(() => persisted.load());
 // <TilingRenderer onLayoutChange={(next) => setLayout(persisted.commit(next))} ... />
 ```
 
-`load()` validates the saved tree and returns a repaired copy, or your fallback when nothing is stored or the tree can't be repaired. `commit()` repairs before it saves. `reset()` saves and returns the fallback, which is all a "Reset layout" button needs. The optional `storage` option takes any object with `getItem`, `setItem` and `removeItem`. The [save and restore recipe](/docs#howto-save-restore) has the full example.
+`load()` validates the saved tree and returns a repaired copy, or your fallback when nothing is stored or the tree can't be repaired. `commit()` repairs before it saves. `reset()` saves and returns the fallback, which is all a "Reset layout" button needs. The optional `storage` option takes any object with `getItem`, `setItem` and `removeItem`. The [save and restore recipe](/docs/save-restore-layout) has the full example.
 
 ## Keep users from breaking it
 
