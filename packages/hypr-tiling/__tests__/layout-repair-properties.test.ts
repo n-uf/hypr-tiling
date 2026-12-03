@@ -137,10 +137,20 @@ const withoutPin = (node: TilingLayoutNode, dimension: TilingDimension): TilingL
 
 const NET_SHARE = 0.05;
 
-/** A pane's own floor along `axis` as `split` measures it: its resize floor, at least 1 px; and whether its net is on. */
+/**
+ * A pane's own floor along `axis` as `split` measures it: its resize floor, at least 1 px, and for a pane pinned along
+ * `axis` (a pin of at least 1 px) the smaller of that and its pin, its pin exactly where it is collapsed (placement
+ * holds a pin no shorter than its side's need, so a pin under the floor is honoured only through the floor); and
+ * whether its net is on.
+ */
 function paneFloorOf(pane: TilingLayoutNode, axis: TilingSplitAxis, split: TilingSplitNode, config: TilingLayoutConfig): { px: number; net: boolean } {
   const floor = resolveAlongAxisFloor(pane, axis, split.minPaneSizePx, config);
-  return { px: Math.max(floor.floorPx, 1), net: !floor.isChromeFloor };
+  const px = Math.max(floor.floorPx, 1);
+  const pin = pinOf(pane, dimOf(axis));
+  const counted = pin != null && pin >= 1 ? pin : null;
+  // A collapsed pane's title bar is exact in the dimension it collapsed in; its pin in the other one is an ordinary pin.
+  const collapsed = pane.kind === "leaf" && pane.collapsed === true && (pane.collapsedDimension ?? dimOf(axis)) === dimOf(axis);
+  return { px: counted == null ? px : collapsed ? counted : Math.min(counted, px), net: !floor.isChromeFloor };
 }
 
 /** The need of `node` along `dimension`, measured by `measuring` (the nearest split above it along that axis, or none). */
@@ -183,32 +193,34 @@ function oracleAlongParts(split: TilingSplitNode, config: TilingLayoutConfig): {
 const oracleRoot = (tree: TilingLayoutNode, dimension: TilingDimension, config: TilingLayoutConfig): number => oracleNeed(tree, dimension, null, config);
 
 /**
- * Every pinned split (not the root, not under a master split) whose pin is under its need in that dimension: its
- * panes are drawn in a box narrower than they need. Returns the ids of those splits and of every split under them.
+ * Every split pinned across its parent (not the root, not under a master split) whose pin is under its need in that
+ * dimension: its panes are drawn in a box narrower than they need (a pin across is taken as it is; one along the parent
+ * is held no shorter than the need). Returns the ids of those splits and of every split under them.
  */
 function shortPinnedSplits(tree: TilingLayoutNode, config: TilingLayoutConfig): Set<string> {
   const out = new Set<string>();
-  const visit = (node: TilingLayoutNode, measuring: Record<TilingDimension, TilingSplitNode | null>, short: boolean, root: boolean): void => {
+  const visit = (node: TilingLayoutNode, measuring: Record<TilingDimension, TilingSplitNode | null>, short: boolean, parentAlong: TilingDimension | null): void => {
     if (!isBinary(node)) return;
     let inside = short;
-    if (!root) {
+    if (parentAlong != null) {
       for (const d of DIMS) {
+        if (d === parentAlong) continue;
         const pin = pinOf(node, d);
         if (pin != null && pin < oracleNeed(node, d, measuring[d], config) - TOL) inside = true;
       }
     }
     if (inside) out.add(node.id);
     const next = { ...measuring, [dimOf(node.axis)]: node };
-    visit(node.first, next, inside, false);
-    visit(node.second, next, inside, false);
+    visit(node.first, next, inside, dimOf(node.axis));
+    visit(node.second, next, inside, dimOf(node.axis));
   };
-  visit(tree, { width: null, height: null }, false, true);
+  visit(tree, { width: null, height: null }, false, null);
   return out;
 }
 /** The tree's need fits the container on both axes. */
 const fitsAtRoot = (tree: TilingLayoutNode, size: Size): boolean =>
   oracleRoot(tree, "width", size.config) <= size.containerWidthPx + 1e-9 && oracleRoot(tree, "height", size.config) <= size.containerHeightPx + 1e-9;
-/** Every split fits: the root's need fits, and no pinned split is narrower than its need. */
+/** Every split fits: the root's need fits, and no split pinned across its parent is narrower than its need. */
 const fitsEverywhere = (tree: TilingLayoutNode, size: Size): boolean =>
   fitsAtRoot(tree, size) && shortPinnedSplits(tree, size.config).size === 0;
 
@@ -681,13 +693,12 @@ function childRect(child: TilingLayoutNode, drawn: Drawn): Rect | undefined {
 /**
  * F: fits is an equality, against the oracle.
  * (a) Every split's two needs, as the code reads them, equal the oracle's.
- * (b) At the tree's need (the oracle's, on both axes) every split fits and none is squeezed, except inside a pinned
- *     split narrower than its need.
+ * (b) At the tree's need (the oracle's, on both axes) every split fits and none is squeezed, except inside a split
+ *     pinned across its parent narrower than its need.
  * (c) One px under the need on an axis, some split no longer fits.
  * (d) At every size, a split no fixed or kept length leads is laid out by its ratio exactly when its box is at least
  *     its need, and squeezed (or, under its gutter, given no room) otherwise; a kept length never squeezes; a fixed
- *     length squeezes exactly when the lesser of its pin and its side's need, plus the other side's need, exceeds the
- *     room.
+ *     length squeezes exactly when its side's need plus the other side's need exceeds the room, whatever the length.
  */
 function fFits(impl: Impl, cases: ReadonlyArray<TreeCase>, sizes: ReadonlyArray<readonly [number, number]>, quick = false): Tally {
   const t = tally();
@@ -713,7 +724,7 @@ function fFits(impl: Impl, cases: ReadonlyArray<TreeCase>, sizes: ReadonlyArray<
         if (read.step !== "kept") fail(t, c.name, c.tree, `${where} ${read.node.id}: a kept length gave ${read.step}`);
         continue;
       }
-      const sum = Math.min(own.fixed!.length, own.need!) + other.need!;
+      const sum = own.need! + other.need!;
       const room = extent - parts.g;
       if (Math.abs(sum - room) <= TOL) continue;
       bump(t, sum > room ? "fixedSqueezed" : "fixedFits");
@@ -818,14 +829,18 @@ function p2NoSliverWhereFits(impl: Impl, cases: ReadonlyArray<Case>, quick = fal
   return t;
 }
 
-/** Each pane with, for each axis, the split that measures it along that axis and whether a short pinned split holds it. */
+/**
+ * Each pane with, for each axis, the split that measures it along that axis and whether a split pinned across its
+ * parent, shorter than its need, holds it (a pin along the parent is held no shorter than the need, so it never is).
+ */
 function panesInContext(tree: TilingLayoutNode, config: TilingLayoutConfig): Array<{ pane: Pane; measuring: Record<TilingDimension, TilingSplitNode | null>; short: Record<TilingDimension, boolean> }> {
   const out: Array<{ pane: Pane; measuring: Record<TilingDimension, TilingSplitNode | null>; short: Record<TilingDimension, boolean> }> = [];
-  const visit = (node: TilingLayoutNode, measuring: Record<TilingDimension, TilingSplitNode | null>, short: Record<TilingDimension, boolean>, root: boolean): void => {
+  const visit = (node: TilingLayoutNode, measuring: Record<TilingDimension, TilingSplitNode | null>, short: Record<TilingDimension, boolean>, parentAlong: TilingDimension | null): void => {
     if (node.kind === "split" && node.layoutMode === "master") return;
     const own = { ...short };
-    if (!root) {
+    if (parentAlong != null) {
       for (const d of DIMS) {
+        if (d === parentAlong) continue;
         const pin = isBinary(node) ? pinOf(node, d) : null;
         if (pin != null && pin < oracleNeed(node, d, measuring[d], config) - TOL) own[d] = true;
       }
@@ -835,17 +850,18 @@ function panesInContext(tree: TilingLayoutNode, config: TilingLayoutConfig): Arr
       return;
     }
     const next = { ...measuring, [dimOf(node.axis)]: node };
-    visit(node.first, next, own, false);
-    visit(node.second, next, own, false);
+    visit(node.first, next, own, dimOf(node.axis));
+    visit(node.second, next, own, dimOf(node.axis));
   };
-  visit(tree, { width: null, height: null }, { width: false, height: false }, true);
+  visit(tree, { width: null, height: null }, { width: false, height: false }, null);
   return out;
 }
 
 /**
  * L: floors land. Where the tree's need fits, every drawn pane is at or above its resize floor along every axis a split
  * runs along, except a pane pinned below its floor (drawn at its pin, a collapsed pane's title bar included), a pane at
- * a pinned length across, and the panes of a pinned split narrower than its need (outside master layouts).
+ * a pinned length across, and the panes of a split pinned across its parent narrower than its need (outside master
+ * layouts).
  */
 function lFloorsLand(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
   const t = tally();

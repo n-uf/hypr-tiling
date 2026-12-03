@@ -1,4 +1,4 @@
-import { pinPx, resolveAlongAxisFloor, splitAxisDimension, splitBoundaryGutterPx } from "./pane-sizing";
+import { countedPinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension, splitBoundaryGutterPx } from "./pane-sizing";
 import type {
   TilingDimension,
   TilingFoldConfig,
@@ -57,14 +57,8 @@ export function subtreeNeedPx(
 const positivePx = (px: number | undefined): number | undefined =>
   px != null && Number.isFinite(px) && px > 0 ? px : undefined;
 
-/**
- * A pin the fold plan counts: {@link pinPx} of at least 1 px. A pin under 1 px carries nothing (the repair drops it),
- * so it neither sets a fold floor nor stops a rail.
- */
-function foldPinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
-  const pin: number | null = pinPx(node, dimension);
-  return pin != null && pin >= 1 ? pin : null;
-}
+/** A pin the fold plan counts ({@link countedPinPx}): it neither sets a fold floor nor stops a rail under 1 px. */
+const foldPinPx: (node: TilingLayoutNode, dimension: TilingDimension) => number | null = countedPinPx;
 
 /** The fold config's own floor on `dimension`, if it sets one. */
 function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number | undefined {
@@ -82,9 +76,9 @@ function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number |
  *   `collapsedExtentPx`, unless `resizeFloor: "body"`). So a split with `minPaneSizePx: 0` opts its panes out down to
  *   the title bar, not to 0.
  *
- * A pin is a length, not a floor: it is not part of this chain. A pane pinned along `dimension` (at least 1 px,
- * {@link foldPinPx}) counts at the smaller of its pin and its floor, since placement lets a pin give way down to that
- * need before anything folds; a collapsed leaf's title bar is kept, so it counts exactly.
+ * A pin is a length, not a floor: it is not part of this chain. A pane pinned along `dimension` counts at the smaller
+ * of its pin and its floor ({@link pinnedFloorPx}, the rule the geometry's floors share), since placement lets a pin
+ * give way down to that need before anything folds; a collapsed leaf's title bar is kept, so it counts exactly.
  */
 export function foldPaneFloorPx(
   pane: TilingLayoutNode,
@@ -93,10 +87,7 @@ export function foldPaneFloorPx(
   config: TilingLayoutConfig,
   fold: TilingFoldConfig,
 ): number {
-  const pin: number | null = foldPinPx(pane, dimension);
-  if (pin != null && pane.kind === "leaf" && pane.collapsed === true) return pin;
-  const floor: number = paneFloorPx(pane, dimension, boundary, config, fold);
-  return pin == null ? floor : Math.min(pin, floor);
+  return pinnedFloorPx(pane, dimension, paneFloorPx(pane, dimension, boundary, config, fold));
 }
 
 /** A pane's one floor, its pin aside (see {@link foldPaneFloorPx}). */

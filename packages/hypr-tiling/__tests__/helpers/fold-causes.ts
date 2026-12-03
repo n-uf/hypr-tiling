@@ -52,7 +52,7 @@ export const TWO_FLOORS: Planner = (tree, area, config, focus, recent) =>
     withPaneFloor(judgeSplitByCount, (pane, dimension, boundary, input) => {
       const pin = countedPin(pane, dimension);
       const asked = askedFloorPx(pane, dimension, boundary, input.config, input.fold);
-      if (pin != null && pane.kind === "leaf" && pane.collapsed === true) return pin;
+      if (pin != null && pane.kind === "leaf" && pane.collapsed === true && (pane.collapsedDimension ?? dimension) === dimension) return pin;
       return pin == null ? asked : Math.min(pin, asked);
     }),
     tree,

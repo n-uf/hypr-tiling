@@ -68,6 +68,15 @@ describe("golden classifier", () => {
     expect(tagLayoutEntry(tree, area(50, 100), config(), inside)).not.toContain("kept exact");
   });
 
+  it("pin need: a pane pinned under its floor needs only its pin, where the old rects held it at most that much above", () => {
+    // A pinned at 60 under its 100 px floor: its need is 60, so the pin holds at 60; the old rects held it at its floor.
+    const tree = pair(leaf("A", { sizing: { width: "static", widthPx: 60 } }), leaf("B"), 0.5);
+    const atFloor = entry([["A", 0, 0, 100, 100], ["B", 100, 0, 200, 100]], [0, 0, 300, 100, 1 / 3]);
+    expect(tagLayoutEntry(tree, area(300, 100), config(), atFloor)).toEqual(["pin need"]);
+    const beyond = entry([["A", 0, 0, 150, 100], ["B", 150, 0, 150, 100]], [0, 0, 300, 100, 0.5]);
+    expect(tagLayoutEntry(tree, area(300, 100), config(), beyond)).not.toContain("pin need");
+  });
+
   it("1 px guard: a pane with a floor of 0 lands at 1 px, where the old rects had it at 0", () => {
     const tree = pair(leaf("A"), leaf("B", { sizing: { width: "static", widthPx: 138 } }), 0.5);
     const zero = entry([["A", 0, 0, 0, 100], ["B", 0, 0, 100, 100]], [0, 0, 100, 100, 0]);

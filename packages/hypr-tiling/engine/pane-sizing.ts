@@ -75,6 +75,31 @@ export function pinPx(node: TilingLayoutNode, dimension: TilingDimension): numbe
 }
 
 /**
+ * A pin that counts against a floor: {@link pinPx} of at least 1 px. A pin under 1 px carries nothing (the repair drops
+ * it), so it neither lowers a floor nor, in the fold plan, stops a rail.
+ * @internal
+ */
+export function countedPinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
+  const pin: number | null = pinPx(node, dimension);
+  return pin != null && pin >= 1 ? pin : null;
+}
+
+/**
+ * A pane's floor along `dimension` with its pin there: the one pin rule the fold plan's floors and the geometry's
+ * floors share. Placement holds a pin no shorter than its side's need, so a pane pinned in the floor's own dimension
+ * (whatever its parent split's axis, {@link countedPinPx}) reports the smaller of its pin and `floorPx`: it gives way
+ * down to that and no further. A collapsed leaf's pin in the dimension it collapsed in (`collapsedDimension`, or any
+ * where none is recorded) is its title bar, kept exactly; its pin in the other dimension is an ordinary pin.
+ * @internal
+ */
+export function pinnedFloorPx(node: TilingLayoutNode, dimension: TilingDimension, floorPx: number): number {
+  const pin: number | null = countedPinPx(node, dimension);
+  if (pin == null) return floorPx;
+  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;
+  return Math.min(pin, floorPx);
+}
+
+/**
  * True when the node is static ALONG the split's main axis → it is content-sized
  * along that axis, excluded from the split's ratio, and removes the divider on
  * that boundary.
