@@ -140,6 +140,16 @@ function frameOf(wrapper: HTMLElement): HTMLElement {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Let a frame of the leaf motion's loop end, so the panes' rects so far are on screen. A pane is never glided from a
+ * rect no frame has shown: a change before that frame lands at once.
+ */
+async function showOnAFrame(): Promise<void> {
+  await act(async (): Promise<void> => {
+    await wait(50);
+  });
+}
+
 describe("renderer leaf motion", (): void => {
   it("renders one wrapper per window with a hidden frame layer, and writes nothing at rest", (): void => {
     GEOMETRY.set("a", { x: 0, y: 0, width: 500, height: 600 });
@@ -161,6 +171,7 @@ describe("renderer leaf motion", (): void => {
     const { container, rerender } = render(
       <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
     );
+    await showOnAFrame();
     // The swap trades tiles: tile a is now laid out on the right, b on the left.
     GEOMETRY.set("a", { x: 600, y: 0, width: 400, height: 600 });
     GEOMETRY.set("b", { x: 0, y: 0, width: 600, height: 600 });
@@ -192,6 +203,61 @@ describe("renderer leaf motion", (): void => {
       expect(wrapper.style.transform).toBe("");
       expect(frameOf(wrapper).style.display).toBe("none");
     }
+  });
+
+  it("a swap before the first mount's frame lands at once: no frame showed where the panes were", (): void => {
+    GEOMETRY.set("a", { x: 0, y: 0, width: 400, height: 600 });
+    GEOMETRY.set("b", { x: 400, y: 0, width: 600, height: 600 });
+    const { container, rerender } = render(
+      <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
+    );
+    GEOMETRY.set("a", { x: 600, y: 0, width: 400, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 600, height: 600 });
+    act((): void => {
+      rerender(
+        <TilingRenderer
+          layout={swapLeafTiles(LAYOUT, "left", "right")}
+          tiles={TILES}
+          config={CONFIG}
+          onLayoutChange={(): void => undefined}
+        />,
+      );
+    });
+    for (const tileId of ["a", "b"]) {
+      expect(wrapperOf(container, tileId).style.transform).toBe("");
+      expect(frameOf(wrapperOf(container, tileId)).style.display).toBe("none");
+    }
+  });
+
+  it("a new pane's place lands at once on a change before its first frame (it still pops in); a pane on screen glides", async (): Promise<void> => {
+    GEOMETRY.set("a", { x: 0, y: 0, width: 1000, height: 600 });
+    const { container, rerender } = render(
+      <TilingRenderer layout={leaf("left", "a")} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
+    );
+    await showOnAFrame();
+    // b opens beside a; then, before a frame, the two swap places.
+    GEOMETRY.set("a", { x: 0, y: 0, width: 400, height: 600 });
+    GEOMETRY.set("b", { x: 400, y: 0, width: 600, height: 600 });
+    act((): void => {
+      rerender(<TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />);
+    });
+    GEOMETRY.set("a", { x: 600, y: 0, width: 400, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 600, height: 600 });
+    act((): void => {
+      rerender(
+        <TilingRenderer
+          layout={swapLeafTiles(LAYOUT, "left", "right")}
+          tiles={TILES}
+          config={CONFIG}
+          onLayoutChange={(): void => undefined}
+        />,
+      );
+    });
+    // b's place was never shown: it is drawn at its new place, not moved (its pop-in scale may still run).
+    const b: string = wrapperOf(container, "b").style.transform;
+    expect(b === "" || b.startsWith("translate(0px, 0px)")).toBe(true);
+    // a was on screen: it glides from where it was drawn, on the left.
+    expect(wrapperOf(container, "a").style.transform).toMatch(/^translate\(-\d/);
   });
 });
 
@@ -278,11 +344,13 @@ describe("renderer leaf motion — snaps, holds and clean-up", (): void => {
     });
   });
 
-  it("a resized container snaps the panes instead of gliding", (): void => {
+  it("a resized container snaps the panes instead of gliding", async (): Promise<void> => {
     startGeometry();
     const { container, rerender } = render(
       <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
     );
+    // On screen first, so it is the resize that snaps, not a first mount not yet shown.
+    await showOnAFrame();
     CONTAINER.width = 1400;
     GEOMETRY.set("a", { x: 0, y: 0, width: 700, height: 600 });
     GEOMETRY.set("b", { x: 700, y: 0, width: 700, height: 600 });
@@ -294,12 +362,35 @@ describe("renderer leaf motion — snaps, holds and clean-up", (): void => {
     }
   });
 
-  it("prefers-reduced-motion snaps a swap", (): void => {
-    REDUCED_MOTION = true;
+  it("a change before the frame after a resize lands at once: no frame showed the resized panes", async (): Promise<void> => {
     startGeometry();
     const { container, rerender } = render(
       <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
     );
+    await showOnAFrame();
+    CONTAINER.width = 1400;
+    GEOMETRY.set("a", { x: 0, y: 0, width: 700, height: 600 });
+    GEOMETRY.set("b", { x: 700, y: 0, width: 700, height: 600 });
+    act((): void => {
+      rerender(<TilingRenderer layout={{ ...LAYOUT }} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />);
+    });
+    GEOMETRY.set("a", { x: 700, y: 0, width: 700, height: 600 });
+    GEOMETRY.set("b", { x: 0, y: 0, width: 700, height: 600 });
+    act((): void => {
+      rerender(<TilingRenderer layout={SWAPPED} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />);
+    });
+    for (const tileId of ["a", "b"]) {
+      expectAtRest(wrapperOf(container, tileId));
+    }
+  });
+
+  it("prefers-reduced-motion snaps a swap", async (): Promise<void> => {
+    startGeometry();
+    const { container, rerender } = render(
+      <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
+    );
+    await showOnAFrame();
+    REDUCED_MOTION = true;
     swappedGeometry();
     act((): void => {
       rerender(<TilingRenderer layout={SWAPPED} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />);
@@ -309,10 +400,11 @@ describe("renderer leaf motion — snaps, holds and clean-up", (): void => {
     }
   });
 
-  it("dragAnimationEnabled={false} snaps a swap", (): void => {
+  it("dragAnimationEnabled={false} snaps a swap", async (): Promise<void> => {
     startGeometry();
     const props = { tiles: TILES, config: CONFIG, onLayoutChange: (): void => undefined, dragAnimationEnabled: false };
     const { container, rerender } = render(<TilingRenderer layout={LAYOUT} {...props} />);
+    await showOnAFrame();
     swappedGeometry();
     act((): void => {
       rerender(<TilingRenderer layout={SWAPPED} {...props} />);
@@ -327,6 +419,7 @@ describe("renderer leaf motion — snaps, holds and clean-up", (): void => {
     const { container, rerender, unmount } = render(
       <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
     );
+    await showOnAFrame();
     swappedGeometry();
     act((): void => {
       rerender(<TilingRenderer layout={SWAPPED} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />);
@@ -346,6 +439,7 @@ describe("renderer leaf motion — snaps, holds and clean-up", (): void => {
     const { container, rerender } = render(
       <TilingRenderer layout={LAYOUT} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />,
     );
+    await showOnAFrame();
     swappedGeometry();
     act((): void => {
       rerender(<TilingRenderer layout={SWAPPED} tiles={TILES} config={CONFIG} onLayoutChange={(): void => undefined} />);
@@ -377,6 +471,7 @@ describe("renderer leaf motion — snaps, holds and clean-up", (): void => {
       );
     const props = { tiles: TILES, config: CONFIG, onLayoutChange: (): void => undefined };
     const { container, rerender } = render(<TilingRenderer layout={LAYOUT} {...props} renderTile={pane("red")} />);
+    await showOnAFrame();
     swappedGeometry();
     act((): void => {
       rerender(<TilingRenderer layout={SWAPPED} {...props} renderTile={pane("red")} />);
