@@ -34,6 +34,7 @@ import {
   canRearmDrag,
   createFrameCoalescer,
   detachDragSubject,
+  dragLiftsMaximized,
   dragOwnsFrame,
   isCommittableTarget,
   presentationDragSourceLeafId,
@@ -5079,15 +5080,17 @@ const TilingRendererComponent = React.forwardRef<
     focusedLeafId !== undefined ? focusedLeafId : internalFocusedLeafId;
   const controlledMaximizedLeafId: string | null =
     maximizedLeafId !== undefined ? maximizedLeafId : internalMaximizedLeafId;
-  // A drag over a maximize: the lift restores it (reported once, by the lift
-  // effect below), and while the drag owns the frame no pane is drawn
-  // maximized. The pane the lift took the maximize from stays its group's
-  // shown tab meanwhile. A cancel's settle draws that maximize again: a
-  // cancel gives back the state at the lift.
+  // Lifting the maximized pane (or a tab of its group) restores the maximize
+  // (reported once, by the lift effect below), and while the drag owns the
+  // frame no pane is drawn maximized. The pane the lift took the maximize
+  // from stays its group's shown tab meanwhile. A cancel's settle draws that
+  // maximize again: a cancel gives back the state at the lift. A drag that
+  // only arrives over a maximize (spring load) keeps it.
   const [liftRestoredLeafId, setLiftRestoredLeafId] = React.useState<string | null>(null);
-  const isFrameOwnedByDrag: boolean = dragOwnsFrame(dragState);
+  const isLiftOfMaximized: boolean = dragLiftsMaximized(layout, dragState, controlledMaximizedLeafId);
   const liftMaximizedLeafId: string | null =
-    liftRestoredLeafId ?? (dragState.phase === "dragging" ? controlledMaximizedLeafId : null);
+    liftRestoredLeafId ?? (isLiftOfMaximized ? controlledMaximizedLeafId : null);
+  const isFrameOwnedByDrag: boolean = dragOwnsFrame(dragState) && liftMaximizedLeafId != null;
   const drawnMaximizeValue: string | null = isFrameOwnedByDrag
     ? null
     : dragState.phase === "settling" && dragState.outcome === "cancel"
@@ -7136,8 +7139,9 @@ const TilingRendererComponent = React.forwardRef<
   const liftGaveBackRef = React.useRef<boolean>(false);
   const settleOutcome: string | null = dragState.phase === "settling" ? dragState.outcome : null;
   React.useLayoutEffect((): void => {
-    if (dragState.phase === "dragging") {
+    if (isLiftOfMaximized || dragState.phase === "dragging") {
       if (
+        isLiftOfMaximized &&
         liftRestoredLeafId == null &&
         isMaximizeEnabled &&
         controlledMaximizedLeafId != null &&
@@ -7162,7 +7166,7 @@ const TilingRendererComponent = React.forwardRef<
     if (liftRestoredLeafId != null) {
       setLiftRestoredLeafId(null);
     }
-  }, [dragState.phase, settleOutcome, liftRestoredLeafId, controlledMaximizedLeafId, isMaximizeEnabled, layout, setMaximizedLeaf]);
+  }, [dragState.phase, settleOutcome, isLiftOfMaximized, liftRestoredLeafId, controlledMaximizedLeafId, isMaximizeEnabled, layout, setMaximizedLeaf]);
 
   const toggleMaximizeLeaf = React.useCallback(
     (leafId: string): void => {

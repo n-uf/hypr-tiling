@@ -858,6 +858,22 @@ export function dragOwnsFrame(state: DragMachineState): boolean {
   return state.phase === "dragging" || (state.phase === "settling" && state.outcome !== "cancel");
 }
 
+/**
+ * Whether a held drag lifted the maximized pane: its source is that pane or a tab of its group (the panes a press
+ * reaches while it is maximized). A drag that only arrives over a maximize (a spring-loaded drag carried into a
+ * maximized workspace) lifts nothing there, and keeps it.
+ */
+export function dragLiftsMaximized(layout: TilingLayoutNode, state: DragMachineState, maximizedLeafId: string | null): boolean {
+  if (state.phase !== "dragging" || maximizedLeafId == null) {
+    return false;
+  }
+  if (state.sourceLeafId === maximizedLeafId) {
+    return true;
+  }
+  const group: TilingGroupNode | null = findGroupContainingLeaf(layout, state.sourceLeafId);
+  return group != null && group.members.some((member: TilingLeafNode): boolean => member.id === maximizedLeafId);
+}
+
 /** The resolved hover target while dragging (the renderer's `dropState`). */
 export function activeResolvedTarget(state: DragMachineState): DragResolvedTarget | null {
   return state.phase === "dragging" ? state.resolvedTarget : null;
