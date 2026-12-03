@@ -9,9 +9,28 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A master-stack whose split gets a new id keeps its panes where they are, and
-so does a group in a split, so their iframes keep their page. A layout that
-doesn't fit a small window is kept and comes back when the window grows.
+A pane never glides from a place that was never painted: not after a
+workspace switch, the first mount, a resize or a new pane. A master-stack
+whose split gets a new id keeps its panes where they are, and so does a group
+in a split, so their iframes keep their page. A layout that doesn't fit a
+small window is kept and comes back when the window grows.
+
+### Motion
+
+- hypr-tiling now uses motion 26.12.2 and placement 26.12.2.
+- **BREAKING (behaviour): a pane never glides from a place that was never
+  painted.** When a pane is put in place without a glide, a change that lands
+  before the next frame now puts it at its new place at once. This used to
+  hold only after a workspace switch. It now also holds after the first
+  mount, after the container is resized, and after a new pane appears (the
+  new pane still pops in). The rule now lives in motion, and hypr-tiling's
+  own copy of it is gone. A pane held by a divider or the pointer, and a pane
+  dropped from its lifted look, still glide from where they were drawn, also
+  when the change comes before the next frame.
+- After a workspace switch, a pane that appears before the first frame of the
+  new workspace no longer pops in. This includes the panes beside a pane
+  moved in with the switch, which used to pop in. A fold still slides
+  nothing before that first frame.
 
 ### Panes keep their state
 
