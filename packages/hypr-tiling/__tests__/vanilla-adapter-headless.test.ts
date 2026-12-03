@@ -149,6 +149,8 @@ describe("vanilla DOM adapter — the four ports run headlessly with no React", 
       },
     });
     motion.target("C", { x: 0, y: 0, width: 200, height: 100 });
+    // A frame shows the first rect, so the next target glides from it (a rect no frame showed is jumped from).
+    clock.frame();
     motion.target("C", { x: 100, y: 0, width: 300, height: 100 });
     motion.flush();
     expect(wrapper.style.transform).toBe("translate(-100px, 0px)");

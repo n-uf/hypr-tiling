@@ -65,6 +65,15 @@ function samplesOf(h: Harness, id: string): TargetSample[] {
   return out;
 }
 
+/**
+ * End one frame, so what was drawn so far is on screen. A rect a leaf jumped to (its first sight, a `jump`) is not
+ * seen until a frame has ended after it, and a target before that is a jump: a test of a glide shows the first rect
+ * on a frame first.
+ */
+function showOnAFrame(h: Harness): void {
+  h.clock.frame();
+}
+
 const A: Rect = { x: 0, y: 0, width: 400, height: 300 };
 const B: Rect = { x: 400, y: 0, width: 200, height: 300 };
 const C: Rect = { x: 300, y: 50, width: 300, height: 250 };
@@ -78,13 +87,57 @@ describe("leaf motion — a new target glides from where the leaf is drawn", () 
     h.motion.flush();
     expect(h.writes).toHaveLength(1);
     expect(h.writes[0]!.frames[0]!.reveal).toEqual({ dx: 0, dy: 0, width: 400, height: 300, clipRight: 0, clipBottom: 0 });
+    // The one frame that will see it is asked for; it moves nothing and asks for no more.
+    expect(h.clock.pendingFrames).toBe(1);
+    h.clock.frame();
     expect(h.clock.pendingFrames).toBe(0);
+    expect(h.writes).toHaveLength(1);
+    expect(h.activity).toEqual([]);
+  });
+
+  it("a target before a first sight is seen is a jump; one frame later it glides", () => {
+    const h: Harness = harness();
+    h.motion.target("a", A);
+    h.motion.flush();
+    h.motion.target("a", B);
+    expect(h.motion.drawn("a")).toEqual(B);
+    expect(h.motion.active).toBe(false);
+    showOnAFrame(h);
+    h.motion.target("a", C);
+    expect(h.motion.active).toBe(true);
+    h.clock.frame();
+    const drawn: Rect = h.motion.drawn("a")!;
+    expect(drawn.x).toBeLessThan(B.x);
+    expect(drawn.x).toBeGreaterThan(C.x);
+  });
+
+  it("a target before a jump is seen is a jump too, even for a leaf that was gliding; one frame later it glides", () => {
+    const h: Harness = harness();
+    h.motion.target("a", A);
+    showOnAFrame(h);
+    h.motion.target("a", B);
+    h.clock.frame();
+    expect(h.motion.active).toBe(true);
+    h.motion.jump("a", C);
+    h.motion.target("a", A);
+    expect(h.motion.drawn("a")).toEqual(A);
+    // At rest there (`active` itself drops on the next frame, as after any glide that ends).
+    expect(h.motion.frame("a")!.moving).toBe(false);
+    h.motion.jump("a", C);
+    showOnAFrame(h);
+    h.motion.target("a", A);
+    expect(h.motion.active).toBe(true);
+    h.clock.frame();
+    const drawn: Rect = h.motion.drawn("a")!;
+    expect(drawn.x).toBeLessThan(C.x);
+    expect(drawn.x).toBeGreaterThan(A.x);
   });
 
   it("a reflow settles to its target with no overshoot, monotonic, no jumps, at the default tempo", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
     h.motion.flush();
+    showOnAFrame(h);
     h.writes.length = 0;
     h.motion.target("a", B);
     h.motion.flush();
@@ -105,6 +158,7 @@ describe("leaf motion — a new target glides from where the leaf is drawn", () 
   it("content is laid out at the target and never scaled: only translate, frame size and clip change", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", B);
     h.clock.frame();
     const frame: LeafMotionFrame = h.motion.frame("a")!;
@@ -121,6 +175,7 @@ describe("leaf motion — a new target glides from where the leaf is drawn", () 
   it("a growing leaf clips its content to the drawn size", () => {
     const h: Harness = harness();
     h.motion.target("a", B);
+    showOnAFrame(h);
     h.motion.target("a", A);
     h.clock.frame();
     const frame: LeafMotionFrame = h.motion.frame("a")!;
@@ -131,6 +186,7 @@ describe("leaf motion — a new target glides from where the leaf is drawn", () 
   it("a retarget mid-flight carries on from the drawn rect: no jump, never past the new target", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", B);
     h.clock.frames(3);
     const mid: Rect = h.motion.drawn("a")!;
@@ -153,6 +209,7 @@ describe("leaf motion — a new target glides from where the leaf is drawn", () 
   it("two layout changes 40 ms apart stay monotonic toward the last one", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", B);
     h.clock.frames(2, 20);
     h.motion.target("a", C);
@@ -165,6 +222,7 @@ describe("leaf motion — a new target glides from where the leaf is drawn", () 
   it("the same target again does not relaunch or wake the loop", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", { ...A });
     expect(h.motion.active).toBe(false);
     expect(h.clock.pendingFrames).toBe(0);
@@ -173,6 +231,7 @@ describe("leaf motion — a new target glides from where the leaf is drawn", () 
   it("time is the stepped time: the loop's deltas summed", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", B);
     h.clock.frame(10);
     h.clock.frame(30);
@@ -193,9 +252,21 @@ describe("leaf motion — a lifted leaf laid out elsewhere", () => {
     expect(h.clock.pendingFrames).toBe(0);
   });
 
+  it("a leaf first seen laid out elsewhere is held: drawn at the rect, laid out at the layout, and a target glides", () => {
+    const h: Harness = harness();
+    const pointer: Rect = { x: 120, y: 40, width: 400, height: 300 };
+    h.motion.target("a", pointer, A);
+    expect(h.motion.frame("a")!.target).toEqual(A);
+    expect(h.motion.frame("a")!.reveal).toMatchObject({ dx: 120, dy: 40 });
+    expect(h.clock.pendingFrames).toBe(0);
+    h.motion.target("a", B);
+    expect(h.motion.active).toBe(true);
+  });
+
   it("target with a layout settles toward the goal; a later plain target lays it out there", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     const pointer: Rect = { x: 200, y: 100, width: 400, height: 300 };
     h.motion.target("a", pointer, A);
     expect(h.motion.active).toBe(true);
@@ -217,6 +288,7 @@ describe("leaf motion — hold, jump, reduced motion, tempo", () => {
   it("hold puts the leaf exactly there, at rest, and the next target launches from it", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", B);
     h.clock.frame();
     h.motion.hold("a", C);
@@ -231,10 +303,24 @@ describe("leaf motion — hold, jump, reduced motion, tempo", () => {
     expect(checkNoOvershoot(samples, C, A).failures).toEqual([]);
   });
 
+  it("a held rect is on screen: a target right after a hold glides from it, with no frame between", () => {
+    const h: Harness = harness();
+    h.motion.target("a", A);
+    h.motion.hold("a", C);
+    expect(h.clock.pendingFrames).toBe(0);
+    h.motion.target("a", B);
+    expect(h.motion.active).toBe(true);
+    h.clock.frame();
+    const drawn: Rect = h.motion.drawn("a")!;
+    expect(drawn.x).toBeGreaterThan(C.x);
+    expect(drawn.x).toBeLessThan(B.x);
+  });
+
   it("reduced motion snaps every target and skips the pop-in", () => {
     const h: Harness = harness();
-    h.reduced = true;
     h.motion.target("a", A);
+    showOnAFrame(h);
+    h.reduced = true;
     h.motion.target("a", B);
     expect(h.motion.drawn("a")).toEqual(B);
     expect(h.motion.active).toBe(false);
@@ -246,8 +332,10 @@ describe("leaf motion — hold, jump, reduced motion, tempo", () => {
   it("jump drops a glide in flight", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", B);
     h.clock.frame();
+    expect(h.motion.active).toBe(true);
     h.motion.jump("a", C);
     expect(h.motion.drawn("a")).toEqual(C);
     h.clock.runUntilIdle();
@@ -259,6 +347,7 @@ describe("leaf motion — hold, jump, reduced motion, tempo", () => {
     const fast: Harness = harness(SETTLE_TEMPO.quick);
     for (const h of [slow, fast]) {
       h.motion.target("a", A);
+      showOnAFrame(h);
       h.motion.target("a", B);
       h.clock.frames(4);
     }
@@ -319,7 +408,9 @@ describe("leaf motion — open (pop-in) and leaving leaves", () => {
   it("dispose stops the loop", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
+    showOnAFrame(h);
     h.motion.target("a", B);
+    expect(h.motion.active).toBe(true);
     h.motion.dispose();
     h.clock.runUntilIdle();
     expect(h.motion.ids()).toEqual([]);
@@ -365,6 +456,12 @@ describe("leaf motion — a held pane lands from its look (handover)", () => {
     h.motion.handover("a", B, { scale: 0.7, opacity: 0.6 });
     h.motion.target("a", C);
     h.motion.flush();
+    // The handed-over rect is where the pane was seen: the target glides from it, with no frame between.
+    expect(h.motion.drawn("a")).toEqual(B);
+    h.clock.frame();
+    const first: Rect = h.motion.drawn("a")!;
+    expect(first.x).toBeLessThan(B.x);
+    expect(first.x).toBeGreaterThan(C.x);
     h.clock.runUntilIdle();
     expect(checkNoJumps(samplesOf(h, "a"), SETTLE_TEMPO.default).failures).toEqual([]);
     expect(h.motion.drawn("a")).toEqual(C);
@@ -457,6 +554,8 @@ describe("leaf motion — a host callback that throws", () => {
     };
     try {
       motion.target("a", A);
+      // A frame first, so A is on screen and B is a glide.
+      clock.frame();
       motion.target("a", B);
       clock.runUntilIdle();
       await Promise.resolve();

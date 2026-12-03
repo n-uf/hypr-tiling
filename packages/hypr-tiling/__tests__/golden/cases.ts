@@ -530,6 +530,14 @@ function motionRun(omega?: number): MotionRun {
 const R = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height });
 
 /**
+ * End one frame after a first draw, so the next target glides from it: a rect no frame has shown is jumped from. The
+ * frame writes nothing and steps no leaf (it is the one frame the jump asked for, not a movement).
+ */
+const showOnAFrame = (r: MotionRun): void => {
+  r.clock.frame();
+};
+
+/**
  * The motion with a flush after every change, as the renderer drives it (it flushes after each commit and each held
  * move): what the app draws.
  */
@@ -573,11 +581,13 @@ export function motionCases(flushEach = false): Record<string, unknown[]> {
   };
   scenario("glide", (r) => {
     r.motion.target("a", R(0, 0, 400, 300));
+    showOnAFrame(r);
     r.motion.target("a", R(200, 100, 600, 300));
     r.clock.runUntilIdle();
   });
   scenario("retarget", (r) => {
     r.motion.target("a", R(0, 0, 400, 300));
+    showOnAFrame(r);
     r.motion.target("a", R(400, 0, 400, 300));
     r.clock.frames(3);
     r.motion.target("a", R(100, 300, 200, 500));
@@ -596,6 +606,7 @@ export function motionCases(flushEach = false): Record<string, unknown[]> {
   scenario("open", (r) => {
     r.motion.target("a", R(0, 0, 640, 800));
     r.motion.target("b", R(640, 0, 640, 800));
+    showOnAFrame(r);
     r.motion.target("a", R(0, 0, 640, 400));
     r.motion.target("c", R(0, 400, 640, 400));
     r.motion.open("c");
@@ -612,6 +623,7 @@ export function motionCases(flushEach = false): Record<string, unknown[]> {
   });
   scenario("configure", (r) => {
     r.motion.target("a", R(0, 0, 400, 300));
+    showOnAFrame(r);
     r.motion.target("a", R(800, 0, 400, 300));
     r.clock.frames(2);
     r.motion.configure({ omega: 50 });
@@ -619,6 +631,7 @@ export function motionCases(flushEach = false): Record<string, unknown[]> {
   });
   scenario("jump", (r) => {
     r.motion.target("a", R(0, 0, 400, 300));
+    showOnAFrame(r);
     r.motion.target("a", R(800, 0, 400, 300));
     r.clock.frames(2);
     r.motion.jump("a", R(10, 10, 100, 100));
@@ -629,6 +642,7 @@ export function motionCases(flushEach = false): Record<string, unknown[]> {
     r.motion.target("b", R(640, 0, 640, 800));
     r.motion.target("c", R(0, 0, 10, 10));
     r.motion.retain(new Set(["a", "b"]));
+    showOnAFrame(r);
     r.motion.target("a", R(0, 0, 384, 800));
     r.motion.target("b", R(384, 0, 896, 800));
     r.clock.frame(20);
@@ -639,6 +653,7 @@ export function motionCases(flushEach = false): Record<string, unknown[]> {
   });
   scenario("slow-tempo", (r) => {
     r.motion.target("a", R(0, 0, 400, 300));
+    showOnAFrame(r);
     r.motion.target("a", R(0, 500, 400, 100));
     r.clock.runUntilIdle();
   }, 10);
