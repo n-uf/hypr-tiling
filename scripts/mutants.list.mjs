@@ -43,7 +43,25 @@ const REPAIR_ARM = {
   "kept side without net true": "X",
   "need from the split's own children summed without placement's net": "F",
   "raw ratio, not storedRatio": "X",
+  "a collapse turns to the other axis": "K",
+  "a fresh copy of what the repair left alone": "K",
 };
+
+/** The repair's tail, and the geometry rebuild it once had (put back by two mutants). */
+const REPAIR_TAIL = "  return geometryNormalizeLayout(working, widthPx, heightPx, options.config);";
+const geometryRebuild = (onlyWhereTheRebuiltFits) =>
+  [
+    "  const healed = geometryNormalizeLayout(working, widthPx, heightPx, options.config);",
+    "  const sized = { expectedTileIds, containerWidthPx: widthPx, containerHeightPx: heightPx, config: options.config };",
+    "  const post = assessIntegrityCore(healed, sized);",
+    "  if (post.hasZeroAreaLeaf || post.hasOverlappingLeaves) {",
+    "    const rebuilt = geometryNormalizeLayout(rebuildForIntegrityFailure(node, options, expectedTileIds), widthPx, heightPx, options.config);",
+    onlyWhereTheRebuiltFits
+      ? "    const again = assessIntegrityCore(rebuilt, sized);\n    if (!again.hasZeroAreaLeaf && !again.hasOverlappingLeaves) return rebuilt;"
+      : "    return rebuilt;",
+    "  }",
+    "  return healed;",
+  ].join("\n");
 
 export const MUTANTS = [
   // The renderer draws what the layout says (split-drawn: drawn boxes equal resolveLayoutGeometry; dividers stop
@@ -124,7 +142,42 @@ export const MUTANTS = [
     file: `${PKG}/engine/layout-normalize.ts`,
     find: "const GEOMETRY_ZERO_AREA_EPS_PX: number = 1 - 1e-6;",
     replace: "const GEOMETRY_ZERO_AREA_EPS_PX: number = 1;",
-    tests: [DRAWN, REPAIR],
+    // The divider test once caught it through a geometry rebuild after the drag; the repair no longer has one, so the
+    // flag only reaches the report (a repaired tree that fits comes out not ok).
+    tests: [REPAIR],
+  },
+  // The repair keeps a tree with sound tiles at any size (K), and the report's rebuild flag is the tile check (R).
+  {
+    name: "repair: a tree with a pane under 1 px swapped where the rebuilt tree fits",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: REPAIR_TAIL,
+    replace: geometryRebuild(true),
+    tests: [REPAIR],
+  },
+  {
+    name: "repair: a tree with a pane under 1 px always rebuilt",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: REPAIR_TAIL,
+    replace: geometryRebuild(false),
+    tests: [REPAIR],
+  },
+  {
+    name: "report: requiresRebuild counts a zero-area or overlapping pane",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: "const requiresRebuild: boolean = tileSlotBroken;",
+    replace: "const requiresRebuild: boolean = tileSlotBroken || hasZeroAreaLeaf || hasOverlappingLeaves;",
+    tests: [REPAIR],
+  },
+  {
+    name: "report: ok with a size ignores a zero-area or overlapping pane",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: "? !requiresRebuild && !hasZeroAreaLeaf && !hasOverlappingLeaves && !hasFillSlack",
+    replace: "? !requiresRebuild && !hasFillSlack",
+    tests: [REPAIR],
   },
 
   // The fold plan: one floor per pane (fold-floor), pins (fold-pin-floor), rails as drawn, the plan's decisions.
