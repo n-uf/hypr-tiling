@@ -12,6 +12,11 @@ const FOLD_PIN = "__tests__/fold-pin-floor.test.ts";
 const UNIT_SQUARE = "__tests__/unit-square.test.ts";
 const SCROLL = "__tests__/stable-pane-scroll.test.tsx";
 const ARRIVAL = "__tests__/workspace-arrival-motion.test.tsx";
+const FOLD_FLIP = "__tests__/workspace-arrival-fold-flip.test.tsx";
+const LEAF_MOTION = `${PKG}/engine/leaf-motion.ts`;
+const LEAF_MOTION_TEST = "__tests__/leaf-motion.test.ts";
+const LEAF_RENDERER = "__tests__/leaf-motion-renderer.test.tsx";
+const HELD_LOOK = "__tests__/held-look-renderer.test.tsx";
 const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
 const FOLD_FLOOR = "__tests__/fold-floor.test.ts";
 const FOLD_LEAST = "__tests__/fold-least.test.ts";
@@ -331,24 +336,97 @@ export const MUTANTS = [
     tests: ["__tests__/pane-scroll-keeper-realm.test.tsx"],
   },
 
-  // A change before a switched-to workspace's first painted frame does not animate: one entry per route that moves a
-  // pane in, each with its own grep, so each route shows its own kill.
+  // A change before a switched-to workspace's first painted frame does not animate. The panes' glides keep it through
+  // the leaf motion: a jumped rect is checked (not seen until a frame ends), a held or handed-over one is believed.
+  // One entry per route that moves a pane in, each with its own grep, so each route shows its own kill.
   ...["move with follow", "tab drop", "spring load"].map((route) => ({
-    name: `unpainted window: never opens (${route})`,
+    name: `leaf motion: a jump is believed (${route})`,
+    package: PKG,
+    file: LEAF_MOTION,
+    find: "const state: LeafState = place(id, rect, undefined, false);",
+    replace: "const state: LeafState = place(id, rect, undefined, true);",
+    tests: [ARRIVAL],
+    grep: `pane moved in .${route}`,
+  })),
+  {
+    name: "leaf motion: a jump is believed (unit, first mount)",
+    package: PKG,
+    file: LEAF_MOTION,
+    find: "const state: LeafState = place(id, rect, undefined, false);",
+    replace: "const state: LeafState = place(id, rect, undefined, true);",
+    tests: [LEAF_MOTION_TEST],
+    grep: "a target before a jump is seen",
+  },
+  {
+    name: "leaf motion: a held or handed-over rect is not believed",
+    package: PKG,
+    file: LEAF_MOTION,
+    find: "if (seen || at != null) {",
+    replace: "if (at != null) {",
+    tests: [LEAF_MOTION_TEST, HELD_LOOK],
+  },
+  {
+    name: "leaf motion: a hold is only checked",
+    package: PKG,
+    file: LEAF_MOTION,
+    find: "place(id, rect, at, true);",
+    replace: "place(id, rect, at, false);",
+    tests: [LEAF_MOTION_TEST],
+    grep: "a held rect is on screen|a divider drag",
+  },
+  {
+    name: "leaf motion: a handover is only checked",
+    package: PKG,
+    file: LEAF_MOTION,
+    find: "const state: LeafState = place(id, rect, undefined, true);",
+    replace: "const state: LeafState = place(id, rect, undefined, false);",
+    tests: [LEAF_MOTION_TEST, HELD_LOOK],
+    grep: "handover|thumbnail dropped into a slot of another size",
+  },
+  {
+    name: "renderer: a resized container glides",
+    package: PKG,
+    file: RENDERER,
+    find: "} else if (!known || firstSync || resized) {",
+    replace: "} else if (!known || firstSync) {",
+    tests: [LEAF_RENDERER],
+    grep: "resize",
+  },
+  // The window itself is read by the renderer's own animations: the fold flip and the pop-in.
+  {
+    name: "unpainted window: never opens (fold flip)",
+    package: PKG,
+    file: RENDERER,
+    find: "unpaintedArrival.begin();",
+    replace: "void 0;",
+    tests: [FOLD_FLIP],
+    grep: "back from another workspace",
+  },
+  {
+    name: "unpainted window: never opens (pop-in beside a pane moved in)",
     package: PKG,
     file: RENDERER,
     find: "unpaintedArrival.begin();",
     replace: "void 0;",
     tests: [ARRIVAL],
-    grep: `pane moved in .${route}`,
-  })),
+    grep: "pane moved in .move with follow",
+  },
+  {
+    name: "renderer: a pane pops in before the arrival's first paint",
+    package: PKG,
+    file: RENDERER,
+    find: "anyKnownStays && !unpaintedArrival.isOpen()",
+    replace: "anyKnownStays",
+    tests: [ARRIVAL],
+    grep: "pane moved in .move with follow",
+  },
   {
     name: "unpainted window: the arrival stays seen through StrictMode's second effect run",
     package: PKG,
     file: RENDERER,
     find: "seenArrivalRef.current = undefined;",
     replace: "void 0;",
-    tests: [ARRIVAL],
+    tests: [FOLD_FLIP],
     grep: "under StrictMode, back from an empty workspace",
   },
 
