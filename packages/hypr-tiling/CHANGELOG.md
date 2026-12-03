@@ -9,8 +9,8 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A master-stack whose split gets a new id keeps its panes where they are, so
-their iframes keep their page.
+A master-stack whose split gets a new id keeps its panes where they are, and
+so does a group in a split, so their iframes keep their page.
 
 ### Panes keep their state
 
@@ -21,6 +21,13 @@ their iframes keep their page.
   elements too, a reorder in the same update included (the panes themselves
   still mount again there, as before). The renderer keeps a master-stack's
   slot keys by its place in the tree, and only for what it last drew.
+- **A group in a split keeps its tabs' panes in place when it gets a new id**,
+  even after its tabs were reordered: no iframe reloads, with or without
+  `moveBefore`. Its member places keep the order they were first drawn in, by
+  the group's place in the tree. A group that is a master-stack slot still
+  gets a new slot element with a new id; its panes move there as on any slot
+  change. The order of the stable pane pool is now kept per commit too: a
+  render React throws away no longer changes it.
 
 ## 26.12.2 — 2026-12-01
 
