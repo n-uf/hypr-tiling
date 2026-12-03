@@ -146,7 +146,7 @@ describe("collectLeafFootprints — static-aware (pinned along-axis child)", ():
     expect(map.get("main")?.left).toBeCloseTo(1000 - CHROME_FLOOR);
   });
 
-  it("falls back to ratio for an UNPINNED static-along-axis child (px unknowable)", (): void => {
+  it("lays an UNPINNED static-along-axis child out by the ratio (no pixel size: a ratio side)", (): void => {
     const layout: TilingLayoutNode = hsplit(0.6, leaf("sidebar", { width: "static" }), leaf("main"));
     const map = byId(collectLeafFootprints(layout, 0, 0, 1000, 800, GAP_FREE_CONFIG));
     expect(map.get("sidebar")?.width).toBeCloseTo(600);

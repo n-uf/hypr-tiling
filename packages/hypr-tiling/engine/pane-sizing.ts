@@ -189,11 +189,11 @@ export function resolveAlongAxisFloor(
 
 /**
  * True when the layout tree contains ANY node declared static in either
- * dimension — a generic whole-tree predicate. NOTE: this is no longer the drag
- * gate. The drag/rearrange gate is now PER-SUBTREE (`tiling-drag-tree.ts`
- * `collectStaticGatedLeafIds`) and the footprint geometry is static-aware
- * (`leaf-geometry.ts`), so a pinned static pane no longer freezes the whole
- * tree. Retained as a reusable predicate.
+ * dimension — a generic whole-tree predicate. NOTE: this is not the drag gate.
+ * The drag/rearrange gate is per pane (`tiling-drag-tree.ts`
+ * `collectStaticGatedLeafIds`: only a statically sized pane is still) and the
+ * footprint geometry is static-aware (`leaf-geometry.ts`), so a static pane
+ * never freezes the rest of the tree. Retained as a reusable predicate.
  */
 export function layoutContainsStaticPane(node: TilingLayoutNode): boolean {
   const selfStatic: boolean =
