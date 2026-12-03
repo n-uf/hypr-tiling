@@ -138,7 +138,8 @@ function AppRoutes(): React.ReactElement {
     upsertCanonicalLink(canonicalHref);
     upsertMetaTag({
       name: "robots",
-      content: "index,follow,max-image-preview:large",
+      // An unknown /docs/<x> is a soft 404 (DOCS_NOT_FOUND_TITLE): not indexed.
+      content: isDocs && docsPage == null ? "noindex" : "index,follow,max-image-preview:large",
     });
     upsertMetaTag({ property: "og:url", content: canonicalHref });
     upsertMetaTag({ property: "og:image", content: SOCIAL_IMAGE_URL });
