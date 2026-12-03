@@ -17,7 +17,7 @@ small window is kept and comes back when the window grows.
 
 ### Motion
 
-- hypr-tiling now uses motion 26.12.2 and placement 26.12.2.
+- hypr-tiling now uses motion 26.12.3 and placement 26.12.3.
 - **BREAKING (behaviour): a pane never glides from a place that was never
   painted.** When a pane is put in place without a glide, a change that lands
   before the next frame now puts it at its new place at once. This used to
