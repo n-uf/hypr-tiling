@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import { renderContentHead, renderSectionHead } from "../content-head";
 import { DOCS_PAGES, docsPageUrl } from "../docs-pages";
+import { buildLlmsTxt } from "../llms";
 import { CONTENT_SECTIONS, SECTION_INDEX_COPY } from "./constants";
 import { buildSitemap } from "./sitemap";
 import type { ContentPage, ContentSite } from "./types";
@@ -79,6 +80,13 @@ describe("sitemap", (): void => {
     const only = buildSitemap({ pages: [page("blog", "one", "2026-11-03")], hidden: [], warnings: [] });
     expect(only).not.toContain("/use-cases");
     expect(buildSitemap({ pages: [], hidden: [], warnings: [] })).not.toContain("<lastmod>");
+  });
+});
+
+describe("llms.txt", (): void => {
+  it("links no moved docs anchor (crawlers do not run the forwarding script)", (): void => {
+    const anchors = [...buildLlmsTxt(SITE).matchAll(/\/docs#[\w-]+/g)].map((match) => match[0]);
+    expect(anchors.filter((anchor) => anchor !== "/docs#overview" && anchor !== "/docs#howto")).toEqual([]);
   });
 });
 
