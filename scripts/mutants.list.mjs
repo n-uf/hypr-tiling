@@ -27,6 +27,8 @@ const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
 const UNDRAWN = "__tests__/stable-pane-undrawn.test.tsx";
 const GOLDEN_CLASSIFY = `${PKG}/__tests__/golden/classify.ts`;
 const GOLDEN_CLASSIFY_TEST = "__tests__/golden-classify.test.ts";
+const DRAG_TREE = `${PKG}/engine/tiling-drag-tree.ts`;
+const STILL = "__tests__/still-panes.test.ts";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -678,6 +680,92 @@ export const MUTANTS = [
     find: "    if (node.kind === \"split\") {\n      if (node.gapPx != null && node.gapPx > 0 && reaches(node)) out.add(`split gap ${node.id}`);\n",
     replace: "    if (node.kind === \"split\") {\n      if (node.layoutMode === \"master\" && reaches(node)) out.add(`master ${node.id}`);\n      if (node.gapPx != null && node.gapPx > 0 && reaches(node)) out.add(`split gap ${node.id}`);\n",
     tests: [GOLDEN_CLASSIFY_TEST],
+  },
+
+  // Only a statically sized pane is still: no split stills the panes under it (still-panes, generated trees).
+  {
+    name: "still panes: a split with an unpinned static-along child stills every pane under it",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "    walk(node.first, node.axis);\n    walk(node.second, node.axis);",
+    replace: [
+      "    const axis: TilingSplitAxis = node.axis;",
+      "    const unpinned = (child: TilingLayoutNode): boolean =>",
+      '      isStaticInDimension(child, axis === "horizontal" ? "width" : "height") &&',
+      '      (axis === "horizontal" ? child.sizing?.widthPx : child.sizing?.heightPx) == null;',
+      "    const all = (inner: TilingLayoutNode): void => {",
+      '      if (inner.kind === "leaf") gated.add(inner.id);',
+      '      else if (inner.kind === "group") gated.add(inner.activeMemberId);',
+      "      else { all(inner.first); all(inner.second); }",
+      "    };",
+      "    if (unpinned(node.first) || unpinned(node.second)) all(node);",
+      "    walk(node.first, node.axis);",
+      "    walk(node.second, node.axis);",
+    ].join("\n"),
+    tests: [STILL],
+  },
+  {
+    name: "still panes: any static-along child, pinned too, stills its split's panes",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "    walk(node.first, node.axis);\n    walk(node.second, node.axis);",
+    replace: [
+      "    const axis: TilingSplitAxis = node.axis;",
+      "    const all = (inner: TilingLayoutNode): void => {",
+      '      if (inner.kind === "leaf") gated.add(inner.id);',
+      '      else if (inner.kind === "group") gated.add(inner.activeMemberId);',
+      "      else { all(inner.first); all(inner.second); }",
+      "    };",
+      '    const dimension = axis === "horizontal" ? "width" : "height";',
+      "    if (isStaticInDimension(node.first, dimension) || isStaticInDimension(node.second, dimension)) all(node);",
+      "    walk(node.first, node.axis);",
+      "    walk(node.second, node.axis);",
+    ].join("\n"),
+    tests: [STILL],
+  },
+  {
+    name: "still panes: a static leaf is not marked",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "      if (selfStatic) {",
+    replace: '      if (selfStatic && node.id === "") {',
+    tests: [STILL],
+  },
+  {
+    name: "still panes: a collapsed leaf is judged on both dimensions",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "node.collapsed === true && parentAxis != null",
+    replace: "node.collapsed === true && parentAxis == null",
+    tests: [STILL],
+  },
+  {
+    name: "still panes: a group is judged by its active member's sizing",
+    package: PKG,
+    file: DRAG_TREE,
+    find: '      if (isStaticInDimension(node, "width") || isStaticInDimension(node, "height")) {\n        gated.add(node.activeMemberId);',
+    replace: [
+      "      const active: TilingLayoutNode = node.members.find((member) => member.id === node.activeMemberId) ?? node;",
+      '      if (isStaticInDimension(active, "width") || isStaticInDimension(active, "height")) {',
+      "        gated.add(node.activeMemberId);",
+    ].join("\n"),
+    tests: [STILL],
+  },
+  {
+    name: "still panes: a static group is not marked",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "        gated.add(node.activeMemberId);",
+    replace: "        void node.activeMemberId;",
+    tests: [STILL],
+  },
+  {
+    name: "still panes: a move's drag takes no still panes",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "    still: tilingStillTiles(layout, gated),\n  });\n  if (drag == null) {",
+    replace: "  });\n  if (drag == null) {",
+    tests: [STILL],
   },
 
   // Stand-ins inside the property tests.
