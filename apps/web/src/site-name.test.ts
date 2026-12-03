@@ -4,14 +4,15 @@ import { SITE_NAME } from "./content/constants";
 import { checkContentFiles } from "./content/site";
 import type { ContentSite } from "./content/types";
 import type { SiteContext } from "./content/validate";
-import { renderDocsHead, renderHead } from "./home-head";
+import { renderDocsHead } from "./docs-head";
+import { renderHead } from "./home-head";
 
 // Google's site name comes from the home page's WebSite node and og:site_name;
 // every page that emits og:site_name must agree with it.
 
 const CONTEXT: SiteContext = {
   today: "2026-11-05",
-  docsAnchors: new Set<string>(["quickstart"]),
+  docsAnchors: new Map<string, ReadonlySet<string>>([["/docs/quickstart", new Set<string>(["quickstart"])]]),
   reservedKeywords: new Map<string, string>(),
   inspectImage: () => ({ bytes: 1000, width: 1200, height: 630 }),
 };
@@ -33,7 +34,7 @@ faq:
   - { q: "Fourth?", a: "Yes." }
 sources:
   - { title: "A source", url: "https://example.com/a", checked: 2026-11-01 }
-related: ["/", "/docs#quickstart"]
+related: ["/", "/docs/quickstart"]
 ---
 
 The sample keyword answer comes first, in one paragraph.
@@ -89,6 +90,7 @@ describe("the site name", (): void => {
     const content = site();
     expect(siteName(renderHead())).toBe("hypr-tiling");
     expect(siteName(renderDocsHead())).toBe("hypr-tiling");
+    expect(siteName(renderDocsHead("/docs/api/workspaces"))).toBe("hypr-tiling");
     expect(siteName(renderContentHead(content.pages[0]))).toBe("hypr-tiling");
     expect(siteName(renderSectionHead("blog", content))).toBe("hypr-tiling");
   });

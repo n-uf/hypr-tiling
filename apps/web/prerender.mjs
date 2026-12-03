@@ -20,6 +20,7 @@ const {
   renderHomeFirstPaintStyle,
   renderDocs,
   renderDocsHead,
+  docsPagePaths,
   llmsTxt,
   sitemapXml,
   loadSite,
@@ -34,14 +35,14 @@ const {
 // the one that fits the viewport before any script runs.
 const appHtml = render();
 const headHtml = `${renderHead()}\n    ${renderHomeFirstPaintStyle()}`;
-const docsHtml = renderDocs();
-const docsHeadHtml = renderDocsHead();
+// Every docs page (the hub at /docs, one page per topic below it), by path.
+const docsHtmlByPath = new Map(docsPagePaths().map((path) => [path, renderDocs(path)]));
 
 // The use-case and blog pages (apps/web/content). Every content check runs
 // again here, so a bad page stops the build with the full list of problems.
 let site;
 try {
-  site = loadSite(here, docsHtml);
+  site = loadSite(here, docsHtmlByPath);
 } catch (error) {
   if (error?.name === "ContentProblemsError") {
     console.error(error.message);
@@ -69,11 +70,16 @@ const finalHtml = template
   .replace("<!--app-head-->", () => headHtml)
   .replace("<!--app-html-->", () => appHtml);
 
-// The /docs route reuses the same built client template (hashed asset paths are
-// absolute, so they resolve from /docs too) with the docs-specific head + body.
-const docsFinalHtml = template
-  .replace("<!--app-head-->", () => docsHeadHtml)
-  .replace("<!--app-html-->", () => docsHtml);
+// The docs pages reuse the same built client template (hashed asset paths are
+// absolute, so they resolve from /docs/<page> too) with each page's head + body.
+const docsFinalHtmlByPath = new Map(
+  [...docsHtmlByPath].map(([path, html]) => [
+    path,
+    template
+      .replace("<!--app-head-->", () => renderDocsHead(path))
+      .replace("<!--app-html-->", () => html),
+  ]),
+);
 
 const robotsTxt = `User-agent: *
 Allow: /
@@ -108,11 +114,12 @@ for (const icon of ["favicon.svg", "icon-192.png", "apple-touch-icon.png", "favi
   }
 }
 
-const docsDir = resolve(distDir, "docs");
-mkdirSync(docsDir, { recursive: true });
-
 writeFileSync(templatePath, finalHtml, "utf8");
-writeFileSync(resolve(docsDir, "index.html"), docsFinalHtml, "utf8");
+for (const [path, html] of docsFinalHtmlByPath) {
+  const dir = resolve(distDir, ...path.split("/").filter(Boolean));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, "index.html"), html, "utf8");
+}
 writeFileSync(resolve(distDir, "llms.txt"), llmsTxt(site), "utf8");
 writeFileSync(resolve(distDir, "robots.txt"), robotsTxt, "utf8");
 writeFileSync(resolve(distDir, "sitemap.xml"), sitemapXml(site), "utf8");
@@ -169,5 +176,5 @@ for (const page of site.pages) {
 }
 
 console.log(
-  `prerender: wrote dist/index.html (${finalHtml.length} bytes), dist/docs/index.html (${docsFinalHtml.length} bytes), ${site.pages.length} content page(s) (${site.hidden.length} draft(s) left out) and ${sections.length} section index(es), llms.txt, robots.txt, sitemap.xml, social image, and the site icons`,
+  `prerender: wrote dist/index.html (${finalHtml.length} bytes), ${docsFinalHtmlByPath.size} docs page(s) (largest ${Math.max(...[...docsFinalHtmlByPath.values()].map((html) => html.length))} bytes), ${site.pages.length} content page(s) (${site.hidden.length} draft(s) left out) and ${sections.length} section index(es), llms.txt, robots.txt, sitemap.xml, social image, and the site icons`,
 );

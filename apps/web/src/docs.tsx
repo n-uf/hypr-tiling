@@ -516,7 +516,7 @@ export const INSTALL_NPM_PARAGRAPH: DocParagraph = [
 ];
 export const INSTALL_INTRO_PARAGRAPH: DocParagraph = [
   "React 19 peers. Full walkthrough in the ",
-  { link: "quickstart", href: "/docs#quickstart" },
+  { link: "quickstart", href: "/docs/quickstart" },
   ".",
 ];
 export const INSTALL_CONTROLLED_PARAGRAPH: DocParagraph = [
@@ -526,7 +526,7 @@ export const INSTALL_VERSIONING_PARAGRAPH: DocParagraph = [
   "Versions follow calendar alignment, ",
   { code: "YY.M.R" },
   " (year, month, release). The number does not carry SemVer major semantics. The library is in active development; any release may break backward compatibility. Pin an exact version in your manifest and read the per-release notes in the ",
-  { link: "changelog", href: "/docs#changelog" },
+  { link: "changelog", href: "/docs/changelog" },
   " before you upgrade.",
 ];
 
@@ -538,7 +538,7 @@ export const WORKSPACES_SHIPPED: DocParagraph = [
   "You are using it now: this page is a set of three workspaces.",
 ];
 export const WORKSPACES_HOWTO_LABEL: string = "Workspaces how-to \u2192";
-export const WORKSPACES_HOWTO_HREF: string = "/docs#howto-workspaces";
+export const WORKSPACES_HOWTO_HREF: string = "/docs/workspaces";
 export const WORKSPACES_ALSO_PLANNED: string = "Also planned";
 
 // Roadmap pane lead (the list itself is `ROADMAP_ITEMS`).
@@ -883,197 +883,8 @@ export const DOC_PANES: ReadonlyArray<DocPaneSpec> = [
   },
 ];
 
-// Which section of the task-first /docs IA a topic belongs to, used to group the
-// sidebar and the llms.txt index. The reading order leads with the graceful path
-// (Quickstart → "How do I…" recipes → minimal Concepts → runnable Examples) and
-// DEMOTES the generated per-symbol reference to last — a fallback for when you
-// already know the symbol name, never the front door.
-type DocsSection =
-  | "quickstart"
-  | "howto"
-  | "concepts"
-  | "examples"
-  | "changelog"
-  | "reference";
-
-interface DocsGuideTopic {
-  // Stable anchor id on the /docs route (e.g. `quickstart`).
-  readonly id: string;
-  // Sidebar / heading label.
-  readonly title: string;
-  // Which IA section the topic belongs to (drives the sidebar grouping).
-  readonly section: DocsSection;
-  // Plain-text summary mirrored into llms.txt for LLM discoverability.
-  readonly summary: string;
-}
-
-// Consumer-facing guide topics rendered on the /docs route. This is the single
-// source for the docs sidebar, the llms.txt guide index, and the JSON-LD
-// hasPart; the prose bodies + compiled snippets live in docs-page.tsx (JSX),
-// keyed by these ids. Every topic documents ONLY the public `@n-uf/hypr-tiling`
-// entry (the curated public API; `/devtools` is a documented opt-in and
-// `/engine` is an off-site @beta escape hatch) — no architecture/internals.
-//
-// TASK-FIRST IA: consumer docs lead with the graceful path and frame every guide
-// as an OUTCOME the reader wants, never as API enumeration. Order: Quickstart
-// (golden path) → "How do I…" recipes (the heart) → minimal Concepts → runnable
-// Examples → Changelog → the DEMOTED generated reference last.
-export const DOCS_GUIDE_TOPICS: ReadonlyArray<DocsGuideTopic> = [
-  {
-    id: "quickstart",
-    title: "Quickstart",
-    section: "quickstart",
-    summary:
-      "The golden path in numbered, runnable steps: pnpm add @n-uf/hypr-tiling react react-dom, add the package dist to your Tailwind content glob, then render a minimal controlled TilingRenderer with a layout config and a renderTile callback — a working, resizable tiling layout in about 30 seconds.",
-  },
-  {
-    id: "howto-initial-layout",
-    title: "Define the initial layout",
-    section: "howto",
-    summary:
-      "Build the starting layout as a plain, serialisable tree of leaf, split, and group nodes (TilingLayoutNode) that you own in state: a leaf holds one tile, a split divides space along an axis by a ratio, a group stacks leaves behind a tab strip.",
-  },
-  {
-    id: "howto-render-tile",
-    title: "Render your own content in a pane",
-    section: "howto",
-    summary:
-      "Pass a renderTile callback (TilingRenderTileProps) to paint each pane's body and chrome. Root the pane on TilingPaneRoot (or any element with data-leaf-id) and forward onFocus / onHandlePointerDown / onPointerMove so drag, focus, and resize keep working while you own the visuals; in development the renderer warns once for a pane whose root it can't find.",
-  },
-  {
-    id: "howto-custom-chrome",
-    title: "Render your own pane frame & header",
-    section: "howto",
-    summary:
-      "renderTile is a FULL-PANE render prop, not a content slot — it returns the whole pane (frame + header + body) and receives every handle and state flag, so you can own the ENTIRE pane look-and-feel. Take the easy path with the optional helper primitives (TilingPaneRoot, TilingDragHandle, TilingPaneAction, TilingPaneBody), which encode the wiring rules so they can't be gotten wrong, or wire the raw DOM by hand: root on any element with data-leaf-id; wire onHandlePointerDown on your header (drag), onToggleMaximize, onFocus, and onToggleMultiSelect + onGroupMultiSelection + onClearMultiSelection (title-bar group icon, Alt/Opt+click, or drag a header onto a title bar via groupDropTargetRef); style from isFocused / isMaximized / isDragSource and compose with theme tokens from useTilingTheme (resolveAccentText, resolveFocusFrame). Render the body only when paneBodyRenderMode is render-content. A dragged pane is your own pane, lifted and held under the pointer (isDragSource is true), so it keeps its look and state through the drag.",
-  },
-  {
-    id: "howto-theming",
-    title: "Theme & color panes",
-    section: "howto",
-    summary:
-      "Pick a built-in theme with the themeId prop (live switching, no remount), give a pane its own accent via tile.accent, or wrap a subtree in TilingThemeProvider and read the active TilingTheme with useTilingTheme. resolveTilingTheme maps an id to its token object. Host CSS variables / scoped dark must pass overlayPortalContainer (default document.body) so the drag cursor inherits them.",
-  },
-  {
-    id: "howto-custom-theme",
-    title: "Give the renderer your own look",
-    section: "howto",
-    summary:
-      "Your own look through the renderer's three styling channels: a TilingTheme made by spreading a built-in one (resolveTilingTheme) and replacing its Tailwind class strings for panes, headers, dividers and focus; a TilingGroupTabStripTheme with CSS values for the group and pane tab strips; and tilingStyleVariables for the CSS custom properties of the swap mark and the workspace swipe's band, name pill and card.",
-  },
-  {
-    id: "howto-styling-contract",
-    title: "Colour what the library draws on its own",
-    section: "howto",
-    summary:
-      "The swap mark and the workspace swipe's band, name pill and card take their look from CSS custom properties, written with tilingStyleVariables: --hpt-swap-color, --hpt-swipe-gap-color, seven --hpt-swipe-chip-* properties for the pill and two --hpt-swipe-card-* properties for the card. The table gives each one's field, what draws with it, when it shows and its default. The library writes --hpt-group-tab-*, --hpt-tab-strip-nested and --hpt-divider-hit-extend itself; set the strip theme instead.",
-  },
-  {
-    id: "howto-capabilities",
-    title: "Choose which interactions are allowed",
-    section: "howto",
-    summary:
-      "Every interaction (drag, resize, keyboard, grouping, maximize) is on by default. Narrow behavior through the single interaction prop (TilingInteractionCapabilities): pass a partial, or start from a preset like TILING_DASHBOARD_PRESET and override. resolveInteractionCapabilities gives you the fully-resolved shape.",
-  },
-  {
-    id: "howto-save-restore",
-    title: "Save & restore a layout",
-    section: "howto",
-    summary:
-      "The layout is plain JSON you own. createPersistedTilingLayout saves it to localStorage (or any key/value store) from onLayoutChange and loads it on mount, and it repairs a saved tree that no longer fits your tiles (a tile added or removed since it was saved) through assertLayoutIntegrity and repairLayout, falling back to your default when it can't. Writing the JSON yourself works too; then repair it on load the same way.",
-  },
-  {
-    id: "howto-save-restore-set",
-    title: "Save & restore a workspace set",
-    section: "howto",
-    summary:
-      "createPersistedTilingWorkspaceSet saves a whole workspace set under your key and version. load() never throws or writes: it returns the saved set, repaired when needed with the reasons, or your defaults when nothing usable is saved. commit() saves each set the controller commits, and the controller saves the last edit when the page is hidden.",
-  },
-  {
-    id: "howto-workspaces",
-    title: "Run multiple workspaces over one tile pool",
-    section: "howto",
-    summary:
-      "Swap layout + onLayoutChange for workspaces + onWorkspacesChange (TilingWorkspaceSet): one active tree at a time, the whole tile pool in tiles, useTilingWorkspaceTabs for tablist semantics and tab drop targets, optional WORKSPACE_KEY_BINDINGS, interaction.workspaces for swipe / slide transition / swipe cues / springLoad, and useTilingWorkspaceSetController when the set is persisted with debounced tree commits.",
-  },
-  {
-    id: "howto-commands",
-    title: "Trigger actions from your own buttons",
-    section: "howto",
-    summary:
-      "Take the renderer's imperative TilingCommandHandle with a ref and dispatch typed TilingCommands (set-split-ratio, group-leaves, toggle-maximize, …) from your own toolbar or menu — the same command set the keyboard and drag layers use. A command on a disabled capability is a safe no-op.",
-  },
-  {
-    id: "howto-command-bar",
-    title: "Build a command bar / keyboard shortcuts",
-    section: "howto",
-    summary:
-      "ADVANCED. Build your own command bar or key bindings: get the gates with resolveCommandGates(resolveInteractionCapabilities(interaction), mode), then use isCommandEnabled to hide dead controls and keep keyboard bindings browser-graceful (only preventDefault when the command runs). Gates are necessary, not sufficient: the layout's state can still make a command a no-op.",
-  },
-  {
-    id: "howto-group-split-maximize",
-    title: "Group, split & maximize panes",
-    section: "howto",
-    summary:
-      "Grouping (title-bar group icon, Alt/Opt+click, Alt/Opt+G, or drag a header onto a title bar), splitting (drag a header), and maximizing (Alt+Enter) are built-in, and you can also drive them from code: dispatch group-leaves to fold leaves into a tabbed group, insert-adjacent to split, and toggle-maximize to maximize/restore a leaf. isMultiSelectModifierActive detects the platform multi-select modifier for your own affordances.",
-  },
-  {
-    id: "howto-drag-look",
-    title: "Choose how a drag looks",
-    section: "howto",
-    summary:
-      "dragPreview picks where the layout shows a drop: snap moves the other panes aside as you drag, indicator draws a box where the pane will land. heldLook picks how the pane under the pointer looks (auto, title-bar, thumbnail, fade or none). heldLookForPreview gives the look a preview can show: fade falls back to auto under snap.",
-  },
-  {
-    id: "howto-phone",
-    title: "Fit a phone screen",
-    section: "howto",
-    summary:
-      "config.fold makes one layout work at every width: a split that can't give both sides minPanePx folds, the focused side stays open and the other becomes a spine of spineSizePx on its edge, which a tap or a swipe opens. Folds come from the container size and focus only and are never stored. The recipe for a phone: a media-query breakpoint of your own, thin gutters (a finger gets a wider hit area than the painted handle), a wider floor side by side, and grouping off.",
-  },
-  {
-    id: "howto-server-render",
-    title: "Render on the server",
-    section: "howto",
-    summary:
-      "Under server rendering, pass nothing: paneIdentity=\"auto\" (the default) renders each pane's body in its slot on the server and while hydrating, so the HTML carries it and hydration matches, then switches to stable identity inside the hydration commit, before paint and before any input, so a drag keeps a pane's state from then on. The cost: each pane mounts twice at load, so its effects run twice, and a scroll offset, typed text or a selection inside a pane from before the script loaded is lost; keyboard focus inside a pane is kept. A pane that must not load twice waits for the mount that stays (useSyncExternalStore reads false in the first). The fold layout can't be measured on the server: the page folds once it hydrates.",
-  },
-  {
-    id: "howto-page-stage",
-    title: "Swipe a page of your own",
-    section: "howto",
-    summary:
-      "TilingWorkspacePageStage wraps a page the document scrolls and swipes it between workspaces, drawn as the set-mode renderer draws it (the slide, the cues, the card for the workspace ahead, the end cue, the timing); a tab of yours slides too. Pass the renderer's interaction, theme and themeId. TilingLinearView is that stage with the active workspace's panes in reading order: renderSection draws each, omitTiles leaves some out, renderEmptyWorkspace draws an empty one. The stage never scrolls; its box is the swipe area (give it a minimum height); a pinned bar sets scroll-padding-top on the document.",
-  },
-  {
-    id: "concepts",
-    title: "Concepts",
-    section: "concepts",
-    summary:
-      "The minimum that unblocks the recipes: the layout tree (leaf / split / group nodes you own in state), who owns interactions (the renderer runs them; your app owns and persists the tree via onLayoutChange), and the capabilities model (everything on by default, narrowed through one interaction prop).",
-  },
-  {
-    id: "examples",
-    title: "Examples gallery",
-    section: "examples",
-    summary:
-      "Whole runnable apps to copy wholesale: a metrics dashboard (master-stack of accented metric panes) and a terminal grid (monospace shell / logs / htop panes) — each a complete, controlled TilingRenderer.",
-  },
-  {
-    id: "changelog",
-    title: "Changelog",
-    section: "changelog",
-    summary:
-      "Release notes for @n-uf/hypr-tiling, newest first, rendered from packages/hypr-tiling/CHANGELOG.md. Calendar versioning (YY.M.R) cannot signal a SemVer major — breaking changes are flagged in the notes.",
-  },
-  {
-    id: "reference",
-    title: "API reference",
-    section: "reference",
-    summary:
-      "DEMOTED to last — a fallback for when you already know the symbol name, not the front door. The generated per-symbol reference for the curated public API (from source TSDoc via API Extractor + API Documenter), tiered Core (TilingRenderer, layout + queryTilingLayout, theming, commands) vs Advanced helpers (isCommandEnabled, capability/query utilities). Internal and devtools-only symbols are excluded.",
-  },
-];
+// The docs pages (titles, descriptions, summaries for llms.txt) are listed in
+// `docs-pages.ts`; their bodies live in `docs-page.tsx`.
 
 // The `/llms.txt` mirror is built in `llms.ts` (`buildLlmsTxt`), the single
 // source imported by the SSR prerender entry, so the large generated

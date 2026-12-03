@@ -9,13 +9,21 @@ import {
   SOCIAL_IMAGE_URL,
 } from "./docs";
 import { DocsRoute, normalizePath, splitHref } from "./docs-route";
+import {
+  DOCS_NOT_FOUND_TITLE,
+  docsPageByPath,
+  docsPageUrl,
+  isDocsPath,
+  type DocsPageEntry,
+} from "./docs-pages";
 import { HomePage } from "./page";
 
 // Tiny client-side router. `/` renders the docs homepage (the SEO / prerender
-// surface); `/docs` renders the prerendered guides + generated API reference.
+// surface); `/docs` and every `/docs/<page>` render the prerendered docs pages
+// (docs-pages.ts lists them).
 // The docs chunk is code-split so the homepage bundle stays light. Navigation
 // is pushState-based (no full reload) with a popstate listener. `to` may carry
-// a `#anchor` (home Changelog timeline → `/docs#changelog-26-9-6`).
+// a `#anchor` (home Changelog timeline → `/docs/changelog#changelog-26-9-6`).
 
 export { preloadRoute } from "./docs-route";
 
@@ -112,14 +120,19 @@ function AppRoutes(): React.ReactElement {
   }, []);
 
   React.useEffect((): void => {
-    const isDocs: boolean = path === "/docs";
+    // A docs page's head comes from the same registry as its prerendered head
+    // (docs-head.ts), so a client-side move never shows another page's title.
+    const isDocs: boolean = isDocsPath(path);
+    const docsPage: DocsPageEntry | undefined = isDocs ? docsPageByPath(path) : undefined;
     const pageTitle: string = isDocs
-      ? "hypr-tiling documentation - guides & API reference"
+      ? (docsPage?.title ?? DOCS_NOT_FOUND_TITLE)
       : PAGE_TITLE;
-    const pageDescription: string = isDocs
-      ? "hypr-tiling documentation: install and integration guides, the core layout and interaction model, recipes, and the generated public API reference."
-      : META_DESCRIPTION;
-    const canonicalHref: string = isDocs ? DOCS_URL : SITE_URL;
+    const pageDescription: string = docsPage?.description ?? META_DESCRIPTION;
+    const canonicalHref: string = isDocs
+      ? docsPage != null
+        ? docsPageUrl(docsPage)
+        : DOCS_URL
+      : SITE_URL;
 
     document.title = pageTitle;
     upsertCanonicalLink(canonicalHref);
@@ -137,13 +150,15 @@ function AppRoutes(): React.ReactElement {
     upsertMetaTag({ name: "twitter:title", content: pageTitle });
   }, [path]);
 
-  if (path === "/docs") {
+  if (isDocsPath(path)) {
+    // Keyed by path: moving to another docs page mounts it fresh, so its
+    // scroll-spy and hash handling start over.
     if (DocsRoute.isLoaded()) {
-      return <DocsRoute navigate={navigate} />;
+      return <DocsRoute key={path} path={path} navigate={navigate} />;
     }
     return (
       <React.Suspense fallback={<DocsFallback />}>
-        <DocsRoute navigate={navigate} />
+        <DocsRoute key={path} path={path} navigate={navigate} />
       </React.Suspense>
     );
   }

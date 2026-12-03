@@ -1,10 +1,14 @@
 import * as React from "react";
+import { isDocsPath } from "./docs-pages";
 
-// Code-split `/docs` route. Kept off `app.tsx` so the homepage can preload
-// the chunk (timeline → /docs#release) without an app↔page import cycle.
+// Code-split `/docs` routes (every docs page shares one chunk). Kept off
+// `app.tsx` so the homepage can preload the chunk (timeline →
+// /docs/changelog#release) without an app↔page import cycle.
 
 export interface RouteProps {
   readonly navigate?: (to: string) => void;
+  /** The docs page's path (`/docs`, `/docs/quickstart`). */
+  readonly path?: string;
 }
 
 type RouteComponent = React.ComponentType<RouteProps>;
@@ -99,7 +103,7 @@ export function splitHref(to: string): {
 
 export function preloadRoute(path: string): Promise<void> {
   const normalized: string = normalizePath(path);
-  if (normalized === "/docs") {
+  if (isDocsPath(normalized)) {
     return DocsRoute.preload();
   }
   return Promise.resolve();

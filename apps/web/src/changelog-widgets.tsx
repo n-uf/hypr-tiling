@@ -129,7 +129,7 @@ const WIDGET_SKIN: Record<ChangelogWidgetSkin, WidgetSkinTokens> = {
 };
 
 function docsReleaseHref(releaseId: string): string {
-  return `/docs#${releaseId}`;
+  return `/docs/changelog#${releaseId}`;
 }
 
 function openDocsRelease(

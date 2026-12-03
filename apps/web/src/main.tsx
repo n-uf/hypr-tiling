@@ -1,6 +1,7 @@
 import * as React from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { App, preloadRoute } from "./app";
+import { isDocsPath } from "./docs-pages";
 import { keepPrerenderedHomeLayout } from "./home-first-paint";
 import {
   PrerenderedHomeLayoutContext,
@@ -14,9 +15,9 @@ if (container == null) {
 }
 
 // The BUILT document arrives prerendered with route-specific markup (see
-// prerender.mjs): the HOMEPAGE markup at `/`, and the docs markup at `/docs`.
-// On `/` and `/docs` we hydrate that markup so it becomes interactive without
-// discarding the SEO content. `/docs` is code-split (see `preloadableRoute` in
+// prerender.mjs): the HOMEPAGE markup at `/`, and a docs page's markup at `/docs`
+// and every `/docs/<page>`. On `/` and the docs pages we hydrate that markup so it
+// becomes interactive without discarding the SEO content. The docs are code-split (see `preloadableRoute` in
 // app.tsx), so we AWAIT the docs chunk BEFORE hydrating — the resolved route then
 // renders synchronously on the first render, matching the prerendered markup
 // (an unresolved lazy would render the Suspense fallback and mismatch, forcing
@@ -65,8 +66,8 @@ function mount(): void {
   );
 }
 
-if (path === "/docs") {
-  void preloadRoute("/docs").then(mount);
+if (isDocsPath(path)) {
+  void preloadRoute(path).then(mount);
 } else {
   mount();
 }
