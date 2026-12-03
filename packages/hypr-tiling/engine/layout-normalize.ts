@@ -75,13 +75,13 @@ export interface LayoutTileIntegrityReport {
    *   would leave it as it is;
    * - **{@link requiresRepair}**: the repair at that size would change it (a ratio, a pin, a tile);
    * - **neither**, with {@link hasZeroAreaLeaf}, {@link hasOverlappingLeaves} or {@link hasFillSlack}: the tree
-   *   doesn't fit that size and the repair leaves its geometry alone (a loader keeps such a tree as saved).
+   *   doesn't fit that size, and the repair keeps it (it rebuilds a tree only for its tiles), as a loader does.
    */
   readonly ok: boolean;
   /**
-   * True when empty/duplicate/missing/unknown tileIds, or a zero-area / overlapping pane, are present. Tile breaks
-   * are rebuilt by the repair (the fallback, else the default dwindle); a zero-area or overlapping pane only where
-   * the rebuilt tree has neither.
+   * True when empty, duplicate, missing or unknown tileIds are present, with or without a container size: exactly
+   * the trees the repair rebuilds (the fallback, else the default dwindle). A zero-area or overlapping pane doesn't
+   * set it ({@link hasZeroAreaLeaf}, {@link hasOverlappingLeaves}): the repair keeps a tree that doesn't fit a size.
    */
   readonly requiresRebuild: boolean;
   /**
@@ -104,8 +104,8 @@ export interface LayoutTileIntegrityReport {
    */
   readonly hasCollapsedRatio: boolean;
   /**
-   * True when computed leaf geometry includes a zero-area leaf while the tree
-   * still hosts tiles (empty visual slot). Only set when geometry options given.
+   * True when computed leaf geometry includes a pane under 1 px (the tree doesn't fit the size). Only set when
+   * geometry options are given; it makes {@link ok} false, and the repair keeps the tree.
    */
   readonly hasZeroAreaLeaf: boolean;
   /**
@@ -444,13 +444,15 @@ function assessIntegrityCore(
     duplicateTileIds.length > 0 ||
     missingTileIds.length > 0 ||
     unknownTileIds.length > 0;
-  // Zero-area / overlap are hard integrity failures (void / bleed).
-  const requiresRebuild: boolean =
-    tileSlotBroken || hasZeroAreaLeaf || hasOverlappingLeaves;
+  // The repair rebuilds a tree for its tiles only. A zero-area or overlapping pane (the tree doesn't fit this size)
+  // makes it not `ok`, and the repair keeps it.
+  const requiresRebuild: boolean = tileSlotBroken;
   const withSize: boolean = sizedGeometry(options) != null;
 
   return {
-    ok: withSize ? !requiresRebuild && !hasFillSlack : !requiresRebuild && !hasCollapsedRatio,
+    ok: withSize
+      ? !requiresRebuild && !hasZeroAreaLeaf && !hasOverlappingLeaves && !hasFillSlack
+      : !requiresRebuild && !hasCollapsedRatio,
     requiresRebuild,
     requiresRepair: false,
     duplicateTileIds,
@@ -638,11 +640,12 @@ function rebuildForIntegrityFailure(
 
 /**
  * Commit-time layout reconciliation. At any size: tiles are healed (a sane default tree rebuilt rather than empty,
- * duplicate or missing slots), collapse pins follow the live chrome extent, the {@link normalizeStaticAxisFill}
- * both-static filler invariant holds, and a pin under 1 px goes. At a container size, each split whose ratio decides
- * it stores the ratio placement lays it out at (its sides' floors and needs met where they fit); a pin or collapse is
- * never dropped for a size, as placement decides again at every size how far a pin gives way. A zero-area or
- * overlapping pane left after that is rebuilt only where the rebuilt tree has neither. When
+ * duplicate, missing or unknown slots), collapse pins follow the live chrome extent, the
+ * {@link normalizeStaticAxisFill} both-static filler invariant holds, and a pin under 1 px goes. At a container size,
+ * each split whose ratio decides it stores the ratio placement lays it out at (its sides' floors and needs met where
+ * they fit); a pin or collapse is never dropped for a size, as placement decides again at every size how far a pin
+ * gives way. Only broken tiles rebuild a tree: one that doesn't fit the size (a pane under 1 px) is kept, with its
+ * groups, pins and collapses, and drawn as placement lays it out there. When
  * {@link NormalizeLayoutOptions.expectedTileIds} is set, coverage is enforced against the host tile map.
  *
  * Pure and idempotent when the tree already satisfies the invariants (returns
@@ -667,42 +670,9 @@ export function normalizeLayout(
     working = rebuildForIntegrityFailure(node, options, expectedTileIds);
   }
 
-  let healed: TilingLayoutNode = geometryNormalizeLayout(
-    working,
-    widthPx,
-    heightPx,
-    options.config,
-  );
-
-  // Post-geometry gate. A tile break left after the geometry is rebuilt, as before. A zero-area or overlapping pane
-  // alone is rebuilt only when the rebuilt tree (the fallback, else the default dwindle) has neither: replacing the
-  // user's tree by one that doesn't fit either gains nothing.
-  const geometryOptions = {
-    expectedTileIds,
-    containerWidthPx: widthPx,
-    containerHeightPx: heightPx,
-    config: options.config,
-  };
-  const postIntegrity: LayoutTileIntegrityReport = assessIntegrityCore(healed, geometryOptions);
-  if (postIntegrity.requiresRebuild) {
-    const rebuilt: TilingLayoutNode = geometryNormalizeLayout(
-      rebuildForIntegrityFailure(node, options, expectedTileIds),
-      widthPx,
-      heightPx,
-      options.config,
-    );
-    const tileBroken: boolean =
-      preIntegrity.requiresRebuild ||
-      postIntegrity.hasEmptyTileId ||
-      postIntegrity.duplicateTileIds.length > 0 ||
-      postIntegrity.missingTileIds.length > 0 ||
-      postIntegrity.unknownTileIds.length > 0;
-    if (tileBroken || !assessIntegrityCore(rebuilt, geometryOptions).requiresRebuild) {
-      healed = rebuilt;
-    }
-  }
-
-  return healed;
+  // Geometry alone never replaces a tree: the geometry pass writes no tile id, so the tiles are sound from here on,
+  // and a tree that doesn't fit the size (a pane under 1 px) is kept and drawn as placement lays it out there.
+  return geometryNormalizeLayout(working, widthPx, heightPx, options.config);
 }
 
 /** A container size and the config the geometry reads, for {@link fitSavedLayout}. @internal */
@@ -734,8 +704,9 @@ export function fitSavedLayout(
   if (size.containerWidthPx <= 1 || size.containerHeightPx <= 1) {
     return sound;
   }
-  // The host's fallback serves the tile step only: at a size, a tree is never swapped for another one, so a tree that
-  // doesn't fit stays as saved rather than giving way to the fallback.
+  // The host's fallback serves the tile step only (above). `sound` as the fallback here keeps the sized pass from
+  // ever rebuilding to another tree, also when the host's own fallback has broken tiles; the repair keeps a tree
+  // that doesn't fit, and the `ok` check below keeps the saved one where the fitted one isn't sound at this size.
   const fitted: TilingLayoutNode = normalizeLayout(sound, { ...size, fallbackLayout: sound });
   return fitted !== sound && assertLayoutIntegrity(fitted, size).ok ? fitted : sound;
 }
