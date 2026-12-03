@@ -83,6 +83,23 @@ small window is kept and comes back when the window grows.
   sized. A statically sized pane or tab group itself still takes no drop and
   is never moved.
 
+### Maximize
+
+- **BREAKING (behaviour): lifting a pane while a pane is maximized restores
+  the maximize.** The drag is drawn over the restored tree, so the places it
+  offers can be seen, and every pane of the tree is shown while the pane is
+  held and while a drop or a host's claim settles. The lift reports
+  `onMaximizedLeafChange(null, "input")` once, and the tree stays restored
+  after a drop. A cancel (Escape, a release over the pane's own place, a
+  declined claim) changes nothing: the same pane is maximized again from the
+  first frame of its settle, reported with `"input"`. A maximized tab its
+  group did not show stays the group's shown tab while it is held. A
+  controlled host that keeps its maximize sees the restored tree while the
+  pane is held. The held pane keeps the size it had when it was lifted, as in
+  every drag. Before, the drag ran over the maximized pane: the places it
+  offered were hidden, a drop maximized the pane at its new place, and only a
+  drop the host claimed showed the restored tree while it settled.
+
 ## 26.12.2 — 2026-12-01
 
 hypr-tiling now uses placement 26.12.0's split rules for its layout, its
