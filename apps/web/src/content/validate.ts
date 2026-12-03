@@ -4,7 +4,7 @@ import {
   sectionPath,
   type ContentSection,
 } from "./constants";
-import { DOCS_HUB_PATH, DOCS_PAGES, movedDocsAnchorTarget } from "../docs-pages";
+import { DOCS_API_PATH, DOCS_HUB_PATH, DOCS_PAGES, movedDocsAnchorTarget } from "../docs-pages";
 import { isLive, isVisible } from "./live";
 import { LIVE_TARGET, resolveLiveBlocks } from "./live-blocks";
 import { RESERVED_HEADING_IDS } from "./markdown";
@@ -394,6 +394,12 @@ function checkInternalHref(
     if (moved != null) {
       return `"${href}" moved to its own page; link to ${moved}`;
     }
+  }
+  if (target.path === DOCS_API_PATH && target.hash.startsWith("api-")) {
+    // The index forwards a symbol to its group page with a script; a crawler
+    // doesn't run it. (The group isn't named: this file stays free of the
+    // generated reference.)
+    return `"${href}" is an API symbol; link the symbol on its API page (/docs/api/<group>#${target.hash})`;
   }
   const docsIds: ReadonlySet<string> | undefined = docsAnchors.get(target.path);
   if (docsIds != null) {
