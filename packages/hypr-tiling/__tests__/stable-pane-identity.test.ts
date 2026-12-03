@@ -19,11 +19,8 @@
 import { afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
-import { TilingRenderer } from "../react/tiling-renderer";
-import {
-  resolvePaneIdentityMode,
-  resolveStablePanePoolOrder,
-} from "../react/tiling-renderer";
+import { resolvePaneIdentityMode, TilingRenderer } from "../react/tiling-renderer";
+import { resolveStablePanePoolOrder } from "../react/keep-order-keys";
 import { insertLeafAdjacent, swapLeafTiles } from "../engine/state";
 import type {
   TilingLayoutNode,

@@ -14,6 +14,9 @@
  *   document order stays the drawn order, and never more than React's own reorder would move.
  * - A new item gets a fresh key.
  *
+ * A list whose document order need not follow the drawn order takes the append-only order instead
+ * (`resolveStablePanePoolOrder`), keyed by its ids.
+ *
  * Internal: no entry exports this module.
  */
 
@@ -93,4 +96,26 @@ export function heaviestIncreasingRun(values: ReadonlyArray<number>, weights: Re
     run.push(at);
   }
   return run.reverse();
+}
+
+/**
+ * Append-only order, for a keyed list whose document order need not follow the drawn order (the pane pool; a group's
+ * member places, the hidden ones `display: none`): the previous order minus the ids gone, then the ids seen for the
+ * first time, in the order given. Keyed by the ids themselves, such a list never makes React move an element.
+ */
+export function resolveStablePanePoolOrder(
+  previousOrder: ReadonlyArray<string>,
+  presentTileIds: ReadonlySet<string>,
+): ReadonlyArray<string> {
+  const order: string[] = previousOrder.filter((tileId: string): boolean =>
+    presentTileIds.has(tileId),
+  );
+  const seen: Set<string> = new Set<string>(order);
+  for (const tileId of presentTileIds) {
+    if (!seen.has(tileId)) {
+      seen.add(tileId);
+      order.push(tileId);
+    }
+  }
+  return order;
 }

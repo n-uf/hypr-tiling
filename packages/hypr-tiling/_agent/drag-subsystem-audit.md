@@ -942,8 +942,9 @@ Design space considered:
    under a hidden pool; a layout effect moves the pane's DOM node into the
    registered slot. React never re-parents; the fiber stays put.
 
-Mechanics (`StablePanePool` / `StablePaneHost` / `resolveStablePanePoolOrder`
-/ `resolvePaneIdentityMode` in `tiling-renderer.tsx`):
+Mechanics (`StablePanePool` / `StablePaneHost` / `resolvePaneIdentityMode` in
+`tiling-renderer.tsx`; the pool order, `resolveStablePanePoolOrder`, in
+`keep-order-keys.ts`):
 
 ```
 render pass 1 (tree)                       render pass 2 (pool, later sibling of viewport)
