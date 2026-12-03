@@ -849,6 +849,15 @@ export function activeDragSourceLeafId(state: DragMachineState): string | null {
   return state.phase === "dragging" ? state.sourceLeafId : null;
 }
 
+/**
+ * Whether the drag owns the frame: while a pane is held, and while a commit or a claim settles. Then no pane is drawn
+ * maximized, so the frame draws the tree the drag targets with every pane of it shown. A cancel's settle does not own
+ * it: a cancel gives back what the lift took, a maximize included.
+ */
+export function dragOwnsFrame(state: DragMachineState): boolean {
+  return state.phase === "dragging" || (state.phase === "settling" && state.outcome !== "cancel");
+}
+
 /** The resolved hover target while dragging (the renderer's `dropState`). */
 export function activeResolvedTarget(state: DragMachineState): DragResolvedTarget | null {
   return state.phase === "dragging" ? state.resolvedTarget : null;

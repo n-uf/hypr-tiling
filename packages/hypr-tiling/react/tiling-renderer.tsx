@@ -34,6 +34,7 @@ import {
   canRearmDrag,
   createFrameCoalescer,
   detachDragSubject,
+  dragOwnsFrame,
   isCommittableTarget,
   presentationDragSourceLeafId,
   presentationResolvedTarget,
@@ -5078,20 +5079,39 @@ const TilingRendererComponent = React.forwardRef<
     focusedLeafId !== undefined ? focusedLeafId : internalFocusedLeafId;
   const controlledMaximizedLeafId: string | null =
     maximizedLeafId !== undefined ? maximizedLeafId : internalMaximizedLeafId;
+  // A drag over a maximize: the lift restores it (reported once, by the lift
+  // effect below), and while the drag owns the frame no pane is drawn
+  // maximized. The pane the lift took the maximize from stays its group's
+  // shown tab meanwhile. A cancel's settle draws that maximize again: a
+  // cancel gives back the state at the lift.
+  const [liftRestoredLeafId, setLiftRestoredLeafId] = React.useState<string | null>(null);
+  const isFrameOwnedByDrag: boolean = dragOwnsFrame(dragState);
+  const liftMaximizedLeafId: string | null =
+    liftRestoredLeafId ?? (dragState.phase === "dragging" ? controlledMaximizedLeafId : null);
+  const drawnMaximizeValue: string | null = isFrameOwnedByDrag
+    ? null
+    : dragState.phase === "settling" && dragState.outcome === "cancel"
+      ? (liftRestoredLeafId ?? controlledMaximizedLeafId)
+      : controlledMaximizedLeafId;
   // A maximized id that no longer maps to a leaf of the tree (any group
   // member: maximizing a hidden member shows it) is stale: drawn as restored,
   // and reported once (see the stale-value effect below).
   const activeMaximizedLeafId: string | null =
     isMaximizeEnabled &&
-    controlledMaximizedLeafId != null &&
-    findLeafById(layout, controlledMaximizedLeafId) != null
-      ? controlledMaximizedLeafId
+    drawnMaximizeValue != null &&
+    findLeafById(layout, drawnMaximizeValue) != null
+      ? drawnMaximizeValue
+      : null;
+  // The tab a group shows for the lift's maximize while the drag owns the frame.
+  const dragShownTabLeafId: string | null =
+    isMaximizeEnabled && isFrameOwnedByDrag && liftMaximizedLeafId != null && findLeafById(layout, liftMaximizedLeafId) != null
+      ? liftMaximizedLeafId
       : null;
   // The layout as drawn: a maximized group member is the group's shown member.
   const layoutForPaneTabs: TilingLayoutNode = React.useMemo(
     (): TilingLayoutNode =>
-      layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId),
-    [activeMaximizedLeafId, layout],
+      layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId ?? dragShownTabLeafId),
+    [activeMaximizedLeafId, dragShownTabLeafId, layout],
   );
   // The panes on screen, in reading order (a group gives its shown member).
   const paneTabLeafIds: ReadonlyArray<string> = React.useMemo(
@@ -7109,6 +7129,41 @@ const TilingRendererComponent = React.forwardRef<
     },
     [controller, isMaximizeEnabled, onMaximizedLeafChange],
   );
+
+  // The lift restores a maximize, reported once per drag before paint; a
+  // cancel gives it back (reported where the value differs); a new press or
+  // idle forgets it. A commit or a claim keeps the tree restored.
+  const liftGaveBackRef = React.useRef<boolean>(false);
+  const settleOutcome: string | null = dragState.phase === "settling" ? dragState.outcome : null;
+  React.useLayoutEffect((): void => {
+    if (dragState.phase === "dragging") {
+      if (
+        liftRestoredLeafId == null &&
+        isMaximizeEnabled &&
+        controlledMaximizedLeafId != null &&
+        findLeafById(layout, controlledMaximizedLeafId) != null
+      ) {
+        liftGaveBackRef.current = false;
+        setLiftRestoredLeafId(controlledMaximizedLeafId);
+        setMaximizedLeaf(null);
+      }
+      return;
+    }
+    if (dragState.phase === "settling") {
+      if (settleOutcome === "cancel" && liftRestoredLeafId != null && !liftGaveBackRef.current) {
+        liftGaveBackRef.current = true;
+        if (controlledMaximizedLeafId !== liftRestoredLeafId) {
+          setMaximizedLeaf(liftRestoredLeafId);
+        }
+      }
+      return;
+    }
+    if (liftRestoredLeafId != null) {
+      setLiftRestoredLeafId(null);
+    }
+    // `dragState` is read by phase and outcome only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragState.phase, settleOutcome, liftRestoredLeafId, controlledMaximizedLeafId, isMaximizeEnabled, layout, setMaximizedLeaf]);
 
   const toggleMaximizeLeaf = React.useCallback(
     (leafId: string): void => {
@@ -9996,8 +10051,16 @@ const TilingRendererComponent = React.forwardRef<
         // active in the layout (the layout is not written).
         const maximizedMemberId: string | null =
           !isLiftedPane && maximizePathIds.has(node.id) ? activeMaximizedLeafId : null;
+        // While a drag owns the frame, the tab the lift took the maximize from
+        // stays shown.
+        const shownMemberId: string | null =
+          maximizedMemberId ??
+          (dragShownTabLeafId != null &&
+          node.members.some((member: TilingLeafNode): boolean => member.id === dragShownTabLeafId)
+            ? dragShownTabLeafId
+            : null);
         const groupNode: TilingGroupNode =
-          maximizedMemberId != null ? { ...node, activeMemberId: maximizedMemberId } : node;
+          shownMemberId != null ? { ...node, activeMemberId: shownMemberId } : node;
         const activeMember: TilingLeafNode =
           groupNode.members.find(
             (member: TilingLeafNode): boolean =>
