@@ -8035,7 +8035,15 @@ const TilingRendererComponent = React.forwardRef<
         currentGeometryConfig(interactionCapabilities.dropHitZoneGeometry).devicePixelRatio,
       );
     },
-    heldHome: (): boolean => dragHitRef.current?.session.atHome ?? false,
+    heldHome: (): boolean => {
+      // Only the running lift's own session: where the sample resolved no
+      // target (or built no session), the mirror still holds an earlier lift's.
+      const live: DragMachineState = controller.getState().drag;
+      const anchor: TilingPaneFootprint | null =
+        live.phase === "armed" || live.phase === "dragging" ? live.anchorFootprint : null;
+      const hold: DragHitHold | null = dragHitRef.current;
+      return anchor != null && hold != null && hold.lift.anchor === anchor ? hold.session.atHome : false;
+    },
     capturePointer: (pointerId: number): void => {
       // Mirror the captured-id bookkeeping only when the (best-effort) root
       // capture actually ran — the port swallows a thrown/absent capture.
