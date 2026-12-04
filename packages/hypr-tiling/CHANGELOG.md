@@ -12,7 +12,8 @@ the version number alone does not flag them.
 A command bar asks the renderer whether a command would do anything
 (`canRun`); a pane's render args and the hover diagnostics follow the props at
 once; a pane's vertical overscroll no longer bounces or refreshes a page that
-has nothing to scroll; a render React throws away leaves no callback behind.
+has nothing to scroll; a render React throws away leaves no callback behind,
+and the workspace set controller keeps an action run in a transition.
 
 ### Commands
 
@@ -75,6 +76,10 @@ has nothing to scroll; a render React throws away leaves no callback behind.
   callbacks or values for the next event: a handler reads what was last
   committed, so a key pressed while a transition waits calls the
   `onLayoutChange` on screen, not the one of the waiting render.
+- **`useTilingWorkspaceSetController` no longer loses an action run in a
+  transition.** An action called inside `startTransition`, then a render
+  without it (an urgent update), then another action: the second `onCommit`
+  set now builds on the first one instead of dropping it.
 
 ## 26.12.3 — 2026-12-04
 
