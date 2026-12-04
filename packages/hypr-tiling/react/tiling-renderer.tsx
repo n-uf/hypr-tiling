@@ -747,6 +747,21 @@ export interface DragHitSession {
   atHome: boolean;
 }
 
+/**
+ * What the handler that lifted the pane measured, once: the viewport's frame and the rect of the handle the pane was
+ * picked up by (client px), or `null` with no handle. A spring-load rearm measures a new one on the new seat.
+ */
+interface DragLift {
+  readonly frame: ViewportClientFrame;
+  readonly handle: TilingClientRectLike | null;
+}
+
+/** The drag's hit session with the lift it was built at; a rebuild on a new tree keeps the lift as it is. */
+interface DragHitHold {
+  readonly session: DragHitSession;
+  readonly lift: DragLift;
+}
+
 /** A client rect in viewport layout px, through the viewport's frame. */
 function viewportRectOf(frame: ViewportClientFrame, r: { left: number; top: number; right: number; bottom: number }): TilingRect {
   const a: DragMachinePoint = clientToViewportPoint(frame, { x: r.left, y: r.top });
@@ -5447,13 +5462,26 @@ const TilingRendererComponent = React.forwardRef<
     grouping: isGroupingEnabled,
     footprints: leafFootprintsById,
   };
-  const dragHitRef = React.useRef<DragHitSession | null>(null);
+  const dragHitRef = React.useRef<DragHitHold | null>(null);
   const ensureDragHit = (sourceLeafId: string, subject: DragSubject | undefined): DragHitSession | null => {
     const inputs: DragHitInputs = dragHitInputs;
-    dragHitRef.current = nextDragHitSession(dragHitRef.current, inputs, sourceLeafId, subject, (): TilingDragPartGeometry =>
-      inputs.grouping ? measureDragPartGeometry(measurementPort, inputs, viewportClientFrame()) : {},
+    const known: DragHitHold | null = dragHitRef.current;
+    let lift: DragLift | null = known?.lift ?? null;
+    const session: DragHitSession | null = nextDragHitSession(
+      known?.session ?? null,
+      inputs,
+      sourceLeafId,
+      subject,
+      (): TilingDragPartGeometry => {
+        // A new drag: its lift is measured now, with its parts, and kept for the whole drag.
+        const frame: ViewportClientFrame = viewportClientFrame();
+        lift = { frame, handle: pressHandleRef.current?.rect ?? null };
+        return inputs.grouping ? measureDragPartGeometry(measurementPort, inputs, frame) : {};
+      },
     );
-    return dragHitRef.current;
+    dragHitRef.current =
+      session == null || lift == null ? null : session === known?.session ? known : { session, lift };
+    return session;
   };
   React.useEffect((): void => {
     if (dragState.phase === "idle") {
@@ -5465,7 +5493,9 @@ const TilingRendererComponent = React.forwardRef<
   const dragHitNow: DragHitSession | null =
     dragState.phase === "dragging" && dragSourceLeafId != null
       ? ensureDragHit(dragSourceLeafId, dragSubject)
-      : dragHitRef.current;
+      : (dragHitRef.current?.session ?? null);
+  // The lift the hit was built at: where the lifted wrapper is laid out and whether it draws a title bar.
+  const dragLift: DragLift | null = dragHitNow == null ? null : (dragHitRef.current?.lift ?? null);
   // The still panes, for a commit tree made without the drag's own drag.
   const dragStill: (tile: string) => boolean = tilingStillTiles(layout, rearrangeGatedLeafIds);
   // The preview overlays draw the tree a release commits: for a held place, the
@@ -5580,7 +5610,7 @@ const TilingRendererComponent = React.forwardRef<
         container: viewportSize,
         config,
         // The drag the frame drew the held place with (kept until idle).
-        drag: dragHitRef.current?.drag ?? null,
+        drag: dragHitRef.current?.session.drag ?? null,
         still: dragStill,
       });
       // `dragStill` follows `layout` and the gated leaves.
@@ -5721,10 +5751,11 @@ const TilingRendererComponent = React.forwardRef<
     /** Where the held frame's title bar ends (layout px from its top), or `null`: no title bar. */
     readonly titleBottom: number | null;
   } | null = React.useMemo(() => {
-    if (!isLiveDragging || dragState.phase !== "dragging" || dragSourceTileId == null) {
+    if (!isLiveDragging || dragState.phase !== "dragging" || dragSourceTileId == null || dragLift == null) {
       return null;
     }
-    const frame: ViewportClientFrame = viewportClientFrame();
+    // The viewport's frame as the lift measured it.
+    const frame: ViewportClientFrame = dragLift.frame;
     const topLeft: DragMachinePoint = clientToViewportPoint(frame, {
       x: dragState.anchorFootprint.left,
       y: dragState.anchorFootprint.top,
@@ -5748,7 +5779,7 @@ const TilingRendererComponent = React.forwardRef<
     // The handle the press picked it up by, against what is held, both in
     // client px as measured at the press (or the rearm); the pane's top in
     // the frame (under a group's strip) in client px too.
-    const handle: TilingClientRectLike | null = pressHandleRef.current?.rect ?? null;
+    const handle: TilingClientRectLike | null = dragLift.handle;
     const clientPerLayoutPx: number =
       layoutRect.height > 0 ? dragState.anchorFootprint.height / layoutRect.height : 1;
     const titleBottomClient: number | null =
@@ -5775,12 +5806,14 @@ const TilingRendererComponent = React.forwardRef<
       titleBottom:
         titleBottomClient == null ? null : clientToViewportLength(frame, titleBottomClient),
     };
-    // Fixed for one lift: keyed on what identifies it, not on every move.
+    // Fixed for one lift: keyed on what identifies it (the lift record, new at a
+    // lift or a rearm and kept through a rebuild), not on every move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isLiveDragging,
     dragSourceTileId,
     liftedGroupStripPx,
+    dragLift,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the lift's anchor only while dragging, as the comment above says
     dragState.phase === "dragging" ? dragState.anchorFootprint : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
@@ -5939,7 +5972,7 @@ const TilingRendererComponent = React.forwardRef<
         width: lift.leafRect.width,
         height: look.leafHeight,
       };
-      if ((dragHitRef.current?.preview ?? dragPreviewRef.current) === "snap") {
+      if ((dragHitRef.current?.session.preview ?? dragPreviewRef.current) === "snap") {
         motion.target(lift.tileId, rect, lift.leafRect);
       } else {
         motion.hold(lift.tileId, rect, lift.leafRect);
@@ -6373,7 +6406,7 @@ const TilingRendererComponent = React.forwardRef<
           });
     // The zones are the hit's, on the layout drawn here (the lift): the drag's own while it marks on it, else one
     // built for this source.
-    const session: DragHitSession | null = dragHitRef.current;
+    const session: DragHitSession | null = dragHitNow;
     const debugHit: TilingHit<TilingDragTree, string> | null =
       session != null && session.sourceLeafId === hitZoneSourceLeafId && session.basis === "lift" && session.layout === layout
         ? session.hit
@@ -6436,6 +6469,7 @@ const TilingRendererComponent = React.forwardRef<
   }, [
     activeFocusedLeafId,
     config,
+    dragHitNow,
     dragSourceLeafId,
     dragSubject,
     interactionCapabilities.dropHitZoneGeometry,
@@ -7938,7 +7972,7 @@ const TilingRendererComponent = React.forwardRef<
         currentGeometryConfig(interactionCapabilities.dropHitZoneGeometry).devicePixelRatio,
       );
     },
-    heldHome: (): boolean => dragHitRef.current?.atHome ?? false,
+    heldHome: (): boolean => dragHitRef.current?.session.atHome ?? false,
     capturePointer: (pointerId: number): void => {
       // Mirror the captured-id bookkeeping only when the (best-effort) root
       // capture actually ran — the port swallows a thrown/absent capture.
@@ -7998,7 +8032,7 @@ const TilingRendererComponent = React.forwardRef<
       const current = snappedRef.current;
       const live: DragMachineState = controller.getState().drag;
       // The drag's preview is the one it was lifted with (the session's), not one switched mid-drag.
-      if ((dragHitRef.current?.preview ?? dragPreviewRef.current) !== "snap" || live.phase !== "dragging" || live.atHome) {
+      if ((dragHitRef.current?.session.preview ?? dragPreviewRef.current) !== "snap" || live.phase !== "dragging" || live.atHome) {
         if (current != null) {
           snappedRef.current = null;
           setSnappedTarget(null);
@@ -8013,7 +8047,7 @@ const TilingRendererComponent = React.forwardRef<
       const place = target?.place;
       const slot: TilingRect | null =
         place != null && place.kind !== "home"
-          ? (dragHitRef.current?.drag.after(place).landing ?? null)
+          ? (dragHitRef.current?.session.drag.after(place).landing ?? null)
           : null;
       let next: { readonly target: TilingDropState; readonly slot: TilingRect } | null = null;
       if (target != null && slot != null) {
@@ -8343,7 +8377,7 @@ const TilingRendererComponent = React.forwardRef<
             subject: dragState.subject,
             container: viewportSizeRef.current,
             config: configRef.current,
-            drag: dragHitRef.current?.drag ?? null,
+            drag: dragHitRef.current?.session.drag ?? null,
             still: dragStill,
           })
         : null;
@@ -8538,6 +8572,9 @@ const TilingRendererComponent = React.forwardRef<
       },
       client: request.client,
     });
+    // The continued drag is lifted anew: its hit and its lift (the frame, the
+    // handle just measured) are built afresh on the new seat by the first sample.
+    dragHitRef.current = null;
     inputDriver.captureInitialTarget(request.leafId, request.client, request.pointerId);
   }, [
     pendingSpringLoadRearm,
