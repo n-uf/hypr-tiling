@@ -590,6 +590,15 @@ export const MUTANTS = [
     grep: "right after a snap",
   },
   {
+    name: "maximize glide: a layout held apart from its goal not carried",
+    package: PKG,
+    file: LEAF_MOTION,
+    find: "state.layout = laidOutAtGoal ? state.goal : moved(state.layout);",
+    replace: "state.layout = laidOutAtGoal ? state.goal : state.layout;",
+    tests: [LEAF_MOTION_TEST],
+    grep: "laid out apart from its goal",
+  },
+  {
     name: "maximize glide: the handover rect left in the old frame",
     package: PKG,
     file: RENDERER,

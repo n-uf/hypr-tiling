@@ -541,6 +541,26 @@ describe("leaf motion — the frame the leaves are measured in moved (rebase)", 
     expect(h.motion.frame("b")!.moving).toBe(false);
   });
 
+  it("a leaf laid out apart from its goal moves both by the same step: what is drawn and what is laid out", () => {
+    const h: Harness = harness();
+    // A lifted pane: drawn at A, but laid out where it was picked up.
+    const laidOut: Rect = { x: 50, y: 20, width: 300, height: 200 };
+    h.motion.hold("a", A, laidOut);
+    h.motion.flush();
+    h.writes.length = 0;
+    h.motion.rebase(10, 34);
+    expect(h.motion.drawn("a")).toEqual({ ...A, x: A.x - 10, y: A.y - 34 });
+    h.motion.flush();
+    expect(h.writes).toHaveLength(1);
+    const frame: LeafMotionFrame = h.writes[0]!.frames[0]!;
+    expect(frame.drawn).toEqual({ ...A, x: A.x - 10, y: A.y - 34 });
+    expect(frame.target).toEqual({ ...laidOut, x: laidOut.x - 10, y: laidOut.y - 34 });
+    // The same two rects, given in the new frame, are no change.
+    h.motion.hold("a", frame.drawn, frame.target);
+    h.motion.flush();
+    expect(h.writes).toHaveLength(1);
+  });
+
   it("leaves named in except, and a (0, 0) move, are left alone", () => {
     const h: Harness = harness();
     h.motion.target("a", A);
