@@ -1352,6 +1352,17 @@ export const MUTANTS = [
     ].join("\n"),
     tests: [REF_WRITES_TEST],
   },
+  {
+    name: "stable pool: last renders recorded during render",
+    package: PKG,
+    file: RENDERER,
+    find: "    const lastEntries: ReadonlyMap<string, StablePaneEntry> = lastStablePaneEntriesRef.current;\n",
+    replace:
+      "    const lastEntries: ReadonlyMap<string, StablePaneEntry> = lastStablePaneEntriesRef.current;\n" +
+      "    for (const [tileId, entry] of drawnPaneEntries) lastStablePaneEntriesRef.current.set(tileId, entry);\n",
+    tests: [REF_WRITES_TEST],
+    grep: "a render React discards does not become the parked pane's props",
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
