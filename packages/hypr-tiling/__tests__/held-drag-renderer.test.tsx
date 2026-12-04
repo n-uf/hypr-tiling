@@ -707,6 +707,53 @@ describe("held drag — host claim (onExternalDrop)", (): void => {
   });
 });
 
+describe("held drag — renders per pointer move", (): void => {
+  // A pointer sample is read by the drag's hit in place: the renderer commits once per move (the drag machine's
+  // state), however many moves, and the hit's session adds no commit of its own while it stays the same. The moves
+  // run outside `act`, as a browser runs them: `act` would batch a second update into the machine's commit.
+  const actFlag = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  for (const preview of ["indicator", "snap"] as const) {
+    it(`${preview}: moves inside one held place commit once each, no more`, async (): Promise<void> => {
+      restGeometry();
+      let commits: number = 0;
+      const changes: TilingLayoutNode[] = [];
+      const { container } = render(
+        <React.Profiler
+          id="renderer"
+          onRender={(): void => {
+            commits += 1;
+          }}
+        >
+          <Host onLayoutReported={(next): void => void changes.push(next)} dragPreview={preview} />
+        </React.Profiler>,
+      );
+      await liftA(container, 140, 60);
+      // Over b, held there.
+      await moveTo(900, 300);
+      await moveTo(902, 300);
+      const saved: boolean | undefined = actFlag.IS_REACT_ACT_ENVIRONMENT;
+      actFlag.IS_REACT_ACT_ENVIRONMENT = false;
+      const perRun: number[] = [];
+      try {
+        for (const moves of [4, 12]) {
+          const before: number = commits;
+          for (let i = 0; i < moves; i += 1) {
+            pointer(window, "pointermove", 904 + i * 3, 300 + (i % 2));
+            await wait(20);
+          }
+          perRun.push(commits - before);
+        }
+      } finally {
+        actFlag.IS_REACT_ACT_ENVIRONMENT = saved;
+      }
+      expect(perRun).toEqual([4, 12]);
+      // The drag still drops where it is held.
+      await release(960, 300);
+      expect(changes).toHaveLength(1);
+    });
+  }
+});
+
 describe("held drag — clean-up", (): void => {
   it("unmounting mid-drag leaves nothing written and ignores later pointer events", async (): Promise<void> => {
     restGeometry();
