@@ -1372,6 +1372,19 @@ export const MUTANTS = [
     tests: ["__tests__/stale-controlled-state.test.tsx"],
     grep: "reports again when the same id goes stale after it was live once more",
   },
+  {
+    name: "stale focus: render never reads the kept replacement",
+    package: PKG,
+    file: RENDERER,
+    find: [
+      "    : onScreen(keptFocusReplacement)",
+      "      ? keptFocusReplacement",
+      "      : (paneTabLeafIds[0] ?? null);\n",
+    ].join("\n"),
+    replace: "    : (paneTabLeafIds[0] ?? null);\n",
+    tests: ["__tests__/stale-controlled-state.test.tsx"],
+    grep: "the fold opens the pane reported for it",
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
