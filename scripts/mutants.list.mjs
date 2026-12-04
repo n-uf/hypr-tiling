@@ -33,6 +33,7 @@ const DRAG_TREE = `${PKG}/engine/tiling-drag-tree.ts`;
 const STILL = "__tests__/still-panes.test.ts";
 const MAX_DRAG = "__tests__/maximized-drag.test.tsx";
 const DRAG_MACHINE = `${PKG}/engine/drag-machine.ts`;
+const CURRENT_PROPS = "__tests__/current-props-renderer.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -948,6 +949,22 @@ export const MUTANTS = [
     find: "layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId ?? dragShownTabLeafId)",
     replace: "layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId)",
     tests: [MAX_DRAG],
+  },
+  {
+    name: "current props: the tree keeps the seat counts it was built with",
+    package: PKG,
+    file: RENDERER,
+    find: "      tileSeatCounts,\n      paneWorkspaceId,\n      toggleCollapseLeaf,",
+    replace: "      paneWorkspaceId,\n      toggleCollapseLeaf,",
+    tests: [CURRENT_PROPS],
+  },
+  {
+    name: "current props: the hover diagnostics keep the hit-zone geometry they were built with",
+    package: PKG,
+    file: RENDERER,
+    find: "      measurementPort,\n      interactionCapabilities.dropHitZoneGeometry,\n    ],",
+    replace: "      measurementPort,\n    ],",
+    tests: [CURRENT_PROPS],
   },
 
   // Stand-ins inside the property tests.
