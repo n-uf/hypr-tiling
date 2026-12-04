@@ -64,7 +64,9 @@ import {
 } from "../engine/drag-presentation";
 import {
   createDragWatchdog,
+  type DragIdleExpiryVerdict,
   type DragWatchdog,
+  resolveIdleExpiry,
 } from "../engine/drag-recovery";
 import type {
   TilingDropIntentHitZoneDiagnostics,
@@ -8683,12 +8685,20 @@ const TilingRendererComponent = React.forwardRef<
       now: WINDOW_SCHEDULER_PORT.now,
       scheduler: WINDOW_SCHEDULER_PORT,
       onExpire: (): void => {
-        // Self-heal cancel is for the genuinely-stuck case ONLY — a frame-starved
-        // drag that is moving (input-grounded via `handlePointerMove`) or seated
-        // must not be reverted by the watchdog; its release will commit. The
-        // driver's arbiter dispatches the cancel only when no commit is latched
-        // AND no committable seat exists.
-        if (!inputDriver.shouldDispatchCompetingCancel()) {
+        // A timer is not an end of a drag. While the root still holds pointer
+        // capture the button is down (the browser drops capture after any
+        // pointerup / pointercancel it sends), so the drag is live: arm again.
+        // Without capture the drag may have lost its terminal event: the
+        // self-heal cancel runs, unless a drop is seated or latched (the
+        // driver's arbiter), whose release still commits; then arm again too,
+        // so the drag ends once nothing is seated.
+        const live: DragMachineState = controller.getState().drag;
+        const verdict: DragIdleExpiryVerdict = resolveIdleExpiry({
+          pointerHeld: (live.phase === "armed" || live.phase === "dragging") && pointerCapturePort.has(live.pointerId),
+          competingCancelAllowed: inputDriver.shouldDispatchCompetingCancel(),
+        });
+        if (verdict === "rearm") {
+          watchdog.progress();
           return;
         }
         dispatchDrag({ type: "POINTER_CANCEL" });
@@ -8704,7 +8714,7 @@ const TilingRendererComponent = React.forwardRef<
         watchdogRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispatchDrag and inputDriver are the controller's own members, stable for its life
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- controller, dispatchDrag, inputDriver and pointerCapturePort are stable for the renderer's life
   }, [
     dragState,
     isDragRecoveryEnabled,
