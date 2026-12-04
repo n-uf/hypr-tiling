@@ -7419,16 +7419,19 @@ const TilingRendererComponent = React.forwardRef<
     ],
   );
   const readCommandState = React.useCallback(
-    (): TilingCommandState =>
-      commandStateWith({
+    (): TilingCommandState => {
+      const workspaces: TilingWorkspaceCommandState | null = readWorkspaceCommandState?.() ?? null;
+      return commandStateWith({
         stage: viewportSizeRef.current,
         config: configRef.current,
-        expectedTileIds: expectedTileIdsRef.current,
-        workspaces: readWorkspaceCommandState?.() ?? null,
+        // Set mode: the tiles of the set this handler asked for.
+        expectedTileIds: workspaces?.activeTileIds ?? expectedTileIdsRef.current,
+        workspaces,
         domFocusLeafId: paneOfDocumentFocus(rootRef.current),
         moveMode: controller.getState().moveMode,
         measure: commandMeasure,
-      }),
+      });
+    },
     [
       commandMeasure,
       commandStateWith,
@@ -11600,10 +11603,16 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     (next: TilingWorkspaceSet): void => {
       // The layout the inner renderer reads is the set's active one.
       const layoutOfNext: TilingLayoutNode | null = activeWorkspace(next)?.layout ?? null;
+      // A change after a command's switch in this handler: the set the commit
+      // draws is this one, and the switch's arrival is still reported.
+      const routed: RoutedWorkspaceSwitch | null = routedSwitchRef.current;
+      if (routed != null && routed.set === readSet()) {
+        routedSwitchRef.current = { ...routed, set: next };
+      }
       requestedState.request(layoutOfNext != null ? { set: next, layout: layoutOfNext } : { set: next });
       onWorkspacesChangeRef.current(next);
     },
-    [onWorkspacesChangeRef, requestedState],
+    [onWorkspacesChangeRef, readSet, requestedState],
   );
   const readMemory = React.useCallback(
     (): TilingWorkspaceMemory => requestedState.patch().memory ?? memoryRef.current,
@@ -11782,13 +11791,17 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
 
   // The workspace half of the router's state, read when the router asks.
   const readWorkspaceCommandState = React.useCallback(
-    (): TilingWorkspaceCommandState => ({
-      set: readSet(), // the router's set
-      defaults: workspaceDefaultsRef.current,
-      followMovedLeaf: followMovedLeafRef.current,
-      memory: readMemory(),
-      focusHeld: readFocus() !== undefined,
-    }),
+    (): TilingWorkspaceCommandState => {
+      const set: TilingWorkspaceSet = readSet(); // the router's set
+      return {
+        set,
+        defaults: workspaceDefaultsRef.current,
+        followMovedLeaf: followMovedLeafRef.current,
+        memory: readMemory(),
+        focusHeld: readFocus() !== undefined,
+        activeTileIds: [...new Set<string>(queryWorkspaceSet(set).tileIds(set.activeId))],
+      };
+    },
     [followMovedLeafRef, readFocus, readMemory, readSet, workspaceDefaultsRef],
   );
 
