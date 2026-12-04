@@ -13,8 +13,10 @@ A command bar asks the renderer whether a command would do anything
 (`canRun`); a pane's render args and the hover diagnostics follow the props at
 once; a pane's vertical overscroll no longer bounces or refreshes a page that
 has nothing to scroll; a render React throws away leaves no callback behind;
-the workspace set controller keeps an action run in a transition, and a
-maximize that shows or hides the tab strip glides again.
+the workspace set controller keeps an action run in a transition and honours a
+switch made right after a create; a swipe keeps its listeners through a render
+React throws away, and a maximize that shows or hides the tab strip glides
+again.
 
 ### Commands
 
@@ -81,6 +83,16 @@ maximize that shows or hides the tab strip glides again.
   transition.** An action called inside `startTransition`, then a render
   without it (an urgent update), then another action: the second `onCommit`
   set now builds on the first one instead of dropping it.
+- **A switch right after a create lands where it was asked, and a swipe keeps
+  its listeners through a render React throws away.** With
+  `useTilingWorkspaceSetController`, `switch(id)` called right after
+  `create()`, in the same handler or while a transition holds the create, now
+  switches: to a workspace just created (before, it was not found and nothing
+  happened), or back to the one that was active (before, the new workspace
+  stayed active). A workspace or fold swipe whose config changed in a render
+  that was then interrupted or suspended no longer drops its touch and wheel
+  listeners at the next render with the earlier numbers, so a swipe in
+  progress keeps going.
 - A maximize or restore that shows or hides the tab strip glides again, as
   26.11.3 promised, instead of snapping.
 
