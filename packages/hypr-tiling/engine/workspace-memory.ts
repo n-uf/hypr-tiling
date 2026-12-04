@@ -243,7 +243,10 @@ export function workspaceSwitchArrival(params: {
       focusReason = "switch";
     }
   } else {
-    const shown: ReadonlyArray<string> = readLeafNodeIds(layoutWithMaximizedGroupMember(layout, drawnMaximize));
+    // The panes on screen once the arrival maximize is drawn (it can show a hidden group member).
+    const shownMaximize: string | null =
+      arrivedMaximize === undefined ? drawnMaximize : maximizeEnabled ? arrivedMaximize : null;
+    const shown: ReadonlyArray<string> = readLeafNodeIds(layoutWithMaximizedGroupMember(layout, shownMaximize));
     if (focus == null || !shown.includes(focus)) {
       const replacement: string | null = staleFocusReplacement(shown, undefined, null);
       if (replacement != null) {
