@@ -218,8 +218,8 @@ export function useTilingWorkspaceTabs(
   const [focusedWorkspaceId, setFocusedWorkspaceId] = React.useState<string | null>(null);
   const [dropTargetWorkspaceId, setDropTargetWorkspaceId] = React.useState<string | null>(null);
   const elementsRef = React.useRef<Map<string, HTMLElement>>(new Map<string, HTMLElement>());
-  const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
-  workspacesRef.current = workspaces;
+  // For the handlers; `panelProps` (called in render) reads `workspaces` itself.
+  const workspacesRef = useLatestRef<TilingWorkspaceSet>(workspaces);
   const onWorkspacesChangeRef = useLatestRef(onWorkspacesChange);
   const dropPlacementRef = useLatestRef(dropPlacement);
 
@@ -239,7 +239,7 @@ export function useTilingWorkspaceTabs(
     }
     onWorkspacesChangeRef.current(next);
     return true;
-  }, [onWorkspacesChangeRef]);
+  }, [onWorkspacesChangeRef, workspacesRef]);
 
   const focusTab = React.useCallback((workspaceId: string): void => {
     setFocusedWorkspaceId(workspaceId);
@@ -250,7 +250,7 @@ export function useTilingWorkspaceTabs(
     (workspaceId: string): void => {
       commit(switchWorkspace(workspacesRef.current, workspaceId));
     },
-    [commit],
+    [commit, workspacesRef],
   );
 
   const resolveExternalDragHover: TilingExternalDragHoverResolver = React.useCallback(
@@ -273,7 +273,7 @@ export function useTilingWorkspaceTabs(
       }
       return resolveWorkspaceTabHover(targets, point);
     },
-    [dropPlacementRef],
+    [dropPlacementRef, workspacesRef],
   );
   const onExternalDragHoverChange = React.useCallback(
     (hover: TilingExternalDragHover | null): void => {
@@ -328,7 +328,7 @@ export function useTilingWorkspaceTabs(
           return;
       }
     },
-    [activate, activation, focusTab, onCloseRequest, onRenameRequest, orientation],
+    [activate, activation, focusTab, onCloseRequest, onRenameRequest, orientation, workspacesRef],
   );
 
   const tabs: ReadonlyArray<TilingWorkspaceTab> = React.useMemo(
@@ -413,6 +413,7 @@ export function useTilingWorkspaceTabs(
       theme.workspaceTabActive,
       theme.workspaceTabDropTarget,
       workspaces,
+      workspacesRef,
     ],
   );
 
@@ -428,20 +429,21 @@ export function useTilingWorkspaceTabs(
     [orientation, theme.workspaceTabs],
   );
 
+  const activeId: string = workspaces.activeId;
   const panelProps = React.useCallback(
     (workspaceId: string): TilingWorkspacePanelElementProps => ({
       role: "tabpanel",
       id: `${idPrefix}-panel-${workspaceId}`,
       "aria-labelledby": `${idPrefix}-tab-${workspaceId}`,
-      hidden: workspaceId !== workspacesRef.current.activeId,
+      hidden: workspaceId !== activeId,
     }),
-    [idPrefix],
+    [activeId, idPrefix],
   );
 
   const create = React.useCallback(
     (input: CreateWorkspaceInput): boolean =>
       commit(createWorkspace(workspacesRef.current, input)),
-    [commit],
+    [commit, workspacesRef],
   );
 
   return {
