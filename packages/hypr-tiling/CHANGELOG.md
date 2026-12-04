@@ -70,7 +70,7 @@ again; a pane held still with the button down stays held.
   sent the dragged ratio again at the release), and one that applies the ratio
   gets one report fewer. The end still reports a frame that was not reported
   yet and any reconcile that changed the tree.
-- **`group-tab-jump` (and `TilingGroupMemberView.activateMember`) with a
+- **`group-tab-jump` (and `TilingRenderTileGroupContext.activateMember`) with a
   fractional or NaN number no longer throws** from `dispatch` or `canRun`; it is
   refused like any other number outside the group.
 - **Focus moves only to a pane on screen**: a group's hidden member takes it
