@@ -618,13 +618,63 @@ export interface TilingWorkspaceSwitchEvent {
 
 /**
  * The imperative handle exposed via `ref` on `TilingRenderer`. A consumer
- * holds the ref and drives the tiler programmatically — `dispatch` routes a
- * command through the SAME internal router the keyboard layer uses, so a
- * disabled-capability command is a safe no-op (it never mutates the layout).
+ * holds the ref and drives the tiler programmatically: `dispatch` routes a
+ * command through the SAME router the keyboard layer uses, and `canRun` asks
+ * that router first, so a command bar shows only what would do something.
+ *
+ * @example
+ * ```tsx
+ * import * as React from "react";
+ * import type { TilingCommand, TilingCommandHandle } from "@n-uf/hypr-tiling";
+ *
+ * function CommandButton(props: {
+ *   handle: React.RefObject<TilingCommandHandle | null>;
+ *   command: TilingCommand;
+ *   label: string;
+ * }) {
+ *   // Re-read the answers whenever the renderer says they may have changed.
+ *   React.useSyncExternalStore(
+ *     (onChange) => props.handle.current?.subscribe(onChange) ?? (() => undefined),
+ *     () => props.handle.current?.version() ?? -1,
+ *     () => -1,
+ *   );
+ *   const canRun = props.handle.current?.canRun(props.command) ?? false;
+ *   return (
+ *     <button disabled={!canRun} onClick={() => props.handle.current?.dispatch(props.command)}>
+ *       {props.label}
+ *     </button>
+ *   );
+ * }
+ * ```
  */
 export interface TilingCommandHandle {
-  /** Route a {@link TilingCommand} through the renderer's command router. */
+  /**
+   * Route a {@link TilingCommand} through the renderer's command router. A
+   * command that would change nothing (its capability is off, the layout is
+   * folded for a move, no neighbour, nothing maximized, an unknown id) does
+   * nothing and reports nothing.
+   */
   dispatch: (command: TilingCommand) => void;
+  /**
+   * Whether `command` would change anything now: `true` exactly when
+   * `dispatch(command)` would change the layout, the focused or maximized
+   * pane, keyboard move mode, the pane holding document focus or the
+   * workspace set. It asks the same router `dispatch` runs, with the state of
+   * the renderer's last commit.
+   */
+  canRun: (command: TilingCommand) => boolean;
+  /**
+   * Listen for commits that may change `canRun` answers (the layout, focus,
+   * maximize, a fold, move mode, the capabilities, the workspace set or its
+   * seed). Called before paint; never once per drag frame. A pane's measured
+   * size and document-focus moves are not reported. Returns the unsubscribe.
+   */
+  subscribe: (listener: () => void) => () => void;
+  /**
+   * A number that changes whenever `subscribe` listeners are told: the
+   * snapshot for `React.useSyncExternalStore(handle.subscribe, handle.version)`.
+   */
+  version: () => number;
 }
 
 /**
