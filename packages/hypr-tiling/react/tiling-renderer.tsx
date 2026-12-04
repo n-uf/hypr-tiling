@@ -3867,6 +3867,34 @@ interface TilingDragIdentity {
   readonly subject: DragSubject;
 }
 
+/**
+ * The switch transition's stage around the tree, wired from the set-mode wrapper's bridge. The bridge is taken apart
+ * here, so its handle ref passes on as a ref and its other fields as plain values.
+ */
+function TransitionStageOf({
+  bridge: { stageRef, mode, onSettled, cues, endLabels, onProgress },
+  viewportRef,
+  children,
+}: {
+  readonly bridge: TilingWorkspaceTransitionBridge;
+  readonly viewportRef: React.RefObject<HTMLElement | null>;
+  readonly children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <WorkspaceTransitionStage
+      ref={stageRef}
+      viewportRef={viewportRef}
+      mode={mode}
+      onSettled={onSettled}
+      cues={cues}
+      endLabels={endLabels}
+      onProgress={onProgress}
+    >
+      {children}
+    </WorkspaceTransitionStage>
+  );
+}
+
 const IDLE_DRAG_IDENTITY: TilingDragIdentity = {
   phase: "idle",
   pointerId: null,
@@ -10933,17 +10961,9 @@ const TilingRendererComponent = React.forwardRef<
             // Mounted only when the resolved capability is not `"none"` —
             // otherwise the tree is the viewport's direct child exactly as
             // before.
-            <WorkspaceTransitionStage
-              ref={workspaceTransition.stageRef}
-              viewportRef={viewportRef}
-              mode={workspaceTransition.mode}
-              onSettled={workspaceTransition.onSettled}
-              cues={workspaceTransition.cues}
-              endLabels={workspaceTransition.endLabels}
-              onProgress={workspaceTransition.onProgress}
-            >
+            <TransitionStageOf bridge={workspaceTransition} viewportRef={viewportRef}>
               {treeElement}
-            </WorkspaceTransitionStage>
+            </TransitionStageOf>
           ) : (
             treeElement
           )}
