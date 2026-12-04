@@ -312,10 +312,10 @@ export function useWorkspaceTransition(
   const requestedModeRef = React.useRef<TilingWorkspaceTransitionMode>(
     requestedMode,
   );
-  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: `begin` reads it from `getSnapshotBeforeUpdate`, before insertion effects run
+  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: `begin` reads it from `getSnapshotBeforeUpdate`, before insertion effects run; a pull reads it too, so a render React throws away can leave its value until the next commit
   requestedModeRef.current = requestedMode;
   const reducedMotionRef = React.useRef<boolean>(reducedMotion);
-  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: `begin` reads it from `getSnapshotBeforeUpdate`, before insertion effects run
+  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: `begin` reads it from `getSnapshotBeforeUpdate`, before insertion effects run; a pull reads it too, so a render React throws away can leave its value until the next commit
   reducedMotionRef.current = reducedMotion;
   const durationMsRef = useLatestRef<number>(durationMs);
   const rafRef = React.useRef<number | null>(null);

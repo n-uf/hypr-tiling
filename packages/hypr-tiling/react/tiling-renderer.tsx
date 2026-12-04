@@ -4128,7 +4128,7 @@ const TilingRendererComponent = React.forwardRef<
   // chained commits in the same tick (rAF flush → normalize) diff against the
   // tree just reported, not a stale pre-setState snapshot.
   const layoutRef = React.useRef(layout);
-  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: a render after an emit resets it to the host's layout; only render order tells that from an update still pending
+  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: a render after an emit resets it to the host's layout; only render order tells that from an update still pending; a render React throws away can leave its layout until the next commit
   layoutRef.current = layout;
   const onLayoutChangeRef = useLatestRef(onLayoutChange);
   const onPaneCollapsedChangeRef = useLatestRef(onPaneCollapsedChange);
