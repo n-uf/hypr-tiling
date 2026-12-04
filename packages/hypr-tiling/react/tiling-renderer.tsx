@@ -7214,8 +7214,11 @@ const TilingRendererComponent = React.forwardRef<
     }),
     [measurementPort],
   );
-  const readCommandState = React.useCallback(
-    (): TilingCommandState => ({
+  // The router's snapshot, with the latest-ref fields passed in: a handler or
+  // the handle reads them from the refs (the last commit), a render passes its
+  // own values (a render never reads a latest ref).
+  const commandStateWith = React.useCallback(
+    (latest: Pick<TilingCommandState, "stage" | "config" | "expectedTileIds" | "workspaces">): TilingCommandState => ({
       gates: commandGates,
       folded: isLayoutFolded,
       layout,
@@ -7224,27 +7227,30 @@ const TilingRendererComponent = React.forwardRef<
       focusHistory: controller.getFocusHistory(),
       moveMode: controller.getState().moveMode,
       domFocusLeafId: paneOfDocumentFocus(rootRef.current),
-      stage: viewportSizeRef.current,
-      config: configRef.current,
-      expectedTileIds: expectedTileIdsRef.current,
       collapsedExtentPx: resolvedCollapsedExtentPx,
       measure: commandMeasure,
-      workspaces: readWorkspaceCommandState?.() ?? null,
+      ...latest,
     }),
     [
       activeFocusedLeafId,
       activeMaximizedLeafId,
       commandGates,
       commandMeasure,
-      configRef,
       controller,
-      expectedTileIdsRef,
       isLayoutFolded,
       layout,
-      readWorkspaceCommandState,
       resolvedCollapsedExtentPx,
-      viewportSizeRef,
     ],
+  );
+  const readCommandState = React.useCallback(
+    (): TilingCommandState =>
+      commandStateWith({
+        stage: viewportSizeRef.current,
+        config: configRef.current,
+        expectedTileIds: expectedTileIdsRef.current,
+        workspaces: readWorkspaceCommandState?.() ?? null,
+      }),
+    [commandStateWith, configRef, expectedTileIdsRef, readWorkspaceCommandState, viewportSizeRef],
   );
   // The effect step: the router's step applied in today's order (move mode,
   // layout, settle, focus, maximize, document focus); a workspace step goes to
@@ -7315,7 +7321,8 @@ const TilingRendererComponent = React.forwardRef<
 
   // Whether the selected panes offer the Group control: the router can run the
   // `group-leaves` command Alt+G would dispatch for this selection (the host a
-  // click picks only changes which slot the group takes).
+  // click picks only changes which slot the group takes). Asked in render, so
+  // from this render's values; `group-leaves` never reads the workspace set.
   const canGroupMultiSelectionNow: boolean = React.useMemo((): boolean => {
     if (!isMultiSelectGroupingEnabled) {
       return false;
@@ -7324,8 +7331,22 @@ const TilingRendererComponent = React.forwardRef<
       multiSelectedLeafIds,
       resolveMultiSelectGroupHost(multiSelectedLeafIds, null, activeFocusedLeafId),
     );
-    return command != null && canRunCommand(command);
-  }, [activeFocusedLeafId, canRunCommand, isMultiSelectGroupingEnabled, multiSelectedLeafIds]);
+    return (
+      command != null &&
+      canRunTilingCommand(
+        commandStateWith({ stage: viewportSize, config, expectedTileIds, workspaces: null }),
+        command,
+      )
+    );
+  }, [
+    activeFocusedLeafId,
+    commandStateWith,
+    config,
+    expectedTileIds,
+    isMultiSelectGroupingEnabled,
+    multiSelectedLeafIds,
+    viewportSize,
+  ]);
 
   // Fold the multi-selection into one group via the EXISTING `group-leaves`
   // command, then clear the selection — but ONLY on a successful group (the
