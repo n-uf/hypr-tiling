@@ -32,6 +32,7 @@ import {
   type TilingWorkspaceId,
   type TilingWorkspaceSet,
 } from "../engine/workspace-set";
+import { useLatestRef } from "./use-latest-ref";
 
 /** Why {@link useTilingWorkspaceSetController} handed a set to the host. */
 export type TilingWorkspaceSetCommitReason = "tree" | "lifecycle" | "move" | "reveal";
@@ -194,27 +195,19 @@ export function useTilingWorkspaceSetController(
   const lastCommittedSetRef = React.useRef<TilingWorkspaceSet>(value);
   const aheadRef = React.useRef<boolean>(false);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onCommitRef = React.useRef(onCommit);
-  onCommitRef.current = onCommit;
-  const readOnlyRef = React.useRef<boolean>(readOnly);
-  readOnlyRef.current = readOnly;
-  const treeDebounceMsRef = React.useRef<number>(treeDebounceMs);
-  treeDebounceMsRef.current = treeDebounceMs;
-  const mintWorkspaceIdRef = React.useRef(mintWorkspaceId);
-  mintWorkspaceIdRef.current = mintWorkspaceId;
-  const nextWorkspaceNameRef = React.useRef(nextWorkspaceName);
-  nextWorkspaceNameRef.current = nextWorkspaceName;
-  const maxWorkspacesRef = React.useRef<number>(maxWorkspaces);
-  maxWorkspacesRef.current = maxWorkspaces;
-  const defaultsRef = React.useRef<TilingWorkspaceSet | undefined>(defaults);
-  defaultsRef.current = defaults;
+  const onCommitRef = useLatestRef(onCommit);
+  const readOnlyRef = useLatestRef<boolean>(readOnly);
+  const treeDebounceMsRef = useLatestRef<number>(treeDebounceMs);
+  const mintWorkspaceIdRef = useLatestRef(mintWorkspaceId);
+  const nextWorkspaceNameRef = useLatestRef(nextWorkspaceName);
+  const maxWorkspacesRef = useLatestRef<number>(maxWorkspaces);
+  const defaultsRef = useLatestRef<TilingWorkspaceSet | undefined>(defaults);
 
   const viewed: TilingWorkspaceSet = React.useMemo(
     (): TilingWorkspaceSet => viewedWorkspaceSet(baseSet, localTrees, localActiveId),
     [baseSet, localTrees, localActiveId],
   );
-  const viewedRef = React.useRef<TilingWorkspaceSet>(viewed);
-  viewedRef.current = viewed;
+  const viewedRef = useLatestRef<TilingWorkspaceSet>(viewed);
 
   const clearTimer = React.useCallback((): void => {
     if (timerRef.current != null) {
@@ -271,7 +264,7 @@ export function useTilingWorkspaceSetController(
       reconcileLocalTrees(next);
       onCommitRef.current(next, reason);
     },
-    [clearTimer, reconcileLocalTrees],
+    [clearTimer, onCommitRef, reconcileLocalTrees],
   );
 
   /** Fold pending trees into the base and clear the debounce; does not commit. */
@@ -318,7 +311,7 @@ export function useTilingWorkspaceSetController(
       emit(next, next === base ? "tree" : "lifecycle");
       setLocalActiveId(id);
     },
-    [emit, withPendingFlushed],
+    [emit, readOnlyRef, viewedRef, withPendingFlushed],
   );
 
   const onWorkspacesChange = React.useCallback(
@@ -362,7 +355,7 @@ export function useTilingWorkspaceSetController(
         switchTo(next.activeId);
       }
     },
-    [clearTimer, emit, replaceLocalTrees, switchTo, withPendingFlushed],
+    [clearTimer, emit, readOnlyRef, replaceLocalTrees, switchTo, treeDebounceMsRef, viewedRef, withPendingFlushed],
   );
 
   const create = React.useCallback((): TilingWorkspaceId | null => {
@@ -386,7 +379,15 @@ export function useTilingWorkspaceSetController(
     emit(switched, "lifecycle");
     setLocalActiveId(id);
     return id;
-  }, [emit, emitFlushedIfChanged, withPendingFlushed]);
+  }, [
+    emit,
+    emitFlushedIfChanged,
+    maxWorkspacesRef,
+    mintWorkspaceIdRef,
+    nextWorkspaceNameRef,
+    readOnlyRef,
+    withPendingFlushed,
+  ]);
 
   const rename = React.useCallback(
     (id: TilingWorkspaceId, name: string): void => {
@@ -402,7 +403,7 @@ export function useTilingWorkspaceSetController(
       }
       emit(next, "lifecycle");
     },
-    [emit, emitFlushedIfChanged, withPendingFlushed],
+    [emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
   );
 
   const remove = React.useCallback(
@@ -421,7 +422,7 @@ export function useTilingWorkspaceSetController(
       setLocalActiveId(result.set.activeId);
       return result.removedTileIds;
     },
-    [emit, emitFlushedIfChanged, withPendingFlushed],
+    [emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
   );
 
   const moveTile = React.useCallback(
@@ -440,7 +441,7 @@ export function useTilingWorkspaceSetController(
       emit(switched, "move");
       setLocalActiveId(to);
     },
-    [emit, emitFlushedIfChanged, withPendingFlushed],
+    [emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
   );
 
   const reveal = React.useCallback(
@@ -474,7 +475,7 @@ export function useTilingWorkspaceSetController(
       setLocalActiveId(result.set.activeId);
       return result;
     },
-    [emit, emitFlushedIfChanged, replaceLocalTrees, withPendingFlushed],
+    [emit, emitFlushedIfChanged, readOnlyRef, replaceLocalTrees, viewedRef, withPendingFlushed],
   );
 
   const reset = React.useCallback(
@@ -499,7 +500,7 @@ export function useTilingWorkspaceSetController(
       emit(next, "lifecycle");
       return true;
     },
-    [emit, emitFlushedIfChanged, withPendingFlushed],
+    [defaultsRef, emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
   );
 
   const atDefaults: boolean =
@@ -596,10 +597,11 @@ export function useTilingWorkspaceSetController(
       );
       pendingRef.current = new Map<TilingWorkspaceId, TilingLayoutNode | null>();
       if (next !== baseSetRef.current) {
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the callback of the last commit, on purpose
         onCommitRef.current(next, "tree");
       }
     };
-  }, []);
+  }, [onCommitRef]);
 
   return {
     set: viewed,

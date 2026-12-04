@@ -17,6 +17,7 @@ import type {
   TilingWorkspaceTransitionDirection,
   TilingWorkspaceTransitionMode,
 } from "../engine/workspace-transition";
+import { useLatestRef } from "./use-latest-ref";
 import {
   workspaceSwipeOffsetPx,
   type TilingSwipeOutcome,
@@ -174,12 +175,9 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
   const settleHoldRef = React.useRef<(() => void) | null>(null);
   const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
   workspacesRef.current = workspaces;
-  const cardOfRef = React.useRef(params.cardOf);
-  cardOfRef.current = params.cardOf;
-  const modeRef = React.useRef<TilingWorkspaceTransitionMode>(mode);
-  modeRef.current = mode;
-  const wrapRef = React.useRef<boolean>(params.wrap);
-  wrapRef.current = params.wrap;
+  const cardOfRef = useLatestRef(params.cardOf);
+  const modeRef = useLatestRef<TilingWorkspaceTransitionMode>(mode);
+  const wrapRef = useLatestRef<boolean>(params.wrap);
 
   const releaseSettleHold = React.useCallback((): void => {
     const done: (() => void) | null = settleHoldRef.current;
@@ -207,7 +205,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
         : undefined;
       stage.begin(target == null ? { direction } : { direction, card: cardOfRef.current(target) });
     },
-    [releaseSettleHold],
+    [cardOfRef, releaseSettleHold],
   );
 
   const emitSwitch = React.useCallback(
@@ -277,7 +275,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
         store.publish({ ...snapshot, position });
       }
     },
-    [store],
+    [store, wrapRef],
   );
 
   const bridge: TilingWorkspaceTransitionBridge | undefined = React.useMemo(
@@ -321,7 +319,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
         }
       }, SWIPE_COMMIT_REFUSED_MS);
     },
-    [releaseSettleHold],
+    [modeRef, releaseSettleHold],
   );
 
   // A finger held past the first or last workspace: the stage draws the band (`rubberBand`, the same offset a `draw`
@@ -339,7 +337,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
       pullingRef.current = false;
       stage?.releasePull?.();
     }
-  }, []);
+  }, [wrapRef]);
 
   // While a swipe tracks, the stage follows the finger: `begin` at the first tracking sample (the outgoing view is
   // still live; idempotent per target), `scrub` on every sample. An imperative subscription: a 60 Hz wheel stream must

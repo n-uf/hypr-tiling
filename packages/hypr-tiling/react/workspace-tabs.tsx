@@ -34,6 +34,7 @@ import {
 } from "../engine/workspace-tabs";
 import { cn } from "./cn";
 import { useTilingTheme, type TilingTheme } from "./theme";
+import { useLatestRef } from "./use-latest-ref";
 
 /** Options of {@link useTilingWorkspaceTabs}. */
 export interface UseTilingWorkspaceTabsOptions {
@@ -219,10 +220,8 @@ export function useTilingWorkspaceTabs(
   const elementsRef = React.useRef<Map<string, HTMLElement>>(new Map<string, HTMLElement>());
   const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
   workspacesRef.current = workspaces;
-  const onWorkspacesChangeRef = React.useRef(onWorkspacesChange);
-  onWorkspacesChangeRef.current = onWorkspacesChange;
-  const dropPlacementRef = React.useRef(dropPlacement);
-  dropPlacementRef.current = dropPlacement;
+  const onWorkspacesChangeRef = useLatestRef(onWorkspacesChange);
+  const dropPlacementRef = useLatestRef(dropPlacement);
 
   const ids: ReadonlyArray<string> = workspaces.workspaces.map(
     (workspace: TilingWorkspace): string => workspace.id,
@@ -240,7 +239,7 @@ export function useTilingWorkspaceTabs(
     }
     onWorkspacesChangeRef.current(next);
     return true;
-  }, []);
+  }, [onWorkspacesChangeRef]);
 
   const focusTab = React.useCallback((workspaceId: string): void => {
     setFocusedWorkspaceId(workspaceId);
@@ -274,7 +273,7 @@ export function useTilingWorkspaceTabs(
       }
       return resolveWorkspaceTabHover(targets, point);
     },
-    [],
+    [dropPlacementRef],
   );
   const onExternalDragHoverChange = React.useCallback(
     (hover: TilingExternalDragHover | null): void => {

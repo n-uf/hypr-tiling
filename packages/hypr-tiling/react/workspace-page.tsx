@@ -18,6 +18,7 @@ import type {
 import { cycleWorkspace, type TilingWorkspace, type TilingWorkspaceSet } from "../engine/workspace-set";
 import type { TilingWorkspaceTransitionMode } from "../engine/workspace-transition";
 import { resolveTilingTheme, TilingThemeProvider, type TilingTheme, type TilingThemeId } from "./theme";
+import { useLatestRef } from "./use-latest-ref";
 import { useWorkspaceSwipeDriver, useWorkspaceSwipeStore } from "./use-workspace-swipe";
 import {
   swipeInputsOf,
@@ -100,10 +101,8 @@ function PageStage(props: PageStageProps): React.ReactElement {
     wrap,
   });
 
-  const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
-  workspacesRef.current = workspaces;
-  const onWorkspacesChangeRef = React.useRef(props.onWorkspacesChange);
-  onWorkspacesChangeRef.current = props.onWorkspacesChange;
+  const workspacesRef = useLatestRef<TilingWorkspaceSet>(workspaces);
+  const onWorkspacesChangeRef = useLatestRef(props.onWorkspacesChange);
   const emitSwitch = stage.emitSwitch;
   // A committed swipe: the set cycled by one, emitted to the stage first (it arms before the page changes).
   const dispatch = React.useCallback(
@@ -119,7 +118,7 @@ function PageStage(props: PageStageProps): React.ReactElement {
       emitSwitch(next.activeId, command.direction === "previous" ? "prev" : "next");
       onWorkspacesChangeRef.current(next);
     },
-    [emitSwitch],
+    [emitSwitch, onWorkspacesChangeRef, workspacesRef],
   );
 
   const [root, setRoot] = React.useState<HTMLDivElement | null>(null);

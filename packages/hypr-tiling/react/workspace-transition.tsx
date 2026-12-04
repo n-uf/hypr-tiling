@@ -33,6 +33,7 @@ import { leafMotionFrameLoop } from "./leaf-motion-dom";
 import { isDevelopment } from "./development";
 import { pageFrame, scrollPaddingPx, type PageFrameRect, type PageInset } from "./page-frame";
 import { resolveWorkspaceTransition, useTilingTheme } from "./theme";
+import { useLatestRef } from "./use-latest-ref";
 import {
   DEFAULT_WORKSPACE_TRANSITION_DURATION_MS,
   resolveTransitionMode,
@@ -281,8 +282,7 @@ export function useWorkspaceTransition(
   const durationMs: number =
     options.durationMs ?? themeTokens.durationMs ?? DEFAULT_WORKSPACE_TRANSITION_DURATION_MS;
   const reducedMotion: boolean = usePrefersReducedMotion(options.reducedMotion);
-  const onSettledRef = React.useRef(options.onSettled);
-  onSettledRef.current = options.onSettled;
+  const onSettledRef = useLatestRef(options.onSettled);
   const viewportRef = options.viewportRef;
 
   const [phase, setPhase] = React.useState<WorkspaceTransitionPhase>("idle");
@@ -313,11 +313,9 @@ export function useWorkspaceTransition(
   requestedModeRef.current = requestedMode;
   const reducedMotionRef = React.useRef<boolean>(reducedMotion);
   reducedMotionRef.current = reducedMotion;
-  const durationMsRef = React.useRef<number>(durationMs);
-  durationMsRef.current = durationMs;
+  const durationMsRef = useLatestRef<number>(durationMs);
   const rafRef = React.useRef<number | null>(null);
-  const onProgressRef = React.useRef(options.onProgress);
-  onProgressRef.current = options.onProgress;
+  const onProgressRef = useLatestRef(options.onProgress);
 
   // A swipe's stage: the card in the incoming slot, and the commit's hand-over (the unit progress it happened at).
   const [card, setCard] = React.useState<TilingWorkspaceTransitionCard | null>(null);
@@ -329,7 +327,7 @@ export function useWorkspaceTransition(
 
   const report = React.useCallback((unit: number): void => {
     onProgressRef.current?.(unit);
-  }, []);
+  }, [onProgressRef]);
 
   const cancelRaf = React.useCallback((): void => {
     if (rafRef.current != null) {
@@ -360,7 +358,7 @@ export function useWorkspaceTransition(
       setHandoverAt(null);
       onSettledRef.current?.(kind);
     },
-    [cancelRaf, releaseClone],
+    [cancelRaf, onSettledRef, releaseClone],
   );
 
   const begin = React.useCallback(
@@ -496,7 +494,7 @@ export function useWorkspaceTransition(
       };
       rafRef.current = requestAnimationFrame(tick);
     },
-    [cancelRaf, settle, report],
+    [cancelRaf, durationMsRef, settle, report],
   );
 
   const stopBandSpring = React.useCallback((): void => {
