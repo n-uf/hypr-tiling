@@ -31,6 +31,8 @@ export interface TilingWorkspaceArrival {
   readonly focusInherited: boolean;
   /** The held maximize is the one held in the wrapper's last commit. */
   readonly maximizeInherited: boolean;
+  /** A command's switch made this arrival and reported it already: the commit applies the rule, reports nothing. */
+  readonly reported?: boolean;
 }
 
 /** What the set-mode wrapper held in its last commit. @internal */
