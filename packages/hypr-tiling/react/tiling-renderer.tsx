@@ -4119,9 +4119,7 @@ const TilingRendererComponent = React.forwardRef<
   }, [unpaintedArrival]);
   // Refs for the layout-edit choke point — declared before any handler so
   // idle settle / resize rAF / sync reducers all share one emit path
-  // (collapse events included). `layoutRef` is advanced eagerly on emit so
-  // chained commits in the same tick (rAF flush → normalize) diff against the
-  // tree just reported, not a stale pre-setState snapshot.
+  // (collapse events included).
   // The requested state: the layout, focus and maximize this handler has
   // reported and the host has not answered yet. Commands and the three report
   // points (`commitLayoutChange`, `setFocusedLeaf`, `setMaximizedLeaf`) read
@@ -4137,9 +4135,15 @@ const TilingRendererComponent = React.forwardRef<
   React.useInsertionEffect((): void => {
     requested.clear(); // the renderer's commit clears what was requested
   });
-  const layoutRef = React.useRef(layout);
-  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: a render after an emit resets it to the host's layout; only render order tells that from an update still pending; a render React throws away can leave its layout until the next commit
-  layoutRef.current = layout;
+  // The layout as committed. A reader that decides a layout change reads the
+  // layout this handler asked for, else this (`readLayout`); a timer or a
+  // later event reads the commit, so a layout the host ignored is never
+  // built on, nor sent again.
+  const committedLayoutRef = useLatestRef<TilingLayoutNode>(layout);
+  const readLayout = React.useCallback(
+    (): TilingLayoutNode => requested.patch().layout ?? committedLayoutRef.current,
+    [committedLayoutRef, requested],
+  );
   const onLayoutChangeRef = useLatestRef(onLayoutChange);
   const onPaneCollapsedChangeRef = useLatestRef(onPaneCollapsedChange);
   // Engine-resolved external hover (`resolveExternalDragHover`): a ref for the
@@ -4199,19 +4203,17 @@ const TilingRendererComponent = React.forwardRef<
   // the layout this handler last asked for.
   const commitLayoutChange = React.useCallback(
     (next: TilingLayoutNode): void => {
-      const requestedLayout: TilingLayoutNode | undefined = requested.patch().layout;
-      const before: TilingLayoutNode = requestedLayout ?? layoutRef.current;
+      const before: TilingLayoutNode = readLayout(); // the collapse diff's start
       const collapsedHandler = onPaneCollapsedChangeRef.current;
       const collapsedChanges: ReadonlyArray<TilingPaneCollapsedChangeEvent> =
         collapsedHandler != null ? diffCollapsedLeaves(before, next) : [];
       requested.request({ layout: next });
       onLayoutChangeRef.current(next);
-      layoutRef.current = next;
       for (const changeEvent of collapsedChanges) {
         collapsedHandler?.(changeEvent);
       }
     },
-    [onLayoutChangeRef, onPaneCollapsedChangeRef, requested],
+    [onLayoutChangeRef, onPaneCollapsedChangeRef, readLayout, requested],
   );
   // Active theme: a full consumer-authored `theme` object takes precedence
   // over the built-in `themeId` selection. The registry returns a stable
@@ -4682,7 +4684,7 @@ const TilingRendererComponent = React.forwardRef<
   // Resize pointer handlers must NOT rebind when `layout` changes — every move
   // commits a new ratio, and rebinding tore down the `{ once: true }` pointerup
   // listener (race: release between cleanup and re-subscribe → stuck resize,
-  // persisted mid-drag ratios, no self-heal on pointerup). `layoutRef` /
+  // persisted mid-drag ratios, no self-heal on pointerup). `readLayout` /
   // `onLayoutChangeRef` are owned by the commit choke point above.
   const configRef = useLatestRef(config);
   // Coverage source of truth: every commit/idle normalize must heal
@@ -4991,7 +4993,7 @@ const TilingRendererComponent = React.forwardRef<
   const setLeafSizingFromBbox = React.useCallback(
     (targetLeafId: string, mode: TilingTitleBarSizingMode): void => {
       if (mode === "flexible") {
-        commitLayoutChange(setLeafSizing(layout, targetLeafId, undefined));
+        commitLayoutChange(setLeafSizing(readLayout(), targetLeafId, undefined));
         return;
       }
       // `measureLeafRect` resolves the `[data-leaf-id]` element root-scoped (via
@@ -5034,9 +5036,9 @@ const TilingRendererComponent = React.forwardRef<
       if (sizing == null) {
         return;
       }
-      commitLayoutChange(setLeafSizing(layout, targetLeafId, sizing));
+      commitLayoutChange(setLeafSizing(readLayout(), targetLeafId, sizing));
     },
-    [layout, commitLayoutChange, measurementPort],
+    [readLayout, commitLayoutChange, measurementPort],
   );
 
   // PART 3 — directional annex + re-seed (aggressive eviction). The arrows claim
@@ -5072,13 +5074,13 @@ const TilingRendererComponent = React.forwardRef<
         crossSizePx: crossContainerSizePx > 0 ? crossContainerSizePx : 1,
       };
       commitLayoutChange(
-        annexDirection(layout, targetLeafId, direction, constraints),
+        annexDirection(readLayout(), targetLeafId, direction, constraints),
       );
     },
     [
       config.gapPx,
       config.minPaneSizePx,
-      layout,
+      readLayout,
       commitLayoutChange,
       viewportSize.height,
       viewportSize.width,
@@ -6847,11 +6849,13 @@ const TilingRendererComponent = React.forwardRef<
         ) {
           return;
         }
-        commitNormalizedLayout(layoutRef.current);
+        // The layout the host holds, not one a handler asked for: a layout the
+        // host ignored is not sent again.
+        commitNormalizedLayout(committedLayoutRef.current);
       },
       LAYOUT_RECONCILE_IDLE_MS,
     );
-  }, [cancelLayoutIdleSettle, commitNormalizedLayout, resizeStateRef]);
+  }, [cancelLayoutIdleSettle, commitNormalizedLayout, committedLayoutRef, resizeStateRef]);
 
   // Integrity settle: heal missing/duplicate host tiles and (in dev) fill-slack
   // voids so a poison controlled tree cannot stick after load or a missed commit.
@@ -6911,6 +6915,10 @@ const TilingRendererComponent = React.forwardRef<
       return;
     }
 
+    // The last ratio this gesture reported: its end builds on it even where
+    // the host has not committed that frame yet.
+    let reportedRatio: number | null = null;
+
     const takePendingResizeTree = (): TilingLayoutNode => {
       if (resizeRafHandleRef.current != null) {
         WINDOW_SCHEDULER_PORT.cancelFrame(resizeRafHandleRef.current);
@@ -6918,16 +6926,13 @@ const TilingRendererComponent = React.forwardRef<
       }
       const pendingRatio: number | null = pendingResizeRatioRef.current;
       pendingResizeRatioRef.current = null;
-      if (pendingRatio == null) {
-        return layoutRef.current;
+      const ratio: number | null = pendingRatio ?? reportedRatio;
+      if (ratio == null) {
+        return readLayout();
       }
-      // Apply locally so commit-time normalize sees the flushed ratio even
-      // before React re-renders `layout` / refreshes `layoutRef`.
-      return updateSplitRatio(
-        layoutRef.current,
-        resizeState.splitId,
-        pendingRatio,
-      );
+      // Apply locally so commit-time normalize sees the gesture's ratio (a
+      // flushed one included) before the host renders it.
+      return updateSplitRatio(readLayout(), resizeState.splitId, ratio);
     };
 
     const scheduleResizeRatio = (nextRatio: number): void => {
@@ -6943,12 +6948,9 @@ const TilingRendererComponent = React.forwardRef<
           if (pendingRatio == null) {
             return;
           }
+          reportedRatio = pendingRatio;
           commitLayoutChange(
-            updateSplitRatio(
-              layoutRef.current,
-              resizeState.splitId,
-              pendingRatio,
-            ),
+            updateSplitRatio(readLayout(), resizeState.splitId, pendingRatio),
           );
           armLayoutIdleSettle();
         },
@@ -7026,7 +7028,7 @@ const TilingRendererComponent = React.forwardRef<
         resizeRafHandleRef.current = null;
       }
     };
-  }, [armLayoutIdleSettle, commitLayoutChange, configRef, expectedTileIdsRef, resizeState, viewportSizeRef]);
+  }, [armLayoutIdleSettle, commitLayoutChange, configRef, expectedTileIdsRef, readLayout, resizeState, viewportSizeRef]);
 
   React.useEffect((): (() => void) => {
     return (): void => {
@@ -7055,18 +7057,19 @@ const TilingRendererComponent = React.forwardRef<
       }
       const collapsedExtentPx: number =
         config.collapsedExtentPx ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
+      const current: TilingLayoutNode = readLayout();
       const next: TilingLayoutNode = setLeafCollapsed(
-        setLeafCollapsed(layout, firstLeafId, false, collapsedExtentPx),
+        setLeafCollapsed(current, firstLeafId, false, collapsedExtentPx),
         secondLeafId,
         false,
         collapsedExtentPx,
       );
-      if (next === layout) {
+      if (next === current) {
         return;
       }
       commitLayoutChange(next);
     },
-    [config.collapsedExtentPx, isCollapseEnabled, layout, commitLayoutChange],
+    [config.collapsedExtentPx, isCollapseEnabled, readLayout, commitLayoutChange],
   );
 
   const beginResize = React.useCallback(
@@ -7198,12 +7201,12 @@ const TilingRendererComponent = React.forwardRef<
         sides.a,
         sides.b,
       );
-      commitLayoutChange(updateSplitRatio(layout, node.id, clampedRatio));
+      commitLayoutChange(updateSplitRatio(readLayout(), node.id, clampedRatio));
     },
     [
       expandBothCollapsedVoidSiblings,
       interactionCapabilities.resize,
-      layout,
+      readLayout,
       commitLayoutChange,
     ],
   );
@@ -7335,17 +7338,18 @@ const TilingRendererComponent = React.forwardRef<
       if (!isCollapseEnabled) {
         return;
       }
+      const current: TilingLayoutNode = readLayout();
       const next: TilingLayoutNode = toggleLeafCollapsed(
-        layout,
+        current,
         targetLeafId,
         resolvedCollapsedExtentPx,
       );
-      if (next === layout) {
+      if (next === current) {
         return;
       }
       commitLayoutChange(next);
     },
-    [isCollapseEnabled, layout, commitLayoutChange, resolvedCollapsedExtentPx],
+    [isCollapseEnabled, readLayout, commitLayoutChange, resolvedCollapsedExtentPx],
   );
 
   // Focus a pane and, when in maximize render-mode, switch which pane is
@@ -8349,7 +8353,7 @@ const TilingRendererComponent = React.forwardRef<
             hover.point,
             hover,
             resolveExternalDropSubject(
-              layoutRef.current,
+              readLayout(),
               claimState.sourceLeafId,
               claimState.subject,
             ),
