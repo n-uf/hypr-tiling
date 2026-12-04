@@ -65,8 +65,10 @@ import {
 import {
   createDragWatchdog,
   type DragIdleExpiryVerdict,
+  type DragLostCaptureVerdict,
   type DragWatchdog,
   resolveIdleExpiry,
+  resolveLostCapture,
 } from "../engine/drag-recovery";
 import type {
   TilingDropIntentHitZoneDiagnostics,
@@ -8154,10 +8156,15 @@ const TilingRendererComponent = React.forwardRef<
       }, touchLongPressMsRef.current);
     }
 
+    // Whether the root took pointer capture back since the last move: a lost
+    // capture is taken back at most once between two moves, so a host element
+    // that keeps taking the pointer cannot fight the root.
+    let captureRetakenSinceMove: boolean = false;
     const handlePointerMove = (event: PointerEvent): void => {
       if (event.pointerId !== owningPointerId) {
         return;
       }
+      captureRetakenSinceMove = false;
       // Fix B — input-ground the M3 watchdog: re-arm it from RAW pointer input,
       // not only from the `dragState`-keyed effect re-runs. Under CPU throttling
       // the rAF coalescer can fail to flush for longer than the idle budget while
@@ -8286,8 +8293,33 @@ const TilingRendererComponent = React.forwardRef<
       if (event.pointerId !== owningPointerId) {
         return;
       }
-      // Fix A — competing-cancel suppression. Capture loss (DOM unmount mid-drag,
-      // devtools, OS gesture, a transient re-capture) normally cancels, but it
+      // A lost capture with the button down is not an end of the drag (a host
+      // element or a remount took it): the root takes it back, once between
+      // two moves (`resolveLostCapture`). If taking it back throws, the pointer
+      // is no longer active and no release will come: the drag ends, seated or
+      // not, so it never hangs.
+      const live: DragMachineState = controller.getState().drag;
+      const verdict: DragLostCaptureVerdict = resolveLostCapture({
+        buttons: event.buttons,
+        live: live.phase === "armed" || live.phase === "dragging",
+        latched: inputDriver.releaseCommitLatched != null,
+        rootHoldsCapture: pointerCapturePort.has(owningPointerId),
+        retakenSinceMove: captureRetakenSinceMove,
+      });
+      if (verdict === "ignore") {
+        return;
+      }
+      if (verdict === "retake") {
+        captureRetakenSinceMove = true;
+        if (pointerCapturePort.capture(owningPointerId)) { // lost capture
+          capturedPointerIdRef.current = owningPointerId;
+          return;
+        }
+        dispatchDrag({ type: "POINTER_CANCEL", pointerId: owningPointerId }); // pointer gone
+        return;
+      }
+      // Fix A — competing-cancel suppression. A capture loss with the button up
+      // (or one the root does not take back) normally cancels, but it
       // must NOT revert a release already in flight or a seated committable drop
       // — those commit. The driver's arbiter dispatches the cancel only in the
       // genuinely-stuck case (no latch AND no committable seat).
