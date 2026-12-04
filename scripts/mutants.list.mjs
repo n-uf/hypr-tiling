@@ -1363,6 +1363,15 @@ export const MUTANTS = [
     tests: [REF_WRITES_TEST],
     grep: "a render React discards does not become the parked pane's props",
   },
+  {
+    name: "stale focus record: not cleared once the focus is live",
+    package: PKG,
+    file: RENDERER,
+    find: "    } else {\n      recordStaleFocus(null);\n    }\n",
+    replace: "    }\n",
+    tests: ["__tests__/stale-controlled-state.test.tsx"],
+    grep: "reports again when the same id goes stale after it was live once more",
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),

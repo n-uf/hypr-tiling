@@ -5161,15 +5161,18 @@ const TilingRendererComponent = React.forwardRef<
   // A stale value (an id the renderer cannot draw) is reported once per (kind,
   // id, workspace) by the effect below; the focus report keeps the pane it
   // named, so a host that does not apply it sees the same layout afterwards.
-  const reportedStaleRef = React.useRef<{
-    focus: { key: string; replacement: string | null } | null;
-    maximize: string | null;
-  }>({ focus: null, maximize: null });
+  // The focus record is written only by that effect, when it changes: the
+  // render reads what the last commit recorded, the effect the newest.
+  const [reportedStaleFocus, setReportedStaleFocus, reportedStaleFocusRef] = useMirroredState<{
+    readonly key: string;
+    readonly replacement: string | null;
+  } | null>(null);
+  const reportedStaleMaximizeRef = React.useRef<string | null>(null);
   const staleFocusKey: string | null =
     focusedLeafId != null ? `${paneWorkspaceId}\u0000${focusedLeafId}` : null;
   const keptFocusReplacement: string | null =
-    reportedStaleRef.current.focus != null && reportedStaleRef.current.focus.key === staleFocusKey
-      ? reportedStaleRef.current.focus.replacement
+    reportedStaleFocus != null && reportedStaleFocus.key === staleFocusKey
+      ? reportedStaleFocus.replacement
       : null;
   const onScreen = (leafId: string | null | undefined): leafId is string =>
     leafId != null && paneTabLeafIds.includes(leafId);
@@ -6500,7 +6503,14 @@ const TilingRendererComponent = React.forwardRef<
   //     always has for focus; that converges, since the state changes.
   const handledArrivalRef = React.useRef<TilingWorkspaceArrival | undefined>(undefined);
   React.useLayoutEffect((): void => {
-    const reported = reportedStaleRef.current;
+    // The focus record changes only when its content does: each change is
+    // one more render, before paint.
+    const recordStaleFocus = (next: { readonly key: string; readonly replacement: string | null } | null): void => {
+      const current = reportedStaleFocusRef.current;
+      if (next === null ? current !== null : current?.key !== next.key || current.replacement !== next.replacement) {
+        setReportedStaleFocus(next);
+      }
+    };
     // Once per arrival (a StrictMode re-run of the mount effect sees it handled).
     const arriving: boolean = workspaceArrival != null && workspaceArrival !== handledArrivalRef.current;
     if (arriving) {
@@ -6515,10 +6525,11 @@ const TilingRendererComponent = React.forwardRef<
       }
       // A stale held id counts as reported: a host that ignores the report
       // keeps this replacement, and gets no second report for it.
-      reported.focus =
+      recordStaleFocus(
         focusedLeafId !== null && !focusLive(focusedLeafId) && arrivalFocusedLeafId !== null
           ? { key: `${paneWorkspaceId}\u0000${focusedLeafId}`, replacement: arrivalFocusedLeafId }
-          : null;
+          : null,
+      );
     } else if (focusedLeafId === undefined) {
       if (!focusLive(internalFocusedLeafId)) {
         // Set mode never mounts the renderer on an empty workspace, so this
@@ -6532,20 +6543,20 @@ const TilingRendererComponent = React.forwardRef<
       }
     } else if (focusedLeafId !== null && !focusLive(focusedLeafId)) {
       const key: string = `${paneWorkspaceId}\u0000${focusedLeafId}`;
-      if (reported.focus?.key !== key && focusReplacementLeafId != null) {
-        reported.focus = { key, replacement: focusReplacementLeafId };
+      if (reportedStaleFocusRef.current?.key !== key && focusReplacementLeafId != null) {
+        recordStaleFocus({ key, replacement: focusReplacementLeafId });
         // The internal state keyboard commands read points at a live pane.
         controller.setFocus(focusReplacementLeafId);
         onFocusedLeafChange?.(focusReplacementLeafId, "stale");
       }
     } else {
-      reported.focus = null;
+      recordStaleFocus(null);
     }
     if (maximizedLeafId !== undefined && arriving && arrivalMaximizedLeafId !== undefined) {
       if (arrivalMaximizedLeafId !== maximizedLeafId) {
         onMaximizedLeafChange?.(arrivalMaximizedLeafId, "switch");
       }
-      reported.maximize =
+      reportedStaleMaximizeRef.current =
         maximizedLeafId !== null && findLeafById(layout, maximizedLeafId) == null
           ? `${paneWorkspaceId}\u0000${maximizedLeafId}`
           : null;
@@ -6562,12 +6573,12 @@ const TilingRendererComponent = React.forwardRef<
       findLeafById(layout, maximizedLeafId) == null
     ) {
       const key: string = `${paneWorkspaceId}\u0000${maximizedLeafId}`;
-      if (reported.maximize !== key) {
-        reported.maximize = key;
+      if (reportedStaleMaximizeRef.current !== key) {
+        reportedStaleMaximizeRef.current = key;
         onMaximizedLeafChange?.(null, "stale");
       }
     } else {
-      reported.maximize = null;
+      reportedStaleMaximizeRef.current = null;
     }
   }, [
     arrivalFocusedLeafId,
@@ -6583,6 +6594,8 @@ const TilingRendererComponent = React.forwardRef<
     onMaximizedLeafChange,
     paneTabLeafIds,
     paneWorkspaceId,
+    reportedStaleFocusRef,
+    setReportedStaleFocus,
     workspaceArrival,
   ]);
   // Set mode: what this workspace draws now, for the wrapper's memory.
