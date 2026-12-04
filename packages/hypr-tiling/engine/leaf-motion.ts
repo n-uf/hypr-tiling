@@ -145,6 +145,19 @@ export interface LeafMotion {
   handover(id: string, rect: Rect, look: LeafMotionLook): void;
   /** Drop the leaf's look at once (it is held again: the holder draws the look). */
   endHandover(id: string): void;
+  /**
+   * The frame the leaf rects are measured in (the leaves' container) moved by
+   * (`dx`, `dy`) on screen, and no leaf moved on screen: every rect the motion
+   * holds (drawn, goal, layout) is moved into the new frame, and nothing else
+   * changes. Each leaf keeps its speed, its pop-in and look, and whether a
+   * jumped rect has been seen: a rect no frame showed still never starts a
+   * glide. The layout motion's `rebase`, with the leaves' own rects.
+   *
+   * It comes first in a commit: every rect given after it is in the new frame.
+   * Never use it to move leaves. `except`: leaves not measured in that frame.
+   * The moved leaves are drawn by the next {@link LeafMotion.flush}.
+   */
+  rebase(dx: number, dy: number, options?: { readonly except?: Iterable<string> }): void;
   /** Forget a leaf (it left the layout). */
   remove(id: string): void;
   /** Forget every leaf not in `ids`. */
@@ -475,6 +488,25 @@ export function createLeafMotion(options: LeafMotionOptions): LeafMotion {
       const state: LeafState | undefined = leaves.get(id);
       if (state != null && state.look != null) {
         state.look = null;
+        dirty.add(id);
+      }
+    },
+    rebase(dx: number, dy: number, rebaseOptions?: { readonly except?: Iterable<string> }): void {
+      const x: number = Number.isFinite(dx) ? dx : 0;
+      const y: number = Number.isFinite(dy) ? dy : 0;
+      if (disposed || (x === 0 && y === 0)) {
+        return;
+      }
+      const except: ReadonlySet<string> = new Set<string>(rebaseOptions?.except ?? []);
+      layout.rebase(x, y, { except });
+      const moved = (rect: Rect): Rect => ({ x: rect.x - x, y: rect.y - y, width: rect.width, height: rect.height });
+      for (const [id, state] of leaves) {
+        if (except.has(id)) {
+          continue;
+        }
+        const laidOutAtGoal: boolean = state.layout === state.goal;
+        state.goal = moved(state.goal);
+        state.layout = laidOutAtGoal ? state.goal : moved(state.layout);
         dirty.add(id);
       }
     },
