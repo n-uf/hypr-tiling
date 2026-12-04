@@ -1,0 +1,726 @@
+/**
+ * The command router as a pure function: a renderer's command state and a {@link TilingCommand} in, the change the
+ * command makes out, or `null` when it would change nothing. "Can this command run now" is defined from it
+ * ({@link canRunTilingCommand}): the router would change something. The renderer takes a snapshot of its state
+ * (`readCommandState`), asks the router, and applies the step it returns (its effect step), so a command bar or a key
+ * asking first gets exactly the answer the dispatch acts on.
+ *
+ * A step holds only what changes, as a host or a pane can see it: the layout (compared by structure), the focused
+ * pane, the maximized pane, keyboard move mode, the pane holding document focus, the workspace set. Focus history
+ * rides along with a focus change and never makes a step on its own.
+ *
+ * The router refuses, in this order: a command whose capability gate is off ({@link isCommandEnabled}); a move
+ * command while the layout is folded; then the command's own state rules (no neighbour, nothing maximized, no move
+ * mode, an id that is not in the layout, no workspace seed, a move the one move rule refuses).
+ *
+ * @internal Its inputs are measured by a mounted renderer (fold, sizes, document focus); the public question is the
+ * renderer handle's `canRun`.
+ */
+
+import {
+  commandRequiredCapability,
+  isCommandEnabled,
+  isWorkspaceNavigationCommand,
+  type TilingCommandGates,
+} from "./commands";
+import { pushFocusHistory, resolveFocusCurrentOrLast, type FocusHistory } from "./focus-history";
+import { layoutCoversExpectedTiles, normalizeLayout } from "./layout-normalize";
+import { measuredStaticSizing } from "./pane-sizing";
+import {
+  directionToPlacement,
+  resolveCycledPaneId,
+  resolveJumpedPaneId,
+  resolveMaximizeToggle,
+} from "./pane-switching";
+import {
+  addLeafToGroup,
+  adjustSplitMasterCount,
+  adjustSplitRatio,
+  annexDirection,
+  collectSplitNodes,
+  cycleActiveGroupMember,
+  cycleSplitLayoutMode,
+  cycleSplitMasterOrientation,
+  findGroupById,
+  findGroupContainingLeaf,
+  findLeafByDirection,
+  findLeafById,
+  groupLeaves,
+  isStructurallyValidLayout,
+  readLeafNodeIds,
+  removeMemberFromGroup,
+  setActiveGroupMember,
+  setLeafCollapsed,
+  setLeafSizing,
+  setSplitLayoutMode,
+  setSplitMasterCount,
+  setSplitMasterOrientation,
+  toggleLeafCollapsed,
+  toggleSplitAxis,
+  ungroupNode,
+  updateSplitRatio,
+  type TilingGrowConstraints,
+} from "./state";
+import { collectStaticGatedLeafIds, resolveTilingMove, type TilingKeyboardMove } from "./tiling-drag-tree";
+import type {
+  TilingCommand,
+  TilingFocusDirection,
+  TilingLayoutConfig,
+  TilingLayoutNode,
+  TilingMoveModeState,
+  TilingMovePlacement,
+  TilingPaneSizing,
+  TilingSplitNode,
+} from "./types";
+import {
+  cycleWorkspace,
+  layoutsEqual,
+  moveLeafToWorkspace,
+  queryWorkspaceSet,
+  resetWorkspaceLayout,
+  resetWorkspaceSet,
+  revealTile,
+  switchWorkspace,
+  type TilingRevealTileResult,
+  type TilingWorkspaceSet,
+} from "./workspace-set";
+
+/** A width and a height in CSS px. @internal */
+export interface TilingCommandSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * What the router may measure, read when it asks (lazily: most commands measure nothing). A test passes a pure stub.
+ * @internal
+ */
+export interface TilingCommandMeasure {
+  /** A pane's laid-out size in whole px (`set-sizing` pins it), or `null` when it is not measured. */
+  readonly paneSize: (leafId: string) => TilingCommandSize | null;
+  /** The viewport's measured size (`acquire-space`), or `null` (then the stage size is used). */
+  readonly viewport: () => TilingCommandSize | null;
+  /** Whether the leaf has a drawn pane that can take document focus. */
+  readonly paneDrawn: (leafId: string) => boolean;
+}
+
+/** The workspace half of the state: set mode only. @internal */
+export interface TilingWorkspaceCommandState {
+  /** The set as the host last gave it. */
+  readonly set: TilingWorkspaceSet;
+  /** The seed the reset commands restore, if the renderer has one. */
+  readonly defaults: TilingWorkspaceSet | undefined;
+  /** `interaction.workspaces.followMovedLeaf`. */
+  readonly followMovedLeaf: boolean;
+}
+
+/** A snapshot of one renderer's command state: everything the router reads. @internal */
+export interface TilingCommandState {
+  readonly gates: TilingCommandGates;
+  /** The layout folds at the measured size: move commands are refused. */
+  readonly folded: boolean;
+  readonly layout: TilingLayoutNode;
+  readonly focusedLeafId: string | null;
+  /** The maximized pane as drawn. */
+  readonly maximizedLeafId: string | null;
+  readonly focusHistory: FocusHistory;
+  readonly moveMode: TilingMoveModeState | null;
+  /** The pane of this renderer that holds document focus, if any. */
+  readonly domFocusLeafId: string | null;
+  /** The observed viewport size: the stage of a move and of its reconcile. */
+  readonly stage: TilingCommandSize;
+  readonly config: TilingLayoutConfig;
+  readonly expectedTileIds: ReadonlyArray<string>;
+  /** The along-axis extent a collapsed pane keeps. */
+  readonly collapsedExtentPx: number;
+  readonly measure: TilingCommandMeasure;
+  /** The workspace half, or `null` in single-layout mode. */
+  readonly workspaces: TilingWorkspaceCommandState | null;
+}
+
+/**
+ * What a workspace command changes. The wrapper applies it: the switch transition, `onWorkspacesChange`,
+ * `onWorkspaceSwitch`, and the focus a workspace comes back with.
+ * @internal
+ */
+export interface TilingWorkspaceStep {
+  /** The set the step was computed from. */
+  readonly current: TilingWorkspaceSet;
+  /** The next set (the same object when only a reveal's focus changes). */
+  readonly next: TilingWorkspaceSet;
+  /** A cycle's own direction (wrap-around safe); `null` for every other kind. */
+  readonly cycleDirection: "next" | "previous" | null;
+  /** The switch was a reveal (`onWorkspaceSwitch` reports `via: "reveal"`). */
+  readonly reveal: boolean;
+  /** The focus a destination workspace comes back with (a pane moved there and followed). */
+  readonly rememberFocus: { readonly workspaceId: string; readonly leafId: string } | null;
+  /** The revealed pane: remembered for its workspace when the step switches, else focused now. */
+  readonly revealed: { readonly workspaceId: string; readonly leafId: string } | null;
+}
+
+/**
+ * What a command changes: each field present only when its value differs from the state's. The renderer applies
+ * them in this order: move mode, layout, settle, focus, maximize, document focus; a workspace step goes to the
+ * set-mode wrapper.
+ * @internal
+ */
+export interface TilingCommandStep {
+  readonly moveMode?: TilingMoveModeState | null;
+  readonly layout?: TilingLayoutNode;
+  /** A move committed: the renderer arms its idle settle. Present only with `layout`. */
+  readonly settle?: true;
+  /** The new focus, with the focus history it pushes. */
+  readonly focus?: { readonly leafId: string; readonly history: FocusHistory };
+  readonly maximizedLeafId?: string | null;
+  /** The pane that takes document focus. */
+  readonly domFocusLeafId?: string;
+  readonly workspaces?: TilingWorkspaceStep;
+}
+
+/** What an arm proposes before the router keeps only what changes. `undefined` = not touched. */
+interface Candidate {
+  readonly moveMode?: TilingMoveModeState | null;
+  readonly layout?: TilingLayoutNode;
+  readonly settle?: true;
+  readonly focusLeafId?: string;
+  readonly maximizedLeafId?: string | null;
+  readonly domFocusLeafId?: string;
+}
+
+type WorkspaceCommand = Extract<
+  TilingCommand,
+  {
+    kind:
+      | "switch-workspace"
+      | "cycle-workspace"
+      | "move-leaf-to-workspace"
+      | "reveal-tile"
+      | "reset-workspace"
+      | "reset-workspaces";
+  }
+>;
+
+const DIRECTIONS: ReadonlyArray<TilingFocusDirection> = ["left", "right", "up", "down"];
+
+/**
+ * Whether `command` would change anything in `state`: exactly when {@link routeTilingCommand} returns a step.
+ * @internal
+ */
+export function canRunTilingCommand(state: TilingCommandState, command: TilingCommand): boolean {
+  return routeTilingCommand(state, command) !== null;
+}
+
+/**
+ * The command router: what `command` changes in `state`, or `null` when it changes nothing. Pure: it reads only its
+ * arguments (and the measure port's reads), writes nothing.
+ * @internal
+ */
+export function routeTilingCommand(state: TilingCommandState, command: TilingCommand): TilingCommandStep | null {
+  if (!isCommandEnabled(command, state.gates)) {
+    return null;
+  }
+  // A folded layout refuses every move command: the rule the drag applies too.
+  if (state.folded && commandRequiredCapability(command) === "rearrangeEnabled") {
+    return null;
+  }
+  if (isWorkspaceNavigationCommand(command)) {
+    if (state.workspaces == null) {
+      return null;
+    }
+    const workspaces: TilingWorkspaceStep | null = routeWorkspaceCommand(
+      state.workspaces,
+      state.focusedLeafId,
+      command,
+    );
+    return workspaces == null ? null : { workspaces };
+  }
+  const candidate: Candidate | null = planCommand(state, command);
+  return candidate == null ? null : keepChanges(state, candidate);
+}
+
+/**
+ * The workspace half of the router: what a workspace command changes in the set, or `null` when it changes nothing
+ * (an unknown workspace, a move the set refuses, no seed for a reset, a reveal of the pane already focused there).
+ * The capability gate is the caller's.
+ * @internal
+ */
+export function routeWorkspaceCommand(
+  state: TilingWorkspaceCommandState,
+  focusedLeafId: string | null,
+  command: WorkspaceCommand,
+): TilingWorkspaceStep | null {
+  const current: TilingWorkspaceSet = state.set;
+  let next: TilingWorkspaceSet = current;
+  let rememberFocus: TilingWorkspaceStep["rememberFocus"] = null;
+  let revealed: TilingWorkspaceStep["revealed"] = null;
+  switch (command.kind) {
+    case "switch-workspace": {
+      const workspaceId: string | undefined =
+        "index" in command ? current.workspaces[command.index - 1]?.id : command.workspaceId;
+      if (workspaceId == null) {
+        return null;
+      }
+      next = switchWorkspace(current, workspaceId);
+      break;
+    }
+    case "cycle-workspace": {
+      next = cycleWorkspace(current, command.direction);
+      break;
+    }
+    case "move-leaf-to-workspace": {
+      const leafId: string | null = command.leafId ?? focusedLeafId;
+      if (leafId == null) {
+        return null;
+      }
+      const targetId: string | null =
+        "workspaceId" in command
+          ? command.workspaceId
+          : queryWorkspaceSet(current).neighbour(current.activeId, command.direction);
+      if (targetId == null) {
+        return null;
+      }
+      const moved: TilingWorkspaceSet = moveLeafToWorkspace(current, leafId, targetId, command.placement);
+      if (moved === current) {
+        return null;
+      }
+      const follow: boolean = command.follow ?? state.followMovedLeaf;
+      next = follow ? switchWorkspace(moved, targetId) : moved;
+      if (follow) {
+        rememberFocus = { workspaceId: targetId, leafId };
+      }
+      break;
+    }
+    case "reveal-tile": {
+      // `revealTile` prefers the active workspace when it shows the tile, else the first in tab order; it activates
+      // a grouped member's tab.
+      const result: TilingRevealTileResult | null = revealTile(current, command.tileId, current.activeId);
+      if (result == null) {
+        return null;
+      }
+      next = result.set;
+      revealed = { workspaceId: result.workspaceId, leafId: result.leafId };
+      break;
+    }
+    case "reset-workspace": {
+      if (state.defaults == null) {
+        return null;
+      }
+      next = resetWorkspaceLayout(current, state.defaults, command.workspaceId ?? current.activeId);
+      break;
+    }
+    case "reset-workspaces": {
+      if (state.defaults == null) {
+        return null;
+      }
+      next = resetWorkspaceSet(current, state.defaults);
+      break;
+    }
+  }
+  const focusAlready: boolean =
+    revealed != null && focusedLeafId === revealed.leafId && current.activeId === revealed.workspaceId;
+  if (next === current && (revealed == null || focusAlready)) {
+    return null;
+  }
+  return {
+    current,
+    next,
+    cycleDirection: command.kind === "cycle-workspace" ? command.direction : null,
+    reveal: command.kind === "reveal-tile",
+    rememberFocus,
+    revealed,
+  };
+}
+
+/** Keep only what differs from `state`; an empty result is "no change". */
+function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCommandStep | null {
+  const layout: TilingLayoutNode | undefined =
+    candidate.layout != null && !layoutsEqual(candidate.layout, state.layout) ? candidate.layout : undefined;
+  const moveMode: TilingMoveModeState | null | undefined =
+    candidate.moveMode !== undefined && !sameMoveMode(candidate.moveMode, state.moveMode)
+      ? candidate.moveMode
+      : undefined;
+  // Focus and maximize follow their capabilities: with focus off nothing takes focus, with maximize off nothing is
+  // maximized (pane switching then moves only a maximized pane, and with both off it moves nothing).
+  const focusLeafId: string | undefined =
+    candidate.focusLeafId != null && state.gates.focusEnabled && candidate.focusLeafId !== state.focusedLeafId
+      ? candidate.focusLeafId
+      : undefined;
+  const maximizedLeafId: string | null | undefined =
+    candidate.maximizedLeafId !== undefined &&
+    state.gates.maximizeEnabled &&
+    candidate.maximizedLeafId !== state.maximizedLeafId
+      ? candidate.maximizedLeafId
+      : undefined;
+  const domFocusLeafId: string | undefined =
+    candidate.domFocusLeafId != null &&
+    candidate.domFocusLeafId !== state.domFocusLeafId &&
+    state.measure.paneDrawn(candidate.domFocusLeafId)
+      ? candidate.domFocusLeafId
+      : undefined;
+  if (
+    layout === undefined &&
+    moveMode === undefined &&
+    focusLeafId === undefined &&
+    maximizedLeafId === undefined &&
+    domFocusLeafId === undefined
+  ) {
+    return null;
+  }
+  return {
+    ...(moveMode !== undefined ? { moveMode } : {}),
+    ...(layout !== undefined ? { layout } : {}),
+    ...(layout !== undefined && candidate.settle === true ? { settle: true as const } : {}),
+    ...(focusLeafId !== undefined
+      ? { focus: { leafId: focusLeafId, history: pushFocusHistory(state.focusHistory, focusLeafId) } }
+      : {}),
+    ...(maximizedLeafId !== undefined ? { maximizedLeafId } : {}),
+    ...(domFocusLeafId !== undefined ? { domFocusLeafId } : {}),
+  };
+}
+
+function sameMoveMode(a: TilingMoveModeState | null, b: TilingMoveModeState | null): boolean {
+  if (a === b) {
+    return true;
+  }
+  return (
+    a != null &&
+    b != null &&
+    a.sourceLeafId === b.sourceLeafId &&
+    a.targetLeafId === b.targetLeafId &&
+    a.placement === b.placement
+  );
+}
+
+/** Focus a pane and, while a pane is maximized, maximize it instead: how cycle, jump and tabs meet maximize. */
+function activate(state: TilingCommandState, leafId: string): Candidate {
+  return state.maximizedLeafId != null ? { focusLeafId: leafId, maximizedLeafId: leafId } : { focusLeafId: leafId };
+}
+
+/** `next` when it is a different tree, else `null`: for arms whose follow-up needs a real edit. */
+function changedLayout(state: TilingCommandState, next: TilingLayoutNode): TilingLayoutNode | null {
+  return layoutsEqual(next, state.layout) ? null : next;
+}
+
+/** The leaf a command targets: its own id, or the focused pane; `null` when that is not a leaf of the layout. */
+function targetLeaf(state: TilingCommandState, leafId: string | undefined): string | null {
+  const id: string | null = leafId ?? state.focusedLeafId;
+  return id != null && findLeafById(state.layout, id) != null ? id : null;
+}
+
+/**
+ * The one move rule: the tree a drag of the same subject to the same place commits, reconciled as a drop's commit is,
+ * or `null` where that drag is refused (under the minimum, a still pane, no room) or the tree would be broken.
+ */
+function commitMoveLayout(state: TilingCommandState, move: TilingKeyboardMove): TilingLayoutNode | null {
+  const moved: TilingLayoutNode | null = resolveTilingMove({
+    layout: state.layout,
+    move,
+    container: state.stage,
+    config: state.config,
+  }).layout;
+  const expectedTileIds: ReadonlyArray<string> = state.expectedTileIds;
+  if (
+    moved == null ||
+    !isStructurallyValidLayout(moved) ||
+    (expectedTileIds.length > 0 && !layoutCoversExpectedTiles(moved, expectedTileIds))
+  ) {
+    return null;
+  }
+  return normalizeLayout(moved, {
+    containerWidthPx: state.stage.width,
+    containerHeightPx: state.stage.height,
+    config: state.config,
+    expectedTileIds,
+  });
+}
+
+/** Whether the move rule accepts moving `sourceLeafId` toward `direction` (move mode's aim). */
+function aimFor(
+  state: TilingCommandState,
+  sourceLeafId: string,
+  direction: TilingFocusDirection,
+): { readonly targetLeafId: string; readonly placement: TilingMovePlacement } | null {
+  const targetLeafId: string | null = findLeafByDirection(state.layout, sourceLeafId, direction);
+  if (targetLeafId == null) {
+    return null;
+  }
+  const placement: TilingMovePlacement = directionToPlacement(direction);
+  const verdict = resolveTilingMove({
+    layout: state.layout,
+    move: { kind: "move-mode", sourceLeafId, targetLeafId, placement },
+    container: state.stage,
+    config: state.config,
+  });
+  return verdict.refusal != null ? null : { targetLeafId, placement };
+}
+
+/** The group a group command targets: its own id, or the focused pane's group. */
+function targetGroupId(state: TilingCommandState, groupId: string | undefined): string | null {
+  if (groupId != null) {
+    return groupId;
+  }
+  return state.focusedLeafId != null ? (findGroupContainingLeaf(state.layout, state.focusedLeafId)?.id ?? null) : null;
+}
+
+/** What each layout command proposes, before the router keeps what changes. `null` = refused on state. */
+function planCommand(state: TilingCommandState, command: TilingCommand): Candidate | null {
+  const layout: TilingLayoutNode = state.layout;
+  switch (command.kind) {
+    case "focus-pane": {
+      if (findLeafById(layout, command.leafId) == null) {
+        return null;
+      }
+      return { ...activate(state, command.leafId), domFocusLeafId: command.leafId };
+    }
+    case "focus-direction": {
+      if (state.focusedLeafId == null) {
+        return null;
+      }
+      const next: string | null = findLeafByDirection(layout, state.focusedLeafId, command.direction);
+      return next == null ? null : { focusLeafId: next, domFocusLeafId: next };
+    }
+    case "focus-cycle": {
+      const next: string | null = resolveCycledPaneId(readLeafNodeIds(layout), state.focusedLeafId, command.direction);
+      return next == null ? null : activate(state, next);
+    }
+    case "focus-jump": {
+      const next: string | null = resolveJumpedPaneId(readLeafNodeIds(layout), command.paneNumber);
+      return next == null ? null : activate(state, next);
+    }
+    case "focus-current-or-last": {
+      const target: string | null = resolveFocusCurrentOrLast(state.focusHistory, state.focusedLeafId);
+      if (target == null || findLeafById(layout, target) == null) {
+        return null;
+      }
+      return { ...activate(state, target), domFocusLeafId: target };
+    }
+    case "toggle-maximize": {
+      const id: string | null = targetLeaf(state, command.leafId);
+      return id == null ? null : { maximizedLeafId: resolveMaximizeToggle(state.maximizedLeafId, id) };
+    }
+    case "maximize": {
+      const id: string | null = targetLeaf(state, command.leafId);
+      return id == null ? null : { maximizedLeafId: id };
+    }
+    case "restore": {
+      return state.maximizedLeafId == null ? null : { maximizedLeafId: null };
+    }
+    case "enter-move-mode": {
+      const id: string | null = targetLeaf(state, command.leafId);
+      // A still pane never lifts; a pane with nowhere the move rule accepts has no move to make.
+      if (id == null || collectStaticGatedLeafIds(layout).has(id)) {
+        return null;
+      }
+      if (!DIRECTIONS.some((direction: TilingFocusDirection): boolean => aimFor(state, id, direction) != null)) {
+        return null;
+      }
+      return { moveMode: { sourceLeafId: id, targetLeafId: null, placement: null } };
+    }
+    case "move-aim": {
+      const current: TilingMoveModeState | null = state.moveMode;
+      if (current == null) {
+        return null;
+      }
+      // An aim never points where the move rule refuses.
+      const aim = aimFor(state, current.sourceLeafId, command.direction);
+      return aim == null ? null : { moveMode: { ...current, ...aim } };
+    }
+    case "commit-move-mode": {
+      const current: TilingMoveModeState | null = state.moveMode;
+      if (current == null) {
+        return null;
+      }
+      if (current.targetLeafId == null || current.placement == null) {
+        return { moveMode: null };
+      }
+      // A pane in a tab group moves the whole group, as its title bar drags it. A commit the rule refuses (the
+      // layout changed since the aim) leaves move mode without a change, as a drag released there does.
+      const moved: TilingLayoutNode | null = commitMoveLayout(state, {
+        kind: "move-mode",
+        sourceLeafId: current.sourceLeafId,
+        targetLeafId: current.targetLeafId,
+        placement: current.placement,
+      });
+      return moved == null
+        ? { moveMode: null }
+        : { moveMode: null, layout: moved, settle: true, focusLeafId: current.sourceLeafId };
+    }
+    case "cancel-move-mode": {
+      return state.moveMode == null ? null : { moveMode: null };
+    }
+    case "swap-panes": {
+      // The one move rule: refused (no effect) where a drag would be.
+      const moved: TilingLayoutNode | null = commitMoveLayout(state, {
+        kind: "swap-panes",
+        sourceLeafId: command.sourceLeafId,
+        targetLeafId: command.targetLeafId,
+      });
+      return moved == null ? null : { layout: moved, settle: true };
+    }
+    case "insert-adjacent": {
+      const moved: TilingLayoutNode | null = commitMoveLayout(state, {
+        kind: "insert-adjacent",
+        sourceLeafId: command.sourceLeafId,
+        targetLeafId: command.targetLeafId,
+        placement: command.placement,
+      });
+      if (moved == null || changedLayout(state, moved) == null) {
+        return null;
+      }
+      return { layout: moved, settle: true, focusLeafId: command.sourceLeafId };
+    }
+    case "acquire-space": {
+      const id: string | null = targetLeaf(state, command.leafId);
+      if (id == null) {
+        return null;
+      }
+      // The arrows claim the whole vector to the edge, evicting and re-seeding the panes there (`annexDirection`).
+      const viewport: TilingCommandSize = state.measure.viewport() ?? state.stage;
+      const horizontal: boolean = command.direction === "left" || command.direction === "right";
+      const along: number = horizontal ? viewport.width : viewport.height;
+      const across: number = horizontal ? viewport.height : viewport.width;
+      const constraints: TilingGrowConstraints = {
+        containerSizePx: along > 0 ? along : 1,
+        gapPx: state.config.gapPx,
+        minPaneSizePx: state.config.minPaneSizePx,
+        crossSizePx: across > 0 ? across : 1,
+      };
+      return { layout: annexDirection(layout, id, command.direction, constraints) };
+    }
+    case "set-sizing": {
+      const id: string | null = targetLeaf(state, command.leafId);
+      if (id == null) {
+        return null;
+      }
+      if (command.mode === "flexible") {
+        return { layout: setLeafSizing(layout, id, undefined) };
+      }
+      // A missing or empty measurement never pins a zero extent: the pane stays as it is.
+      const size: TilingCommandSize | null = state.measure.paneSize(id);
+      const sizing: TilingPaneSizing | undefined =
+        size == null ? undefined : measuredStaticSizing(command.mode, size.width, size.height);
+      return sizing == null ? null : { layout: setLeafSizing(layout, id, sizing) };
+    }
+    case "toggle-collapse": {
+      const id: string | null = targetLeaf(state, command.leafId);
+      return id == null ? null : { layout: toggleLeafCollapsed(layout, id, state.collapsedExtentPx) };
+    }
+    case "set-collapsed": {
+      const id: string | null = targetLeaf(state, command.leafId);
+      return id == null ? null : { layout: setLeafCollapsed(layout, id, command.collapsed, state.collapsedExtentPx) };
+    }
+    case "set-split-ratio": {
+      return { layout: updateSplitRatio(layout, command.splitId, command.ratio) };
+    }
+    case "toggle-split-axis": {
+      return { layout: toggleSplitAxis(layout, command.splitId) };
+    }
+    case "set-layout-mode":
+    case "cycle-layout-mode":
+    case "set-master-count":
+    case "adjust-master-count":
+    case "set-master-orientation":
+    case "cycle-master-orientation":
+    case "adjust-master-ratio": {
+      // `splitId` left out targets the ROOT split (the workspace-level layout selector); a single leaf has none.
+      const splitId: string | null = command.splitId ?? (layout.kind === "split" ? layout.id : null);
+      if (splitId == null) {
+        return null;
+      }
+      switch (command.kind) {
+        case "set-layout-mode":
+          return { layout: setSplitLayoutMode(layout, splitId, command.mode) };
+        case "cycle-layout-mode":
+          return { layout: cycleSplitLayoutMode(layout, splitId) };
+        case "set-master-count":
+          return { layout: setSplitMasterCount(layout, splitId, command.count) };
+        case "adjust-master-count":
+          return { layout: adjustSplitMasterCount(layout, splitId, command.delta) };
+        case "set-master-orientation":
+          return { layout: setSplitMasterOrientation(layout, splitId, command.orientation) };
+        case "cycle-master-orientation": {
+          // Cycling the master side of a split that is not in master mode turns master mode on first.
+          const target: TilingSplitNode | undefined = collectSplitNodes(layout).find(
+            (split: TilingSplitNode): boolean => split.id === splitId,
+          );
+          const working: TilingLayoutNode =
+            target != null && (target.layoutMode ?? "dwindle") !== "master"
+              ? setSplitLayoutMode(layout, splitId, "master")
+              : layout;
+          return { layout: cycleSplitMasterOrientation(working, splitId) };
+        }
+        case "adjust-master-ratio":
+          return { layout: adjustSplitRatio(layout, splitId, command.delta) };
+      }
+      return null;
+    }
+    case "group-leaves": {
+      return { layout: groupLeaves(layout, command.leafIds, { hostLeafId: command.hostLeafId }) };
+    }
+    case "toggle-group": {
+      // The focused (or given) pane: grouped → ungroup; else group it with its reading-order neighbour (the
+      // Hyprland `togglegroup` ergonomic).
+      const leafId: string | null = command.leafId ?? state.focusedLeafId;
+      if (leafId == null) {
+        return null;
+      }
+      const existing = findGroupContainingLeaf(layout, leafId);
+      if (existing != null) {
+        return { layout: ungroupNode(layout, existing.id) };
+      }
+      const outerIds: ReadonlyArray<string> = readLeafNodeIds(layout);
+      const index: number = outerIds.indexOf(leafId);
+      if (index === -1 || outerIds.length < 2) {
+        return null;
+      }
+      const neighbourId: string = index + 1 < outerIds.length ? outerIds[index + 1] : outerIds[index - 1];
+      return { layout: groupLeaves(layout, [leafId, neighbourId]) };
+    }
+    case "ungroup": {
+      const groupId: string | null = targetGroupId(state, command.groupId);
+      return groupId == null ? null : { layout: ungroupNode(layout, groupId) };
+    }
+    case "add-to-group": {
+      return { layout: addLeafToGroup(layout, command.groupId, command.sourceLeafId) };
+    }
+    case "remove-from-group": {
+      const next: TilingLayoutNode | null = changedLayout(
+        state,
+        removeMemberFromGroup(layout, command.groupId, command.memberId),
+      );
+      return next == null ? null : { layout: next, ...activate(state, command.memberId) };
+    }
+    case "group-tab-cycle": {
+      const groupId: string | null = targetGroupId(state, command.groupId);
+      if (groupId == null) {
+        return null;
+      }
+      const next: TilingLayoutNode | null = changedLayout(
+        state,
+        cycleActiveGroupMember(layout, groupId, command.direction),
+      );
+      if (next == null) {
+        return null;
+      }
+      const cycled = findGroupById(next, groupId);
+      return cycled != null ? { layout: next, ...activate(state, cycled.activeMemberId) } : { layout: next };
+    }
+    case "group-tab-jump": {
+      const groupId: string | null = targetGroupId(state, command.groupId);
+      const group = groupId != null ? findGroupById(layout, groupId) : null;
+      if (groupId == null || group == null) {
+        return null;
+      }
+      const memberIndex: number = command.memberNumber - 1;
+      if (memberIndex < 0 || memberIndex >= group.members.length) {
+        return null;
+      }
+      const memberId: string = group.members[memberIndex].id;
+      const next: TilingLayoutNode | null = changedLayout(state, setActiveGroupMember(layout, groupId, memberId));
+      return next == null ? null : { layout: next, ...activate(state, memberId) };
+    }
+    default:
+      // The workspace kinds are routed before this switch.
+      return null;
+  }
+}
