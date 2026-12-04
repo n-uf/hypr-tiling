@@ -200,14 +200,18 @@ export interface ResolvedTilingTouchDragCapability {
  *   idempotent style teardown). Default `true`.
  * - `maxDraggingIdleMs` — the drag idle-watchdog deadline: `armed` / `dragging`
  *   with no `POINTER_MOVE` / `TARGET_RESOLVED` progress for longer than this
- *   (measured MONOTONICALLY, so throttle-robust) force-reconciles to `idle` via
- *   the existing `POINTER_CANCEL` edge with pointer capture released. Default
- *   `5100` ms.
+ *   (measured MONOTONICALLY, so throttle-robust) is checked. A drag whose root
+ *   no longer holds pointer capture (its release was lost) is reconciled to
+ *   `idle` via the existing `POINTER_CANCEL` edge, unless a drop is seated or
+ *   latched. A drag whose root still holds capture is live (the button is
+ *   down) and is never ended by the deadline, however long it is held still;
+ *   the cost: a terminal event lost while capture is still held waits for the
+ *   next pointer input or Escape. Default `5100` ms.
  */
 export interface TilingDragRecoveryCapability {
   /** Enable the self-healing recovery layer. Default `true`. */
   enable?: boolean;
-  /** Idle-watchdog deadline (ms). Default `5100`. */
+  /** Idle-watchdog deadline (ms): it ends only a drag whose root no longer holds the pointer. Default `5100`. */
   maxDraggingIdleMs?: number;
 }
 
