@@ -516,7 +516,7 @@ describe("TilingRenderer workspace-set mode — workspace command dispatch (H8)"
     expect(onWorkspaceSwitch).toHaveBeenCalledWith({ from: "main", to: "ops", via: "command" });
   });
 
-  it("dispatches cycle-workspace next/previous and reports via command", (): void => {
+  it("dispatches cycle-workspace next/previous and reports via command", async (): Promise<void> => {
     const onWorkspacesChange = jest.fn((_next: TilingWorkspaceSet): void => {});
     const onWorkspaceSwitch = jest.fn((_event: TilingWorkspaceSwitchEvent): void => {});
     const handleRef: React.RefObject<TilingCommandHandle | null> = React.createRef<TilingCommandHandle>();
@@ -533,6 +533,8 @@ describe("TilingRenderer workspace-set mode — workspace command dispatch (H8)"
     });
     expect(onWorkspacesChange.mock.calls[0][0].activeId).toBe("ops");
     expect(onWorkspaceSwitch).toHaveBeenLastCalledWith({ from: "main", to: "ops", via: "command" });
+    // A later handler: the host never applied the set, so the next command reads the committed one (main).
+    await Promise.resolve();
     act((): void => {
       handleRef.current?.dispatch({ kind: "cycle-workspace", direction: "previous" });
     });
