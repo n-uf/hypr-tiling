@@ -45,6 +45,15 @@ const COMMAND_STEP_TEST = "__tests__/command-step.test.ts";
 const COMMAND_CHAIN_TEST = "__tests__/command-chain.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
 const CHAIN_RENDERER = "__tests__/command-chain-renderer.test.tsx";
+const SPRING_LOAD = "__tests__/workspace-spring-load-wiring.test.tsx";
+/** The idle settle's arming, up to its timer's first line (the mutant settles a layout read when it was armed). */
+const IDLE_SETTLE_ARM = [
+  "    cancelLayoutIdleSettle();",
+  "    layoutIdleSettleHandleRef.current = WINDOW_SCHEDULER_PORT.setTimer(",
+  "      (): void => {",
+  "        layoutIdleSettleHandleRef.current = null;",
+  "",
+];
 /** The renderer's focus report point: the request, then the report (the mutant swaps them). */
 const REQUEST_THEN_REPORT_FOCUS = [
   "      requested.request({ focusedLeafId: leafId });",
@@ -1658,6 +1667,47 @@ export const MUTANTS = [
     file: RENDERER,
     find: "    stepStaleRef.current?.set === workspaces ? stepStaleRef.current.reported : undefined;\n",
     replace: "    undefined;\n",
+    tests: [CHAIN_RENDERER],
+  },
+  // Drops on a workspace tab and the layout readers (workspace-spring-load-wiring: commands after a drop or a spring
+  // load; command-chain-renderer: a host that ignores a layout).
+  {
+    name: "commands in one handler: a tab drop reports its move before it requests the drop",
+    package: PKG,
+    file: RENDERER,
+    find: '      applyWorkspaceStep(workspaceDropStep(current, next, leafId), "tab-drop", dropMoved);\n',
+    replace: [
+      "      for (const movedLeafId of dropMoved.leafIds) {",
+      "        onMoveLeafRef.current?.(movedLeafId, current.activeId, dropMoved.to);",
+      "      }",
+      '      applyWorkspaceStep(workspaceDropStep(current, next, leafId), "tab-drop", null);',
+      "",
+    ].join("\n"),
+    tests: [SPRING_LOAD],
+  },
+  {
+    name: "commands in one handler: the spring load reads the committed set",
+    package: PKG,
+    file: RENDERER,
+    find: "    const current: TilingWorkspaceSet = readSet(); // the spring load's set\n",
+    replace: "    const current: TilingWorkspaceSet = workspacesRef.current;\n",
+    tests: [SPRING_LOAD],
+  },
+  {
+    name: "commands in one handler: the idle settle sends a layout the host ignored again",
+    package: PKG,
+    file: RENDERER,
+    find: IDLE_SETTLE_ARM.join("\n"),
+    replace: [
+      IDLE_SETTLE_ARM[0],
+      "    const asked: TilingLayoutNode = readLayout();",
+      ...IDLE_SETTLE_ARM.slice(1, -1),
+      "        if (asked !== committedLayoutRef.current) {",
+      "          commitLayoutChange(asked);",
+      "          return;",
+      "        }",
+      "",
+    ].join("\n"),
     tests: [CHAIN_RENDERER],
   },
 
