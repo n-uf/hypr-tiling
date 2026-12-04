@@ -70,10 +70,19 @@ const REQUEST_THEN_REPORT_FOCUS = [
   "      }",
   "",
 ];
-/** The set-mode wrapper's workspace step: the set and the switch, then the arrival (the mutant swaps them). */
+/**
+ * The set-mode wrapper's workspace step: the set, a drop's moves and the switch, then the arrival (the mutant swaps
+ * them). The first {@link SET_THEN_ARRIVAL_SWITCH} lines are the set, the moves and the switch.
+ */
 const SET_THEN_ARRIVAL = [
   "      if (next !== current) {",
   "        emitSet(next);",
+  "      }",
+  "      if (moved != null) {",
+  "        // A drop's move: one report per pane that moved (a group's members, in tab order).",
+  "        for (const leafId of moved.leafIds) {",
+  "          onMoveLeafRef.current?.(leafId, from, moved.to);",
+  "        }",
   "      }",
   "      if (switched) {",
   "        onWorkspaceSwitchRef.current?.({ from, to: next.activeId, via: switchVia });",
@@ -86,6 +95,7 @@ const SET_THEN_ARRIVAL = [
   "      }",
   "",
 ];
+const SET_THEN_ARRIVAL_SWITCH = 12;
 const PANE_OVERSCROLL = `${PKG}/react/pane-overscroll.ts`;
 const PANE_OVERSCROLL_TEST = "__tests__/pane-overscroll.test.tsx";
 const LATEST_REF = `${PKG}/react/use-latest-ref.ts`;
@@ -1618,7 +1628,11 @@ export const MUTANTS = [
     package: PKG,
     file: RENDERER,
     find: SET_THEN_ARRIVAL.join("\n"),
-    replace: [...SET_THEN_ARRIVAL.slice(6, -1), ...SET_THEN_ARRIVAL.slice(0, 6), ""].join("\n"),
+    replace: [
+      ...SET_THEN_ARRIVAL.slice(SET_THEN_ARRIVAL_SWITCH, -1),
+      ...SET_THEN_ARRIVAL.slice(0, SET_THEN_ARRIVAL_SWITCH),
+      "",
+    ].join("\n"),
     tests: [CHAIN_RENDERER],
   },
   {
