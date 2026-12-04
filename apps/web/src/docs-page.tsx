@@ -2167,7 +2167,18 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   grouping off. On a coarse pointer (a finger), a divider
                   thinner than 32 px gets an invisible hit area 32 px wide, so
                   a 2 px handle can still be grabbed; a mouse hits only what is
-                  painted.
+                  painted. Size the renderer&apos;s box to the visible screen,{" "}
+                  <Code>height: 100dvh</Code> with <Code>100vh</Code> before it
+                  as the fallback: on a phone <Code>100vh</Code> is the height
+                  with the browser&apos;s toolbars hidden, so the bottom of the
+                  layout sits under them. A pane&apos;s vertical overscroll
+                  never reaches a page with nothing to scroll: where nothing
+                  above the renderer can scroll, its root gets{" "}
+                  <Code>overscroll-behavior-y: contain</Code> when a gesture
+                  starts, and a long page still scrolls; your own value on the
+                  root, the document&apos;s own{" "}
+                  <Code>overscroll-behavior</Code> and the sideways back
+                  gesture stay yours.
                 </>
               }
               symbols={["TilingLayoutConfig", "TilingFoldConfig", "TilingFoldMinPanePx"]}
@@ -2200,7 +2211,14 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>&quot;slot&quot;</Code> keeps panes in place for the
                   life of the page. A server can&apos;t measure the screen, so
                   a folding layout renders unfolded and folds once the page
-                  hydrates.
+                  hydrates; until then a phone shows the columns squeezed to
+                  its width. To paint something readable first, render a first
+                  layout that needs no measure, the same on the server and in
+                  the hydration render, and release it after hydration: the
+                  fold applies after the first measure. One such layout is the
+                  focused pane maximized (<Code>maximizedLeafId</Code> set to
+                  it while a &quot;hydrating&quot; flag is on), which is what
+                  this site does on a phone.
                 </>
               }
               symbols={["TilingPaneIdentityMode", "TilingRendererProps"]}

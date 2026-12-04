@@ -1506,6 +1506,43 @@ interaction={{
 }}
 ```
 
+## Phones
+
+**Size to the visible screen.** Give the renderer's box `height: 100dvh`,
+with `height: 100vh` before it for browsers without dynamic viewport units.
+On a phone `100vh` is the height with the browser's toolbars hidden, so the
+bottom of the layout sits under them and the page scrolls.
+
+**The first paint of a server render.** A server can't measure the screen,
+so a folding layout (`config.fold`) renders unfolded and folds once the page
+hydrates; until then a phone shows the desktop columns squeezed to its width.
+To paint something readable first, render a first layout that needs no
+measure, the same on the server and in the hydration render, and release it
+after hydration; the fold applies after the first measure. One such layout
+is the focused pane maximized: pass `maximizedLeafId` the focused pane while
+a "hydrating" flag is set (true on the server and in the hydration render),
+then your own value.
+
+**Overscroll.** A pane's vertical overscroll never reaches a page that has
+nothing to scroll. Scrolling past the end of a pane's body chains to the next
+scroll container up; where nothing above the renderer can scroll, that chain
+could only bounce the page or pull to refresh. So, when a gesture starts
+(`pointerover`, `touchstart`), the renderer root gets
+`overscroll-behavior-y: contain` if no scroll container above it can scroll,
+and nothing otherwise: on a long page, or under a scrolling `<main>` of
+yours, a pane's overscroll still scrolls it. What stays yours:
+
+- your own `overscroll-behavior-y` on the root wins, and nothing is written
+  over it;
+- the document's own `overscroll-behavior` (a page-wide
+  `html { overscroll-behavior: none }`, say) applies as before;
+- `overscroll-behavior-x` is untouched (the back gesture), apart from the
+  workspace swipe's `contain`;
+- inside a frame nothing is contained: the parent page owns pull-to-refresh.
+
+The rule needs the root to be a scroll container: a theme's `root.container`
+keeps `overflow: hidden` (every built-in theme does), not `overflow: clip`.
+
 ## Pane switching
 
 `paneSwitching.showTabStrip` governs the top-level pane strip (every outer
