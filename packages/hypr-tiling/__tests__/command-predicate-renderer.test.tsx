@@ -136,6 +136,22 @@ interface Harness {
   readonly setConfig: (config: TilingLayoutConfig) => void;
   /** Re-render the host with the same props. */
   readonly rerender: () => void;
+  /** The host replaces the workspace set it passes (workspace-set mode). */
+  readonly setSet: (set: TilingWorkspaceSet) => void;
+  /** The host replaces the tile map it passes. */
+  readonly setTiles: (tiles: ReadonlyArray<TilingTile>) => void;
+}
+
+/** What a host does differently from the default one the other tests use. */
+interface MountOptions {
+  /** Mount inside `React.StrictMode`. */
+  readonly strict?: boolean;
+  /** The host takes this report and ignores it (the props stay as they were). */
+  readonly ignore?: "set" | "layout";
+  /** The workspace set the host starts with. */
+  readonly set?: TilingWorkspaceSet;
+  /** Pass a new, equal seed object on every render. */
+  readonly inlineSeed?: boolean;
 }
 
 function quiet(caps: TilingInteractionCapabilities): TilingInteractionCapabilities {
@@ -152,15 +168,23 @@ function documentFocusLeaf(): string | null {
   return document.activeElement?.closest("[data-leaf-id]")?.getAttribute("data-leaf-id") ?? null;
 }
 
-function mount(mode: TilingRendererMode, caps: TilingInteractionCapabilities, config: TilingLayoutConfig): Harness {
+function mount(
+  mode: TilingRendererMode,
+  caps: TilingInteractionCapabilities,
+  config: TilingLayoutConfig,
+  options: MountOptions = {},
+): Harness {
   const ref = React.createRef<TilingCommandHandle>();
   const container = document.createElement("div");
   document.body.appendChild(container);
   const flags: PaneFlags = {};
-  let state = { set: SET, layout: W1, focused: "A" as string | null, maximized: null as string | null };
+  const startSet: TilingWorkspaceSet = options.set ?? SET;
+  let state = { set: startSet, layout: W1, focused: "A" as string | null, maximized: null as string | null };
   let calls = 0;
   let setConfigOut: (config: TilingLayoutConfig) => void = (): void => undefined;
   let tickOut: () => void = (): void => undefined;
+  let setSetOut: (set: TilingWorkspaceSet) => void = (): void => undefined;
+  let setTilesOut: (tiles: ReadonlyArray<TilingTile>) => void = (): void => undefined;
   const interaction: TilingInteractionCapabilities = quiet(caps);
 
   const renderTile = (args: TilingRenderTileProps): React.ReactNode => {
@@ -177,7 +201,12 @@ function mount(mode: TilingRendererMode, caps: TilingInteractionCapabilities, co
   };
 
   function Host(): React.ReactElement {
-    const [set, setSet] = React.useState<TilingWorkspaceSet>(SET);
+    const [set, setSet] = React.useState<TilingWorkspaceSet>(startSet);
+    const [tiles, setTiles] = React.useState<ReadonlyArray<TilingTile>>(
+      mode === "workspace-set" ? TILES : SINGLE_TILES,
+    );
+    setSetOut = setSet;
+    setTilesOut = setTiles;
     const [layout, setLayout] = React.useState<TilingLayoutNode>(W1);
     const [focused, setFocused] = React.useState<string | null>("A");
     const [maximized, setMaximized] = React.useState<string | null>(null);
@@ -194,11 +223,11 @@ function mount(mode: TilingRendererMode, caps: TilingInteractionCapabilities, co
       };
     const onFocused = React.useMemo(() => counted(setFocused), []);
     const onMaximized = React.useMemo(() => counted(setMaximized), []);
-    const onSet = React.useMemo(() => counted(setSet), []);
-    const onLayout = React.useMemo(() => counted(setLayout), []);
+    const onSet = React.useMemo(() => counted(options.ignore === "set" ? (): void => undefined : setSet), []);
+    const onLayout = React.useMemo(() => counted(options.ignore === "layout" ? (): void => undefined : setLayout), []);
     const common = {
       ref,
-      tiles: mode === "workspace-set" ? TILES : SINGLE_TILES,
+      tiles,
       config: liveConfig,
       interaction,
       focusedLeafId: focused,
@@ -208,13 +237,27 @@ function mount(mode: TilingRendererMode, caps: TilingInteractionCapabilities, co
       renderTile,
     };
     return mode === "workspace-set" ? (
-      <TilingRenderer {...common} workspaces={set} onWorkspacesChange={onSet} workspaceDefaults={SEED} />
+      <TilingRenderer
+        {...common}
+        workspaces={set}
+        onWorkspacesChange={onSet}
+        workspaceDefaults={options.inlineSeed === true ? { ...SEED } : SEED}
+      />
     ) : (
       <TilingRenderer {...common} layout={layout} onLayoutChange={onLayout} />
     );
   }
 
-  render(<Host />, { container });
+  render(
+    options.strict === true ? (
+      <React.StrictMode>
+        <Host />
+      </React.StrictMode>
+    ) : (
+      <Host />
+    ),
+    { container },
+  );
   return {
     handle: (): TilingCommandHandle => ref.current!,
     snapshot: (): string => JSON.stringify({ state, flags, documentFocus: documentFocusLeaf() }),
@@ -226,6 +269,12 @@ function mount(mode: TilingRendererMode, caps: TilingInteractionCapabilities, co
     },
     rerender: (): void => {
       act((): void => tickOut());
+    },
+    setSet: (next: TilingWorkspaceSet): void => {
+      act((): void => setSetOut(next));
+    },
+    setTiles: (next: ReadonlyArray<TilingTile>): void => {
+      act((): void => setTilesOut(next));
     },
   };
 }
@@ -435,7 +484,7 @@ describe("subscribe tells when an answer may have changed", (): void => {
     expect(harness.handle().version()).toBeGreaterThan(0);
   });
 
-  it("each router input a commit changes tells the listeners and moves the version", (): void => {
+  it("each router input a commit changes tells the listeners once and moves the version once", (): void => {
     const harness: Harness = mount("workspace-set", ALL_ON, ROOMY);
     const watched = watch(harness);
     const changes: ReadonlyArray<[string, () => void]> = [
@@ -447,6 +496,9 @@ describe("subscribe tells when an answer may have changed", (): void => {
       ["layout", (): void => dispatch(harness, { kind: "set-split-ratio", splitId: "root", ratio: 0.3 })],
       ["fold", (): void => harness.setConfig(FOLDED)],
       ["unfold", (): void => harness.setConfig(ROOMY)],
+      // A pane's minimum decides which moves fit: the config is a router input like the layout.
+      ["config", (): void => harness.setConfig({ ...ROOMY, minPaneSizePx: 390 })],
+      ["config back", (): void => harness.setConfig(ROOMY)],
       ["workspace", (): void => dispatch(harness, { kind: "switch-workspace", workspaceId: "w2" })],
       // The inner renderer remounted for w2: the listener still hears it.
       ["after the switch", (): void => dispatch(harness, { kind: "switch-workspace", workspaceId: "w1" })],
@@ -456,7 +508,7 @@ describe("subscribe tells when an answer may have changed", (): void => {
       const count: number = watched.count();
       const version: number = watched.version();
       change();
-      if (watched.count() === count || watched.version() === version) {
+      if (watched.count() - count !== 1 || watched.version() - version !== 1) {
         silent.push(name);
       }
     }
@@ -484,5 +536,314 @@ describe("subscribe tells when an answer may have changed", (): void => {
     unsubscribe();
     dispatch(harness, { kind: "focus-pane", leafId: "B" });
     expect(count).toBe(0);
+  });
+});
+
+// --- One notification per commit -----------------------------------------------------------------------------------
+
+describe("a commit tells its listeners once", (): void => {
+  const RATIO: TilingCommand = { kind: "set-split-ratio", splitId: "root", ratio: 0.3 };
+  const FOCUS: TilingCommand = { kind: "focus-pane", leafId: "B" };
+  const MAXIMIZE: TilingCommand = { kind: "maximize", leafId: "C" };
+  const SWITCH: TilingCommand = { kind: "switch-workspace", workspaceId: "w2" };
+  const MOVE: TilingCommand = { kind: "move-leaf-to-workspace", leafId: "B", workspaceId: "w2" };
+  const SET_WITH_EMPTY: TilingWorkspaceSet = {
+    ...SET,
+    workspaces: [...SET.workspaces, { id: "w3", name: "Three", layout: null }],
+  };
+  const MODES = ["workspace-set", "single-layout"] as const;
+  const STRICTNESS = [false, true] as const;
+
+  /** What one change told: the listener calls and the move of `version()`. */
+  interface Told {
+    readonly calls: number;
+    readonly version: number;
+  }
+
+  function observe(harness: Harness): (change: () => void) => Told {
+    let calls = 0;
+    harness.handle().subscribe((): void => {
+      calls += 1;
+    });
+    return (change: () => void): Told => {
+      const callsBefore: number = calls;
+      const versionBefore: number = harness.handle().version();
+      change();
+      return { calls: calls - callsBefore, version: harness.handle().version() - versionBefore };
+    };
+  }
+
+  function run(harness: Harness, ...commands: ReadonlyArray<TilingCommand>): void {
+    act((): void => {
+      for (const command of commands) {
+        harness.handle().dispatch(command);
+      }
+    });
+  }
+
+  const ONCE: Told = { calls: 1, version: 1 };
+  const NEVER: Told = { calls: 0, version: 0 };
+
+  describe("in a workspace set, a commit that changes the layout and the set", (): void => {
+    for (const strict of STRICTNESS) {
+      for (const [name, command] of [
+        ["a layout edit", RATIO],
+        ["a switch", SWITCH],
+        ["a pane moved to another workspace", MOVE],
+      ] as const) {
+        it(`${name} tells once${strict ? " (StrictMode)" : ""}`, (): void => {
+          const harness: Harness = mount("workspace-set", ALL_ON, ROOMY, { strict });
+          const told = observe(harness);
+          expect(told((): void => run(harness, command))).toEqual(ONCE);
+        });
+      }
+    }
+  });
+
+  it("a layout edit, a focus and a maximize in one handler tell once, in both modes", (): void => {
+    for (const mode of MODES) {
+      for (const strict of STRICTNESS) {
+        const harness: Harness = mount(mode, ALL_ON, ROOMY, { strict });
+        const told = observe(harness);
+        expect({ mode, strict, ...told((): void => run(harness, RATIO, FOCUS, MAXIMIZE)) }).toEqual({
+          mode,
+          strict,
+          ...ONCE,
+        });
+        cleanup();
+      }
+    }
+  });
+
+  it("a host's equal set or seed is not a change", (): void => {
+    const set = mount("workspace-set", ALL_ON, ROOMY);
+    const told = observe(set);
+    // The same workspaces in a new set object, their layouts the host's own objects.
+    expect(told((): void => set.setSet({ ...SET, workspaces: [...SET.workspaces] }))).toEqual(NEVER);
+    cleanup();
+    const seeded = mount("workspace-set", ALL_ON, ROOMY, { inlineSeed: true });
+    const toldSeeded = observe(seeded);
+    expect(toldSeeded((): void => seeded.rerender())).toEqual(NEVER);
+    expect(toldSeeded((): void => seeded.rerender())).toEqual(NEVER);
+  });
+
+  it("a set whose layouts are new objects tells once (the renderer's layout is compared by identity)", (): void => {
+    const harness: Harness = mount("workspace-set", ALL_ON, ROOMY);
+    const told = observe(harness);
+    const cloned: TilingWorkspaceSet = JSON.parse(JSON.stringify(SET)) as TilingWorkspaceSet;
+    expect(told((): void => harness.setSet(cloned))).toEqual(ONCE);
+  });
+
+  it("a config with the same values is not a change; a different minimum is one, in both modes", (): void => {
+    for (const mode of MODES) {
+      const harness: Harness = mount(mode, ALL_ON, ROOMY);
+      const told = observe(harness);
+      expect({ mode, ...told((): void => harness.setConfig({ ...ROOMY })) }).toEqual({ mode, ...NEVER });
+      expect({ mode, ...told((): void => harness.setConfig({ ...ROOMY, minPaneSizePx: 390 })) }).toEqual({
+        mode,
+        ...ONCE,
+      });
+      cleanup();
+    }
+  });
+
+  it("the tiles the layout is expected to seat are an input; the same ids in a new array are not a change", (): void => {
+    // The host ignores the layout report that heals the layout to the new tiles, so only the tile commit is left.
+    const harness: Harness = mount("single-layout", ALL_ON, ROOMY, { ignore: "layout" });
+    const told = observe(harness);
+    expect(told((): void => harness.setTiles([...SINGLE_TILES]))).toEqual(NEVER);
+    expect(told((): void => harness.setTiles([...SINGLE_TILES, { id: "tz", title: "Z" }]))).toEqual(ONCE);
+    expect(told((): void => harness.setTiles([...SINGLE_TILES, { id: "tz", title: "Z" }]))).toEqual(NEVER);
+  });
+
+  describe("every other kind of commit tells once, or not at all", (): void => {
+    it("a single layout tells once for focus, maximize, a layout edit and move mode", (): void => {
+      for (const strict of STRICTNESS) {
+        const harness: Harness = mount("single-layout", ALL_ON, ROOMY, { strict });
+        const told = observe(harness);
+        const seen: Told[] = [
+          told((): void => run(harness, FOCUS)),
+          told((): void => run(harness, RATIO)),
+          told((): void => run(harness, { kind: "enter-move-mode", leafId: "A" })),
+          told((): void => run(harness, { kind: "cancel-move-mode" })),
+          told((): void => run(harness, MAXIMIZE)),
+        ];
+        expect({ strict, seen }).toEqual({ strict, seen: seen.map((): Told => ONCE) });
+        cleanup();
+      }
+    });
+
+    it("a workspace set tells once for focus, maximize, move mode, a fold and an edit to another workspace", (): void => {
+      for (const strict of STRICTNESS) {
+        const harness: Harness = mount("workspace-set", ALL_ON, ROOMY, { strict });
+        const told = observe(harness);
+        const seen: Told[] = [
+          told((): void => run(harness, FOCUS)),
+          told((): void => run(harness, { kind: "enter-move-mode", leafId: "A" })),
+          told((): void => run(harness, { kind: "cancel-move-mode" })),
+          told((): void => run(harness, MAXIMIZE)),
+          told((): void => harness.setConfig(FOLDED)),
+          told((): void => harness.setConfig(ROOMY)),
+          told((): void =>
+            harness.setSet({ ...SET, workspaces: [SET.workspaces[0], { id: "w2", name: "Two", layout: leaf("F2", "tf") }] }),
+          ),
+        ];
+        expect({ strict, seen }).toEqual({ strict, seen: seen.map((): Told => ONCE) });
+        cleanup();
+      }
+    });
+
+    it("a host that ignores a report is told nothing for it, and once for a report it takes", (): void => {
+      for (const [mode, ignore] of [
+        ["workspace-set", "set"],
+        ["single-layout", "layout"],
+      ] as const) {
+        const ignored = mount(mode, ALL_ON, ROOMY, { ignore });
+        const toldIgnored = observe(ignored);
+        expect({ mode, ...toldIgnored((): void => run(ignored, RATIO)) }).toEqual({ mode, ...NEVER });
+        cleanup();
+        const mixed = mount(mode, ALL_ON, ROOMY, { ignore });
+        const toldMixed = observe(mixed);
+        expect({ mode, ...toldMixed((): void => run(mixed, RATIO, FOCUS)) }).toEqual({ mode, ...ONCE });
+        cleanup();
+      }
+    });
+
+    it("an empty workspace and the way back tell once each, the inner renderer remounting", (): void => {
+      for (const strict of STRICTNESS) {
+        const harness: Harness = mount("workspace-set", ALL_ON, ROOMY, { strict, set: SET_WITH_EMPTY });
+        const told = observe(harness);
+        const seen: Told[] = [
+          told((): void => run(harness, { kind: "switch-workspace", workspaceId: "w3" })),
+          told((): void => run(harness, { kind: "switch-workspace", workspaceId: "w1" })),
+        ];
+        expect({ strict, seen }).toEqual({ strict, seen: seen.map((): Told => ONCE) });
+        cleanup();
+      }
+    });
+
+    it("a re-render with the same props tells no one, StrictMode included", (): void => {
+      for (const mode of MODES) {
+        const harness: Harness = mount(mode, ALL_ON, ROOMY, { strict: true });
+        const told = observe(harness);
+        expect({ mode, ...told((): void => harness.rerender()) }).toEqual({ mode, ...NEVER });
+        cleanup();
+      }
+    });
+
+    it("a mount moves the version once, StrictMode included", (): void => {
+      for (const mode of MODES) {
+        for (const strict of STRICTNESS) {
+          const harness: Harness = mount(mode, ALL_ON, ROOMY, { strict });
+          expect({ mode, strict, version: harness.handle().version() }).toEqual({ mode, strict, version: 1 });
+          cleanup();
+        }
+      }
+    });
+
+    it("a command a listener dispatches is run, and the commit it makes is told too", (): void => {
+      const harness: Harness = mount("workspace-set", ALL_ON, ROOMY);
+      let calls = 0;
+      harness.handle().subscribe((): void => {
+        calls += 1;
+        if (calls === 1) {
+          harness.handle().dispatch({ kind: "maximize", leafId: "C" });
+        }
+      });
+      act((): void => harness.handle().dispatch(FOCUS));
+      expect(calls).toBe(2);
+    });
+  });
+
+  describe("inside a notification, canRun answers for the commit just made", (): void => {
+    /** The answers of every command kind, and the pane that holds document focus when they were read. */
+    function read(harness: Harness): { readonly answers: ReadonlyArray<boolean> | null; readonly focus: string | null } {
+      const handle: TilingCommandHandle | null = harness.handle() ?? null;
+      return {
+        answers: handle == null ? null : ALL_COMMANDS.map((command: TilingCommand): boolean => handle.canRun(command)),
+        focus: documentFocusLeaf(),
+      };
+    }
+
+    /** Commands that place document focus: where it moved after the notification, their answer may differ. */
+    const PLACES_FOCUS = new Set<string>([
+      "focus-pane",
+      "focus-direction",
+      "focus-cycle",
+      "focus-jump",
+      "focus-current-or-last",
+    ]);
+
+    /**
+     * Commands that read a measured size or the drawn pane: a pane that mounts in this commit is measured and drawn
+     * after it, and such a move is not reported (the handle's doc says so), so a commit that mounts panes leaves them out.
+     */
+    const READS_MEASURES = new Set<string>(["focus-pane", "enter-move-mode", "insert-adjacent", "set-sizing"]);
+
+    function answersInsideMatchAfter(harness: Harness, change: () => void, mountsPanes: boolean = false): string[] {
+      const inside: Array<ReturnType<typeof read>> = [];
+      harness.handle().subscribe((): void => {
+        inside.push(read(harness));
+      });
+      change();
+      const after = read(harness);
+      const problems: string[] = [];
+      if (inside.length !== 1) {
+        problems.push(`told ${inside.length} times`);
+      }
+      for (const [round, seen] of inside.entries()) {
+        if (seen.answers == null) {
+          problems.push(`#${round}: no handle`);
+          continue;
+        }
+        for (const [index, command] of ALL_COMMANDS.entries()) {
+          if (seen.focus !== after.focus && PLACES_FOCUS.has(command.kind)) {
+            continue;
+          }
+          if (mountsPanes && READS_MEASURES.has(command.kind)) {
+            continue;
+          }
+          if (seen.answers[index] !== after.answers![index]) {
+            problems.push(`#${round}: ${command.kind} said ${String(seen.answers[index])}, after ${String(after.answers![index])}`);
+          }
+        }
+      }
+      return problems;
+    }
+
+    for (const strict of STRICTNESS) {
+      it(`in a single layout${strict ? " (StrictMode)" : ""}`, (): void => {
+        const harness: Harness = mount("single-layout", ALL_ON, ROOMY, { strict });
+        const problems: string[] = [];
+        for (const command of [FOCUS, MAXIMIZE, { kind: "restore" }, RATIO, { kind: "enter-move-mode", leafId: "A" }] as const) {
+          for (const problem of answersInsideMatchAfter(harness, (): void => run(harness, command))) {
+            problems.push(`${command.kind}: ${problem}`);
+          }
+        }
+        expect(problems).toEqual([]);
+      });
+
+      it(`in a workspace set, an inner-only commit, a set commit and the remount from an empty workspace${strict ? " (StrictMode)" : ""}`, (): void => {
+        const harness: Harness = mount("workspace-set", ALL_ON, ROOMY, { strict, set: SET_WITH_EMPTY });
+        const problems: string[] = [];
+        for (const [command, mountsPanes] of [
+          [FOCUS, false],
+          [{ kind: "enter-move-mode", leafId: "A" }, false],
+          [{ kind: "cancel-move-mode" }, false],
+          [RATIO, false],
+          [MAXIMIZE, false],
+          [{ kind: "restore" }, false],
+          [SWITCH, false],
+          [{ kind: "switch-workspace", workspaceId: "w3" }, false],
+          // The inner renderer remounts from the empty workspace.
+          [{ kind: "switch-workspace", workspaceId: "w1" }, true],
+        ] as const) {
+          for (const problem of answersInsideMatchAfter(harness, (): void => run(harness, command), mountsPanes)) {
+            problems.push(`${command.kind}: ${problem}`);
+          }
+        }
+        expect(problems).toEqual([]);
+      });
+    }
   });
 });

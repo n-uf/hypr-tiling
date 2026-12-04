@@ -45,6 +45,8 @@ const COMMAND_STEP_TEST = "__tests__/command-step.test.ts";
 const COMMAND_CHAIN_TEST = "__tests__/command-chain.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
 const CHAIN_RENDERER = "__tests__/command-chain-renderer.test.tsx";
+const COMMAND_NOTICE = `${PKG}/engine/command-notice.ts`;
+const COMMAND_NOTICE_TEST = "__tests__/command-notice.test.ts";
 const SPRING_LOAD = "__tests__/workspace-spring-load-wiring.test.tsx";
 /** The idle settle's arming, up to its timer's first line (the mutant settles a layout read when it was armed). */
 const IDLE_SETTLE_ARM = [
@@ -1322,9 +1324,123 @@ export const MUTANTS = [
     name: "command predicate: subscribers are not told when move mode opens",
     package: PKG,
     file: RENDERER,
-    find: "  }, [onCommandStateChangeRef, readCommandState, moveModeState]);",
-    replace: "  }, [onCommandStateChangeRef, readCommandState]);",
+    find: "      seen.moveModeState !== moveModeState ||\n",
+    replace: "",
     tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the config is not an input",
+    package: PKG,
+    file: RENDERER,
+    find: "      !sameData(seen.config, config) ||\n",
+    replace: "",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the config is compared by identity",
+    package: PKG,
+    file: RENDERER,
+    find: "      !sameData(seen.config, config) ||\n",
+    replace: "      seen.config !== config ||\n",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the expected tiles are not an input",
+    package: PKG,
+    file: RENDERER,
+    find: "      !sameData(seen.expectedTileIds, expectedTileIds)\n",
+    replace: "      false\n",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the expected tiles are compared by identity",
+    package: PKG,
+    file: RENDERER,
+    find: "      !sameData(seen.expectedTileIds, expectedTileIds)\n",
+    replace: "      seen.expectedTileIds !== expectedTileIds\n",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the wrapper tells for an equal set",
+    package: PKG,
+    file: RENDERER,
+    find: "      !workspaceSetEquals(seen.workspaces, workspaces) ||\n",
+    replace: "      seen.workspaces !== workspaces ||\n",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the wrapper tells for an equal seed",
+    package: PKG,
+    file: RENDERER,
+    find: "        !workspaceSetEquals(seen.workspaceDefaults, workspaceDefaults)) ||\n",
+    replace: "        seen.workspaceDefaults !== workspaceDefaults) ||\n",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the wrapper never settles",
+    package: PKG,
+    file: RENDERER,
+    find: "    commandNotice.settle();\n",
+    replace: "",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the inner renderer asks a notice of its own beside the wrapper",
+    package: PKG,
+    file: RENDERER,
+    find: "const commandNotice: TilingCommandNotice = commandNoticeProp ?? ownCommandNotice;",
+    replace: "const commandNotice: TilingCommandNotice = ownCommandNotice;",
+    tests: [PREDICATE],
+  },
+  {
+    name: "command notice: the inner renderer asks before its handle is refreshed",
+    package: PKG,
+    file: RENDERER,
+    find: "  React.useLayoutEffect((): void => {\n    const seen = seenCommandInputsRef.current;",
+    replace: "  React.useInsertionEffect((): void => {\n    const seen = seenCommandInputsRef.current;",
+    tests: [PREDICATE],
+  },
+  // Telling last, after the wrapper's own layout effects, is kept for the memory those effects write; no property of the
+  // mounted renderer reads it, so this one is killed in the notice's own test only.
+  {
+    name: "command notice: the inner renderer tells at once beside the wrapper",
+    package: PKG,
+    file: COMMAND_NOTICE,
+    find: "      if (fromOuter || outerInCommit) {",
+    replace: "      if (fromOuter) {",
+    tests: [COMMAND_NOTICE_TEST],
+  },
+  {
+    name: "command notice: the version moves twice for a notification",
+    package: PKG,
+    file: COMMAND_NOTICE,
+    find: "    version += 1;\n",
+    replace: "    version += 2;\n",
+    tests: [COMMAND_NOTICE_TEST, PREDICATE],
+  },
+  {
+    name: "command notice: a commit does not move the token",
+    package: PKG,
+    file: COMMAND_NOTICE,
+    find: "      token += 1;\n",
+    replace: "",
+    tests: [COMMAND_NOTICE_TEST, PREDICATE],
+  },
+  {
+    name: "command notice: an ask outlives its commit",
+    package: PKG,
+    file: COMMAND_NOTICE,
+    find: "      token += 1;\n      pending = false;\n",
+    replace: "      token += 1;\n",
+    tests: [COMMAND_NOTICE_TEST],
+  },
+  {
+    name: "command notice: a commit is told again by effects that run twice",
+    package: PKG,
+    file: COMMAND_NOTICE,
+    find: "    if (toldFor === token) {\n      return;\n    }\n",
+    replace: "",
+    tests: [COMMAND_NOTICE_TEST],
   },
   {
     name: "latest ref: written during render",

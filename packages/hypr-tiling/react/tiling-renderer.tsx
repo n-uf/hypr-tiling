@@ -138,6 +138,7 @@ import {
 } from "../engine/workspace-memory";
 import { settleStaleFocusAndMaximize, type TilingStaleSettle } from "../engine/command-step";
 import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
+import { createCommandNotice, sameData, type TilingCommandNotice } from "../engine/command-notice";
 import {
   shouldArmIdleWatchdog,
   type DragInputDriver,
@@ -254,6 +255,7 @@ import {
   repairWorkspaceSet,
   setWorkspaceLayout,
   switchWorkspace,
+  workspaceSetEquals,
   workspaceSetIssues,
   type TilingWorkspace,
   type TilingWorkspaceSet,
@@ -3828,8 +3830,12 @@ interface TilingWorkspaceCommandBridge {
   requestedState?: TilingRequestedState;
   /** Apply a workspace step the router returned, against the wrapper's set. */
   onWorkspaceStep?: (step: TilingWorkspaceStep, via: TilingWorkspaceCommandDispatchVia) => void;
-  /** Told after a commit that changed a router input, so the wrapper's handle can tell its listeners. */
-  onCommandStateChange?: () => void;
+  /**
+   * The command handle's notice of the outermost renderer (the set-mode wrapper owns it): this renderer asks it
+   * after a commit that changed a router input, and the notice tells the handle's listeners once for the commit.
+   * Absent: the renderer owns one itself.
+   */
+  commandNotice?: TilingCommandNotice;
   /**
    * H6 — coverage override. The tile ids this tree is expected to seat; the
    * inner renderer heals / refuses commits against THESE instead of
@@ -4083,7 +4089,7 @@ const TilingRendererComponent = React.forwardRef<
     readWorkspaceCommandState,
     requestedState: requestedStateProp,
     onWorkspaceStep,
-    onCommandStateChange,
+    commandNotice: commandNoticeProp,
     onRootElementChange,
     onDragGestureActiveChange,
     rootStyle,
@@ -4132,8 +4138,15 @@ const TilingRendererComponent = React.forwardRef<
     (): TilingRequestedState => createTilingRequestedState(),
   );
   const requested: TilingRequestedState = requestedStateProp ?? ownRequestedState;
+  // The command handle's notice: told once for each commit (`engine/command-notice`). The set-mode wrapper owns
+  // it and passes its own down; a single layout owns one itself.
+  const [ownCommandNotice] = React.useState<TilingCommandNotice>(
+    (): TilingCommandNotice => createCommandNotice(),
+  );
+  const commandNotice: TilingCommandNotice = commandNoticeProp ?? ownCommandNotice;
   React.useInsertionEffect((): void => {
     requested.clear(); // the renderer's commit clears what was requested
+    commandNotice.begin(false); // and opens the commit's one notification
   });
   // The layout as committed. A reader that decides a layout change reads the
   // layout this handler asked for, else this (`readLayout`); a timer or a
@@ -7637,22 +7650,6 @@ const TilingRendererComponent = React.forwardRef<
     );
   }, [controller, leafIds]);
 
-  // Command-state notifications: a host asking `canRun` re-reads when a router
-  // input changed in a commit (gates, fold, layout, focus, drawn maximize, move
-  // mode, the workspace reader). Told from a layout effect, so a strip corrects
-  // before paint; never per drag frame (the drag's store changes are not
-  // inputs). Measured sizes and document-focus moves notify no one.
-  const commandListenersRef = React.useRef<Set<() => void>>(new Set<() => void>());
-  const commandVersionRef = React.useRef<number>(0);
-  const onCommandStateChangeRef = useLatestRef(onCommandStateChange);
-  React.useLayoutEffect((): void => {
-    commandVersionRef.current += 1;
-    for (const listener of [...commandListenersRef.current]) {
-      listener();
-    }
-    onCommandStateChangeRef.current?.();
-  }, [onCommandStateChangeRef, readCommandState, moveModeState]);
-
   // Public imperative handle: a consumer holds a `ref` and drives the tiler
   // programmatically (the Hyprland `dispatch` analog), and asks first whether a
   // command would do anything (`canRun`): the same router, the same snapshot.
@@ -7663,16 +7660,40 @@ const TilingRendererComponent = React.forwardRef<
         dispatchCommand(command);
       },
       canRun: canRunCommand,
-      subscribe: (listener: () => void): (() => void) => {
-        commandListenersRef.current.add(listener);
-        return (): void => {
-          commandListenersRef.current.delete(listener);
-        };
-      },
-      version: (): number => commandVersionRef.current,
+      subscribe: commandNotice.subscribe,
+      version: commandNotice.version,
     }),
-    [canRunCommand, dispatchCommand],
+    [canRunCommand, commandNotice, dispatchCommand],
   );
+
+  // Command-state notifications: a host asking `canRun` re-reads when a router
+  // input changed in a commit (gates, fold, layout, focus, drawn maximize, move
+  // mode, the config, the expected tiles, the workspace reader). The config and
+  // the tile ids compare by value, as a host often passes new literals. Asked
+  // from a layout effect, so a strip corrects before paint; never per drag frame
+  // (the drag's store changes are not inputs). Measured sizes and document-focus
+  // moves notify no one. Declared after the handle: a handle that changed is
+  // cleared before the layout effects and set again by its own effect, and the
+  // notice may tell from here (a listener's `canRun` needs the handle).
+  const seenCommandInputsRef = React.useRef<{
+    readonly readCommandState: typeof readCommandState;
+    readonly moveModeState: TilingMoveModeState | null;
+    readonly config: TilingLayoutConfig;
+    readonly expectedTileIds: ReadonlyArray<string>;
+  } | null>(null);
+  React.useLayoutEffect((): void => {
+    const seen = seenCommandInputsRef.current;
+    seenCommandInputsRef.current = { readCommandState, moveModeState, config, expectedTileIds };
+    if (
+      seen == null ||
+      seen.readCommandState !== readCommandState ||
+      seen.moveModeState !== moveModeState ||
+      !sameData(seen.config, config) ||
+      !sameData(seen.expectedTileIds, expectedTileIds)
+    ) {
+      commandNotice.ask(false);
+    }
+  });
 
   // Single keyboard dispatch shared by the document-level keydown listener.
   // Returns true when the event was handled (caller may have already called
@@ -11639,8 +11660,14 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const [requestedState] = React.useState<TilingRequestedState>(
     (): TilingRequestedState => createTilingRequestedState(),
   );
+  // The handle's notice is the wrapper's too (the inner renderer asks it, and the wrapper tells last, after its own
+  // effects).
+  const [commandNotice] = React.useState<TilingCommandNotice>(
+    (): TilingCommandNotice => createCommandNotice(),
+  );
   React.useInsertionEffect((): void => {
     requestedState.clear(); // the wrapper's commit clears what was requested
+    commandNotice.begin(true); // and opens the commit's one notification
   });
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
@@ -12067,21 +12094,6 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     [applyWorkspaceStep, routeOwnWorkspaceCommand],
   );
 
-  // The handle's listeners live here: the inner renderer may remount (an empty
-  // workspace has none). It tells the wrapper of its own changes; the wrapper
-  // adds the set, its seed and the workspace switches.
-  const commandListenersRef = React.useRef<Set<() => void>>(new Set<() => void>());
-  const commandVersionRef = React.useRef<number>(0);
-  const notifyCommandState = React.useCallback((): void => {
-    commandVersionRef.current += 1;
-    for (const listener of [...commandListenersRef.current]) {
-      listener();
-    }
-  }, []);
-  React.useLayoutEffect((): void => {
-    notifyCommandState();
-  }, [notifyCommandState, workspaces, workspaceDefaults, workspacesEnabled, followMovedLeaf]);
-
   React.useImperativeHandle(
     ref,
     (): TilingCommandHandle => ({
@@ -12098,16 +12110,40 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         innerHandleRef.current != null && activeWorkspace(readSet())?.layout != null
           ? innerHandleRef.current.canRun(command)
           : routeOwnWorkspaceCommand(command) != null,
-      subscribe: (listener: () => void): (() => void) => {
-        commandListenersRef.current.add(listener);
-        return (): void => {
-          commandListenersRef.current.delete(listener);
-        };
-      },
-      version: (): number => commandVersionRef.current,
+      subscribe: commandNotice.subscribe,
+      version: commandNotice.version,
     }),
-    [readSet, routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
+    [commandNotice, readSet, routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
   );
+
+  // The handle's listeners are told here, after the handle above is set and after every other layout effect of the
+  // wrapper (the memory writes a `canRun` reads): the inner renderer may remount (an empty workspace has none), so
+  // the notice is the wrapper's. The inner renderer asks for what it sees; the wrapper adds the set and its seed
+  // (by value, a host may pass new equal objects), the capabilities and the follow switch, and tells once for the
+  // commit. It runs in every wrapper commit.
+  const seenWorkspaceInputsRef = React.useRef<{
+    readonly workspaces: TilingWorkspaceSet;
+    readonly workspaceDefaults: TilingWorkspaceSet | undefined;
+    readonly workspacesEnabled: boolean;
+    readonly followMovedLeaf: boolean;
+  } | null>(null);
+  React.useLayoutEffect((): void => {
+    const seen = seenWorkspaceInputsRef.current;
+    seenWorkspaceInputsRef.current = { workspaces, workspaceDefaults, workspacesEnabled, followMovedLeaf };
+    if (
+      seen == null ||
+      !workspaceSetEquals(seen.workspaces, workspaces) ||
+      (seen.workspaceDefaults === undefined) !== (workspaceDefaults === undefined) ||
+      (seen.workspaceDefaults !== undefined &&
+        workspaceDefaults !== undefined &&
+        !workspaceSetEquals(seen.workspaceDefaults, workspaceDefaults)) ||
+      seen.workspacesEnabled !== workspacesEnabled ||
+      seen.followMovedLeaf !== followMovedLeaf
+    ) {
+      commandNotice.ask(true);
+    }
+    commandNotice.settle();
+  });
 
   // N1 — swipe navigation. The FSM runs over the wheel / touch ports attached
   // to the (inner or empty-shell) `hpt-root`; a committed swipe dispatches its
@@ -12431,7 +12467,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         readWorkspaceCommandState={readWorkspaceCommandState}
         requestedState={requestedState}
         onWorkspaceStep={applyWorkspaceStep}
-        onCommandStateChange={notifyCommandState}
+        commandNotice={commandNotice}
         onRootElementChange={observeSwipeHost}
         onDragGestureActiveChange={observeDragGesture}
         rootStyle={swipeRootStyle}
