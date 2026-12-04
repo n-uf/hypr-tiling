@@ -156,6 +156,7 @@ describe("useLatestRef", (): void => {
     const seen: number[] = [];
     function Probe({ value }: { readonly value: number }): React.ReactElement {
       const valueRef = useLatestRef<number>(value);
+      // eslint-disable-next-line react-hooks/refs -- a deliberate probe: the server render reads what the ref holds
       seen.push(valueRef.current);
       return <span>{value}</span>;
     }

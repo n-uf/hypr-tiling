@@ -309,13 +309,13 @@ export function useWorkspaceTransition(
   // Written with every set of its state, so it holds the newest value asked for; also cleared alone when the
   // component unmounts (the clone is disposed, and no state is set then).
   const outgoingNodeRef = React.useRef<HTMLElement | null>(outgoingNode);
-  // Render writes these refs on purpose (react-hooks/refs): read in `begin`, which a switch calls from
-  // `getSnapshotBeforeUpdate`, before insertion effects run.
   const requestedModeRef = React.useRef<TilingWorkspaceTransitionMode>(
     requestedMode,
   );
+  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: `begin` reads it from `getSnapshotBeforeUpdate`, before insertion effects run
   requestedModeRef.current = requestedMode;
   const reducedMotionRef = React.useRef<boolean>(reducedMotion);
+  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: `begin` reads it from `getSnapshotBeforeUpdate`, before insertion effects run
   reducedMotionRef.current = reducedMotion;
   const durationMsRef = useLatestRef<number>(durationMs);
   const rafRef = React.useRef<number | null>(null);
