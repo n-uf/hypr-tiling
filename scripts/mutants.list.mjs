@@ -44,6 +44,7 @@ const COMMAND_CHAIN = `${PKG}/engine/command-chain.ts`;
 const COMMAND_STEP_TEST = "__tests__/command-step.test.ts";
 const COMMAND_CHAIN_TEST = "__tests__/command-chain.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
+const RESIZE_END = "__tests__/resize-end-report-renderer.test.tsx";
 const CHAIN_RENDERER = "__tests__/command-chain-renderer.test.tsx";
 const COMMAND_NOTICE = `${PKG}/engine/command-notice.ts`;
 const COMMAND_NOTICE_TEST = "__tests__/command-notice.test.ts";
@@ -1751,6 +1752,31 @@ export const MUTANTS = [
     find: "  if (!Number.isInteger(paneNumber)) {\n",
     replace: "  if (false) {\n",
     tests: [ROUTER_TEST],
+  },
+  // The end of a divider resize (resize-end-report-renderer: what the host holds against what the end reports).
+  {
+    name: "resize end: reports the tree its last frame already reported",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (reportedTree == null || !layoutsEqual(normalized, reportedTree)) {\n",
+    replace: "      if (true) {\n",
+    tests: [RESIZE_END],
+  },
+  {
+    name: "resize end: builds on the host's commit alone, not on the gesture's last ratio",
+    package: PKG,
+    file: RENDERER,
+    find: "      const ratio: number | null = pendingRatio ?? reportedRatio;\n",
+    replace: "      const ratio: number | null = pendingRatio;\n",
+    tests: [RESIZE_END],
+  },
+  {
+    name: "resize end: a frame does not keep the tree it reported",
+    package: PKG,
+    file: RENDERER,
+    find: "          reportedTree = frameTree;\n",
+    replace: "",
+    tests: [RESIZE_END],
   },
   {
     name: "commands in one handler: the inner renderer owns a holder of its own in set mode",
