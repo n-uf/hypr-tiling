@@ -2168,9 +2168,14 @@ export interface TilingRenderTileProps {
    *
    * Gated by `grouping.enable`. Works with `showGroupTabStrip` either way.
    *
+   * Take it out of the args before use: React's `react-hooks/refs` lint rule
+   * reads a field named `…Ref` as a ref and then reports every other field of
+   * the same object read during render.
+   *
    * @example
    * ```tsx
-   * <header ref={args.groupDropTargetRef} onPointerDown={args.onHandlePointerDown}>
+   * const { groupDropTargetRef } = args;
+   * <header ref={groupDropTargetRef} onPointerDown={args.onHandlePointerDown}>
    *   {args.tile.title}
    * </header>
    * ```
