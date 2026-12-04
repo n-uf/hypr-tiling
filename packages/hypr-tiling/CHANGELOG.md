@@ -11,7 +11,8 @@ the version number alone does not flag them.
 
 A command bar asks the renderer whether a command would do anything
 (`canRun`); a pane's render args and the hover diagnostics follow the props at
-once.
+once; a pane's vertical overscroll no longer bounces or refreshes a page that
+has nothing to scroll.
 
 ### Commands
 
@@ -45,6 +46,21 @@ once.
   the move chord now takes the key while the layout is folded (and, as it
   moves nothing there, leaves it to the browser) instead of passing it to the
   other action.
+
+### Phones
+
+- **A pane's vertical overscroll never reaches a page with nothing to
+  scroll.** When a gesture starts (`pointerover`, `touchstart`), the renderer
+  root gets `overscroll-behavior-y: contain` if no scroll container above it
+  can scroll, and nothing otherwise, so a long page or a scrolling host still
+  scrolls. Your own `overscroll-behavior-y` on the root wins, the document's
+  own `overscroll-behavior` and `overscroll-behavior-x` are untouched, and
+  nothing is contained inside a frame. Nothing changes in the server's
+  markup. A theme's `root.container` must stay `overflow: hidden`, not
+  `clip`, for the rule to apply.
+- The README and the docs name the phone recipe: `100dvh` sizing with a
+  `100vh` fallback, and a first layout for a server render that needs no
+  measure (the focused pane maximized while hydrating).
 
 ### Fixes
 
