@@ -323,7 +323,7 @@ function namesMissingTarget(state: TilingCommandState, command: TilingCommand): 
     fields.targetLeafId,
     fields.memberId,
     fields.hostLeafId,
-    ...(Array.isArray(fields.leafIds) ? fields.leafIds : []),
+    ...(Array.isArray(fields.leafIds) ? (fields.leafIds as ReadonlyArray<unknown>) : []),
   ];
   if (leafIds.some((id: unknown): boolean => typeof id === "string" && findLeafById(layout, id) == null)) {
     return true;
