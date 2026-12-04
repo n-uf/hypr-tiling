@@ -1052,6 +1052,22 @@ export const MUTANTS = [
     tests: [MAX_DRAG],
   },
   {
+    name: "maximized drag: a cancel gives the maximize back without checking the pane is still there",
+    package: PKG,
+    file: RENDERER,
+    find: "controlledMaximizedLeafId !== liftRestoredLeafId && findLeafById(layout, liftRestoredLeafId) != null",
+    replace: "controlledMaximizedLeafId !== liftRestoredLeafId",
+    tests: [MAX_DRAG],
+  },
+  {
+    name: "maximized drag: the give-back checks the held pane, not the maximized one",
+    package: PKG,
+    file: RENDERER,
+    find: "findLeafById(layout, liftRestoredLeafId) != null) {\n          setMaximizedLeaf(liftRestoredLeafId);",
+    replace: "findLeafById(layout, dragState.sourceLeafId) != null) {\n          setMaximizedLeaf(liftRestoredLeafId);",
+    tests: [MAX_DRAG],
+  },
+  {
     name: "maximized drag: a commit gives the maximize back too",
     package: PKG,
     file: RENDERER,
