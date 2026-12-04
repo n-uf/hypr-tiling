@@ -277,14 +277,23 @@ function disposeClone(node: HTMLElement | null): void {
 export function useWorkspaceTransition(
   options: UseWorkspaceTransitionOptions,
 ): UseWorkspaceTransitionResult {
+  // Taken apart at once: `viewportRef` passes on as a ref, the other fields are plain values.
+  const {
+    viewportRef,
+    mode,
+    durationMs: askedDurationMs,
+    onSettled,
+    reducedMotion: askedReducedMotion,
+    cues,
+    onProgress,
+  } = options;
   const theme = useTilingTheme();
   const themeTokens = resolveWorkspaceTransition(theme);
-  const requestedMode: TilingWorkspaceTransitionMode = options.mode ?? "none";
+  const requestedMode: TilingWorkspaceTransitionMode = mode ?? "none";
   const durationMs: number =
-    options.durationMs ?? themeTokens.durationMs ?? DEFAULT_WORKSPACE_TRANSITION_DURATION_MS;
-  const reducedMotion: boolean = usePrefersReducedMotion(options.reducedMotion);
-  const onSettledRef = useLatestRef(options.onSettled);
-  const viewportRef = options.viewportRef;
+    askedDurationMs ?? themeTokens.durationMs ?? DEFAULT_WORKSPACE_TRANSITION_DURATION_MS;
+  const reducedMotion: boolean = usePrefersReducedMotion(askedReducedMotion);
+  const onSettledRef = useLatestRef(onSettled);
 
   const [phase, setPhase] = React.useState<WorkspaceTransitionPhase>("idle");
   // Each mirror holds the newest value asked for: a render that lacks a pending update never puts an older one back.
@@ -310,7 +319,7 @@ export function useWorkspaceTransition(
   reducedMotionRef.current = reducedMotion;
   const durationMsRef = useLatestRef<number>(durationMs);
   const rafRef = React.useRef<number | null>(null);
-  const onProgressRef = useLatestRef(options.onProgress);
+  const onProgressRef = useLatestRef(onProgress);
 
   // A swipe's stage: the card in the incoming slot, and the commit's hand-over (the unit progress it happened at).
   const [card, setCard] = React.useState<TilingWorkspaceTransitionCard | null>(null);
@@ -529,7 +538,7 @@ export function useWorkspaceTransition(
     };
   }, [cancelRaf, stopBandSpring]);
 
-  const between: TilingSwipeCuesBetween | null = options.cues?.between ?? null;
+  const between: TilingSwipeCuesBetween | null = cues?.between ?? null;
   const painted =
     between != null && card != null && direction != null && activeMode === "slide"
       ? slideStylesWithCues(unitProgress, direction, swipeBetweenFrame(unitProgress, between, activeMode), handoverAt != null)
