@@ -43,6 +43,7 @@ import type {
 } from "../engine/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { ALL_ON } from "./command-gates-fixture";
+import { seeded } from "./golden/cases";
 
 const CONTAINER = { width: 1000, height: 800 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];
@@ -803,3 +804,339 @@ async function settle(): Promise<void> {
     });
   });
 }
+
+// ─── The property: a batch against one command per commit, through the real renderer ─────────────────────────────
+
+/*
+ * The domain. Each seeded walk of 2 to 4 commands runs as one batch and as one command per commit (awaited), from
+ * the same start, and the two runs are compared:
+ * - always: the host's end state (the layout or the whole set, focus, maximize, active workspace), after every timer
+ *   has run, and each command's `canRun` answer, asked just before it is dispatched;
+ * - the ordered log: only where neither run reports a switch or a stale value (a commit applies those rules at its
+ *   own moment); otherwise each callback's own sequence, with focus and maximize reports of reason `switch` or `stale`
+ *   left out;
+ * - never: document focus (a maximize change or a switch moves it at the commit, and the panes of a new workspace
+ *   mount only there).
+ * Commands left out by name, with why, are in `LEFT_OUT`.
+ */
+const LEFT_OUT: Readonly<Record<string, string>> = {
+  "set-sizing": "reads the committed DOM by design (fixed sizes are measured)",
+  "acquire-space": "reads the committed DOM by design (it measures)",
+  "focus-direction": "reads the committed geometry",
+  "enter-move-mode, move-aim, commit-move-mode, cancel-move-mode":
+    "move commands read `folded` from the commit, so after a layout edit in the handler they read the old fold",
+  "a pane command after leaving an empty workspace in the handler": "no renderer is mounted there until the commit",
+  "focus-pane, focus-jump, focus-cycle, focus-current-or-last after a command that changes the panes on screen":
+    "each also moves document focus and is refused where it is there already or cannot go, which the committed DOM " +
+    "decides (a pane the commit would show or hide); the named cases cover a focus after a maximize or a switch",
+  "maximize, toggle-maximize, restore, swap-panes in the default-tile arms":
+    "a maximize change or a swap moves document focus at the commit, and the default tile reports that focus as a " +
+    "choice",
+  "a walk in which one command per commit heals a stale focus or maximize before a later command":
+    "the renderer heals a value a layout change left stale at its commit (a maximized group member hides the focused " +
+    "one); in a batch a later command reads the stale value. Counted, and held under a tenth of the walks",
+};
+
+type Random = () => number;
+const pick = <T,>(random: Random, values: ReadonlyArray<T>): T => values[Math.floor(random() * values.length)];
+
+interface PropertyArm {
+  readonly name: string;
+  readonly mode: "single-layout" | "workspace-set";
+  readonly kind: Kind;
+  readonly defaultTile?: boolean;
+  /** Start on the empty workspace: only workspace navigation (see `LEFT_OUT`). */
+  readonly emptyStart?: boolean;
+}
+
+const PROPERTY_ARMS: ReadonlyArray<PropertyArm> = [
+  { name: "single, controlled", mode: "single-layout", kind: "controlled" },
+  { name: "single, uncontrolled", mode: "single-layout", kind: "uncontrolled" },
+  { name: "set, controlled", mode: "workspace-set", kind: "controlled" },
+  { name: "set, uncontrolled", mode: "workspace-set", kind: "uncontrolled" },
+  { name: "single, controlled, default tile", mode: "single-layout", kind: "controlled", defaultTile: true },
+  { name: "set, uncontrolled, default tile", mode: "workspace-set", kind: "uncontrolled", defaultTile: true },
+  { name: "set, uncontrolled, from the empty workspace", mode: "workspace-set", kind: "uncontrolled", emptyStart: true },
+];
+
+const SINGLE_PANES = ["A", "B", "C", "D", "E"] as const;
+const SET_PANES = ["A", "B", "C", "D", "E", "F", "H"] as const;
+const WORKSPACES = ["w1", "w2", "w3"] as const;
+
+/** One command of the arm's domain. */
+function randomCommand(random: Random, arm: PropertyArm): TilingCommand {
+  const panes: ReadonlyArray<string> = arm.mode === "workspace-set" ? SET_PANES : SINGLE_PANES;
+  const navigation: ReadonlyArray<() => TilingCommand> = [
+    (): TilingCommand => ({ kind: "switch-workspace", workspaceId: pick(random, WORKSPACES) }),
+    (): TilingCommand => ({ kind: "cycle-workspace", direction: pick(random, ["next", "previous"] as const) }),
+    (): TilingCommand => ({ kind: "reveal-tile", tileId: `t${pick(random, SET_PANES).toLowerCase()}` }),
+  ];
+  if (arm.emptyStart === true) {
+    return pick(random, navigation)();
+  }
+  const pane = (): string => pick(random, panes);
+  const splits: ReadonlyArray<string> = arm.mode === "workspace-set" ? ["root", "rest", "col", "w2col"] : ["root", "rest", "col"];
+  const own: ReadonlyArray<() => TilingCommand> = [
+    (): TilingCommand => ({ kind: "focus-pane", leafId: pane() }),
+    (): TilingCommand => ({ kind: "focus-cycle", direction: pick(random, ["next", "previous"] as const) }),
+    (): TilingCommand => ({ kind: "focus-jump", paneNumber: 1 + Math.floor(random() * 4) }),
+    (): TilingCommand => ({ kind: "focus-current-or-last" }),
+    (): TilingCommand => ({ kind: "toggle-maximize" }),
+    (): TilingCommand => ({ kind: "maximize", leafId: pane() }),
+    (): TilingCommand => ({ kind: "restore" }),
+    (): TilingCommand => ({ kind: "set-split-ratio", splitId: pick(random, splits), ratio: pick(random, [0.3, 0.6]) }),
+    (): TilingCommand => ({ kind: "toggle-split-axis", splitId: pick(random, splits) }),
+    (): TilingCommand => ({ kind: "set-collapsed", leafId: pane(), collapsed: random() < 0.6 }),
+    (): TilingCommand => ({ kind: "toggle-collapse", leafId: pane() }),
+    (): TilingCommand => ({ kind: "group-tab-cycle", groupId: "G", direction: "next" }),
+    (): TilingCommand => ({ kind: "swap-panes", sourceLeafId: pane(), targetLeafId: pane() }),
+  ];
+  const set: ReadonlyArray<() => TilingCommand> = [
+    ...navigation,
+    (): TilingCommand => ({
+      kind: "move-leaf-to-workspace",
+      leafId: pane(),
+      workspaceId: pick(random, WORKSPACES),
+      follow: random() < 0.5,
+    }),
+  ];
+  return arm.mode === "workspace-set" && random() < 0.4 ? pick(random, set)() : pick(random, own)();
+}
+
+/** Walks in which an earlier command changes what a later one does: half the walks start from one of these. */
+function templateWalk(random: Random, arm: PropertyArm): ReadonlyArray<TilingCommand> {
+  if (arm.emptyStart === true) {
+    const to: string = pick(random, ["w1", "w2"]);
+    return pick(random, [
+      [{ kind: "switch-workspace", workspaceId: to }],
+      [{ kind: "reveal-tile", tileId: pick(random, ["th", "tc", "te"]) }],
+      [{ kind: "switch-workspace", workspaceId: to }, { kind: "switch-workspace", workspaceId: "w3" }],
+      [{ kind: "cycle-workspace", direction: "next" }, { kind: "cycle-workspace", direction: "next" }],
+    ] as ReadonlyArray<ReadonlyArray<TilingCommand>>);
+  }
+  const panes: ReadonlyArray<string> = arm.mode === "workspace-set" ? SET_PANES : SINGLE_PANES;
+  const x: string = pick(random, panes);
+  const y: string = pick(random, panes);
+  const shared: ReadonlyArray<ReadonlyArray<TilingCommand>> = [
+    [{ kind: "focus-pane", leafId: x }, { kind: "toggle-maximize" }],
+    [{ kind: "maximize", leafId: x }, { kind: "focus-pane", leafId: y }],
+    [{ kind: "maximize", leafId: x }, { kind: "restore" }],
+    [{ kind: "focus-pane", leafId: x }, { kind: "focus-pane", leafId: y }, { kind: "focus-current-or-last" }],
+    [
+      { kind: "set-split-ratio", splitId: "root", ratio: 0.3 },
+      { kind: "set-split-ratio", splitId: pick(random, ["col", "rest"]), ratio: 0.6 },
+    ],
+    [{ kind: "set-collapsed", leafId: x, collapsed: true }, { kind: "set-split-ratio", splitId: "root", ratio: 0.3 }],
+    [{ kind: "set-collapsed", leafId: x, collapsed: true }, { kind: "set-collapsed", leafId: x, collapsed: false }],
+  ];
+  const away: string = pick(random, ["w2", "w3"]);
+  // A maximize left behind and found again: the rarest arrival report, so drawn more often.
+  const maximizeAway: ReadonlyArray<TilingCommand> = [
+    { kind: "maximize", leafId: x },
+    { kind: "switch-workspace", workspaceId: away },
+    { kind: "switch-workspace", workspaceId: "w1" },
+  ];
+  const set: ReadonlyArray<ReadonlyArray<TilingCommand>> = [
+    [{ kind: "switch-workspace", workspaceId: "w2" }, randomCommand(random, arm)],
+    [{ kind: "focus-pane", leafId: x }, { kind: "switch-workspace", workspaceId: away }, { kind: "switch-workspace", workspaceId: "w1" }],
+    maximizeAway,
+    maximizeAway,
+    maximizeAway,
+    [{ kind: "switch-workspace", workspaceId: "w2" }, { kind: "set-collapsed", leafId: "H", collapsed: false }],
+    [{ kind: "move-leaf-to-workspace", leafId: x, workspaceId: "w2", follow: random() < 0.5 }, { kind: "focus-current-or-last" }],
+    [{ kind: "reveal-tile", tileId: `t${y.toLowerCase()}` }, { kind: "toggle-maximize" }],
+    [{ kind: "switch-workspace", workspaceId: "w2" }, { kind: "maximize", leafId: "F" }, { kind: "switch-workspace", workspaceId: "w1" }],
+  ];
+  return pick(random, arm.mode === "workspace-set" ? [...shared, ...set, ...set] : shared);
+}
+
+/** Focus commands: each also moves document focus, and is refused where it is there already or cannot go. */
+const FOCUS_KINDS: ReadonlyArray<TilingCommand["kind"]> = ["focus-pane", "focus-jump", "focus-cycle", "focus-current-or-last"];
+/** Commands that change which panes are on screen, or where (the commit draws it; document focus follows it). */
+const ON_SCREEN_KINDS: ReadonlyArray<TilingCommand["kind"]> = [
+  "maximize",
+  "toggle-maximize",
+  "restore",
+  "group-tab-cycle",
+  "set-collapsed",
+  "toggle-collapse",
+  "swap-panes",
+  "switch-workspace",
+  "cycle-workspace",
+  "move-leaf-to-workspace",
+  "reveal-tile",
+];
+
+/** Whether `command` may follow `before` in a walk of the arm (see `LEFT_OUT`). */
+function inArm(arm: PropertyArm, before: ReadonlyArray<TilingCommand>, command: TilingCommand): boolean {
+  if (arm.defaultTile === true && ["maximize", "toggle-maximize", "restore", "swap-panes"].includes(command.kind)) {
+    return false;
+  }
+  return !(
+    FOCUS_KINDS.includes(command.kind) &&
+    before.some((earlier: TilingCommand): boolean => ON_SCREEN_KINDS.includes(earlier.kind))
+  );
+}
+
+function randomWalk(random: Random, arm: PropertyArm): ReadonlyArray<TilingCommand> {
+  const walk: TilingCommand[] = [];
+  const add = (command: TilingCommand): void => {
+    if (inArm(arm, walk, command)) {
+      walk.push(command);
+    }
+  };
+  if (random() < 0.5) {
+    templateWalk(random, arm).forEach(add);
+  }
+  const length: number = Math.max(walk.length, 2 + Math.floor(random() * 3));
+  for (let tries = 0; walk.length < length && tries < 40; tries += 1) {
+    add(randomCommand(random, arm));
+  }
+  return walk.slice(0, 4);
+}
+
+interface WalkRun {
+  readonly log: ReadonlyArray<string>;
+  readonly verdicts: ReadonlyArray<boolean>;
+  readonly host: ReturnType<Mounted["host"]>;
+  /** One per commit: the stale reports a commit made before the walk's last command. */
+  readonly healedBefore: ReadonlyArray<string>;
+}
+
+function optionsOf(arm: PropertyArm): HostOptions {
+  return {
+    mode: arm.mode,
+    kind: arm.kind,
+    defaultTile: arm.defaultTile,
+    ...(arm.emptyStart === true ? { start: "w3" } : {}),
+  };
+}
+
+async function runBatched(arm: PropertyArm, walk: ReadonlyArray<TilingCommand>): Promise<WalkRun> {
+  const mounted = mount(optionsOf(arm));
+  const start: number = mounted.log.length;
+  const verdicts: boolean[] = [];
+  act((): void => {
+    for (const command of walk) {
+      verdicts.push(mounted.handle().canRun(command));
+      mounted.handle().dispatch(command);
+    }
+  });
+  await settle();
+  return { log: mounted.log.slice(start), verdicts, host: mounted.host(), healedBefore: [] };
+}
+
+async function runEach(arm: PropertyArm, walk: ReadonlyArray<TilingCommand>): Promise<WalkRun> {
+  const mounted = mount(optionsOf(arm));
+  const start: number = mounted.log.length;
+  const verdicts: boolean[] = [];
+  const healedBefore: string[] = [];
+  for (let index = 0; index < walk.length; index += 1) {
+    const from: number = mounted.log.length;
+    await act(async (): Promise<void> => {
+      verdicts.push(mounted.handle().canRun(walk[index]));
+      mounted.handle().dispatch(walk[index]);
+      await Promise.resolve();
+    });
+    if (index < walk.length - 1) {
+      healedBefore.push(...mounted.log.slice(from).filter((entry: string): boolean => entry.endsWith(" stale")));
+    }
+  }
+  await settle();
+  return { log: mounted.log.slice(start), verdicts, host: mounted.host(), healedBefore };
+}
+
+/** A report's kind: the callback, and for focus and maximize the reason. */
+function reportKind(entry: string): string {
+  const words: ReadonlyArray<string> = entry.split(" ");
+  return words[0] === "focus" || words[0] === "maximize" ? `${words[0]} ${words[words.length - 1]}` : words[0];
+}
+
+/** Each callback's own reports, without the focus and maximize a commit's rules made. */
+function perCallback(log: ReadonlyArray<string>): Record<string, ReadonlyArray<string>> {
+  const groups: Record<string, string[]> = {};
+  for (const entry of log) {
+    if (/^(focus|maximize) .* (switch|stale)$/.test(entry)) {
+      continue;
+    }
+    const callback: string = entry.split(" ")[0];
+    (groups[callback] ??= []).push(entry);
+  }
+  return groups;
+}
+
+const CHAIN_WALKS: number = Number(process.env.CHAIN_WALKS ?? 32);
+const CHAIN_SEED: number = Number(process.env.CHAIN_SEED ?? 1974);
+/** Walks per report kind, over every arm's batches. */
+const kindCounts: Map<string, number> = new Map<string, number>();
+
+/**
+ * Floors per report kind, over all arms at the default walks and seed: about half the measured counts (printed with
+ * `CHAIN_COUNTS=1`).
+ */
+const KIND_FLOORS: Readonly<Record<string, number>> = {
+  layout: 35,
+  workspaces: 60,
+  switch: 49,
+  collapsed: 21,
+  "focus input": 33,
+  "focus switch": 37,
+  "focus stale": 16,
+  "maximize input": 28,
+  "maximize switch": 4,
+};
+
+describe("the property: a batch ends where one command per commit ends", (): void => {
+  PROPERTY_ARMS.forEach((arm: PropertyArm, armIndex: number): void => {
+    it(arm.name, async (): Promise<void> => {
+      const problems: string[] = [];
+      let healedWalks: number = 0;
+      for (let index = 0; index < CHAIN_WALKS; index += 1) {
+        const random: Random = seeded(CHAIN_SEED + armIndex * 1000 + index);
+        const walk: ReadonlyArray<TilingCommand> = randomWalk(random, arm);
+        const batched: WalkRun = await runBatched(arm, walk);
+        cleanup();
+        const each: WalkRun = await runEach(arm, walk);
+        cleanup();
+        for (const kind of new Set<string>(batched.log.map(reportKind))) {
+          kindCounts.set(kind, (kindCounts.get(kind) ?? 0) + 1);
+        }
+        const label = `walk ${index} ${JSON.stringify(walk)}`;
+        if (each.healedBefore.some((entry: string): boolean => !batched.log.includes(entry))) {
+          healedWalks += 1; // left out by name (`LEFT_OUT`)
+          continue;
+        }
+        if (JSON.stringify(batched.host) !== JSON.stringify(each.host)) {
+          problems.push(`${label}\n  end state ${JSON.stringify(batched.host)}\n  per commit ${JSON.stringify(each.host)}`);
+        }
+        if (batched.verdicts.join() !== each.verdicts.join()) {
+          problems.push(`${label}\n  canRun ${batched.verdicts.join()} per commit ${each.verdicts.join()}`);
+        }
+        const ruled: boolean = [...batched.log, ...each.log].some(
+          (entry: string): boolean => entry.startsWith("switch ") || / (switch|stale)$/.test(entry),
+        );
+        const same: boolean = ruled
+          ? JSON.stringify(perCallback(batched.log)) === JSON.stringify(perCallback(each.log))
+          : batched.log.join("\n") === each.log.join("\n");
+        if (!same) {
+          problems.push(`${label}\n  batch ${JSON.stringify(batched.log)}\n  per commit ${JSON.stringify(each.log)}`);
+        }
+      }
+      expect(problems).toEqual([]);
+      expect(healedWalks).toBeLessThan(Math.max(2, CHAIN_WALKS / 10));
+    }, 60_000);
+  });
+
+  it("floors: each report kind is met in enough walks", (): void => {
+    if (process.env.CHAIN_COUNTS === "1") {
+      console.log(JSON.stringify({ counts: Object.fromEntries(kindCounts), leftOut: LEFT_OUT }, null, 2));
+    }
+    if (CHAIN_WALKS < 32) {
+      return;
+    }
+    const short: string[] = Object.entries(KIND_FLOORS)
+      .filter(([kind, floor]: [string, number]): boolean => (kindCounts.get(kind) ?? 0) < floor)
+      .map(([kind, floor]: [string, number]): string => `${kind}: ${kindCounts.get(kind) ?? 0} < ${floor}`);
+    expect(short).toEqual([]);
+  });
+});
