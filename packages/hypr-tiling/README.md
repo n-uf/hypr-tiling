@@ -950,21 +950,26 @@ reason codes.
 Workspace navigation is typed `TilingCommand` surface — same handle as layout
 commands. Opt in to default chords with `WORKSPACE_KEY_BINDINGS` spread into
 `interaction.keyBindings.bindings` (`Alt+Arrow` cycle, `Alt+1..9` switch by
-index, `Alt+Shift+Arrow` move focused leaf + follow). Gate dead controls with
-`TilingCommandGates.workspacesEnabled` (`false` in single-layout mode).
+index, `Alt+Shift+Arrow` move focused leaf + follow).
 
-A command bar or key-binding layer of your own takes the same gates the
-renderer checks before every dispatch: `resolveCommandGates(capabilities, mode)`,
-from `resolveInteractionCapabilities(interaction)` and the renderer's mode
-(`"single-layout"` for a `layout` prop, `"workspace-set"` for `workspaces`).
-`isCommandEnabled(command, gates)` then says whether the capabilities allow a
-command. Gates are necessary, not sufficient: the layout's state can still make
-a command a no-op (a folded layout refuses move commands; a reset needs
-`workspaceDefaults`; a directional focus needs a neighbour).
+A command bar or key-binding layer of your own asks the handle:
+`canRun(command)` is `true` exactly when `dispatch(command)` would change
+something now (the layout, focus, maximize, move mode or the workspace set). It
+runs the same router as `dispatch`, so it covers the capabilities and the
+layout's state alike (a folded layout refuses move commands; a reset needs
+`workspaceDefaults` and a layout that differs from it; a directional focus needs
+a neighbour). `subscribe` and `version` tell you when to ask again; a key
+binding should `preventDefault` only when `canRun` says so, as the renderer's
+own keys do. (`resolveCommandGates` and `isCommandEnabled` still say which
+commands the capabilities allow at all.)
 
 ```tsx
-const gates = resolveCommandGates(resolveInteractionCapabilities(interaction), "workspace-set");
-const showMaximize = isCommandEnabled({ kind: "toggle-maximize" }, gates);
+const version = useSyncExternalStore(
+  (onChange) => handle.current?.subscribe(onChange) ?? (() => {}),
+  () => handle.current?.version() ?? -1,
+  () => -1,
+);
+const canMaximize = version >= 0 && (handle.current?.canRun({ kind: "maximize" }) ?? false);
 ```
 
 ```tsx

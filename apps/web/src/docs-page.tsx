@@ -844,9 +844,9 @@ const API_GROUP_LEADS: Readonly<Record<ApiGroupId, React.ReactNode>> = {
   interaction: (
     <>
       The imperative command handle and the typed command union you dispatch from
-      your own controls, the interaction capabilities and presets, the keymap,
-      and <Code>isCommandEnabled</Code> with the command gates for a command bar
-      of your own.
+      your own controls (with <Code>canRun</Code> to ask first), the interaction
+      capabilities and presets, the keymap, and <Code>isCommandEnabled</Code>{" "}
+      with the command gates for what the capabilities allow at all.
     </>
   ),
   workspaces: (
@@ -2052,36 +2052,28 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <span className="mr-2 rounded border border-amber-300/40 bg-amber-300/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-amber-200">
                     advanced
                   </span>
-                  Wire your own command bar or key bindings that only surface — and
-                  only fire — when the capabilities allow the target command.
+                  Wire your own command bar or key bindings that only enable — and
+                  only fire — when the target command would change something.
                 </>
               }
               exampleId="command-bar"
               demo={<CommandBarExample />}
               knobs={
                 <>
-                  Get the gates with{" "}
-                  <Code>resolveCommandGates(capabilities, mode)</Code>, from{" "}
-                  <Code>resolveInteractionCapabilities</Code> and the renderer&rsquo;s
-                  mode (<Code>&quot;single-layout&quot;</Code> or{" "}
-                  <Code>&quot;workspace-set&quot;</Code>), then call{" "}
-                  <Code>isCommandEnabled(command, gates)</Code> to hide dead
-                  controls and keep a keyboard binding browser-graceful (only{" "}
-                  <Code>preventDefault</Code> when the command runs). These are
-                  the gates the renderer checks before every dispatch. They are
-                  necessary, not sufficient: the layout&rsquo;s state can still
-                  make a command a no-op (a folded layout for moves, no
-                  neighbour, nothing maximized).
+                  Ask the handle: <Code>canRun(command)</Code> is{" "}
+                  <Code>true</Code> exactly when <Code>dispatch(command)</Code>{" "}
+                  would change the layout, focus, maximize, move mode or
+                  workspaces now. It runs the same router as{" "}
+                  <Code>dispatch</Code>, so it covers the capabilities and the
+                  layout&rsquo;s state (a folded layout for moves, no neighbour,
+                  nothing maximized). Re-read with{" "}
+                  <Code>useSyncExternalStore(handle.subscribe, handle.version)</Code>{" "}
+                  to disable dead controls, and keep a key binding
+                  browser-graceful: <Code>preventDefault</Code> only when{" "}
+                  <Code>canRun</Code> says so.
                 </>
               }
-              symbols={[
-                "resolveCommandGates",
-                "isCommandEnabled",
-                "TilingCommandGates",
-                "TilingRendererMode",
-                "resolveInteractionCapabilities",
-                "resolveJumpedPaneId",
-              ]}
+              symbols={["TilingCommandHandle", "TilingCommand"]}
             />
   ),
   "howto-group-split-maximize": (): React.ReactElement => (
