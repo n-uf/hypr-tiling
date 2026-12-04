@@ -49,6 +49,7 @@ function dropStateRing(args: TilingRenderTileProps): string {
 }
 
 export function DocTile(args: TilingRenderTileProps): React.ReactElement {
+  const { groupDropTargetRef } = args;
   const dropRing: string = dropStateRing(args);
   // Focus uses a single border recolor (no outer ring) so rounded corners stay
   // clean. Drop-state rings still win during a drag.
@@ -68,7 +69,7 @@ export function DocTile(args: TilingRenderTileProps): React.ReactElement {
     >
       <TilingDragHandle
         pane={args}
-        ref={args.groupDropTargetRef}
+        ref={groupDropTargetRef}
         className={`flex shrink-0 cursor-grab touch-none select-none items-center justify-between gap-2 border-b px-3.5 py-2 transition-colors active:cursor-grabbing ${
           args.isFocused
             ? "border-b-amber-300/25 bg-amber-300/[0.04]"

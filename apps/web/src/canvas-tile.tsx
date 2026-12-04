@@ -157,6 +157,7 @@ const MAXIMIZE_LIGHT_ACTIVE: string =
 const PANEL_BODY: string = CANVAS_THEME.paneShell.bodyText;
 
 export function CanvasTile(args: TilingRenderTileProps): React.ReactElement {
+  const { groupDropTargetRef } = args;
   const led: CanvasLed = paneLed(args.paneOrdinal);
   const dropRing: string = dropStateRing(args);
   // Drop-state rings take precedence over the resting focus glow during a drag.
@@ -186,7 +187,7 @@ export function CanvasTile(args: TilingRenderTileProps): React.ReactElement {
     >
       <TilingDragHandle
         pane={args}
-        ref={args.groupDropTargetRef}
+        ref={groupDropTargetRef}
         className={`${HEADER_RAIL} ${
           args.isFocused ? "bg-white" : ""
         } ${

@@ -58,6 +58,7 @@ function dropStateRing(args: TilingRenderTileProps): string {
 }
 
 export function EditorialTile(args: TilingRenderTileProps): React.ReactElement {
+  const { groupDropTargetRef } = args;
   const dropRing: string = dropStateRing(args);
   const ring: string =
     dropRing !== ""
@@ -80,7 +81,7 @@ export function EditorialTile(args: TilingRenderTileProps): React.ReactElement {
     >
       <TilingDragHandle
         pane={args}
-        ref={args.groupDropTargetRef}
+        ref={groupDropTargetRef}
         className={`flex shrink-0 cursor-grab select-none items-baseline justify-between gap-3 border-t-2 border-b px-4 py-2.5 active:cursor-grabbing ${
           args.isFocused
             ? "border-t-[#241f17] border-b-[#d7ccb2]"
