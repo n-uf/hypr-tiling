@@ -12,8 +12,9 @@ the version number alone does not flag them.
 A command bar asks the renderer whether a command would do anything
 (`canRun`); a pane's render args and the hover diagnostics follow the props at
 once; a pane's vertical overscroll no longer bounces or refreshes a page that
-has nothing to scroll; a render React throws away leaves no callback behind,
-and the workspace set controller keeps an action run in a transition.
+has nothing to scroll; a render React throws away leaves no callback behind;
+the workspace set controller keeps an action run in a transition, and a
+maximize that shows or hides the tab strip glides again.
 
 ### Commands
 
@@ -80,6 +81,13 @@ and the workspace set controller keeps an action run in a transition.
   transition.** An action called inside `startTransition`, then a render
   without it (an urgent update), then another action: the second `onCommit`
   set now builds on the first one instead of dropping it.
+- A maximize or restore that shows or hides the tab strip glides again, as
+  26.11.3 promised, instead of snapping.
+
+### Motion
+
+- hypr-tiling now uses motion 26.12.6, which adds `LayoutMotion.rebase`: the
+  frame the panes are measured in moved, and no pane moved on screen.
 
 ## 26.12.3 — 2026-12-04
 

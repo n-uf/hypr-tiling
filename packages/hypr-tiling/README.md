@@ -1458,6 +1458,11 @@ viewport, as before, and they apply again on restore. In slot mode
 (`paneIdentity: "slot"`) the maximized pane keeps its instance too; the panes
 it covers aren't drawn, and mount again on restore.
 
+**Glide or snap.** The renderer's own tab strip shown or hidden with a maximize
+or a restore (`showTabStrip: "maximized"`) glides: each pane starts from where
+it is on screen. A resize the host makes, where the renderer's box changes size
+(a strip of the host's own shown outside it included), snaps.
+
 **Dragging while maximized.** Lifting the maximized pane, or a tab of its
 group, restores the maximize, so the drag is drawn over the whole tree and you
 see where it can go. The lift
