@@ -630,6 +630,51 @@ describe("a stale focus does not move the layout", (): void => {
     await act(async (): Promise<void> => undefined);
     expect(foldShape(view.container)).toEqual(stale);
   });
+
+  it("while the same id stays stale, the fold opens the pane reported for it, not the pane first now", async () => {
+    const reports: string[] = [];
+    // A host that never applies the report: the focus stays on an id no pane has.
+    function Host({ layout }: { layout: TilingLayoutNode }): React.ReactElement {
+      return (
+        <TilingRenderer
+          layout={layout}
+          tiles={HOME_TILES}
+          config={FOLD}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+          onLayoutChange={(): void => {}}
+          focusedLeafId="gone"
+          onFocusedLeafChange={(leafId: string): void => {
+            reports.push(leafId);
+          }}
+          renderTile={(args: TilingRenderTileProps): React.ReactNode => (
+            <article data-leaf-id={args.leafId} tabIndex={-1} onFocus={args.onFocus}>
+              {args.tile.title}
+            </article>
+          )}
+        />
+      );
+    }
+    const view = render(<Host layout={HOME} />);
+    await act(async (): Promise<void> => undefined);
+    // Reported once, with the pane first in reading order then; the fold opens it.
+    expect(reports).toEqual(["intro"]);
+    expect(foldShape(view.container).open).toContain("intro");
+    expect(foldShape(view.container).folded).toContain("features");
+
+    // The same tree with its two sides swapped: Features is first in reading order now, Intro still on screen.
+    if (HOME.kind !== "split") {
+      throw new Error("the home tree is a split");
+    }
+    const swapped: TilingLayoutNode = { ...HOME, first: HOME.second, second: HOME.first, ratio: 1 - HOME.ratio };
+    view.rerender(<Host layout={swapped} />);
+    await act(async (): Promise<void> => undefined);
+    // Nothing more is reported, and the fold still opens the pane the report named.
+    expect(reports).toEqual(["intro"]);
+    const shape: { open: string[]; folded: string[] } = foldShape(view.container);
+    expect(shape.open).toContain("intro");
+    expect(shape.open).not.toContain("features");
+    expect(shape.folded).toContain("features");
+  });
 });
 
 describe("rules that were already documented", (): void => {
