@@ -47,6 +47,7 @@ import {
   findLeafById,
   groupLeaves,
   isStructurallyValidLayout,
+  layoutWithMaximizedGroupMember,
   readLeafNodeIds,
   removeMemberFromGroup,
   setActiveGroupMember,
@@ -101,8 +102,8 @@ export interface TilingCommandMeasure {
   readonly paneSize: (leafId: string) => TilingCommandSize | null;
   /** The viewport's measured size (`acquire-space`), or `null` (then the stage size is used). */
   readonly viewport: () => TilingCommandSize | null;
-  /** Whether the leaf has a drawn pane that can take document focus. */
-  readonly paneDrawn: (leafId: string) => boolean;
+  /** Whether the leaf has a drawn pane that can take document focus (focusing it would move focus). */
+  readonly paneFocusable: (leafId: string) => boolean;
 }
 
 /** The workspace half of the state: set mode only. @internal */
@@ -232,6 +233,7 @@ export function routeTilingCommand(state: TilingCommandState, command: TilingCom
       state.workspaces,
       state.focusedLeafId,
       command,
+      state.maximizedLeafId,
     );
     return workspaces == null ? null : { workspaces };
   }
@@ -241,14 +243,16 @@ export function routeTilingCommand(state: TilingCommandState, command: TilingCom
 
 /**
  * The workspace half of the router: what a workspace command changes in the set, or `null` when it changes nothing
- * (an unknown workspace, a move the set refuses, no seed for a reset, a reveal of the pane already focused there).
- * The capability gate is the caller's.
+ * (an unknown workspace, a move the set refuses, no seed for a reset, a reveal of the pane already focused there or
+ * of one the workspace on screen does not draw). `maximizedLeafId` is the pane maximized on screen, if any. The
+ * capability gate is the caller's.
  * @internal
  */
 export function routeWorkspaceCommand(
   state: TilingWorkspaceCommandState,
   focusedLeafId: string | null,
   command: WorkspaceCommand,
+  maximizedLeafId: string | null = null,
 ): TilingWorkspaceStep | null {
   const current: TilingWorkspaceSet = state.set;
   let next: TilingWorkspaceSet = current;
@@ -318,11 +322,21 @@ export function routeWorkspaceCommand(
       break;
     }
   }
-  const focusAlready: boolean =
-    revealed != null && focusedLeafId === revealed.leafId && current.activeId === revealed.workspaceId;
+  // A reveal in the workspace on screen only moves focus: it moves nothing where focus is there already, or where
+  // the pane is not drawn (a group shows its maximized member instead), as focus there is handed straight back.
+  const sameWorkspace: boolean = revealed != null && current.activeId === revealed.workspaceId;
+  const revealedLayout: TilingLayoutNode | null | undefined = next.workspaces.find(
+    (workspace): boolean => workspace.id === next.activeId,
+  )?.layout;
+  const revealMovesFocus: boolean =
+    revealed != null &&
+    (!sameWorkspace ||
+      (focusedLeafId !== revealed.leafId &&
+        revealedLayout != null &&
+        readLeafNodeIds(layoutWithMaximizedGroupMember(revealedLayout, maximizedLeafId)).includes(revealed.leafId)));
   // Compared by structure: a set equal to the current one is the current one (no `onWorkspacesChange`).
   const setChanged: boolean = !workspaceSetEquals(next, current);
-  if (!setChanged && (revealed == null || focusAlready)) {
+  if (!setChanged && !revealMovesFocus) {
     return null;
   }
   return {
@@ -345,20 +359,31 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
       : undefined;
   // Focus and maximize follow their capabilities: with focus off nothing takes focus, with maximize off nothing is
   // maximized (pane switching then moves only a maximized pane, and with both off it moves nothing).
-  const focusLeafId: string | undefined =
-    candidate.focusLeafId != null && state.gates.focusEnabled && candidate.focusLeafId !== state.focusedLeafId
-      ? candidate.focusLeafId
-      : undefined;
   const maximizedLeafId: string | null | undefined =
     candidate.maximizedLeafId !== undefined &&
     state.gates.maximizeEnabled &&
     candidate.maximizedLeafId !== state.maximizedLeafId
       ? candidate.maximizedLeafId
       : undefined;
+  // Focus rests only on a pane drawn after the step (a group's hidden member is not, unless it is maximized): the
+  // renderer hands focus on an undrawn pane straight back, so such a move changes nothing.
+  const drawnAfter: ReadonlyArray<string> = readLeafNodeIds(
+    layoutWithMaximizedGroupMember(
+      layout ?? state.layout,
+      maximizedLeafId !== undefined ? maximizedLeafId : state.maximizedLeafId,
+    ),
+  );
+  const focusLeafId: string | undefined =
+    candidate.focusLeafId != null &&
+    state.gates.focusEnabled &&
+    candidate.focusLeafId !== state.focusedLeafId &&
+    drawnAfter.includes(candidate.focusLeafId)
+      ? candidate.focusLeafId
+      : undefined;
   const domFocusLeafId: string | undefined =
     candidate.domFocusLeafId != null &&
     candidate.domFocusLeafId !== state.domFocusLeafId &&
-    state.measure.paneDrawn(candidate.domFocusLeafId)
+    state.measure.paneFocusable(candidate.domFocusLeafId)
       ? candidate.domFocusLeafId
       : undefined;
   if (
@@ -511,8 +536,11 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
     }
     case "enter-move-mode": {
       const id: string | null = targetLeaf(state, command.leafId);
-      // A still pane never lifts; a pane with nowhere the move rule accepts has no move to make.
-      if (id == null || collectStaticGatedLeafIds(layout).has(id)) {
+      // A still pane never lifts; a pane with nowhere the move rule accepts has no move to make; a pane not on
+      // screen (a group's hidden member, any pane but the maximized one) has nothing to lift, as no drag could.
+      const onScreen: boolean =
+        state.maximizedLeafId != null ? id === state.maximizedLeafId : id != null && readLeafNodeIds(layout).includes(id);
+      if (id == null || !onScreen || collectStaticGatedLeafIds(layout).has(id)) {
         return null;
       }
       if (!DIRECTIONS.some((direction: TilingFocusDirection): boolean => aimFor(state, id, direction) != null)) {

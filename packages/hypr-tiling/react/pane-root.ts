@@ -72,6 +72,18 @@ export function findPaneRoot(scope: ParentNode | null | undefined, leafId: strin
 }
 
 /**
+ * Whether `pane` (a pane root, or `null`) can take document focus: it carries a `tabindex` (as `TilingPaneRoot` and
+ * the default tile do), or is focusable by nature (a link, a button, a field). A root that is neither ignores
+ * `focus()`, so a focus move to it changes nothing.
+ */
+export function isFocusablePane(pane: HTMLElement | null): boolean {
+  if (pane == null || pane.matches(":disabled")) {
+    return false;
+  }
+  return pane.hasAttribute("tabindex") || pane.tabIndex >= 0;
+}
+
+/**
  * The leaf whose drawn pane under `root` holds document focus (its pane root or anything inside it), or `null`: what
  * the command router compares a focus move against.
  */

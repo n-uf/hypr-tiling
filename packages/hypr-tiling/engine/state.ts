@@ -725,6 +725,26 @@ export function readLeafNodeIds(node: TilingLayoutNode): ReadonlyArray<string> {
   return [...readLeafNodeIds(node.first), ...readLeafNodeIds(node.second)];
 }
 
+/**
+ * The layout as drawn: if `maximizedLeafId` is a group member, that group shows it (reports it as `activeMemberId`;
+ * maximizing a hidden member shows it). The live layout is not written. `readLeafNodeIds` of the result are the panes
+ * on screen: the only ones focus can rest on.
+ * @internal
+ */
+export function layoutWithMaximizedGroupMember(
+  layout: TilingLayoutNode,
+  maximizedLeafId: string | null,
+): TilingLayoutNode {
+  if (maximizedLeafId == null) {
+    return layout;
+  }
+  const group: TilingGroupNode | null = findGroupContainingLeaf(layout, maximizedLeafId);
+  if (group == null || group.activeMemberId === maximizedLeafId) {
+    return layout;
+  }
+  return setActiveGroupMember(layout, group.id, maximizedLeafId);
+}
+
 /** Every group in the tree (depth-first, reading order) — the tab-strip source. */
 export function collectGroups(node: TilingLayoutNode): ReadonlyArray<TilingGroupNode> {
   if (node.kind === "leaf") {

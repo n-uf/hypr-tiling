@@ -177,7 +177,7 @@ function randomCase(random: Random): Case {
   const measure: TilingCommandMeasure = {
     paneSize: () => measuredSize,
     viewport: () => viewport,
-    paneDrawn: (leafId: string): boolean => leafIds.includes(leafId) && !hidden.has(leafId),
+    paneFocusable: (leafId: string): boolean => leafIds.includes(leafId) && !hidden.has(leafId),
   };
   const other: TilingLayoutNode = { kind: "leaf", id: "W2", tileId: "tw2" };
   const set: TilingWorkspaceSet = {
@@ -410,11 +410,11 @@ describe("the command router and the can-run predicate", (): void => {
     expect(routeTilingCommand({ ...state, domFocusLeafId: null }, { kind: "focus-pane", leafId: "A" })).toEqual({
       domFocusLeafId: "A",
     });
-    // …unless the pane is not drawn: then it cannot take document focus, and nothing changes.
+    // …unless the pane cannot take document focus (not drawn, or not focusable): then nothing changes.
     const undrawn: TilingCommandState = {
       ...state,
       domFocusLeafId: null,
-      measure: { ...state.measure, paneDrawn: (): boolean => false },
+      measure: { ...state.measure, paneFocusable: (): boolean => false },
     };
     expect(routeTilingCommand(undrawn, { kind: "focus-pane", leafId: "A" })).toBeNull();
   });
@@ -459,6 +459,82 @@ describe("the command router and the can-run predicate", (): void => {
     }
   });
 
+  it("focus rests only on a drawn pane: a group's hidden member takes it only when the step maximizes it", (): void => {
+    const layout: TilingLayoutNode = {
+      kind: "split",
+      id: "S",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: { kind: "leaf", id: "A", tileId: "ta" },
+      second: {
+        kind: "group",
+        id: "G",
+        activeMemberId: "B",
+        members: [
+          { kind: "leaf", id: "B", tileId: "tb" },
+          { kind: "leaf", id: "C", tileId: "tc" },
+        ],
+      },
+    };
+    // C is hidden behind B and not drawn, so it cannot take document focus either.
+    const state: TilingCommandState = {
+      ...baseState(layout),
+      focusedLeafId: "A",
+      domFocusLeafId: "A",
+      measure: { ...baseState(layout).measure, paneFocusable: (leafId: string): boolean => leafId !== "C" },
+    };
+    expect(routeTilingCommand(state, { kind: "focus-pane", leafId: "C" })).toBeNull();
+    // Nor does it lift into move mode; the shown member does.
+    expect(routeTilingCommand(state, { kind: "enter-move-mode", leafId: "C" })).toBeNull();
+    expect(routeTilingCommand(state, { kind: "enter-move-mode", leafId: "B" })).not.toBeNull();
+    // While a pane is maximized it is the only one on screen: only it lifts.
+    expect(routeTilingCommand({ ...state, maximizedLeafId: "A" }, { kind: "enter-move-mode", leafId: "B" })).toBeNull();
+    // The shown member takes focus.
+    expect(routeTilingCommand(state, { kind: "focus-pane", leafId: "B" })).toMatchObject({
+      focus: { leafId: "B" },
+      domFocusLeafId: "B",
+    });
+    // With a pane maximized, focusing C maximizes it, which shows it: then it takes focus.
+    expect(routeTilingCommand({ ...state, maximizedLeafId: "A" }, { kind: "focus-pane", leafId: "C" })).toMatchObject({
+      focus: { leafId: "C" },
+      maximizedLeafId: "C",
+    });
+  });
+
+  it("a reveal on screen moves focus only to a drawn pane", (): void => {
+    const layout: TilingLayoutNode = {
+      kind: "split",
+      id: "S",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: { kind: "leaf", id: "A", tileId: "ta" },
+      second: {
+        kind: "group",
+        id: "G",
+        activeMemberId: "C",
+        members: [
+          { kind: "leaf", id: "B", tileId: "tb" },
+          { kind: "leaf", id: "C", tileId: "tc" },
+        ],
+      },
+    };
+    const state: TilingCommandState = {
+      ...baseState(layout),
+      focusedLeafId: "A",
+      workspaces: {
+        set: { activeId: "w1", workspaces: [{ id: "w1", name: "One", layout }] },
+        defaults: undefined,
+        followMovedLeaf: true,
+      },
+    };
+    // C is its group's tab: the reveal focuses it.
+    expect(routeTilingCommand(state, { kind: "reveal-tile", tileId: "tc" })).toMatchObject({
+      workspaces: { revealed: { leafId: "C" } },
+    });
+    // With B maximized the group shows B: focus on C would be handed back, so the reveal changes nothing.
+    expect(routeTilingCommand({ ...state, maximizedLeafId: "B" }, { kind: "reveal-tile", tileId: "tc" })).toBeNull();
+  });
+
   it("enter-move-mode is refused where the pane has nowhere to go (one pane)", (): void => {
     const state: TilingCommandState = baseState({ kind: "leaf", id: "A", tileId: "ta" });
     expect(routeTilingCommand({ ...state, focusedLeafId: "A" }, { kind: "enter-move-mode" })).toBeNull();
@@ -479,7 +555,7 @@ function baseState(layout: TilingLayoutNode): TilingCommandState {
     config: { gapPx: 0, handleSizePx: 0, minPaneSizePx: 100 },
     expectedTileIds: leavesOf(layout).map((leaf: TilingLeafNode): string => leaf.tileId),
     collapsedExtentPx: 28,
-    measure: { paneSize: () => ({ width: 300, height: 200 }), viewport: () => null, paneDrawn: () => true },
+    measure: { paneSize: () => ({ width: 300, height: 200 }), viewport: () => null, paneFocusable: () => true },
     workspaces: null,
   };
 }

@@ -217,8 +217,8 @@ import {
   findGroupContainingLeaf,
   findLeafById,
   isStructurallyValidLayout,
+  layoutWithMaximizedGroupMember,
   readLeafNodeIds,
-  setActiveGroupMember,
   setLeafCollapsed,
   setLeafSizing,
   toggleLeafCollapsed,
@@ -328,6 +328,7 @@ import {
   createPaneRootCheckState,
   disposePaneRootCheck,
   findPaneRoot,
+  isFocusablePane,
   paneOfDocumentFocus,
   paneRootFromElement,
   paneRootIn,
@@ -3260,29 +3261,6 @@ interface PaneTabDescriptor {
   leafId: string;
   title: string;
   accent: TilingTile["accent"];
-}
-
-/**
- * Render-time clone: if `maximizedLeafId` is a group member, that group
- * reports the maximized member as `activeMemberId`. The live layout is not
- * written. Used so maximize paints the group strip and the top-level pane
- * strip labels the maximized member.
- */
-function layoutWithMaximizedGroupMember(
-  layout: TilingLayoutNode,
-  maximizedLeafId: string | null,
-): TilingLayoutNode {
-  if (maximizedLeafId == null) {
-    return layout;
-  }
-  const group: TilingGroupNode | null = findGroupContainingLeaf(
-    layout,
-    maximizedLeafId,
-  );
-  if (group == null || group.activeMemberId === maximizedLeafId) {
-    return layout;
-  }
-  return setActiveGroupMember(layout, group.id, maximizedLeafId);
 }
 
 /**
@@ -7239,7 +7217,7 @@ const TilingRendererComponent = React.forwardRef<
         const rect: DOMRect | null = measurementPort.measureViewportRect();
         return rect == null ? null : { width: rect.width, height: rect.height };
       },
-      paneDrawn: (leafId: string): boolean => findPaneRoot(rootRef.current, leafId) != null,
+      paneFocusable: (leafId: string): boolean => isFocusablePane(findPaneRoot(rootRef.current, leafId)),
     }),
     [measurementPort],
   );
