@@ -589,6 +589,24 @@ export const MUTANTS = [
     tests: [MAX_GLIDE],
     grep: "right after a snap",
   },
+  {
+    name: "maximize glide: the handover rect left in the old frame",
+    package: PKG,
+    file: RENDERER,
+    find: "        handover.rect.x -= change.moveX;\n        handover.rect.y -= change.moveY;\n",
+    replace: "",
+    tests: [MAX_GLIDE],
+    grep: "lands from its handover",
+  },
+  {
+    name: "maximize glide: an arrival no longer keeps its jump",
+    package: PKG,
+    file: LEAF_FRAME,
+    find: "    snap: resized && (rootResized || arriving),",
+    replace: "    snap: resized && rootResized,",
+    tests: [MAX_GLIDE],
+    grep: "keeps its jump",
+  },
   // The window itself is read by the renderer's own animations: the fold flip and the pop-in.
   {
     name: "unpainted window: never opens (fold flip)",
