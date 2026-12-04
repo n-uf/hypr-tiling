@@ -26,6 +26,9 @@ import { queryWorkspaceSet, type TilingWorkspaceSet } from "../engine/workspace-
 import { seeded } from "./golden/cases";
 import type {
   TilingClientPoint,
+  TilingCommand,
+  TilingCommandHandle,
+  TilingControlledChangeReason,
   TilingExternalDragHover,
   TilingInteractionCapabilities,
   TilingLayoutNode,
@@ -149,6 +152,9 @@ interface HostProps {
   readonly externalDragHover?: TilingExternalDragHover | null;
   readonly theme?: TilingTheme;
   readonly tiles?: ReadonlyArray<TilingTile>;
+  readonly handle?: React.Ref<TilingCommandHandle>;
+  readonly onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
+  readonly onMaximizedLeafChange?: (leafId: string | null, reason: TilingControlledChangeReason) => void;
 }
 
 /** A controlled host that APPLIES every emitted set and forwards the callbacks. */
@@ -166,6 +172,9 @@ function Host(props: HostProps): React.ReactElement {
     "div",
     { "data-host-active": set.activeId },
     React.createElement(TilingRenderer, {
+      ref: props.handle,
+      onFocusedLeafChange: props.onFocusedLeafChange,
+      onMaximizedLeafChange: props.onMaximizedLeafChange,
       workspaces: set,
       onWorkspacesChange: handleChange,
       onMoveLeaf: props.onMoveLeaf,
@@ -698,5 +707,147 @@ describe("the dwell timer and the clock it is measured on", (): void => {
         cleanup();
       }
     }
+  });
+});
+
+describe("a drop on a workspace tab and the commands in its handler", (): void => {
+  interface Logged {
+    readonly result: RenderResult;
+    readonly log: string[];
+    readonly handle: () => TilingCommandHandle;
+  }
+  /** A host that applies every set and logs every report; `fromMove` runs inside `onMoveLeaf`. */
+  function mountLogged(
+    workspaces: TilingInteractionCapabilities["workspaces"],
+    fromMove?: (handle: TilingCommandHandle) => void,
+  ): Logged {
+    const log: string[] = [];
+    const ref = React.createRef<TilingCommandHandle>();
+    const result: RenderResult = render(
+      React.createElement(Host, {
+        handle: ref,
+        workspaces,
+        onWorkspacesChange: (next: TilingWorkspaceSet): void => {
+          log.push(`workspaces ${next.activeId} ${next.workspaces.map((workspace) => queryWorkspaceSet(next).tileIds(workspace.id).join(",")).join(" | ")}`);
+        },
+        onMoveLeaf: (leafId: string, from: string, to: string): void => {
+          log.push(`move ${leafId} ${from}->${to}`);
+          if (ref.current != null) {
+            fromMove?.(ref.current);
+          }
+        },
+        onWorkspaceSwitch: (event: TilingWorkspaceSwitchEvent): void => {
+          log.push(`switch ${event.from}->${event.to} ${event.via}`);
+        },
+        onFocusedLeafChange: (leafId: string, reason: TilingControlledChangeReason): void => {
+          log.push(`focus ${leafId} ${reason}`);
+        },
+        onMaximizedLeafChange: (leafId: string | null, reason: TilingControlledChangeReason): void => {
+          log.push(`maximize ${leafId} ${reason}`);
+        },
+      }),
+    );
+    return { result, log, handle: (): TilingCommandHandle => ref.current! };
+  }
+  const FOLLOW: TilingInteractionCapabilities["workspaces"] = { followMovedLeaf: true };
+  const STAY: TilingInteractionCapabilities["workspaces"] = {};
+
+  /** A drag of `leafId` released over the `ops` tab, then `command`: in the release's handler, or in one of its own. */
+  function dropThen(
+    workspaces: TilingInteractionCapabilities["workspaces"],
+    leafId: string,
+    command: TilingCommand,
+    oneHandler: boolean,
+  ): ReadonlyArray<string> {
+    const mounted: Logged = mountLogged(workspaces);
+    startLiveDrag(mounted.result.container, leafId);
+    movePointer(320, 24);
+    const start: number = mounted.log.length;
+    act((): void => {
+      dispatchPointer(window, "pointerup", { clientX: 320, clientY: 24 });
+      if (oneHandler) {
+        mounted.handle().dispatch(command);
+      }
+    });
+    if (!oneHandler) {
+      act((): void => {
+        mounted.handle().dispatch(command);
+      });
+    }
+    flushFrames();
+    const log: ReadonlyArray<string> = mounted.log.slice(start);
+    cleanup();
+    return log;
+  }
+
+  it("a command right after a drop that switches builds on the drop: its arrival is reported at the drop", (): void => {
+    const toggle: TilingCommand = { kind: "toggle-maximize" };
+    // The press focused `b`; it is also the focus `ops` comes back with, so the arrival changes no focus.
+    const each: ReadonlyArray<string> = dropThen(FOLLOW, "leaf:b", toggle, false);
+    expect(each).toEqual([
+      "workspaces ops a | c,b",
+      "move leaf:b main->ops",
+      "switch main->ops tab-drop",
+      "maximize leaf:b input",
+    ]);
+    expect(dropThen(FOLLOW, "leaf:b", toggle, true)).toEqual(each);
+  });
+
+  it("a command right after a drop that stays builds on the drop: the pane it moved away is no longer focused", (): void => {
+    const toggle: TilingCommand = { kind: "toggle-maximize" };
+    const each: ReadonlyArray<string> = dropThen(STAY, "leaf:a", toggle, false);
+    expect(each).toEqual(["workspaces main b | c,a", "move leaf:a main->ops", "focus leaf:b stale", "maximize leaf:b input"]);
+    expect(dropThen(STAY, "leaf:a", toggle, true)).toEqual(each);
+  });
+
+  it("a command the host runs from inside onMoveLeaf builds on the drop", (): void => {
+    const mounted: Logged = mountLogged(STAY, (handle: TilingCommandHandle): void => {
+      handle.dispatch({ kind: "toggle-maximize" });
+    });
+    startLiveDrag(mounted.result.container, "leaf:a");
+    movePointer(320, 24);
+    const start: number = mounted.log.length;
+    releasePointer(320, 24);
+    expect(mounted.log.slice(start)).toEqual([
+      "workspaces main b | c,a",
+      "move leaf:a main->ops",
+      "maximize leaf:b input",
+      "focus leaf:b stale",
+    ]);
+  });
+
+  it("the spring load's switch reports its move and switch once, and the commit adds nothing", (): void => {
+    const mounted: Logged = mountLogged({ springLoad: { dwellMs: DWELL_MS } });
+    startLiveDrag(mounted.result.container, "leaf:b");
+    movePointer(320, 24);
+    const start: number = mounted.log.length;
+    advance(DWELL_MS + 10);
+    pressEscape();
+    expect(mounted.log.slice(start)).toEqual([
+      "workspaces ops a | c,b",
+      "move leaf:b main->ops",
+      "switch main->ops spring-load",
+    ]);
+  });
+
+  it("the spring load builds on a set asked for earlier in the same handler", (): void => {
+    // The end-of-run clear stays a real microtask, so the dwell's timer, run inside the handler, fires before it.
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
+    const mounted: Logged = mountLogged({ springLoad: { dwellMs: DWELL_MS } });
+    startLiveDrag(mounted.result.container, "leaf:a");
+    movePointer(320, 24);
+    advance(DWELL_MS - 60);
+    const start: number = mounted.log.length;
+    act((): void => {
+      mounted.handle().dispatch({ kind: "move-leaf-to-workspace", leafId: "leaf:b", workspaceId: "ops", follow: false });
+      jest.advanceTimersByTime(70);
+    });
+    expect(mounted.log.slice(start)).toEqual([
+      "workspaces main a | c,b",
+      "workspaces ops  | c,b,a",
+      "move leaf:a main->ops",
+      "switch main->ops spring-load",
+    ]);
+    pressEscape();
   });
 });
