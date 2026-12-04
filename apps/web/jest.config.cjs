@@ -6,7 +6,7 @@ const packageDir = path.resolve(__dirname, "../../packages/hypr-tiling");
 module.exports = {
   testEnvironment: "node",
   rootDir: __dirname,
-  testMatch: ["<rootDir>/src/**/*.test.ts"],
+  testMatch: ["<rootDir>/src/**/*.test.{ts,tsx}"],
   modulePaths: [path.join(packageDir, "node_modules")],
   moduleNameMapper: {
     // marked ships ESM only; its UMD build loads under Jest's CommonJS runtime.

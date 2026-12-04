@@ -10,6 +10,7 @@ import {
   type TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
 import "../index.css";
+import { useLatestRef } from "../use-latest-ref";
 
 /**
  * Dev-only scroll move spec scene (see scroll-move-spec.html and scripts/scroll-move-spec.mjs): a workspace set
@@ -78,6 +79,7 @@ function count(record: "__paneMounts" | "__frameLoads", id: string): void {
 const FollowContext = React.createContext<number>(0);
 
 function Pane(args: TilingRenderTileProps): React.ReactElement {
+  const { groupDropTargetRef } = args;
   const id: string = args.tile.id;
   const follow: number = React.useContext(FollowContext);
   const bodyRef = React.useRef<HTMLDivElement | null>(null);
@@ -110,7 +112,7 @@ function Pane(args: TilingRenderTileProps): React.ReactElement {
       }}
     >
       <header
-        ref={args.groupDropTargetRef}
+        ref={groupDropTargetRef}
         onPointerDown={args.onHandlePointerDown}
         data-handle={id}
         style={{ padding: "8px 12px", fontWeight: 600, touchAction: "none", cursor: "grab", userSelect: "none" }}
@@ -167,8 +169,7 @@ function ScrollScene(): React.ReactElement {
     () => (keepGroupTabStrip ? undefined : { maximize: { keepGroupTabStrip: false } }),
     [keepGroupTabStrip],
   );
-  const setRef = React.useRef<TilingWorkspaceSet>(set);
-  setRef.current = set;
+  const setRef = useLatestRef<TilingWorkspaceSet>(set);
 
   React.useEffect((): void => {
     window.__scrollLab = {
@@ -184,7 +185,7 @@ function ScrollScene(): React.ReactElement {
       setDragPreview: (preview: TilingDragPreview): void => setDragPreview(preview),
       setKeepGroupTabStrip: (keep: boolean): void => setKeepGroupTabStrip(keep),
     };
-  }, []);
+  }, [setRef]);
 
   return (
     <div style={{ height: "100%", padding: 16, boxSizing: "border-box" }}>

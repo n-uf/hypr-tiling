@@ -69,6 +69,7 @@ import { MobileBar } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
 import { SWIPE_END_LABELS, useSwipeCueSettings, type SwipeCueSettings } from "./mobile-home/swipe-cue-settings";
 import { useIsHydrating } from "./home-first-paint";
+import { useLatestRef } from "./use-latest-ref";
 import { useHomeDragPreview } from "./drag-preview-storage";
 import { DragPreviewSwitch } from "./drag-preview-switch";
 import { HeldLookSwitch, useHomeHeldLook } from "./held-look-switch";
@@ -793,16 +794,9 @@ export function HomePage({
     }
   }, []);
 
-  const workspaceSetRef = React.useRef<TilingWorkspaceSet>(workspaceController.set);
-  workspaceSetRef.current = workspaceController.set;
-  const applyResetRef = React.useRef<(scope: "workspace" | "all") => void>(
-    applyReset,
-  );
-  applyResetRef.current = applyReset;
-  const commitRef = React.useRef<(next: TilingWorkspaceSet) => void>(
-    onWorkspaceCommit,
-  );
-  commitRef.current = onWorkspaceCommit;
+  const workspaceSetRef = useLatestRef<TilingWorkspaceSet>(workspaceController.set);
+  const applyResetRef = useLatestRef<(scope: "workspace" | "all") => void>(applyReset);
+  const commitRef = useLatestRef<(next: TilingWorkspaceSet) => void>(onWorkspaceCommit);
 
   const restoreSnapshot = React.useCallback((): void => {
     const raw: string | null = readHomeLayoutSnapshot();

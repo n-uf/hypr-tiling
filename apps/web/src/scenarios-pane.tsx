@@ -12,6 +12,7 @@ import {
   type ScenarioHost,
 } from "./home-scenarios";
 import type { HomeSkin } from "./page";
+import { useLatestRef } from "./use-latest-ref";
 
 export interface ScenariosPaneProps {
   skin: HomeSkin;
@@ -81,10 +82,9 @@ export function ScenariosPane({
   const [lines, setLines] = React.useState<ReadonlyArray<string>>([]);
   const [finalLine, setFinalLine] = React.useState<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
-  const hostRef = React.useRef<ScenarioHost>(host);
+  const hostRef = useLatestRef<ScenarioHost>(host);
   // Only what this host can really do (no grouping scenario or steps on phones).
   const scenarios: ReadonlyArray<HomeScenario> = homeScenariosFor(host.groupingEnabled);
-  hostRef.current = host;
 
   React.useEffect((): (() => void) => {
     return (): void => {
