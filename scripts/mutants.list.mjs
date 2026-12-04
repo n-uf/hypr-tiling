@@ -44,6 +44,8 @@ const PANE_OVERSCROLL_TEST = "__tests__/pane-overscroll.test.tsx";
 const LATEST_REF = `${PKG}/react/use-latest-ref.ts`;
 const LATEST_REF_TEST = "__tests__/latest-ref.test.tsx";
 const REF_WRITES_TEST = "__tests__/ref-writes.test.tsx";
+const MIRRORED_STATE = `${PKG}/react/use-mirrored-state.ts`;
+const MIRRORED_STATE_TEST = "__tests__/mirrored-state.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -1269,9 +1271,19 @@ export const MUTANTS = [
     name: "state mirror: the set controller's base written during render again",
     package: PKG,
     file: `${PKG}/react/use-tiling-workspace-set-controller.ts`,
-    find: "  const baseSetRef = React.useRef<TilingWorkspaceSet>(baseSet);\n",
-    replace: "  const baseSetRef = React.useRef<TilingWorkspaceSet>(baseSet);\n  baseSetRef.current = baseSet;\n",
+    find: "  const [baseSet, setBaseSet, baseSetRef] = useMirroredState<TilingWorkspaceSet>(value);\n",
+    replace:
+      "  const [baseSet, setBaseSet, baseSetRef] = useMirroredState<TilingWorkspaceSet>(value);\n" +
+      "  (baseSetRef as { current: TilingWorkspaceSet }).current = baseSet;\n",
     tests: [REF_WRITES_TEST],
+  },
+  {
+    name: "mirrored state: the setter does not write the mirror",
+    package: PKG,
+    file: MIRRORED_STATE,
+    find: "    mirror.current = next;\n",
+    replace: "",
+    tests: [MIRRORED_STATE_TEST],
   },
   {
     name: "tab strip: panel props read the committed set",

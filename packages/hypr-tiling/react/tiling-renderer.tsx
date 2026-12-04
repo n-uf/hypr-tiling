@@ -375,6 +375,7 @@ import {
   type ViewportClientFrame,
 } from "./viewport-frame";
 import { useLatestRef } from "./use-latest-ref";
+import { useMirroredState } from "./use-mirrored-state";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 import {
   WorkspaceTransitionStage,
@@ -4679,9 +4680,8 @@ const TilingRendererComponent = React.forwardRef<
     React.useState<TilingDropState | null>(null);
   // The pane being dragged, raised above every other pane (and the drop
   // indicator) from the lift until its drop settle ends. Keyed by TILE id.
-  const [raisedTileId, setRaisedTileId] = React.useState<string | null>(null);
-  // Written with every `setRaisedTileId`, so it holds the newest value asked for.
-  const raisedTileIdRef = React.useRef<string | null>(raisedTileId);
+  // The mirror holds the newest value asked for.
+  const [raisedTileId, setRaisedTileId, raisedTileIdRef] = useMirroredState<string | null>(null);
   // The pointerId the drag captured on the stable root element, for release on settle.
   const capturedPointerIdRef = React.useRef<number | null>(null);
   // N3 — the last window-client point the drag's input layer saw (press
@@ -6014,10 +6014,9 @@ const TilingRendererComponent = React.forwardRef<
   // settle ends (cleared by the leaf motion once the pane rests).
   React.useLayoutEffect((): void => {
     if (isLiveDragging && dragSourceTileId != null && raisedTileIdRef.current !== dragSourceTileId) {
-      raisedTileIdRef.current = dragSourceTileId;
       setRaisedTileId(dragSourceTileId);
     }
-  }, [isLiveDragging, dragSourceTileId]);
+  }, [isLiveDragging, dragSourceTileId, raisedTileIdRef, setRaisedTileId]);
   // A drag that ends (any outcome) leaves no snap behind.
   React.useEffect((): void => {
     if (!isLiveDragging && snappedRef.current != null) {
@@ -6086,7 +6085,6 @@ const TilingRendererComponent = React.forwardRef<
             frame.id === raisedTileIdRef.current &&
             controller.getState().drag.phase === "idle"
           ) {
-            raisedTileIdRef.current = null;
             setRaisedTileId(null);
           }
         }
@@ -6130,8 +6128,8 @@ const TilingRendererComponent = React.forwardRef<
   // own tab strip shown or hidden) first carries every leaf into the new frame,
   // so each stays where it is on screen and glides on from there. `flush()`
   // draws the leaves before this paint, so the new layout never shows for a
-  // frame before the glide starts.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every commit on purpose (see above); its state update is guarded
+  // frame before the glide starts. It runs after every commit on purpose; its
+  // state update is guarded.
   React.useLayoutEffect((): void => {
     const motion: LeafMotion | null = leafMotionRef.current;
     const container: HTMLDivElement | null = viewportRef.current;
@@ -6282,7 +6280,6 @@ const TilingRendererComponent = React.forwardRef<
       controller.getState().drag.phase === "idle" &&
       motion.frame(raised)?.moving !== true
     ) {
-      raisedTileIdRef.current = null;
       setRaisedTileId(null);
     }
   });
