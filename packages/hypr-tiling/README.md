@@ -1421,10 +1421,15 @@ over the centre swap and over any edge band the element covers), then
 uncovered edge bands (`edge-insert`), then the pane centre (`swap`).
 
 ```tsx
-<header ref={args.groupDropTargetRef} onPointerDown={args.onHandlePointerDown}>
+const { groupDropTargetRef } = args;
+<header ref={groupDropTargetRef} onPointerDown={args.onHandlePointerDown}>
   {args.tile.title}
 </header>
 ```
+
+Take `groupDropTargetRef` out of the args first, as above: React's
+`react-hooks/refs` lint rule reads a field named `…Ref` as a ref and then
+reports every other field of the same object read during render.
 
 ### Multi-select grouping
 
