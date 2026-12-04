@@ -338,9 +338,13 @@ import {
 } from "./pane-root";
 import {
   clearLeafMotion,
+  leafFrameChange,
   leafMotionFrameLoop,
+  measureLeafFrame,
   measureLeafLayoutRect,
   reportLeafMotionProbe,
+  type LeafFrameChange,
+  type LeafFrameGeometry,
   writeGroupStripMotion,
   writeLeafMotionFrame,
 } from "./leaf-motion-dom";
@@ -4730,11 +4734,10 @@ const TilingRendererComponent = React.forwardRef<
     new Map<string, HTMLElement>(),
   );
   const leafMotionRef = React.useRef<LeafMotion | null>(null);
-  // Container size at the last sync: a resized container snaps, not glides.
-  const leafMotionContainerSizeRef = React.useRef<{
-    width: number;
-    height: number;
-  } | null>(null);
+  // The leaves' container at the last sync, its place and size in the root and
+  // the root's size: a renderer the host resized snaps, a container that moved
+  // in it carries the leaves (`leafFrameChange`).
+  const leafMotionFrameRef = React.useRef<LeafFrameGeometry | null>(null);
   // Read by the leaf motion on every new target (snap instead of glide).
   const leafMotionSnapRef = useLatestRef<boolean>(!dragAnimationEnabled);
   // Selectors off the single FSM state — the renderer reads these exactly where
@@ -6111,7 +6114,7 @@ const TilingRendererComponent = React.forwardRef<
         clearLeafMotion(wrapper);
       }
       leafWrappersRef.current = new Map<string, HTMLElement>();
-      leafMotionContainerSizeRef.current = null;
+      leafMotionFrameRef.current = null;
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the viewport node is read at unmount on purpose: the mark comes off the node shown then
       viewportRef.current?.removeAttribute(LEAF_MOTION_ACTIVE_ATTR);
     };
@@ -6122,9 +6125,12 @@ const TilingRendererComponent = React.forwardRef<
   // flight never leaks into it — becomes its target: a known leaf launches from
   // where it is drawn, a new one appears there (popping in when it opened into
   // an existing layout), a leaf under an active divider drag is held 1:1, a
-  // lifted pane is held where the pointer is, and a resized container snaps
-  // everything. `flush()` draws the leaves before this paint, so the new
-  // layout never shows for a frame before the glide starts.
+  // lifted pane is held where the pointer is, and a renderer the host resized
+  // snaps everything. A container that moved within the root (the renderer's
+  // own tab strip shown or hidden) first carries every leaf into the new frame,
+  // so each stays where it is on screen and glides on from there. `flush()`
+  // draws the leaves before this paint, so the new layout never shows for a
+  // frame before the glide starts.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every commit on purpose (see above); its state update is guarded
   React.useLayoutEffect((): void => {
     const motion: LeafMotion | null = leafMotionRef.current;
@@ -6138,17 +6144,26 @@ const TilingRendererComponent = React.forwardRef<
       seenArrivalRef.current = workspaceArrival;
       unpaintedArrival.begin();
     }
-    const previousSize: { width: number; height: number } | null =
-      leafMotionContainerSizeRef.current;
-    const size: { width: number; height: number } = {
-      width: container.offsetWidth,
-      height: container.offsetHeight,
-    };
-    leafMotionContainerSizeRef.current = size;
-    const resized: boolean =
-      previousSize != null &&
-      (previousSize.width !== size.width ||
-        previousSize.height !== size.height);
+    const previousFrame: LeafFrameGeometry | null = leafMotionFrameRef.current;
+    const frame: LeafFrameGeometry = measureLeafFrame(container, rootRef.current);
+    const change: LeafFrameChange = leafFrameChange(
+      previousFrame,
+      frame,
+      unpaintedArrival.isOpen(),
+    );
+    leafMotionFrameRef.current = frame;
+    const resized: boolean = change.snap;
+    // The frame moves first: every rect given below is in the new frame. The
+    // handover was captured in the old one (the lifted pane is placed below,
+    // in the new one).
+    if (change.moveX !== 0 || change.moveY !== 0) {
+      motion.rebase(change.moveX, change.moveY);
+      const handover = heldLookHandoverRef.current;
+      if (handover.tileId != null) {
+        handover.rect.x -= change.moveX;
+        handover.rect.y -= change.moveY;
+      }
+    }
     const held: boolean = resizeState != null;
     const previousWrappers: Map<string, HTMLElement> = leafWrappersRef.current;
     const wrappers: Map<string, HTMLElement> = new Map<string, HTMLElement>();
@@ -6183,7 +6198,7 @@ const TilingRendererComponent = React.forwardRef<
       }
     }
     leafWrappersRef.current = wrappers;
-    const firstSync: boolean = previousSize == null;
+    const firstSync: boolean = previousFrame == null;
     let anyKnownStays: boolean = false;
     for (const leafId of wrappers.keys()) {
       if (motion.has(leafId)) {
