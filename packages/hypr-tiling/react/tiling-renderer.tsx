@@ -11831,17 +11831,29 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     ],
   );
 
-  // The workspace half of the router's state, read when the router asks.
+  // The workspace half of the router's state, read when the router asks. The
+  // active workspace's tiles are worked out once per set (`canRun` asks in
+  // render).
+  const activeTileIdsRef = React.useRef<{
+    readonly set: TilingWorkspaceSet;
+    readonly tileIds: ReadonlyArray<string>;
+  } | null>(null);
   const readWorkspaceCommandState = React.useCallback(
     (): TilingWorkspaceCommandState => {
       const set: TilingWorkspaceSet = readSet(); // the router's set
+      if (activeTileIdsRef.current?.set !== set) {
+        activeTileIdsRef.current = {
+          set,
+          tileIds: [...new Set<string>(queryWorkspaceSet(set).tileIds(set.activeId))],
+        };
+      }
       return {
         set,
         defaults: workspaceDefaultsRef.current,
         followMovedLeaf: followMovedLeafRef.current,
         memory: readMemory(),
         focusHeld: readFocus() !== undefined,
-        activeTileIds: [...new Set<string>(queryWorkspaceSet(set).tileIds(set.activeId))],
+        activeTileIds: activeTileIdsRef.current.tileIds,
       };
     },
     [followMovedLeafRef, readFocus, readMemory, readSet, workspaceDefaultsRef],
