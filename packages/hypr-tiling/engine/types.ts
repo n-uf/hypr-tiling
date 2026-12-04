@@ -622,6 +622,17 @@ export interface TilingWorkspaceSwitchEvent {
  * command through the SAME router the keyboard layer uses, and `canRun` asks
  * that router first, so a command bar shows only what would do something.
  *
+ * Commands in one handler build on each other: each reads the layout, focus
+ * and maximize the commands before it asked for, whether or not the host has
+ * answered, until the renderer's next commit or the end of the synchronous
+ * run. So `focus-pane B` then `toggle-maximize` maximizes B, and two split
+ * edits keep both. A command after an `await`, or in a later event, reads the
+ * state the renderer last committed. A host that refuses a change may see it
+ * again in a later report of the same handler; a host that dispatches from
+ * inside a report builds on that report. In a workspace set, a change of the
+ * set itself (a switch, a pane moved to another workspace) is not yet read by
+ * a later command of the same handler.
+ *
  * @example
  * ```tsx
  * // With React in scope.
@@ -660,7 +671,8 @@ export interface TilingCommandHandle {
    * `dispatch(command)` would change the layout, the focused or maximized
    * pane, keyboard move mode, the pane holding document focus or the
    * workspace set. It asks the same router `dispatch` runs, with the state of
-   * the renderer's last commit.
+   * the renderer's last commit and, inside a handler, what the commands before
+   * it asked for.
    */
   canRun: (command: TilingCommand) => boolean;
   /**

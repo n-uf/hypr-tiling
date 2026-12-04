@@ -51,6 +51,28 @@ again.
   the move chord now takes the key while the layout is folded (and, as it
   moves nothing there, leaves it to the browser) instead of passing it to the
   other action.
+- **Commands in one handler build on each other.** No type or export change;
+  behaviour changes:
+  - each command reads the layout, focus and maximize the commands before it
+    asked for, until the renderer's next commit or the end of the synchronous
+    run, whether or not the host has answered yet. `focus-pane B` then
+    `toggle-maximize` maximizes B (it maximized the pane focused before);
+    `focus-pane B` then `focus-pane C` from C ends on C (the second focus was
+    not reported); `maximize B` then `restore` restores (the restore was
+    refused); `maximize B` then `focus-pane C` maximizes C; a second split edit
+    keeps the first (it undid it) and keeps a collapse made before it (it
+    reported the pane collapsed, then expanded);
+  - `canRun` inside a handler answers for the state the commands before it
+    asked for;
+  - a host that dispatches from inside a report (`onFocusedLeafChange`,
+    `onMaximizedLeafChange`, `onLayoutChange`) builds on that report;
+  - a host that refuses a change may see it again in a later report of the
+    same handler; the next handler reads what the renderer committed;
+  - not chained: a command after an `await` or in a later event, and in a
+    workspace set a change of the set itself (a switch, a pane moved to
+    another workspace) for a later command of the same handler;
+  - the default pane tile reports a `focus-pane` once; it reported the focus a
+    second time when the command moved keyboard focus into the pane.
 
 ### Phones
 
