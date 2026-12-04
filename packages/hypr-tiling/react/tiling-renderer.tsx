@@ -4024,11 +4024,9 @@ const TilingRendererComponent = React.forwardRef<
   // before its first painted frame does not slide or pop in
   // (`./unpainted-arrival`). The panes' glides keep the same rule in the leaf
   // motion.
-  const unpaintedArrivalRef = React.useRef<UnpaintedArrival | null>(null);
-  if (unpaintedArrivalRef.current == null) {
-    unpaintedArrivalRef.current = createUnpaintedArrival();
-  }
-  const unpaintedArrival: UnpaintedArrival = unpaintedArrivalRef.current;
+  const [unpaintedArrival] = React.useState<UnpaintedArrival>(
+    (): UnpaintedArrival => createUnpaintedArrival(),
+  );
   const seenArrivalRef = React.useRef<TilingWorkspaceArrival | undefined>(undefined);
   React.useEffect((): (() => void) => {
     return (): void => {
