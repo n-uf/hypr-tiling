@@ -73,6 +73,8 @@ const PAIR: TilingLayoutNode = {
   first: { kind: "leaf", id: "leaf:a", tileId: "a" },
   second: { kind: "leaf", id: "leaf:b", tileId: "b" },
 };
+/** The tiles `PAIR` draws, so the renderer draws the tree as given (no tile added by its coverage repair). */
+const PAIR_TILES: TilingTile[] = TILES.slice(0, 2);
 const NO_RECOVERY: TilingInteractionCapabilities = { dragRecovery: { enable: false } };
 
 /** The last args each tile was rendered with. */
@@ -108,11 +110,12 @@ describe("every pane render reads the current props", () => {
     expect(last.get("a")?.seatCount).toBe(2);
   });
 
+  // A guard: a switch also hands the tree a new seat-count map, so this one already held before the fix.
   it("a switch to a workspace drawing the same tree reports the new workspace id", () => {
     const { last, renderTile } = recorder();
     const view = (activeId: string): React.ReactElement => (
       <TilingRenderer
-        tiles={TILES}
+        tiles={PAIR_TILES}
         config={CONFIG}
         workspaces={{ workspaces: [{ id: "m", name: "m", layout: PAIR }, { id: "o", name: "o", layout: PAIR }], activeId }}
         onWorkspacesChange={(): void => undefined}
@@ -128,12 +131,13 @@ describe("every pane render reads the current props", () => {
     expect(last.get("a")?.workspaceId).toBe("o");
   });
 
+  // A guard: the fold lookup already follows `config`, so this one already held before the fix.
   it("a collapsed pane's body follows config.collapseBodyMode", () => {
     const { last, renderTile } = recorder();
     const layout: TilingLayoutNode = { ...PAIR, first: { kind: "leaf", id: "leaf:a", tileId: "a", collapsed: true } } as TilingLayoutNode;
     const view = (config: TilingLayoutConfig): React.ReactElement => (
       <TilingRenderer
-        tiles={TILES}
+        tiles={PAIR_TILES}
         config={config}
         layout={layout}
         onLayoutChange={(): void => undefined}
@@ -159,7 +163,7 @@ describe("every pane render reads the current props", () => {
     const seen: Array<TilingLiveHitLogState | null> = [];
     const view = (centerRatio: number): React.ReactElement => (
       <TilingRendererWithObservability
-        tiles={TILES}
+        tiles={PAIR_TILES}
         config={CONFIG}
         layout={PAIR}
         onLayoutChange={(): void => undefined}
