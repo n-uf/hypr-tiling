@@ -84,6 +84,7 @@ export function CommandBarExample(): ReactElement {
       style={{ display: "flex", flexDirection: "column", gap: 8, height: "100%", outline: "none" }}
     >
       <div style={{ display: "flex", gap: 6 }}>
+        {/* eslint-disable-next-line react-hooks/refs -- canRun asks the handle, an external store; `version` re-renders when an answer changes */}
         {ENTRIES.map((entry): ReactElement => (
           <button
             key={entry.label}
