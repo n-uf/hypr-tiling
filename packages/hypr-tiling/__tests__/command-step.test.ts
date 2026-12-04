@@ -617,6 +617,12 @@ describe("named cases: each command reads the state the one before asked for", (
     expect(state.maximizedLeafId).toBe("C");
   });
 
+  it("a reveal in the workspace on screen moves the focus and pushes no history, as the renderer does", (): void => {
+    const { state, log } = run(set, [{ kind: "reveal-tile", tileId: "tb" }]);
+    expect(log).toEqual(["focus B input"]);
+    expect(state.focusHistory).toEqual(set.focusHistory);
+  });
+
   it("a refusal names its reason", (): void => {
     expect(run(single, [{ kind: "switch-workspace", workspaceId: "w2" }]).log).toEqual([
       "refused switch-workspace no-workspaces",
