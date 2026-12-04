@@ -22,7 +22,7 @@ import {
   type TilingCommandVerdict,
   type TilingWorkspaceCommandState,
 } from "./command-router";
-import { pruneFocusHistory, pushFocusHistory, type FocusHistory } from "./focus-history";
+import { pruneFocusHistory, type FocusHistory } from "./focus-history";
 import { diffCollapsedLeaves, findLeafById, layoutWithMaximizedGroupMember, readLeafNodeIds } from "./state";
 import type {
   TilingCommand,
@@ -193,8 +193,8 @@ export function applyTilingCommandStep(
       if (switched) {
         memory.set(revealed.workspaceId, rememberedFocusEntry(memory.get(revealed.workspaceId), revealed.leafId));
       } else {
+        // The renderer takes this focus as a report of the set, not as a choice: it pushes no focus history.
         focus = revealed.leafId;
-        history = pushFocusHistory(history, revealed.leafId);
       }
     }
     for (const workspaceId of forgottenWorkspaceIds(
