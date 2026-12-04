@@ -140,6 +140,7 @@ import {
   type TilingWorkspaceMemory,
   type TilingWorkspaceMemoryEntry,
 } from "../engine/workspace-memory";
+import { heldLeafIdsOf, liftEndOf, liftGiveBack, type TilingLiftEnd, type TilingLiftRecord } from "../engine/maximize-lift";
 import { settleStaleFocusAndMaximize, type TilingStaleSettle } from "../engine/command-step";
 import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
 import { createCommandNotice, sameData, type TilingCommandNotice } from "../engine/command-notice";
@@ -1436,6 +1437,7 @@ const UNDRAWN_PLACE_ATTRIBUTE: string = "data-hpt-undrawn";
 const MAXIMIZE_PATH_FILL_STYLE: React.CSSProperties = { flexGrow: 1, flexShrink: 1, flexBasis: 0 };
 
 const EMPTY_IDS: ReadonlySet<string> = new Set<string>();
+const EMPTY_LEAF_IDS: ReadonlyArray<string> = [];
 
 /**
  * The place of each kept-order list in the tree (the kept-order record's
@@ -3884,8 +3886,16 @@ interface TilingWorkspaceCommandBridge {
    * Set mode: after each commit, what this workspace now draws (the focused
    * pane if on screen, else `null`; the maximized pane or `null`). The
    * wrapper's memory: what a workspace last drew is what it comes back with.
+   * While a held pane's drag lifts the maximize, the lifted pane (a lift is
+   * never remembered).
    */
   onWorkspaceDrawn?: (workspaceId: string, focus: string | null, maximize: string | null) => void;
+  /**
+   * Set mode: the lift of the workspace on screen, mirrored after each commit,
+   * for the wrapper's workspace step (a workspace the drag leaves comes back
+   * with the maximize the lift took).
+   */
+  liftRecordRef?: React.RefObject<TilingLiftRecord | null>;
 }
 
 /**
@@ -4003,6 +4013,10 @@ interface TilingSpringLoadRearmRequest {
   readonly fromWorkspaceId: string;
   /** The last window-client point the input layer saw — the re-armed drag's first sample. */
   readonly client: DragMachinePoint;
+  /** The destination's maximize the carry lifted (`null`: none). Drawn lifted from the destination's first frame. */
+  readonly liftedMaximize: string | null;
+  /** The panes the carry moved into the destination (a group's members, or the one pane). */
+  readonly carriedLeafIds: ReadonlyArray<string>;
 }
 
 /** The imperative rearm channel the inner renderer publishes for the wrapper. */
@@ -4102,6 +4116,7 @@ const TilingRendererComponent = React.forwardRef<
     workspaceArrival,
     staleReported,
     onWorkspaceDrawn,
+    liftRecordRef,
   }: TilingSingleLayoutRendererProps,
   ref: React.ForwardedRef<TilingCommandHandle>,
 ): React.ReactElement {
@@ -4820,6 +4835,16 @@ const TilingRendererComponent = React.forwardRef<
   const [pendingSpringLoadRearm, setPendingSpringLoadRearm] =
     React.useState<TilingSpringLoadRearmRequest | null>(null);
   const pendingSpringLoadRearmRef = React.useRef<TilingSpringLoadRearmRequest | null>(null);
+  // The lift: the maximize a held pane's drag lifted in the workspace on
+  // screen (see `../engine/maximize-lift`). One record (its workspace is
+  // checked as a guard); a pickup of the maximized pane sets it in the lift effect, a
+  // carry into a maximized workspace in the claim that starts the rearm.
+  // `liftEndedRef`: what the drag's end gives back is decided once.
+  const [liftRecord, setLiftRecord] = React.useState<TilingLiftRecord | null>(null);
+  const liftEndedRef = React.useRef<boolean>(false);
+  // The workspace a carry's own claim settles in, until the drag is re-armed
+  // or goes idle: that claim takes no pane away.
+  const [carryClaimWorkspaceId, setCarryClaimWorkspaceId] = React.useState<string | null>(null);
   // The seat/latch cluster (seat anchor, the single authoritative committable
   // seat, the decaying last-committable-seat fallback, and the synchronously
   // latched release commit) is OWNED by the framework-free drag input driver
@@ -4940,6 +4965,15 @@ const TilingRendererComponent = React.forwardRef<
       }
       pendingSpringLoadRearmRef.current = request;
       setPendingSpringLoadRearm(request);
+      // The destination's lift, from its first frame: the wrapper's step lifted
+      // its maximize with the arrival.
+      liftEndedRef.current = false;
+      setLiftRecord(
+        request.liftedMaximize != null
+          ? { workspaceId: request.workspaceId, leafId: request.liftedMaximize, carriedLeafIds: request.carriedLeafIds }
+          : null,
+      );
+      setCarryClaimWorkspaceId(request.workspaceId);
       dispatchDrag({ type: "POINTER_UP", pointerId: request.pointerId, claimed: true });
       return true;
     },
@@ -5034,22 +5068,66 @@ const TilingRendererComponent = React.forwardRef<
     focusedLeafId !== undefined ? focusedLeafId : internalFocusedLeafId;
   const controlledMaximizedLeafId: string | null =
     maximizedLeafId !== undefined ? maximizedLeafId : internalMaximizedLeafId;
-  // Lifting the maximized pane (or a tab of its group) restores the maximize
-  // (reported once, by the lift effect below), and while the drag owns the
-  // frame no pane is drawn maximized. The pane the lift took the maximize
-  // from stays its group's shown tab meanwhile. A cancel's settle draws that
-  // maximize again: a cancel gives back the state at the lift. A drag that
-  // only arrives over a maximize (spring load) keeps it.
-  const [liftRestoredLeafId, setLiftRestoredLeafId] = React.useState<string | null>(null);
+  // A lift belongs to the drag, a maximize to its workspace: while a pane is
+  // held over a workspace, its whole tree is drawn. Lifting the maximized pane
+  // (or a tab of its group) lifts the maximize (reported once, by the lift
+  // effect below); a pane carried in on a spring-loaded tab lifts the
+  // destination's maximize with the arrival (the wrapper's step, seeded in the
+  // claim that starts the rearm). While the drag owns the frame no pane is
+  // drawn maximized, and the pane the lift took the maximize from stays its
+  // group's shown tab. A drag changes a maximize only where it leaves a pane:
+  // a drop, or a carry that landed, keeps the tree open; any other end draws
+  // the maximize again from its first settling frame (`liftGiveBack`).
+  const liftRestoredLeafId: string | null =
+    liftRecord?.workspaceId === paneWorkspaceId ? liftRecord.leafId : null;
+  const liftCarriedLeafIds: ReadonlyArray<string> =
+    liftRestoredLeafId != null && liftRecord != null ? liftRecord.carriedLeafIds : EMPTY_LEAF_IDS;
   const isLiftOfMaximized: boolean = dragLiftsMaximized(layout, dragState, controlledMaximizedLeafId);
+  const isRearmPendingHere: boolean = pendingSpringLoadRearm?.workspaceId === paneWorkspaceId;
+  // A host that keeps a maximize the carry's step lifted (it ignores the
+  // reports) still sees the whole tree while the pane is held: the carry lifts
+  // what is drawn here.
+  const isCarryOverHeldMaximize: boolean =
+    isRearmPendingHere &&
+    liftRestoredLeafId == null &&
+    isMaximizeEnabled &&
+    controlledMaximizedLeafId != null &&
+    findLeafById(layout, controlledMaximizedLeafId) != null;
   const liftMaximizedLeafId: string | null =
-    liftRestoredLeafId ?? (isLiftOfMaximized ? controlledMaximizedLeafId : null);
-  const isFrameOwnedByDrag: boolean = dragOwnsFrame(dragState) && liftMaximizedLeafId != null;
-  const drawnMaximizeValue: string | null = isFrameOwnedByDrag
-    ? null
-    : dragState.phase === "settling" && dragState.outcome === "cancel"
-      ? (liftRestoredLeafId ?? controlledMaximizedLeafId)
-      : controlledMaximizedLeafId;
+    liftRestoredLeafId ?? (isLiftOfMaximized || isCarryOverHeldMaximize ? controlledMaximizedLeafId : null);
+  // While the drag owns the frame nothing is drawn maximized: the lift, and,
+  // while a pane is held (or carried on), a maximize a command or the host
+  // makes meanwhile (it is drawn once the drag ends). A settle with no lift
+  // here draws the maximize it arrives with: a tab drop that follows its pane
+  // into a maximized workspace shows that maximize from its first frame.
+  const isPaneHeldHere: boolean = dragState.phase === "dragging" || isRearmPendingHere;
+  const isFrameOwnedByDrag: boolean =
+    (dragOwnsFrame(dragState) || isRearmPendingHere) &&
+    (liftMaximizedLeafId != null || (isPaneHeldHere && controlledMaximizedLeafId != null));
+  // How the drag ends here (none while a rearm is pending: the claim that
+  // starts it carries the pane on), and what that end gives back. The carry's
+  // own claim, settling here when its rearm was dropped (a release in that
+  // window), is no host claim: the carried pane stays where it landed.
+  const liftEnd: TilingLiftEnd | null = liftEndOf({
+    settling: dragState.phase === "settling",
+    outcome: dragState.phase === "settling" ? dragState.outcome : undefined,
+    rearmPending: pendingSpringLoadRearm != null,
+    carryClaimHere: carryClaimWorkspaceId === paneWorkspaceId,
+  });
+  const liftEndGiveBack: string | null =
+    liftEnd != null && dragState.phase === "settling"
+      ? liftGiveBack({
+          end: liftEnd,
+          lifted: liftRestoredLeafId,
+          held: controlledMaximizedLeafId,
+          layout,
+          carriedLeafIds: liftCarriedLeafIds,
+          heldLeafIds: heldLeafIdsOf(layout, dragState.sourceLeafId, dragState.subject),
+          maximizeEnabled: isMaximizeEnabled,
+        })
+      : null;
+  const drawnMaximizeValue: string | null =
+    liftEndGiveBack ?? (isFrameOwnedByDrag ? null : controlledMaximizedLeafId);
   // A maximized id that no longer maps to a leaf of the tree (any group
   // member: maximizing a hidden member shows it) is stale: drawn as restored,
   // and reported once (see the stale-value effect below).
@@ -6605,7 +6683,9 @@ const TilingRendererComponent = React.forwardRef<
       recordStaleFocus(null);
     }
     if (maximizedLeafId !== undefined && arriving && arrivalMaximizedLeafId !== undefined) {
-      if (arrivalMaximizedLeafId !== maximizedLeafId && reportArrival) {
+      // A carried arrival lifts the maximize it restores (the wrapper's step,
+      // net of both): nothing to report here.
+      if (arrivalMaximizedLeafId !== maximizedLeafId && reportArrival && liftRestoredLeafId == null) {
         onMaximizedLeafChange?.(arrivalMaximizedLeafId, "switch");
       }
       reportedStaleMaximizeRef.current =
@@ -6643,6 +6723,7 @@ const TilingRendererComponent = React.forwardRef<
     internalFocusedLeafId,
     internalMaximizedLeafId,
     layout,
+    liftRestoredLeafId,
     maximizedLeafId,
     onFocusedLeafChange,
     onMaximizedLeafChange,
@@ -6653,11 +6734,19 @@ const TilingRendererComponent = React.forwardRef<
     staleReported,
     workspaceArrival,
   ]);
-  // Set mode: what this workspace draws now, for the wrapper's memory.
+  // Set mode: what this workspace draws now, for the wrapper's memory; a lift
+  // is seen through (never remembered).
   const drawnFocusedLeafId: string | null = isFocusLive ? activeFocusedLeafId : null;
+  const heldMaximizeInTree: string | null =
+    isMaximizeEnabled && controlledMaximizedLeafId != null && findLeafById(layout, controlledMaximizedLeafId) != null
+      ? controlledMaximizedLeafId
+      : null;
+  const rememberedMaximizedLeafId: string | null = isFrameOwnedByDrag
+    ? (heldMaximizeInTree ?? liftRestoredLeafId)
+    : activeMaximizedLeafId;
   React.useLayoutEffect((): void => {
-    onWorkspaceDrawn?.(paneWorkspaceId, drawnFocusedLeafId, activeMaximizedLeafId);
-  }, [activeMaximizedLeafId, drawnFocusedLeafId, onWorkspaceDrawn, paneWorkspaceId]);
+    onWorkspaceDrawn?.(paneWorkspaceId, drawnFocusedLeafId, rememberedMaximizedLeafId);
+  }, [rememberedMaximizedLeafId, drawnFocusedLeafId, onWorkspaceDrawn, paneWorkspaceId]);
 
   React.useEffect((): (() => void) | void => {
     const viewportElement: HTMLDivElement | null = viewportRef.current;
@@ -7210,12 +7299,35 @@ const TilingRendererComponent = React.forwardRef<
     [controller, isMaximizeEnabled, onMaximizedLeafChange, requested],
   );
 
-  // The lift restores a maximize, reported once per drag before paint; a
-  // cancel gives it back (reported where the value differs); a new press or
-  // idle forgets it. A commit or a claim keeps the tree restored.
-  const liftGaveBackRef = React.useRef<boolean>(false);
-  const settleOutcome: string | null = dragState.phase === "settling" ? dragState.outcome : null;
+  // The carry's claim is over once the drag is held again or has ended.
   React.useLayoutEffect((): void => {
+    if (
+      carryClaimWorkspaceId != null &&
+      (dragState.phase === "dragging" || (dragState.phase === "idle" && pendingSpringLoadRearm == null))
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the claim's marker ends with the drag's next phase, before paint
+      setCarryClaimWorkspaceId(null);
+    }
+  }, [carryClaimWorkspaceId, dragState.phase, pendingSpringLoadRearm]);
+
+  // The lift of a pickup: reported once per drag before paint, the id it took
+  // kept for the end. The end gives it back where the drag leaves no pane it
+  // placed (reported where the value differs, `liftGiveBack`), decided once;
+  // a carry's claim decides nothing (the drag goes on in the destination).
+  // Idle forgets the record; a drag that went idle without settling here (a
+  // rearm dropped, a release before the rearm) ends as a cancel.
+  React.useLayoutEffect((): void => {
+    if (isCarryOverHeldMaximize && controlledMaximizedLeafId != null && pendingSpringLoadRearm != null) {
+      liftEndedRef.current = false;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the carry's lift of a maximize the host kept, reported before paint
+      setLiftRecord({
+        workspaceId: paneWorkspaceId,
+        leafId: controlledMaximizedLeafId,
+        carriedLeafIds: pendingSpringLoadRearm.carriedLeafIds,
+      });
+      setMaximizedLeaf(null);
+      return;
+    }
     if (isLiftOfMaximized || dragState.phase === "dragging") {
       if (
         isLiftOfMaximized &&
@@ -7224,26 +7336,63 @@ const TilingRendererComponent = React.forwardRef<
         controlledMaximizedLeafId != null &&
         findLeafById(layout, controlledMaximizedLeafId) != null
       ) {
-        liftGaveBackRef.current = false;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- the lift's restore is reported before paint; the id it took is kept for a cancel
-        setLiftRestoredLeafId(controlledMaximizedLeafId);
+        liftEndedRef.current = false;
+        setLiftRecord({ workspaceId: paneWorkspaceId, leafId: controlledMaximizedLeafId, carriedLeafIds: EMPTY_LEAF_IDS });
         setMaximizedLeaf(null);
       }
       return;
     }
+    if (pendingSpringLoadRearm != null) {
+      return;
+    }
     if (dragState.phase === "settling") {
-      if (settleOutcome === "cancel" && liftRestoredLeafId != null && !liftGaveBackRef.current) {
-        liftGaveBackRef.current = true;
-        if (controlledMaximizedLeafId !== liftRestoredLeafId && findLeafById(layout, liftRestoredLeafId) != null) {
-          setMaximizedLeaf(liftRestoredLeafId);
+      if (liftRestoredLeafId != null && !liftEndedRef.current) {
+        liftEndedRef.current = true;
+        if (liftEndGiveBack != null) {
+          setMaximizedLeaf(liftEndGiveBack);
         }
       }
       return;
     }
-    if (liftRestoredLeafId != null) {
-      setLiftRestoredLeafId(null);
+    if (liftRestoredLeafId != null && !liftEndedRef.current) {
+      liftEndedRef.current = true;
+      const unsettledGiveBack: string | null = liftGiveBack({
+        end: "cancel",
+        lifted: liftRestoredLeafId,
+        held: controlledMaximizedLeafId,
+        layout,
+        carriedLeafIds: liftCarriedLeafIds,
+        heldLeafIds: EMPTY_LEAF_IDS,
+        maximizeEnabled: isMaximizeEnabled,
+      });
+      if (unsettledGiveBack != null) {
+        setMaximizedLeaf(unsettledGiveBack);
+      }
     }
-  }, [dragState.phase, settleOutcome, isLiftOfMaximized, liftRestoredLeafId, controlledMaximizedLeafId, isMaximizeEnabled, layout, setMaximizedLeaf]);
+    if (liftRecord != null) {
+      setLiftRecord(null);
+    }
+  }, [
+    dragState.phase,
+    isCarryOverHeldMaximize,
+    isLiftOfMaximized,
+    liftRestoredLeafId,
+    liftCarriedLeafIds,
+    liftEndGiveBack,
+    liftRecord,
+    pendingSpringLoadRearm,
+    paneWorkspaceId,
+    controlledMaximizedLeafId,
+    isMaximizeEnabled,
+    layout,
+    setMaximizedLeaf,
+  ]);
+  // The wrapper's step reads the lift of the workspace on screen.
+  React.useLayoutEffect((): void => {
+    if (liftRecordRef != null) {
+      liftRecordRef.current = liftRestoredLeafId != null ? liftRecord : null;
+    }
+  }, [liftRecord, liftRecordRef, liftRestoredLeafId]);
 
   // The extent a collapsed pane keeps along its parent's axis: the router's
   // `toggle-collapse` and `set-collapsed` pin it (`collapsedExtentPx` in the
@@ -11502,6 +11651,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // inherited; one the host changed in this render is its choice for the
   // workspace. The inner renderer reads it once, in its commit.
   const committedRef = React.useRef<TilingWorkspaceCommitRecord | null>(null);
+  // The lift of the workspace on screen, mirrored by the inner renderer after
+  // each commit (`../engine/maximize-lift`).
+  const liftRecordRef = React.useRef<TilingLiftRecord | null>(null);
   // Render reads two commit-time records here on purpose: an arrival is, by
   // definition, this render compared with the last commit (`committedRef`,
   // written after each commit), and it inherits what the workspace last drew
@@ -11777,9 +11929,18 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // builds on the whole step. Then the reports, in the order one per commit
   // gives them: the set, the switch, the focus, the maximize. The arrival is
   // the commit's own rule (`workspaceSwitchArrival`), applied here once; the
-  // commit of this set reports it no more.
+  // commit of this set reports it no more. A switch made while a held pane's
+  // drag lifts the maximize leaves the workspace with what it had (a lift is
+  // never remembered). A carried step (`carried`: a spring-loaded tab carries
+  // the held pane in) lifts the arrival's maximize in the same step: only the
+  // net change is reported, and the lifted pane is returned for the rearm.
   const applyWorkspaceStep = React.useCallback(
-    (step: TilingWorkspaceStep, via: TilingWorkspaceStepVia, moved: TilingWorkspaceMovedLeaves | null = null): void => {
+    (
+      step: TilingWorkspaceStep,
+      via: TilingWorkspaceStepVia,
+      moved: TilingWorkspaceMovedLeaves | null = null,
+      carried: boolean = false,
+    ): string | null => {
       const current: TilingWorkspaceSet = step.current;
       const next: TilingWorkspaceSet = step.next;
       const from: string = current.activeId;
@@ -11789,6 +11950,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       const heldFocus: string | null | undefined = readFocus();
       const focus: string | null = heldFocus ?? null;
       const maximize: string | null = readMaximize();
+      const lift: TilingLiftRecord | null = liftRecordRef.current;
       const memory: TilingWorkspaceMemory = workspaceStepMemory({
         memory: readMemory(),
         from,
@@ -11800,7 +11962,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         rememberFocus: step.rememberFocus,
         revealed: step.revealed,
         workspaceIds: next.workspaces.map((workspace: TilingWorkspace): string => workspace.id),
+        liftedMaximize: lift?.workspaceId === from ? lift.leafId : null,
+        fromLayoutAfter: next.workspaces.find((workspace: TilingWorkspace): boolean => workspace.id === from)?.layout ?? null,
       });
+      let carriedLift: string | null = null;
       const layoutOfNext: TilingLayoutNode | null = activeWorkspace(next)?.layout ?? null;
       let nextFocus: string | null = focus;
       let focusReason: TilingControlledChangeReason = "input";
@@ -11818,11 +11983,13 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           focusHeld: heldFocus !== undefined,
           maximize,
           maximizeEnabled,
+          carried,
         });
         nextFocus = arrival.focus;
         focusReason = arrival.focusReason ?? focusReason;
         nextMaximize = arrival.maximize;
         maximizeReason = arrival.maximizeReason ?? maximizeReason;
+        carriedLift = arrival.lifted ?? null;
       } else if (step.revealed != null) {
         // A reveal in the workspace on screen: the focus moves (no history).
         nextFocus = step.revealed.leafId;
@@ -11928,6 +12095,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         // Known: written at command time, as the move's focus is.
         rememberFocus(step.revealed.workspaceId, step.revealed.leafId);
       }
+      return carriedLift;
     },
     [
       emitSet,
@@ -12264,6 +12432,21 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     // settles; the parked pointer may not move again before the rearm.
     const client: DragMachinePoint = channel.lastClientPoint() ??
       (hover != null ? { x: hover.point.x, y: hover.point.y } : { x: 0, y: 0 });
+    // (b) move + switch as a workspace step: requested before it is
+    // reported, the arrival made at the switch, and the arrival's maximize
+    // lifted with it (the held pane is carried in).
+    const springMoved: TilingWorkspaceMovedLeaves = {
+      leafIds: (dragGroup != null ? dragGroup.members : [{ id: intent.leafId }]).map(
+        (member: { readonly id: string }): string => member.id,
+      ),
+      to: intent.workspaceId,
+    };
+    const liftedMaximize: string | null = applyWorkspaceStep(
+      workspaceDropStep(current, next, intent.leafId),
+      "spring-load",
+      springMoved,
+      true,
+    );
     const request: TilingSpringLoadRearmRequest = {
       pointerId: identity.pointerId,
       pointerType: identity.pointerType,
@@ -12272,16 +12455,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       workspaceId: intent.workspaceId,
       fromWorkspaceId: from,
       client,
+      liftedMaximize,
+      carriedLeafIds: springMoved.leafIds,
     };
-    // (b) move + switch as a workspace step: requested before it is
-    // reported, the arrival made at the switch.
-    const springMoved: TilingWorkspaceMovedLeaves = {
-      leafIds: (dragGroup != null ? dragGroup.members : [{ id: intent.leafId }]).map(
-        (member: { readonly id: string }): string => member.id,
-      ),
-      to: intent.workspaceId,
-    };
-    applyWorkspaceStep(workspaceDropStep(current, next, intent.leafId), "spring-load", springMoved);
     // (c) end the live drag as the claimed external commit; the inner
     // renderer keeps pointer capture and re-arms once the destination tree
     // renders with the leaf.
@@ -12418,6 +12594,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         // eslint-disable-next-line react-hooks/refs -- the commit-time record read above, passed on as it is
         staleReported={staleReported}
         onWorkspaceDrawn={handleWorkspaceDrawn}
+        liftRecordRef={liftRecordRef}
       />
       {workspaceTransition != null ? (
         <WorkspaceSwitchSentinel

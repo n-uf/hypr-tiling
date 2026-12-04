@@ -11,12 +11,29 @@
  * @internal No entry exports this module.
  */
 
-import { findLeafById } from "./state";
-import type { TilingLayoutNode } from "./types";
+import type { DragSubject } from "./drag-machine";
+import { findGroupContainingLeaf, findLeafById } from "./state";
+import type { TilingLayoutNode, TilingLeafNode } from "./types";
+
+/** The panes a drag holds: the source pane, or every member of its group for a group drag. @internal */
+export function heldLeafIdsOf(
+  layout: TilingLayoutNode,
+  sourceLeafId: string,
+  subject: DragSubject | undefined,
+): ReadonlyArray<string> {
+  if (subject === "group") {
+    const group = findGroupContainingLeaf(layout, sourceLeafId);
+    if (group != null) {
+      return group.members.map((member: TilingLeafNode): string => member.id);
+    }
+  }
+  return [sourceLeafId];
+}
 
 /**
  * The lift of the workspace on screen: the maximize the drag lifted there, and the panes the drag carried into it
- * (empty where the drag began there). One record, read only for its own workspace.
+ * (empty where the drag began there). One record. Its readers check its workspace as a guard: the record is replaced
+ * at each carry and cleared when the drag ends, so no test can tell a read of another workspace's record apart today.
  * @internal
  */
 export interface TilingLiftRecord {
@@ -32,6 +49,28 @@ export interface TilingLiftRecord {
  * @internal
  */
 export type TilingLiftEnd = "drop" | "claim" | "cancel";
+
+/**
+ * How a settle ends the drag in the workspace on screen, or `null` while it does not end it (not settling, or a
+ * spring-load rearm is pending: the claim that starts it carries the pane on). A claimed settle is a claim, except the
+ * carry's own claim (`carryClaimHere`: its rearm was dropped by a release in that window): that one takes no pane
+ * away, the carried pane stays where it landed, so it ends as a cancel.
+ * @internal
+ */
+export function liftEndOf(params: {
+  readonly settling: boolean;
+  readonly outcome: "commit" | "cancel" | "claimed" | undefined;
+  readonly rearmPending: boolean;
+  readonly carryClaimHere: boolean;
+}): TilingLiftEnd | null {
+  if (!params.settling || params.rearmPending) {
+    return null;
+  }
+  if (params.outcome === "commit") {
+    return "drop";
+  }
+  return params.outcome === "claimed" && !params.carryClaimHere ? "claim" : "cancel";
+}
 
 /**
  * The maximize a drag lifts on arriving in a workspace it carries a pane into: the arrival's maximize, where maximize
