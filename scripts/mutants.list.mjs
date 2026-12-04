@@ -48,6 +48,8 @@ const CHAIN_RENDERER = "__tests__/command-chain-renderer.test.tsx";
 const COMMAND_NOTICE = `${PKG}/engine/command-notice.ts`;
 const COMMAND_NOTICE_TEST = "__tests__/command-notice.test.ts";
 const SPRING_LOAD = "__tests__/workspace-spring-load-wiring.test.tsx";
+const PANE_CONTROLS = `${PKG}/engine/pane-controls.ts`;
+const TITLE_BAR = "__tests__/title-bar-router-renderer.test.tsx";
 /** The idle settle's arming, up to its timer's first line (the mutant settles a layout read when it was armed). */
 const IDLE_SETTLE_ARM = [
   "    cancelLayoutIdleSettle();",
@@ -1839,6 +1841,87 @@ export const MUTANTS = [
       "",
     ].join("\n"),
     tests: [CHAIN_RENDERER],
+  },
+  // The pane title-bar controls (title-bar-router-renderer: each control against its command written out).
+  {
+    name: "title bar: maximize toggles from the maximize of its render",
+    package: PKG,
+    file: RENDERER,
+    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "maximize" }));\n',
+    replace: "            setMaximizedLeaf(activeMaximizedLeafId === node.id ? null : node.id);\n",
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: collapse commits without the router",
+    package: PKG,
+    file: RENDERER,
+    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "collapse" }));\n',
+    replace: "            commitLayoutChange(readLayout());\n",
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a sizing press that changes nothing still reports the layout",
+    package: PKG,
+    file: RENDERER,
+    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "sizing", mode }));\n',
+    replace: [
+      '            if (!dispatchCommandRef.current(paneControlCommand(node.id, { kind: "sizing", mode }))) {',
+      "              commitLayoutChange(readLayout());",
+      "            }",
+      "",
+    ].join("\n"),
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a sizing callback dispatches through the dispatch of its render",
+    package: PKG,
+    file: RENDERER,
+    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "sizing", mode }));\n',
+    replace: '            dispatchCommand(paneControlCommand(node.id, { kind: "sizing", mode }));\n',
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: acquire space skips its capability",
+    package: PKG,
+    file: RENDERER,
+    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "acquire-space", direction }));\n',
+    replace: [
+      "            applyCommandStep(",
+      "              routeTilingCommand(",
+      "                { ...requested.read(readCommandState()), gates: { ...commandGates, acquireSpaceEnabled: true } },",
+      '                paneControlCommand(node.id, { kind: "acquire-space", direction }),',
+      "              ) ?? {},",
+      '              "command",',
+      "            );",
+      "",
+    ].join("\n"),
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "pane controls: a sizing press asks for another mode",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: '      return { kind: "set-sizing", leafId, mode: control.mode };\n',
+    replace:
+      '      return { kind: "set-sizing", leafId, mode: control.mode === "static-width" ? "static-height" : control.mode };\n',
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "pane controls: an arrow asks for another direction",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: '      return { kind: "acquire-space", leafId, direction: control.direction };\n',
+    replace:
+      '      return { kind: "acquire-space", leafId, direction: control.direction === "right" ? "left" : control.direction };\n',
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "pane controls: maximize asks for maximize, not its toggle",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: '      return { kind: "toggle-maximize", leafId };\n',
+    replace: '      return { kind: "maximize", leafId };\n',
+    tests: [TITLE_BAR],
   },
 
   // Stand-ins inside the property tests.
