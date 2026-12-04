@@ -64,13 +64,29 @@ again.
     reported the pane collapsed, then expanded);
   - `canRun` inside a handler answers for the state the commands before it
     asked for;
+  - in a workspace set each command also reads the set the commands before it
+    asked for. After `switch-workspace` the next command acts on the workspace
+    switched to (an edit of its split landed in the workspace left, and a
+    `toggle-maximize` maximized a pane of it); `focus-pane B`, a switch away
+    and back ends on B (it came back with the focus from before B); the
+    arrival's focus and maximize are reported at the switch, reason
+    `"switch"`, after `onWorkspacesChange` and `onWorkspaceSwitch` and before
+    the next command's reports, and not again at the commit; what a workspace
+    was left with in the handler is what it comes back with later; a pane
+    moved out of the workspace on screen is no longer focused or maximized for
+    the next command (reason `"stale"`);
   - a host that dispatches from inside a report (`onFocusedLeafChange`,
-    `onMaximizedLeafChange`, `onLayoutChange`) builds on that report;
+    `onMaximizedLeafChange`, `onLayoutChange`, `onWorkspacesChange`) builds on
+    that report;
   - a host that refuses a change may see it again in a later report of the
     same handler; the next handler reads what the renderer committed;
-  - not chained: a command after an `await` or in a later event, and in a
-    workspace set a change of the set itself (a switch, a pane moved to
-    another workspace) for a later command of the same handler;
+  - not chained: a command after an `await` or in a later event; what a
+    command reads from the drawn page (document focus, measured sizes), so
+    after a switch in the handler a command that measures the new workspace
+    or moves document focus into it reads the workspace still drawn; after a
+    switch to an empty workspace only workspace commands run until the
+    commit; a pane dropped on a workspace tab, or carried there by a
+    spring-loaded tab, is reported as before, and its arrival at the commit;
   - the default pane tile reports a `focus-pane` once; it reported the focus a
     second time when the command moved keyboard focus into the pane.
 
