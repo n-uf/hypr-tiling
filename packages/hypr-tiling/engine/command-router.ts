@@ -23,6 +23,7 @@ import {
   isWorkspaceNavigationCommand,
   type TilingCommandGates,
 } from "./commands";
+import { findLeafByTileId } from "./drag-landing";
 import { pushFocusHistory, resolveFocusCurrentOrLast, type FocusHistory } from "./focus-history";
 import { layoutCoversExpectedTiles, normalizeLayout } from "./layout-normalize";
 import { measuredStaticSizing } from "./pane-sizing";
@@ -227,12 +228,13 @@ export function routeTilingCommand(state: TilingCommandState, command: TilingCom
 
 /**
  * Why the router refused a command: its capability gate is off (`gate`); a move command while the layout is folded
- * (`folded`); a workspace command in single-layout mode (`no-workspaces`); the command's own state rules (`rule`: no
- * neighbour, an id not in the layout, nothing maximized, a move the move rule refuses, a workspace command that
- * changes nothing); or a proposal equal to the state (`no-change`).
+ * (`folded`); a workspace command in single-layout mode (`no-workspaces`); a pane, split, group, workspace or tile
+ * the command names that the state does not have (`no-target`); the command's own state rules (`rule`: no neighbour,
+ * nothing maximized, a move the move rule refuses, a workspace command that changes nothing); or a proposal equal to
+ * the state (`no-change`).
  * @internal
  */
-export type TilingCommandRefusal = "gate" | "folded" | "no-workspaces" | "rule" | "no-change";
+export type TilingCommandRefusal = "gate" | "folded" | "no-workspaces" | "no-target" | "rule" | "no-change";
 
 /** The router's answer with its reason: the step a command makes, or why it makes none. @internal */
 export type TilingCommandVerdict =
@@ -261,14 +263,80 @@ export function routeTilingCommandVerdict(state: TilingCommandState, command: Ti
       command,
       state.maximizedLeafId,
     );
-    return workspaces == null ? { refused: "rule" } : { step: { workspaces } };
+    return workspaces == null ? { refused: refusalFor(state, command, "rule") } : { step: { workspaces } };
   }
   const candidate: Candidate | null = planCommand(state, command);
   if (candidate == null) {
-    return { refused: "rule" };
+    return { refused: refusalFor(state, command, "rule") };
   }
   const step: TilingCommandStep | null = keepChanges(state, candidate);
-  return step == null ? { refused: "no-change" } : { step };
+  return step == null ? { refused: refusalFor(state, command, "no-change") } : { step };
+}
+
+/**
+ * The reason of a refusal the command's rules made: `no-target` when the command names something the state does not
+ * have, else `reason`. Only names a refusal; it never refuses a command that runs.
+ */
+function refusalFor(
+  state: TilingCommandState,
+  command: TilingCommand,
+  reason: "rule" | "no-change",
+): TilingCommandRefusal {
+  return namesMissingTarget(state, command) ? "no-target" : reason;
+}
+
+/** Whether `command` names a pane, split, group, workspace or tile that `state` does not have. */
+function namesMissingTarget(state: TilingCommandState, command: TilingCommand): boolean {
+  const fields: Readonly<Record<string, unknown>> = command as unknown as Readonly<Record<string, unknown>>;
+  const set: TilingWorkspaceSet | null = state.workspaces?.set ?? null;
+  if (isWorkspaceNavigationCommand(command)) {
+    if (set == null) {
+      return false;
+    }
+    const workspaceId: unknown = fields.workspaceId;
+    if (typeof workspaceId === "string" && !set.workspaces.some((workspace): boolean => workspace.id === workspaceId)) {
+      return true;
+    }
+    const index: unknown = fields.index;
+    if (typeof index === "number" && set.workspaces[index - 1] == null) {
+      return true;
+    }
+    const leafId: unknown = fields.leafId;
+    if (
+      typeof leafId === "string" &&
+      !set.workspaces.some((workspace): boolean => workspace.layout != null && findLeafById(workspace.layout, leafId) != null)
+    ) {
+      return true;
+    }
+    const tileId: unknown = fields.tileId;
+    return (
+      typeof tileId === "string" &&
+      !set.workspaces.some(
+        (workspace): boolean => workspace.layout != null && findLeafByTileId(workspace.layout, tileId) != null,
+      )
+    );
+  }
+  const layout: TilingLayoutNode = state.layout;
+  const leafIds: ReadonlyArray<unknown> = [
+    fields.leafId,
+    fields.sourceLeafId,
+    fields.targetLeafId,
+    fields.memberId,
+    fields.hostLeafId,
+    ...(Array.isArray(fields.leafIds) ? fields.leafIds : []),
+  ];
+  if (leafIds.some((id: unknown): boolean => typeof id === "string" && findLeafById(layout, id) == null)) {
+    return true;
+  }
+  const splitId: unknown = fields.splitId;
+  if (
+    typeof splitId === "string" &&
+    !collectSplitNodes(layout).some((split: TilingSplitNode): boolean => split.id === splitId)
+  ) {
+    return true;
+  }
+  const groupId: unknown = fields.groupId;
+  return typeof groupId === "string" && findGroupById(layout, groupId) == null;
 }
 
 /**

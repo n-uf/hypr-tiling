@@ -299,6 +299,13 @@ function outcome(state: TilingCommandState, command: TilingCommand): string {
   return result.ran ? JSON.stringify(propsOf(result.next)) : `refused ${result.reason}`;
 }
 
+/** `state` with the workspace memory `source` holds. */
+function withMemoryOf(state: TilingCommandState, source: TilingCommandState): TilingCommandState {
+  return state.workspaces == null
+    ? state
+    : { ...state, workspaces: { ...state.workspaces, memory: source.workspaces?.memory } };
+}
+
 interface Arm {
   readonly name: string;
   readonly mode: "single" | "set";
@@ -318,7 +325,12 @@ const RANDOM_SEED: number = Number(process.env.STEP_SEED ?? 974);
 
 /**
  * Floors per all-on arm, measured at 120 walks with the default seed and set at about half the lower count of the two
- * modes (a maximize is rarely left stale: a switch restores it first).
+ * modes. The maximize floors stay low on purpose: a maximize goes stale only when the maximized pane leaves the
+ * layout, and is reported at a switch only when one workspace held a maximize and the other did not, so random walks
+ * meet them a few times (3 to 18 per arm); the named cases "the maximized pane moved to another workspace" and "a
+ * maximize is not carried into a workspace" pin both exactly. "chained memory" counts only a command whose outcome
+ * the memory decides (the same command with the start's memory does something else). A knob-off arm has one floor:
+ * the commands its knob gates are refused for the gate.
  */
 const FLOORS: Readonly<Record<string, number>> = {
   "report layout": 150,
@@ -329,20 +341,25 @@ const FLOORS: Readonly<Record<string, number>> = {
   "report focus switch": 30,
   "report focus stale": 9,
   "report maximize input": 19,
-  "report maximize switch": 2,
+  "report maximize switch": 5,
   "report maximize stale": 1,
-  "refused rule": 230,
-  "refused no-change": 130,
+  "refused gate": 50,
+  "refused no-target": 230,
+  "refused rule": 90,
+  "refused no-change": 25,
   "chained layout": 145,
   "chained focus": 65,
   "chained maximize": 15,
   "chained set": 170,
-  "chained memory": 25,
+  "chained memory": 8,
 };
 
 /** The floors that apply in an arm: a mode's own reports, all-on gates only for the knob-off reports. */
 function floorsFor(arm: Arm): ReadonlyArray<string> {
   return Object.keys(FLOORS).filter((key: string): boolean => {
+    if (key === "refused gate") {
+      return arm.gates !== GATES_ON;
+    }
     if (arm.mode === "single") {
       return !/workspaces|switch|set|memory/.test(key);
     }
@@ -371,9 +388,16 @@ describe("an echo host applying the step's reports ends at the step's state", ()
       for (let walk = 0; walk < WALKS; walk += 1) {
         const first: TilingCommandState = start(arm.mode, arm.gates);
         let state: TilingCommandState = first;
+        // The workspace a switch left: half the time the next command goes back to it (away and back, where what
+        // the workspace comes back with decides).
+        let left: string | null = null;
         for (let step = 0; step < WALK_LENGTH; step += 1) {
-          const command: TilingCommand = randomCommand(random);
+          const command: TilingCommand =
+            left != null && random() < 0.5 ? { kind: "switch-workspace", workspaceId: left } : randomCommand(random);
           const result: TilingStepResult = stepTilingCommand(state, command);
+          const activeBefore: string | null = state.workspaces?.set.activeId ?? null;
+          const activeAfter: string | null = result.ran ? (result.next.workspaces?.set.activeId ?? null) : activeBefore;
+          left = activeAfter !== activeBefore ? activeBefore : null;
           for (const problem of check(state, result, command)) {
             problems.push(`walk ${walk} step ${step} ${JSON.stringify(command)}: ${problem}`);
           }
@@ -394,7 +418,10 @@ describe("an echo host applying the step's reports ends at the step's state", ()
             if (state.focusedLeafId !== first.focusedLeafId) count("chained focus");
             if (state.maximizedLeafId !== first.maximizedLeafId) count("chained maximize");
             if (state.workspaces?.set !== first.workspaces?.set) count("chained set");
-            if ((state.workspaces?.memory?.size ?? 0) > 0) count("chained memory");
+            // Memory counts only where it decides: the command does something else with the start's memory.
+            if (state.workspaces != null && outcome(state, command) !== outcome(withMemoryOf(state, first), command)) {
+              count("chained memory");
+            }
           }
           state = measured(result.next);
         }
@@ -475,10 +502,11 @@ describe("named cases: each command reads the state the one before asked for", (
   });
 
   it("maximize B, then focus C: the focus takes the maximize along", (): void => {
-    const { state } = run(single, [
+    const { state, log } = run(single, [
       { kind: "maximize", leafId: "B" },
       { kind: "focus-pane", leafId: "C" },
     ]);
+    expect(log).toEqual(["maximize B input", "focus C input", "maximize C input"]);
     expect(state.maximizedLeafId).toBe("C");
     expect(state.focusedLeafId).toBe("C");
   });
@@ -491,6 +519,8 @@ describe("named cases: each command reads the state the one before asked for", (
     expect(log).toEqual(["layout", "layout"]);
     const root = state.layout as Extract<TilingLayoutNode, { kind: "split" }>;
     expect(root.ratio).toBe(0.3);
+    const rest = root.second as Extract<TilingLayoutNode, { kind: "split" }>;
+    expect((rest.first as Extract<TilingLayoutNode, { kind: "split" }>).ratio).toBe(0.3);
   });
 
   it("collapse B, then a ratio edit: B stays collapsed, reported once", (): void => {
@@ -535,7 +565,7 @@ describe("named cases: each command reads the state the one before asked for", (
       { kind: "set-split-ratio", splitId: "root", ratio: 0.3 },
     ]);
     expect(state.workspaces?.set.activeId).toBe("w2");
-    expect(log[log.length - 1]).toBe("refused set-split-ratio no-change");
+    expect(log).toEqual(["workspaces", "switch w1->w2 command", "focus F switch", "refused set-split-ratio no-target"]);
   });
 
   it("an edit, then a switch: the switch's set keeps the edit", (): void => {
@@ -591,7 +621,14 @@ describe("named cases: each command reads the state the one before asked for", (
     expect(run(single, [{ kind: "switch-workspace", workspaceId: "w2" }]).log).toEqual([
       "refused switch-workspace no-workspaces",
     ]);
-    expect(run(single, [{ kind: "focus-pane", leafId: "ZZ" }]).log).toEqual(["refused focus-pane rule"]);
+    expect(run(single, [{ kind: "focus-pane", leafId: "ZZ" }]).log).toEqual(["refused focus-pane no-target"]);
+    expect(run(set, [{ kind: "switch-workspace", workspaceId: "wZ" }]).log).toEqual([
+      "refused switch-workspace no-target",
+    ]);
+    expect(run(single, [{ kind: "ungroup", groupId: "ZZ" }]).log).toEqual(["refused ungroup no-target"]);
+    expect(run(single, [{ kind: "focus-direction", direction: "left" }]).log).toEqual([
+      "refused focus-direction rule",
+    ]);
     const focusedThere: TilingCommandState = measured({ ...single, domFocusLeafId: "A" });
     expect(run(focusedThere, [{ kind: "focus-pane", leafId: "A" }]).log).toEqual(["refused focus-pane no-change"]);
     const off: TilingCommandState = measured({ ...single, gates: { ...GATES_ON, maximizeEnabled: false } });
