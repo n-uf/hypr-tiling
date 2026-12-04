@@ -622,16 +622,21 @@ export interface TilingWorkspaceSwitchEvent {
  * command through the SAME router the keyboard layer uses, and `canRun` asks
  * that router first, so a command bar shows only what would do something.
  *
- * Commands in one handler build on each other: each reads the layout, focus
- * and maximize the commands before it asked for, whether or not the host has
- * answered, until the renderer's next commit or the end of the synchronous
- * run. So `focus-pane B` then `toggle-maximize` maximizes B, and two split
- * edits keep both. A command after an `await`, or in a later event, reads the
- * state the renderer last committed. A host that refuses a change may see it
- * again in a later report of the same handler; a host that dispatches from
- * inside a report builds on that report. In a workspace set, a change of the
- * set itself (a switch, a pane moved to another workspace) is not yet read by
- * a later command of the same handler.
+ * Commands in one handler build on each other: each reads the layout, focus,
+ * maximize and workspace set the commands before it asked for, whether or not
+ * the host has answered, until the renderer's next commit or the end of the
+ * synchronous run. So `focus-pane B` then `toggle-maximize` maximizes B, two
+ * split edits keep both, and after `switch-workspace` the next command acts on
+ * the workspace switched to, which arrives with the focus and maximize it was
+ * left with (reported at the switch, reason `"switch"`). A command after an
+ * `await`, or in a later event, reads the state the renderer last committed. A
+ * host that refuses a change may see it again in a later report of the same
+ * handler; a host that dispatches from inside a report builds on that report.
+ * Not chained: what a command reads from the drawn page (document focus,
+ * measured sizes) stays the committed one, so after a switch in the handler a
+ * command that measures the new workspace, or moves document focus into it,
+ * reads the workspace still drawn; after a switch to an empty workspace, only
+ * workspace commands run until the commit.
  *
  * @example
  * ```tsx
