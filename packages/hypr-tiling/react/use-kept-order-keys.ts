@@ -46,6 +46,8 @@ export function useKeptOrderKeys(prefix: string): KeptOrderKeys {
   // What this render draws; its own commit makes it the record (a render that
   // never commits leaves nothing).
   const draft: Map<string, ReadonlyArray<KeptOrderKey>> = new Map<string, ReadonlyArray<KeptOrderKey>>();
+  // Render writes this ref on purpose (react-hooks/refs): `keysFor`, `recordIds` and `firstDrawnOrder` read and fill
+  // it in the same render.
   draftRef.current = draft;
   React.useLayoutEffect((): void => {
     committedRef.current = draft;
