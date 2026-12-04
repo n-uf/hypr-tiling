@@ -1154,8 +1154,8 @@ export const MUTANTS = [
     name: "current props: the tree keeps the seat counts it was built with",
     package: PKG,
     file: RENDERER,
-    find: "      tileSeatCounts,\n      paneWorkspaceId,\n      toggleCollapseLeaf,",
-    replace: "      paneWorkspaceId,\n      toggleCollapseLeaf,",
+    find: "      tileSeatCounts,\n      paneWorkspaceId,\n      isCollapseEnabled,",
+    replace: "      paneWorkspaceId,\n      isCollapseEnabled,",
     tests: [CURRENT_PROPS],
   },
   {
