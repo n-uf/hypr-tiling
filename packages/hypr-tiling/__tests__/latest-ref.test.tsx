@@ -152,7 +152,7 @@ describe("useLatestRef", (): void => {
     expect(seen).toEqual(["A", "B", "C"]);
   });
 
-  it("the server render holds the first value and publishes nothing", (): void => {
+  it("renders on the server, holding the first value", (): void => {
     const seen: number[] = [];
     function Probe({ value }: { readonly value: number }): React.ReactElement {
       const valueRef = useLatestRef<number>(value);
