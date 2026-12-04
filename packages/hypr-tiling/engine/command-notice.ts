@@ -106,6 +106,6 @@ export function sameData(a: unknown, b: unknown): boolean {
   const keys: ReadonlyArray<string> = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
-    keys.every((key: string): boolean => Object.hasOwn(right, key) && sameData(left[key], right[key]))
+    keys.every((key: string): boolean => Object.prototype.hasOwnProperty.call(right, key) && sameData(left[key], right[key]))
   );
 }
