@@ -44,6 +44,23 @@ const COMMAND_CHAIN = `${PKG}/engine/command-chain.ts`;
 const COMMAND_STEP_TEST = "__tests__/command-step.test.ts";
 const COMMAND_CHAIN_TEST = "__tests__/command-chain.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
+const CHAIN_RENDERER = "__tests__/command-chain-renderer.test.tsx";
+/** The renderer's focus report point: the request, then the report (the mutant swaps them). */
+const REQUEST_THEN_REPORT_FOCUS = [
+  "      requested.request({ focusedLeafId: leafId });",
+  "      controller.updateFocusHistory(",
+  "        (history: FocusHistory): FocusHistory =>",
+  "          pushFocusHistory(history, leafId),",
+  "      );",
+  "      controller.setFocus(leafId);",
+  "      // The pane already focused (DOM focus returning to it, a maximize moving",
+  "      // DOM focus there, a focus command moving DOM focus to the pane it just",
+  "      // reported) is no other pane: nothing to report.",
+  "      if (leafId !== before) {",
+  '        onFocusedLeafChange?.(leafId, "input");',
+  "      }",
+  "",
+];
 const PANE_OVERSCROLL = `${PKG}/react/pane-overscroll.ts`;
 const PANE_OVERSCROLL_TEST = "__tests__/pane-overscroll.test.tsx";
 const LATEST_REF = `${PKG}/react/use-latest-ref.ts`;
@@ -1486,6 +1503,57 @@ export const MUTANTS = [
     find: "    maximizedLeafId: next.maximizedLeafId,\n",
     replace: "    maximizedLeafId: next.maximizedLeafId,\n    ...({ moveMode: next.moveMode } as object),\n",
     tests: [COMMAND_CHAIN_TEST],
+  },
+
+  // The renderer: commands in one handler build on each other (command-chain-renderer: named cases as a batch and
+  // one per commit, the default tile, a dispatch from inside a report, a commit inside the handler).
+  {
+    name: "commands in one handler: dispatch reads the commit only",
+    package: PKG,
+    file: RENDERER,
+    find: "      const state: TilingCommandState = requested.read(readCommandState());\n",
+    replace: "      const state: TilingCommandState = readCommandState();\n",
+    tests: [CHAIN_RENDERER],
+  },
+  {
+    name: "commands in one handler: the focus reported before it is requested",
+    package: PKG,
+    file: RENDERER,
+    find: REQUEST_THEN_REPORT_FOCUS.join("\n"),
+    replace: [...REQUEST_THEN_REPORT_FOCUS.slice(1, -1), REQUEST_THEN_REPORT_FOCUS[0], ""].join("\n"),
+    tests: [CHAIN_RENDERER],
+  },
+  {
+    name: "commands in one handler: the renderer's commit leaves the requested state",
+    package: PKG,
+    file: RENDERER,
+    find: "    requested.clear(); // the renderer's commit clears what was requested\n",
+    replace: "",
+    tests: [CHAIN_RENDERER],
+  },
+  {
+    name: "commands in one handler: a focus compared with the commit, not the request",
+    package: PKG,
+    file: RENDERER,
+    find: "      const before: string | null = requestedFocus !== undefined ? requestedFocus : activeFocusedLeafId;\n",
+    replace: "      const before: string | null = activeFocusedLeafId;\n",
+    tests: [CHAIN_RENDERER],
+  },
+  {
+    name: "commands in one handler: a maximize reported is not requested",
+    package: PKG,
+    file: RENDERER,
+    find: "      requested.request({ maximizedLeafId: nextLeafId });\n",
+    replace: "",
+    tests: [CHAIN_RENDERER],
+  },
+  {
+    name: "commands in one handler: a layout edit reported is not requested",
+    package: PKG,
+    file: RENDERER,
+    find: "      requested.request({ layout: next });\n",
+    replace: "",
+    tests: [CHAIN_RENDERER],
   },
 
   // Stand-ins inside the property tests.
