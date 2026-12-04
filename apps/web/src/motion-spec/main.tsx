@@ -12,6 +12,7 @@ import {
   type TilingTile,
 } from "@n-uf/hypr-tiling";
 import "../index.css";
+import { useLatestRef } from "../use-latest-ref";
 
 /**
  * Dev-only motion spec scene (see motion-spec.html and scripts/motion-spec.mjs):
@@ -94,6 +95,7 @@ declare global {
 }
 
 function CustomPane(args: TilingRenderTileProps): React.ReactElement {
+  const { groupDropTargetRef } = args;
   return (
     <article
       data-leaf-id={args.leafId}
@@ -113,7 +115,7 @@ function CustomPane(args: TilingRenderTileProps): React.ReactElement {
       }}
     >
       <header
-        ref={args.groupDropTargetRef}
+        ref={groupDropTargetRef}
         onPointerDown={args.onHandlePointerDown}
         style={{
           padding: "8px 12px",
@@ -174,8 +176,7 @@ function BarePane(args: TilingRenderTileProps): React.ReactElement {
 function MotionScene(): React.ReactElement {
   const [layout, setLayout] = React.useState<TilingLayoutNode>(INITIAL_LAYOUT);
   const [maximizedLeafId, setMaximizedLeafId] = React.useState<string | null>(null);
-  const layoutRef = React.useRef<TilingLayoutNode>(layout);
-  layoutRef.current = layout;
+  const layoutRef = useLatestRef<TilingLayoutNode>(layout);
   const handleRef = React.useRef<TilingCommandHandle | null>(null);
   const search: URLSearchParams = new URLSearchParams(window.location.search);
   const custom: boolean = search.get("tiles") === "custom";
@@ -212,7 +213,7 @@ function MotionScene(): React.ReactElement {
       setHeldLook: (look: TilingHeldLook | undefined): void => setHeldLook(look),
       setTitleBars: (on: boolean): void => setTitleBars(on),
     };
-  }, []);
+  }, [layoutRef]);
 
   return (
     <div style={{ height: "100%", padding: 16, boxSizing: "border-box" }}>
