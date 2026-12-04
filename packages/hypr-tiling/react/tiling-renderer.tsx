@@ -3895,6 +3895,16 @@ function TransitionStageOf({
   );
 }
 
+/**
+ * The command measure of a snapshot built in render, which never touches the DOM: nothing is measured and no pane
+ * takes focus. A command that needs a measure is only ever run from a handler, with the DOM measure.
+ */
+const RENDER_COMMAND_MEASURE: TilingCommandMeasure = {
+  paneSize: (): null => null,
+  viewport: (): null => null,
+  paneFocusable: (): boolean => false,
+};
+
 const IDLE_DRAG_IDENTITY: TilingDragIdentity = {
   phase: "idle",
   pointerId: null,
@@ -7249,27 +7259,29 @@ const TilingRendererComponent = React.forwardRef<
     [measurementPort],
   );
   // The router's snapshot, with the latest-ref fields passed in: a handler or
-  // the handle reads them from the refs (the last commit), a render passes its
-  // own values (a render never reads a latest ref).
+  // the handle reads them from the refs (the last commit), the document focus
+  // and the live move mode; a render passes its own values (a render never
+  // reads a latest ref or the document).
   const commandStateWith = React.useCallback(
-    (latest: Pick<TilingCommandState, "stage" | "config" | "expectedTileIds" | "workspaces">): TilingCommandState => ({
+    (
+      latest: Pick<
+        TilingCommandState,
+        "stage" | "config" | "expectedTileIds" | "workspaces" | "domFocusLeafId" | "moveMode" | "measure"
+      >,
+    ): TilingCommandState => ({
       gates: commandGates,
       folded: isLayoutFolded,
       layout,
       focusedLeafId: activeFocusedLeafId,
       maximizedLeafId: activeMaximizedLeafId,
       focusHistory: controller.getFocusHistory(),
-      moveMode: controller.getState().moveMode,
-      domFocusLeafId: paneOfDocumentFocus(rootRef.current),
       collapsedExtentPx: resolvedCollapsedExtentPx,
-      measure: commandMeasure,
       ...latest,
     }),
     [
       activeFocusedLeafId,
       activeMaximizedLeafId,
       commandGates,
-      commandMeasure,
       controller,
       isLayoutFolded,
       layout,
@@ -7283,8 +7295,19 @@ const TilingRendererComponent = React.forwardRef<
         config: configRef.current,
         expectedTileIds: expectedTileIdsRef.current,
         workspaces: readWorkspaceCommandState?.() ?? null,
+        domFocusLeafId: paneOfDocumentFocus(rootRef.current),
+        moveMode: controller.getState().moveMode,
+        measure: commandMeasure,
       }),
-    [commandStateWith, configRef, expectedTileIdsRef, readWorkspaceCommandState, viewportSizeRef],
+    [
+      commandMeasure,
+      commandStateWith,
+      configRef,
+      controller,
+      expectedTileIdsRef,
+      readWorkspaceCommandState,
+      viewportSizeRef,
+    ],
   );
   // The effect step: the router's step applied in today's order (move mode,
   // layout, settle, focus, maximize, document focus); a workspace step goes to
@@ -7368,7 +7391,15 @@ const TilingRendererComponent = React.forwardRef<
     return (
       command != null &&
       canRunTilingCommand(
-        commandStateWith({ stage: viewportSize, config, expectedTileIds, workspaces: null }),
+        commandStateWith({
+          stage: viewportSize,
+          config,
+          expectedTileIds,
+          workspaces: null,
+          domFocusLeafId: null,
+          moveMode: controllerState.moveMode,
+          measure: RENDER_COMMAND_MEASURE,
+        }),
         command,
       )
     );
@@ -7376,6 +7407,7 @@ const TilingRendererComponent = React.forwardRef<
     activeFocusedLeafId,
     commandStateWith,
     config,
+    controllerState.moveMode,
     expectedTileIds,
     isMultiSelectGroupingEnabled,
     multiSelectedLeafIds,
