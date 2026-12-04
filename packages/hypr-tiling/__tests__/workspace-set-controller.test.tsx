@@ -619,3 +619,65 @@ describe("useTilingWorkspaceSetController", (): void => {
     expect(frozen.onCommit).not.toHaveBeenCalled();
   });
 });
+
+describe("useTilingWorkspaceSetController: a switch reads the newest set asked for", (): void => {
+  it("create two, then switch to the first, in one handler: the first ends active", (): void => {
+    const rendered: RenderedController = renderController();
+    let first: string | null = null;
+    act((): void => {
+      first = rendered.result.current.create();
+      rendered.result.current.create();
+      rendered.result.current.switch(first!);
+    });
+    expect(first).toBe("ws-1");
+    expect(rendered.commits.map((commit: CommitRecord): string => commit.next.activeId)).toEqual([
+      "ws-1",
+      "ws-2",
+      "ws-1",
+    ]);
+    expect(rendered.result.current.set.activeId).toBe("ws-1");
+    expect(rendered.result.current.set.workspaces.map((w: TilingWorkspace): string => w.id)).toEqual([
+      "main",
+      "ops",
+      "ws-1",
+      "ws-2",
+    ]);
+  });
+
+  it("create, then switch back to the workspace that was active, in one handler: it ends active", (): void => {
+    const rendered: RenderedController = renderController();
+    act((): void => {
+      rendered.result.current.create();
+      rendered.result.current.switch("main");
+    });
+    expect(rendered.commits.map((commit: CommitRecord): string => commit.next.activeId)).toEqual([
+      "ws-1",
+      "main",
+    ]);
+    expect(rendered.result.current.set.activeId).toBe("main");
+  });
+
+  it("a report drawn on the committed set, beside a create and a tree edit not yet committed, changes neither", (): void => {
+    const rendered: RenderedController = renderController();
+    const drawn: TilingWorkspaceSet = rendered.result.current.set;
+    const edited: TilingLayoutNode = leaf("b-edited");
+    act((): void => {
+      rendered.result.current.create();
+      rendered.result.current.onWorkspacesChange(withWorkspaceLayout(drawn, "ops", edited));
+      // The renderer reports what it drew: the set before the create and before the edit.
+      rendered.result.current.onWorkspacesChange(drawn);
+    });
+    expect(rendered.commits.map((commit: CommitRecord): string => commit.next.activeId)).toEqual(["ws-1"]);
+    expect(rendered.result.current.set.activeId).toBe("ws-1");
+    expect(rendered.result.current.pending).toBe(true);
+    act((): void => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(rendered.commits).toHaveLength(2);
+    expect(rendered.commits[1].reason).toBe("tree");
+    expect(rendered.commits[1].next.activeId).toBe("ws-1");
+    expect(
+      rendered.commits[1].next.workspaces.find((w: TilingWorkspace): boolean => w.id === "ops")?.layout,
+    ).toBe(edited);
+  });
+});
