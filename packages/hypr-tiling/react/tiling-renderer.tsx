@@ -7275,7 +7275,7 @@ const TilingRendererComponent = React.forwardRef<
     if (dragState.phase === "settling") {
       if (settleOutcome === "cancel" && liftRestoredLeafId != null && !liftGaveBackRef.current) {
         liftGaveBackRef.current = true;
-        if (controlledMaximizedLeafId !== liftRestoredLeafId) {
+        if (controlledMaximizedLeafId !== liftRestoredLeafId && findLeafById(layout, liftRestoredLeafId) != null) {
           setMaximizedLeaf(liftRestoredLeafId);
         }
       }
