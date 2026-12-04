@@ -624,7 +624,7 @@ export interface TilingWorkspaceSwitchEvent {
  *
  * @example
  * ```tsx
- * import * as React from "react";
+ * // With React in scope.
  * import type { TilingCommand, TilingCommandHandle } from "@n-uf/hypr-tiling";
  *
  * function CommandButton(props: {
