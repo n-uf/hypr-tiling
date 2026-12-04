@@ -12,7 +12,7 @@ the version number alone does not flag them.
 A command bar asks the renderer whether a command would do anything
 (`canRun`); a pane's render args and the hover diagnostics follow the props at
 once; a pane's vertical overscroll no longer bounces or refreshes a page that
-has nothing to scroll.
+has nothing to scroll; a render React throws away leaves no callback behind.
 
 ### Commands
 
@@ -70,6 +70,11 @@ has nothing to scroll.
   another change. The hover diagnostics (`onLiveHitLogChange`) report the
   `interaction.dropHitZoneGeometry` in effect, not the one the page started
   with.
+- **A render React throws away leaves nothing behind.** A render that is
+  interrupted or suspends (a transition, a lazy pane) no longer leaves its
+  callbacks or values for the next event: a handler reads what was last
+  committed, so a key pressed while a transition waits calls the
+  `onLayoutChange` on screen, not the one of the waiting render.
 
 ## 26.12.3 — 2026-12-04
 
