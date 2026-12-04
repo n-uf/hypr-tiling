@@ -637,14 +637,15 @@ export interface TilingWorkspaceSwitchEvent {
  * a `"stale"` focus if the workspace it stayed on does not hold that focus. The
  * commit knows a command's set by identity: a host that applies a copy of it
  * is told the arrival, and a `"stale"` value it ignored, again at the commit.
+ * A pane dropped on a workspace tab, or carried there by a spring-loaded tab,
+ * takes part the same way: a command later in that handler, or one dispatched
+ * from `onMoveLeaf`, builds on the moved set and the arrival, which is
+ * reported at the drop.
  * Not chained: what a command reads from the drawn page (document focus,
  * measured sizes) stays the committed one, so after a switch in the handler a
  * command that measures the new workspace, or moves document focus into it,
  * reads the workspace still drawn; after a switch to an empty workspace, only
- * workspace commands run until the commit. A pane dropped on a workspace tab,
- * or carried there by a spring-loaded tab, reads and reports the set the
- * commands before it asked for, but its arrival is reported at the commit, and
- * the workspace it left comes back with what it drew at the commit.
+ * workspace commands run until the commit.
  *
  * @example
  * ```tsx
