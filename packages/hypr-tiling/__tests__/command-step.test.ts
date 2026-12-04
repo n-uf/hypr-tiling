@@ -617,6 +617,22 @@ describe("named cases: each command reads the state the one before asked for", (
     expect(state.maximizedLeafId).toBe("C");
   });
 
+  it("no focus held yet: a switch applies no arrival focus, the first pane on screen is taken as stale", (): void => {
+    const workspaces = set.workspaces as NonNullable<TilingCommandState["workspaces"]>;
+    // w2 remembers H: with a focus held the arrival takes it; with none, the renderer's own focus takes the first pane.
+    const memory = new Map([["w2", { focus: "H", maximize: null }]]);
+    const unheld: TilingCommandState = measured({ ...set, workspaces: { ...workspaces, memory, focusHeld: false } });
+    const away = run(unheld, [{ kind: "switch-workspace", workspaceId: "w2" }]);
+    expect(away.log).toEqual(["workspaces", "switch w1->w2 command", "focus F stale"]);
+    expect(away.state.workspaces?.focusHeld).toBe(true);
+    const held: TilingCommandState = measured({ ...set, workspaces: { ...workspaces, memory, focusHeld: true } });
+    expect(run(held, [{ kind: "switch-workspace", workspaceId: "w2" }]).log).toEqual([
+      "workspaces",
+      "switch w1->w2 command",
+      "focus H switch",
+    ]);
+  });
+
   it("a reveal in the workspace on screen moves the focus and pushes no history, as the renderer does", (): void => {
     const { state, log } = run(set, [{ kind: "reveal-tile", tileId: "tb" }]);
     expect(log).toEqual(["focus B input"]);

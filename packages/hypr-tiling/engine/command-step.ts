@@ -33,13 +33,11 @@ import type {
   TilingWorkspaceSwitchVia,
 } from "./types";
 import {
-  arrivalFocus,
-  arrivalMaximize,
-  drawnMemoryEntry,
-  forgottenWorkspaceIds,
-  rememberedFocusEntry,
   staleFocusReplacement,
-  type TilingWorkspaceArrival,
+  workspaceStepMemory,
+  workspaceSwitchArrival,
+  type TilingSwitchArrival,
+  type TilingWorkspaceMemory,
   type TilingWorkspaceMemoryEntry,
 } from "./workspace-memory";
 import { setWorkspaceLayout, type TilingWorkspace, type TilingWorkspaceSet } from "./workspace-set";
@@ -172,36 +170,26 @@ export function applyTilingCommandStep(
   }
   if (step.workspaces !== undefined && workspaces != null) {
     const { current, next: set, rememberFocus, revealed, reveal } = step.workspaces;
-    const memory: Map<string, TilingWorkspaceMemoryEntry> = new Map<string, TilingWorkspaceMemoryEntry>(
-      workspaces.memory ?? [],
-    );
     const from: string = current.activeId;
     const switched: boolean = set.activeId !== from;
     if (reveal) {
       switchVia = "reveal";
     }
-    if (rememberFocus != null) {
-      memory.set(rememberFocus.workspaceId, rememberedFocusEntry(memory.get(rememberFocus.workspaceId), rememberFocus.leafId));
-    }
-    if (switched) {
-      // What the workspace left draws is what it comes back with.
-      const drawnMaximize: string | null = maximizeEnabled ? maximize : null;
-      const onScreen: ReadonlyArray<string> = panesOnScreen(layout, drawnMaximize);
-      memory.set(from, drawnMemoryEntry(focus != null && onScreen.includes(focus) ? focus : null, drawnMaximize));
-    }
-    if (revealed != null) {
-      if (switched) {
-        memory.set(revealed.workspaceId, rememberedFocusEntry(memory.get(revealed.workspaceId), revealed.leafId));
-      } else {
-        // The renderer takes this focus as a report of the set, not as a choice: it pushes no focus history.
-        focus = revealed.leafId;
-      }
-    }
-    for (const workspaceId of forgottenWorkspaceIds(
-      memory,
-      set.workspaces.map((workspace: TilingWorkspace): string => workspace.id),
-    )) {
-      memory.delete(workspaceId);
+    const memory: TilingWorkspaceMemory = workspaceStepMemory({
+      memory: workspaces.memory ?? new Map<string, TilingWorkspaceMemoryEntry>(),
+      from,
+      fromLayout: layout,
+      switched,
+      focus,
+      maximize,
+      maximizeEnabled,
+      rememberFocus,
+      revealed,
+      workspaceIds: set.workspaces.map((workspace: TilingWorkspace): string => workspace.id),
+    });
+    if (revealed != null && !switched) {
+      // The renderer takes this focus as a report of the set, not as a choice: it pushes no focus history.
+      focus = revealed.leafId;
     }
     workspaces = { ...workspaces, set, memory };
     const activeLayout: TilingLayoutNode | null = activeLayoutOf(set);
@@ -209,29 +197,22 @@ export function applyTilingCommandStep(
       layout = activeLayout;
     }
     if (switched && activeLayout != null) {
-      // The arrival rule: a step's switch keeps the held focus and maximize, so both are inherited.
-      const arrival: TilingWorkspaceArrival = {
+      const arrival: TilingSwitchArrival = workspaceSwitchArrival({
         from,
         remembered: memory.get(set.activeId),
-        focusInherited: true,
-        maximizeInherited: true,
-      };
-      const arrivedMaximize: string | null | undefined = arrivalMaximize(arrival, maximize, layout);
-      const arrivedFocus: string | null | undefined = arrivalFocus({
-        arrival,
-        focus,
         layout,
-        arrivalMaximize: arrivedMaximize,
-        drawnMaximize: maximizeEnabled ? maximize : null,
+        focus,
+        focusHeld: workspaces.focusHeld !== false,
+        maximize,
         maximizeEnabled,
       });
-      if (arrivedFocus != null && arrivedFocus !== focus) {
-        focus = arrivedFocus;
-        focusReason = "switch";
+      focus = arrival.focus;
+      maximize = arrival.maximize;
+      if (arrival.focusReason != null) {
+        focusReason = arrival.focusReason;
       }
-      if (arrivedMaximize !== undefined && arrivedMaximize !== maximize) {
-        maximize = arrivedMaximize;
-        maximizeReason = "switch";
+      if (arrival.maximizeReason != null) {
+        maximizeReason = arrival.maximizeReason;
       }
     }
   }
@@ -246,6 +227,10 @@ export function applyTilingCommandStep(
   if (focus != null && !onScreen.includes(focus)) {
     focus = staleFocusReplacement(onScreen, undefined, null);
     focusReason = "stale";
+  }
+  if (workspaces?.focusHeld === false && focus != null && focus !== state.focusedLeafId) {
+    // A focus reported is held from now on.
+    workspaces = { ...workspaces, focusHeld: true };
   }
 
   return {

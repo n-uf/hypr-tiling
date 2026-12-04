@@ -118,6 +118,11 @@ export interface TilingWorkspaceCommandState {
   readonly followMovedLeaf: boolean;
   /** What each workspace comes back with (absent: nothing remembered). Read by the step a switch makes. */
   readonly memory?: TilingWorkspaceMemory;
+  /**
+   * A focus is held for the set (the host's, or one the renderer reported). `false` only while focus is uncontrolled
+   * and nothing was reported yet: a switch then applies no arrival focus rule (absent: held).
+   */
+  readonly focusHeld?: boolean;
 }
 
 /** A snapshot of one renderer's command state: everything the router reads. @internal */
