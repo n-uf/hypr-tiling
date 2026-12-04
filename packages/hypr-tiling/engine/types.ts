@@ -632,11 +632,19 @@ export interface TilingWorkspaceSwitchEvent {
  * `await`, or in a later event, reads the state the renderer last committed. A
  * host that refuses a change may see it again in a later report of the same
  * handler; a host that dispatches from inside a report builds on that report.
+ * The reports do not wait for the host's answer: a host that refuses or
+ * ignores a command's switch still gets the arrival's focus and maximize, then
+ * a `"stale"` focus if the workspace it stayed on does not hold that focus. The
+ * commit knows a command's set by identity: a host that applies a copy of it
+ * is told the arrival, and a `"stale"` value it ignored, again at the commit.
  * Not chained: what a command reads from the drawn page (document focus,
  * measured sizes) stays the committed one, so after a switch in the handler a
  * command that measures the new workspace, or moves document focus into it,
  * reads the workspace still drawn; after a switch to an empty workspace, only
- * workspace commands run until the commit.
+ * workspace commands run until the commit. A pane dropped on a workspace tab,
+ * or carried there by a spring-loaded tab, reads and reports the set the
+ * commands before it asked for, but its arrival is reported at the commit, and
+ * the workspace it left comes back with what it drew at the commit.
  *
  * @example
  * ```tsx

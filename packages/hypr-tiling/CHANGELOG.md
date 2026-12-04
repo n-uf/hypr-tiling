@@ -66,15 +66,23 @@ again.
     asked for;
   - in a workspace set each command also reads the set the commands before it
     asked for. After `switch-workspace` the next command acts on the workspace
-    switched to (an edit of its split landed in the workspace left, and a
-    `toggle-maximize` maximized a pane of it); `focus-pane B`, a switch away
-    and back ends on B (it came back with the focus from before B); the
-    arrival's focus and maximize are reported at the switch, reason
-    `"switch"`, after `onWorkspacesChange` and `onWorkspaceSwitch` and before
-    the next command's reports, and not again at the commit; what a workspace
-    was left with in the handler is what it comes back with later; a pane
-    moved out of the workspace on screen is no longer focused or maximized for
-    the next command (reason `"stale"`);
+    switched to; before this change, an edit of its split landed in the
+    workspace left, and a `toggle-maximize` maximized a pane of the workspace
+    left. `focus-pane B`, a switch away and back now ends on B; before, it came
+    back with the focus held before B. The arrival's focus and maximize are
+    reported at the switch, reason `"switch"`, after `onWorkspacesChange` and
+    `onWorkspaceSwitch` and before the next command's reports, and not again
+    at the commit; what a workspace was left with in the handler is what it
+    comes back with later; a pane moved out of the workspace on screen is no
+    longer focused or maximized for the next command, and its `"stale"`
+    reports are made then, once, also for a host that ignores them;
+  - the arrival's reports do not depend on the host's answer: a host that
+    refuses or ignores a command's switch still gets them, then a `"stale"`
+    focus report when it draws the workspace it stayed on and that workspace
+    does not hold the focus it took. Before, it got neither;
+  - the commit knows a command's set by identity: a host that applies a copy
+    of it (`{ ...next }`) instead of the set it got is told the arrival again
+    at the commit, and a `"stale"` value it ignored again;
   - a host that dispatches from inside a report (`onFocusedLeafChange`,
     `onMaximizedLeafChange`, `onLayoutChange`, `onWorkspacesChange`) builds on
     that report;
@@ -86,7 +94,10 @@ again.
     or moves document focus into it reads the workspace still drawn; after a
     switch to an empty workspace only workspace commands run until the
     commit; a pane dropped on a workspace tab, or carried there by a
-    spring-loaded tab, is reported as before, and its arrival at the commit;
+    spring-loaded tab, reads and reports the set the commands before it asked
+    for, but its arrival is still reported at the commit, and what the
+    workspace it left comes back with is what that workspace drew at the
+    commit;
   - the default pane tile reports a `focus-pane` once; it reported the focus a
     second time when the command moved keyboard focus into the pane.
 
