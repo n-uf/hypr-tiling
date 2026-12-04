@@ -1652,6 +1652,14 @@ export const MUTANTS = [
     replace: "    const reportArrival: boolean = true;\n",
     tests: [CHAIN_RENDERER],
   },
+  {
+    name: "commands in one handler: the commit reports a command's stale focus and maximize again",
+    package: PKG,
+    file: RENDERER,
+    find: "    stepStaleRef.current?.set === workspaces ? stepStaleRef.current.reported : undefined;\n",
+    replace: "    undefined;\n",
+    tests: [CHAIN_RENDERER],
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
