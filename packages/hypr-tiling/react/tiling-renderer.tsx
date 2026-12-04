@@ -155,6 +155,7 @@ import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
 import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
 import { createUnpaintedArrival, type UnpaintedArrival } from "./unpainted-arrival";
+import { attachPaneOverscroll } from "./pane-overscroll";
 import { HIDDEN_PANE_PLACE_SELECTOR, HiddenFocusKeeper } from "./hidden-focus-keeper";
 import { movePaneNode } from "./move-pane-node";
 import type { KeptOrderKey } from "./keep-order-keys";
@@ -4471,6 +4472,12 @@ const TilingRendererComponent = React.forwardRef<
       onRootElementChange?.(rootRef.current);
     }
   }, [onRootElementChange]);
+  // A pane's vertical overscroll never reaches a page with nothing to scroll
+  // (`./pane-overscroll`): decided on the root at each gesture start.
+  React.useEffect((): (() => void) | undefined => {
+    const root: HTMLDivElement | null = rootRef.current;
+    return root == null ? undefined : attachPaneOverscroll(root);
+  }, []);
   // The hydration commit of an `"auto"` renderer: if keyboard focus is inside
   // one of THIS renderer's panes (the nearest renderer root above its wrapper
   // is this one, so neither a sibling renderer nor a nested one), remember it
