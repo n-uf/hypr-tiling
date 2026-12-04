@@ -693,11 +693,13 @@ export interface TilingCommandHandle {
    * Listen for commits that may change `canRun` answers (the layout, focus,
    * maximize, a fold, move mode, the capabilities, the `config`, the tiles the
    * layout is expected to seat, the workspace set or its seed). Called once
-   * for each commit that changes any of them, and for none that changes
-   * nothing (a new but equal `config`, seed or tile list is no change), before
-   * paint; never once per drag frame. Inside the call, `canRun` answers for
-   * that commit. A pane's measured size and document-focus moves are not
-   * reported. Returns the unsubscribe.
+   * for each commit that changes any of them, before paint; never once per
+   * drag frame. The `config`, the tile list, the workspace set and its seed
+   * compare by value, so a new but equal one is no change; a layout compares
+   * by identity, so a new but equal layout object (in a single layout, or in
+   * a set whose layouts were cloned) is a change and is told once. Inside the
+   * call, `canRun` answers for that commit. A pane's measured size and
+   * document-focus moves are not reported. Returns the unsubscribe.
    */
   subscribe: (listener: () => void) => () => void;
   /**
