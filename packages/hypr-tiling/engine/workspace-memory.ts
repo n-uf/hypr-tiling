@@ -141,6 +141,124 @@ export function arrivalFocus(params: {
   return shown[0] ?? null;
 }
 
+/** A workspace and a pane in it. @internal */
+export interface TilingWorkspaceLeaf {
+  readonly workspaceId: string;
+  readonly leafId: string;
+}
+
+/**
+ * The memory after a workspace step, in the order the rules apply: the focus a move sends to its destination
+ * (`rememberFocus`); on a switch, what the workspace left draws (its focus where on screen, its maximize) and the pane
+ * a reveal names in its own workspace; then the workspaces the set no longer has are forgotten. `fromLayout` is the
+ * layout of the workspace left (`null`: an empty workspace, which draws nothing to remember).
+ * @internal
+ */
+export function workspaceStepMemory(params: {
+  readonly memory: TilingWorkspaceMemory;
+  readonly from: string;
+  readonly fromLayout: TilingLayoutNode | null;
+  readonly switched: boolean;
+  readonly focus: string | null;
+  readonly maximize: string | null;
+  readonly maximizeEnabled: boolean;
+  readonly rememberFocus: TilingWorkspaceLeaf | null;
+  readonly revealed: TilingWorkspaceLeaf | null;
+  readonly workspaceIds: ReadonlyArray<string>;
+}): ReadonlyMap<string, TilingWorkspaceMemoryEntry> {
+  const memory: Map<string, TilingWorkspaceMemoryEntry> = new Map<string, TilingWorkspaceMemoryEntry>(params.memory);
+  const { rememberFocus, revealed } = params;
+  if (rememberFocus != null) {
+    memory.set(rememberFocus.workspaceId, rememberedFocusEntry(memory.get(rememberFocus.workspaceId), rememberFocus.leafId));
+  }
+  if (params.switched) {
+    if (params.fromLayout != null) {
+      // What the workspace left draws is what it comes back with.
+      const drawnMaximize: string | null = params.maximizeEnabled ? params.maximize : null;
+      const onScreen: ReadonlyArray<string> = readLeafNodeIds(
+        layoutWithMaximizedGroupMember(params.fromLayout, drawnMaximize),
+      );
+      const focus: string | null = params.focus;
+      memory.set(params.from, drawnMemoryEntry(focus != null && onScreen.includes(focus) ? focus : null, drawnMaximize));
+    }
+    if (revealed != null) {
+      memory.set(revealed.workspaceId, rememberedFocusEntry(memory.get(revealed.workspaceId), revealed.leafId));
+    }
+  }
+  for (const workspaceId of forgottenWorkspaceIds(memory, params.workspaceIds)) {
+    memory.delete(workspaceId);
+  }
+  return memory;
+}
+
+/** The focus and maximize a step's switch arrives with, and why each changed (absent: unchanged). @internal */
+export interface TilingSwitchArrival {
+  readonly focus: string | null;
+  readonly focusReason?: "switch" | "stale";
+  readonly maximize: string | null;
+  readonly maximizeReason?: "switch";
+}
+
+/**
+ * The arrival a step's switch makes at a workspace drawing `layout`, with the focus and maximize held when it switched
+ * (both inherited: a step changes neither itself). The same rule the renderer applies at the commit
+ * ({@link arrivalMaximize}, {@link arrivalFocus}). Where no focus is held yet (`focusHeld: false`: set mode, focus
+ * uncontrolled, nothing reported) there is no arrival focus rule: a focus not on screen moves to the first pane on
+ * screen, reason `stale`, as the renderer's own focus does.
+ * @internal
+ */
+export function workspaceSwitchArrival(params: {
+  readonly from: string;
+  readonly remembered: TilingWorkspaceMemoryEntry | undefined;
+  readonly layout: TilingLayoutNode;
+  readonly focus: string | null;
+  readonly focusHeld: boolean;
+  readonly maximize: string | null;
+  readonly maximizeEnabled: boolean;
+}): TilingSwitchArrival {
+  const { focus, maximize, layout, maximizeEnabled } = params;
+  const arrival: TilingWorkspaceArrival = {
+    from: params.from,
+    remembered: params.remembered,
+    focusInherited: true,
+    maximizeInherited: true,
+  };
+  const arrivedMaximize: string | null | undefined = arrivalMaximize(arrival, maximize, layout);
+  const drawnMaximize: string | null = maximizeEnabled ? maximize : null;
+  let nextFocus: string | null = focus;
+  let focusReason: "switch" | "stale" | undefined;
+  if (params.focusHeld) {
+    const arrivedFocus: string | null | undefined = arrivalFocus({
+      arrival,
+      focus,
+      layout,
+      arrivalMaximize: arrivedMaximize,
+      drawnMaximize,
+      maximizeEnabled,
+    });
+    if (arrivedFocus != null && arrivedFocus !== focus) {
+      nextFocus = arrivedFocus;
+      focusReason = "switch";
+    }
+  } else {
+    const shown: ReadonlyArray<string> = readLeafNodeIds(layoutWithMaximizedGroupMember(layout, drawnMaximize));
+    if (focus == null || !shown.includes(focus)) {
+      const replacement: string | null = staleFocusReplacement(shown, undefined, null);
+      if (replacement != null) {
+        nextFocus = replacement;
+        focusReason = "stale";
+      }
+    }
+  }
+  const nextMaximize: string | null = arrivedMaximize !== undefined ? arrivedMaximize : maximize;
+  return {
+    focus: nextFocus,
+    ...(focusReason != null ? { focusReason } : {}),
+    maximize: nextMaximize,
+    ...(nextMaximize !== maximize ? { maximizeReason: "switch" as const } : {}),
+  };
+}
+
 /**
  * The pane a stale focus (one naming no pane on screen) is replaced with: on arriving at a workspace, the pane the
  * arrival rule names; while the same stale id is held, the pane already reported (`kept`); else the first pane on
