@@ -41,6 +41,7 @@ const PANE_OVERSCROLL = `${PKG}/react/pane-overscroll.ts`;
 const PANE_OVERSCROLL_TEST = "__tests__/pane-overscroll.test.tsx";
 const LATEST_REF = `${PKG}/react/use-latest-ref.ts`;
 const LATEST_REF_TEST = "__tests__/latest-ref.test.tsx";
+const REF_WRITES_TEST = "__tests__/ref-writes.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -1158,6 +1159,30 @@ export const MUTANTS = [
     find: "  const onLayoutChangeRef = useLatestRef(onLayoutChange);",
     replace: "  const onLayoutChangeRef = React.useRef(onLayoutChange);\n  onLayoutChangeRef.current = onLayoutChange;",
     tests: [LATEST_REF_TEST],
+  },
+  {
+    name: "state mirror: the set controller's base written during render again",
+    package: PKG,
+    file: `${PKG}/react/use-tiling-workspace-set-controller.ts`,
+    find: "  const baseSetRef = React.useRef<TilingWorkspaceSet>(baseSet);\n",
+    replace: "  const baseSetRef = React.useRef<TilingWorkspaceSet>(baseSet);\n  baseSetRef.current = baseSet;\n",
+    tests: [REF_WRITES_TEST],
+  },
+  {
+    name: "tab strip: panel props read the committed set",
+    package: PKG,
+    file: `${PKG}/react/workspace-tabs.tsx`,
+    find: "      hidden: workspaceId !== activeId,",
+    replace: "      hidden: workspaceId !== workspacesRef.current.activeId,",
+    tests: [REF_WRITES_TEST],
+  },
+  {
+    name: "swipe stage: a switch reads the committed set",
+    package: PKG,
+    file: `${PKG}/react/workspace-swipe-stage.ts`,
+    find: "      begin(to, workspaceSwitchDirection(workspaces, from, to), false);",
+    replace: "      begin(to, workspaceSwitchDirection(workspacesRef.current, from, to), false);",
+    tests: [REF_WRITES_TEST],
   },
 
   // Stand-ins inside the property tests.
