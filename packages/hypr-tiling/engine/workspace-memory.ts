@@ -5,6 +5,7 @@
  * @internal No entry exports this module.
  */
 
+import { carriedArrivalLift, leftWorkspaceMaximize } from "./maximize-lift";
 import { findLeafById, layoutWithMaximizedGroupMember, readLeafNodeIds } from "./state";
 import type { TilingLayoutNode } from "./types";
 
@@ -167,6 +168,13 @@ export function workspaceStepMemory(params: {
   readonly rememberFocus: TilingWorkspaceLeaf | null;
   readonly revealed: TilingWorkspaceLeaf | null;
   readonly workspaceIds: ReadonlyArray<string>;
+  /**
+   * The maximize a held pane's drag lifted in the workspace left (absent or `null`: no lift). A lift is never
+   * remembered: the workspace comes back with what it had ({@link leftWorkspaceMaximize}).
+   */
+  readonly liftedMaximize?: string | null;
+  /** The left workspace's layout after the step's move; read only for `liftedMaximize`. */
+  readonly fromLayoutAfter?: TilingLayoutNode | null;
 }): ReadonlyMap<string, TilingWorkspaceMemoryEntry> {
   const memory: Map<string, TilingWorkspaceMemoryEntry> = new Map<string, TilingWorkspaceMemoryEntry>(params.memory);
   const { rememberFocus, revealed } = params;
@@ -175,8 +183,13 @@ export function workspaceStepMemory(params: {
   }
   if (params.switched) {
     if (params.fromLayout != null) {
-      // What the workspace left draws is what it comes back with.
-      const drawnMaximize: string | null = params.maximizeEnabled ? params.maximize : null;
+      // What the workspace left draws is what it comes back with; a lift is seen through.
+      const drawnMaximize: string | null = leftWorkspaceMaximize({
+        held: params.maximize,
+        lifted: params.liftedMaximize ?? null,
+        layoutAfter: params.fromLayoutAfter ?? null,
+        maximizeEnabled: params.maximizeEnabled,
+      });
       const onScreen: ReadonlyArray<string> = readLeafNodeIds(
         layoutWithMaximizedGroupMember(params.fromLayout, drawnMaximize),
       );
@@ -199,6 +212,8 @@ export interface TilingSwitchArrival {
   readonly focusReason?: "switch" | "stale";
   readonly maximize: string | null;
   readonly maximizeReason?: "switch";
+  /** A carried arrival: the maximize the arrival restored and the held pane lifted at once (absent: none). */
+  readonly lifted?: string;
 }
 
 /**
@@ -217,6 +232,11 @@ export function workspaceSwitchArrival(params: {
   readonly focusHeld: boolean;
   readonly maximize: string | null;
   readonly maximizeEnabled: boolean;
+  /**
+   * The switch carries a held pane in (a spring-loaded tab): the arrival's maximize is lifted in the same step, so the
+   * arrival is drawn, and judged for focus, with its whole tree shown. The lifted pane is returned in `lifted`.
+   */
+  readonly carried?: boolean;
 }): TilingSwitchArrival {
   const { focus, maximize, layout, maximizeEnabled } = params;
   const arrival: TilingWorkspaceArrival = {
@@ -225,7 +245,13 @@ export function workspaceSwitchArrival(params: {
     focusInherited: true,
     maximizeInherited: true,
   };
-  const arrivedMaximize: string | null | undefined = arrivalMaximize(arrival, maximize, layout);
+  const restored: string | null | undefined = arrivalMaximize(arrival, maximize, layout);
+  // A carried arrival lifts what the arrival restores: one step, so only the net value is drawn and reported.
+  const lifted: string | null =
+    params.carried === true && restored != null
+      ? carriedArrivalLift({ maximize: restored, layout, maximizeEnabled })
+      : null;
+  const arrivedMaximize: string | null | undefined = lifted != null ? null : restored;
   const drawnMaximize: string | null = maximizeEnabled ? maximize : null;
   let nextFocus: string | null = focus;
   let focusReason: "switch" | "stale" | undefined;
@@ -261,6 +287,7 @@ export function workspaceSwitchArrival(params: {
     ...(focusReason != null ? { focusReason } : {}),
     maximize: nextMaximize,
     ...(nextMaximize !== maximize ? { maximizeReason: "switch" as const } : {}),
+    ...(lifted != null ? { lifted } : {}),
   };
 }
 
