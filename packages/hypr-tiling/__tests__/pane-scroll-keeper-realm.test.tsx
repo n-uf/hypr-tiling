@@ -48,6 +48,7 @@ it("a scroller in an iframe's document keeps its offset through a move", (): voi
 
   const rootRef: React.RefObject<HTMLElement | null> = { current: root };
   const relocated: Set<Element> = new Set<Element>();
+  const relocatedRef: React.RefObject<Set<Element>> = { current: relocated };
   function Mover({ tick }: { tick: number }): null {
     React.useLayoutEffect((): void => {
       if (tick > 0) {
@@ -61,7 +62,7 @@ it("a scroller in an iframe's document keeps its offset through a move", (): voi
     return (
       <>
         <Mover tick={tick} />
-        <PaneScrollKeeper rootRef={rootRef} moveKey={[tick]} relocated={relocated} />
+        <PaneScrollKeeper rootRef={rootRef} moveKey={[tick]} relocatedRef={relocatedRef} />
       </>
     );
   }

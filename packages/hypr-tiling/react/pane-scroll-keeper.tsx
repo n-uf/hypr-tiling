@@ -25,7 +25,7 @@ interface PaneScrollKeeperProps {
    */
   readonly moveKey: ReadonlyArray<unknown>;
   /** Pane wrappers the pool relocated in this commit (filled by the pool's layout effects, cleared here). */
-  readonly relocated: Set<Element>;
+  readonly relocatedRef: React.RefObject<Set<Element>>;
 }
 
 interface Snapshot {
@@ -87,18 +87,18 @@ export class PaneScrollKeeper extends React.Component<PaneScrollKeeperProps> {
   componentDidMount(): void {
     this.listen();
     // The pool's first placements; nothing to keep yet.
-    this.props.relocated.clear();
+    this.props.relocatedRef.current.clear();
   }
 
   getSnapshotBeforeUpdate(previous: PaneScrollKeeperProps): Snapshot {
     // Relocations recorded before this commit (a commit of a pane host alone) are not this commit's.
-    this.props.relocated.clear();
+    this.props.relocatedRef.current.clear();
     return { capture: this.memory.capture(), keyChanged: !sameKey(previous.moveKey, this.props.moveKey) };
   }
 
   componentDidUpdate(_previous: PaneScrollKeeperProps, _state: unknown, snapshot: Snapshot): void {
     this.listen();
-    const relocated: Set<Element> = this.props.relocated;
+    const relocated: Set<Element> = this.props.relocatedRef.current;
     this.memory.restore(
       snapshot.capture,
       snapshot.keyChanged
