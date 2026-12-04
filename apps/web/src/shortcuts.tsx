@@ -568,6 +568,7 @@ export function HomeShortcuts({
   );
   const sections: ReadonlyArray<ShortcutSection> = React.useMemo(
     (): ReadonlyArray<ShortcutSection> =>
+      // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandVersion` re-runs this when an answer changes
       buildSections({
         // Labels only; which entries show is `canRun`'s.
         layout,
@@ -606,6 +607,7 @@ export function HomeShortcuts({
         tokens={tokens}
         label="Reset workspace"
         command={RESET_WORKSPACE}
+        // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandVersion` re-renders when an answer changes
         disabled={!canRun(RESET_WORKSPACE)}
         onDispatch={dispatch}
       />
@@ -613,6 +615,7 @@ export function HomeShortcuts({
         tokens={tokens}
         label="Reset all"
         command={RESET_ALL}
+        // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandVersion` re-renders when an answer changes
         disabled={!canRun(RESET_ALL)}
         onDispatch={dispatch}
       />
