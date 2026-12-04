@@ -192,7 +192,6 @@ import {
 } from "../engine/multi-selection";
 import {
   crossAxisDimension,
-  measuredStaticSizing,
   pinPx,
   resolveSizingMode,
   splitBoundaryGutterPx,
@@ -206,8 +205,8 @@ import {
   jumpPaneSwitcher,
   matchKeymapAction,
   openPaneSwitcher,
-  resolveMaximizeToggle,
 } from "../engine/pane-switching";
+import { paneControlCommand } from "../engine/pane-controls";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
 import { resolveProjectedLandingOverlays } from "../engine/drag-landing";
 import type { SchedulerPort } from "../engine/scheduler-port";
@@ -229,9 +228,7 @@ import {
   type TilingDragTree,
   type TilingSwapPreview,
 } from "../engine/tiling-drag-tree";
-import type { TilingGrowConstraints } from "../engine/state";
 import {
-  annexDirection,
   collectGroups,
   diffCollapsedLeaves,
   findGroupContainingLeaf,
@@ -240,8 +237,6 @@ import {
   layoutWithMaximizedGroupMember,
   readLeafNodeIds,
   setLeafCollapsed,
-  setLeafSizing,
-  toggleLeafCollapsed,
   updateSplitRatio,
 } from "../engine/state";
 import {
@@ -311,7 +306,6 @@ import type {
   TilingPaneFootprint,
   TilingPaneHitZoneCandidateDebugState,
   TilingPaneHitZoneOverlayDebugState,
-  TilingPaneSizing,
   TilingPaneSwitcherState,
   TilingProjectedLandingOverlay,
   TilingProjectedLandingSubject,
@@ -4978,11 +4972,6 @@ const TilingRendererComponent = React.forwardRef<
   const multiSelectedLeafIds: ReadonlySet<string> = controllerState.multiSelect;
   const paneHitZonesAlphaSafe: number = clampUnitInterval(paneHitZonesAlpha);
 
-  // PART 2 — STATIC captures the actual current bbox. On a title-bar STATIC
-  // action we MEASURE the pane's rendered box (getBoundingClientRect on its
-  // `[data-leaf-id]` element) at click time and pin the chosen dimension(s) to
-  // that exact pixel value via `measuredStaticSizing`; FLEX clears the pin
-  // (`setLeafSizing(..., undefined)`). Controlled: emitted through onLayoutChange.
   // Where leaf motion draws a pane right now, in client coordinates (its drawn
   // rect is viewport-relative), or `null` for a pane it does not know.
   const drawnClientRectOf = React.useCallback(
@@ -5002,103 +4991,6 @@ const TilingRendererComponent = React.forwardRef<
       };
     },
     [],
-  );
-  const setLeafSizingFromBbox = React.useCallback(
-    (targetLeafId: string, mode: TilingTitleBarSizingMode): void => {
-      if (mode === "flexible") {
-        commitLayoutChange(setLeafSizing(readLayout(), targetLeafId, undefined));
-        return;
-      }
-      // `measureLeafRect` resolves the `[data-leaf-id]` element root-scoped (via
-      // `rootRef`, matching the focus/maximize paths) — NOT viewport-scoped — so a
-      // pane rendered outside the viewport subtree still resolves, eliminating the
-      // viewport-scope miss that returned `null` and pinned a zero extent.
-      const rect: DOMRect | null =
-        measurementPort.measureLeafRect(targetLeafId);
-      // Guard the zero-pin collapse: a missing element / zero-area rect must NOT
-      // commit a `*Px:0` pin (a zero pin + flexShrink:0 collapses the leaf and
-      // surfaces dead space). On a missing measurement leave the pane flexible
-      // (no-op the switch) rather than pinning zero.
-      if (rect == null) {
-        return;
-      }
-      // Pin the LAYOUT size: mid-glide the box can be popping in (scaled), so
-      // prefer the element's offset size, which no transform changes.
-      const paneElement: HTMLElement | null = findPaneRoot(
-        rootRef.current,
-        targetLeafId,
-      );
-      const measuredWidthPx: number = Math.round(
-        paneElement != null && paneElement.offsetWidth > 0
-          ? paneElement.offsetWidth
-          : rect.width,
-      );
-      const measuredHeightPx: number = Math.round(
-        paneElement != null && paneElement.offsetHeight > 0
-          ? paneElement.offsetHeight
-          : rect.height,
-      );
-      // `measuredStaticSizing` drops the static pin for any non-positive measured
-      // dimension and returns undefined when no positive static dimension remains
-      // for the mode; in that case no-op (do not clear/pin) so the pane stays as is.
-      const sizing: TilingPaneSizing | undefined = measuredStaticSizing(
-        mode,
-        measuredWidthPx,
-        measuredHeightPx,
-      );
-      if (sizing == null) {
-        return;
-      }
-      commitLayoutChange(setLeafSizing(readLayout(), targetLeafId, sizing));
-    },
-    [readLayout, commitLayoutChange, measurementPort],
-  );
-
-  // PART 3 — directional annex + re-seed (aggressive eviction). The arrows claim
-  // the ENTIRE vector to the edge in `direction`, structurally evicting every
-  // pane in that vector at any nesting depth (non-aligned / differently-nested
-  // columns included) and re-seeding them into the complementary region pinned
-  // at minimum — `annexDirection`. The viewport's main-axis extent is the
-  // container bound; config supplies the gap + per-pane minimum so the re-seeded
-  // panes clamp to minimum (never zero). When nothing lies in the vector (active
-  // already at the edge) `annexDirection` falls through to the ratio-only claim.
-  // Controlled.
-  const acquireLeafSpace = React.useCallback(
-    (targetLeafId: string, direction: TilingFocusDirection): void => {
-      const viewportRect: DOMRect | null =
-        measurementPort.measureViewportRect();
-      const isHorizontalAnnex: boolean =
-        direction === "left" || direction === "right";
-      const viewportWidthPx: number = viewportRect?.width ?? viewportSize.width;
-      const viewportHeightPx: number =
-        viewportRect?.height ?? viewportSize.height;
-      const axisContainerSizePx: number = isHorizontalAnnex
-        ? viewportWidthPx
-        : viewportHeightPx;
-      // Perpendicular (off-axis) viewport extent — sizes the annex off-axis re-seed
-      // band + decides the L3 min-size spill (`reseedEvicted`).
-      const crossContainerSizePx: number = isHorizontalAnnex
-        ? viewportHeightPx
-        : viewportWidthPx;
-      const constraints: TilingGrowConstraints = {
-        containerSizePx: axisContainerSizePx > 0 ? axisContainerSizePx : 1,
-        gapPx: config.gapPx,
-        minPaneSizePx: config.minPaneSizePx,
-        crossSizePx: crossContainerSizePx > 0 ? crossContainerSizePx : 1,
-      };
-      commitLayoutChange(
-        annexDirection(readLayout(), targetLeafId, direction, constraints),
-      );
-    },
-    [
-      config.gapPx,
-      config.minPaneSizePx,
-      readLayout,
-      commitLayoutChange,
-      viewportSize.height,
-      viewportSize.width,
-      measurementPort,
-    ],
   );
 
   React.useEffect((): void => {
@@ -7327,43 +7219,11 @@ const TilingRendererComponent = React.forwardRef<
     }
   }, [dragState.phase, settleOutcome, isLiftOfMaximized, liftRestoredLeafId, controlledMaximizedLeafId, isMaximizeEnabled, layout, setMaximizedLeaf]);
 
-  const toggleMaximizeLeaf = React.useCallback(
-    (leafId: string): void => {
-      setMaximizedLeaf(resolveMaximizeToggle(activeMaximizedLeafId, leafId));
-    },
-    [activeMaximizedLeafId, setMaximizedLeaf],
-  );
-
-  // Collapse-to-titlebar (axis-aware). Collapse pins the
-  // leaf's dimension ALONG its immediate parent split's axis (height under a
-  // stacked/vertical parent, width under a side-by-side/horizontal parent) to
-  // the resolved chrome extent (`config.collapsedExtentPx` →
-  // `TILING_DEFAULT_COLLAPSED_EXTENT_PX`) and remembers its prior sizing; expand
-  // restores it. The layout edit flows through `commitLayoutChange` (controlled
-  // `onLayoutChange` + collapse-diff `onPaneCollapsedChange`, see above) so a
-  // host can react (e.g. retitle the pane) — including for any OTHER leaf the
-  // normalize pass silently flips alongside the one explicitly targeted here.
-  // Gated by `paneTitleBarControls.collapse`.
+  // The extent a collapsed pane keeps along its parent's axis: the router's
+  // `toggle-collapse` and `set-collapsed` pin it (`collapsedExtentPx` in the
+  // command state).
   const resolvedCollapsedExtentPx: number =
     config.collapsedExtentPx ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
-  const toggleCollapseLeaf = React.useCallback(
-    (targetLeafId: string): void => {
-      if (!isCollapseEnabled) {
-        return;
-      }
-      const current: TilingLayoutNode = readLayout();
-      const next: TilingLayoutNode = toggleLeafCollapsed(
-        current,
-        targetLeafId,
-        resolvedCollapsedExtentPx,
-      );
-      if (next === current) {
-        return;
-      }
-      commitLayoutChange(next);
-    },
-    [isCollapseEnabled, readLayout, commitLayoutChange, resolvedCollapsedExtentPx],
-  );
 
   // Focus a pane and, when in maximize render-mode, switch which pane is
   // maximized — this is how tabs + cycle/jump compose with maximize.
@@ -7533,7 +7393,8 @@ const TilingRendererComponent = React.forwardRef<
   );
 
   // The ONE command path. The keyboard layer, the imperative handle, the tab
-  // strip and the Group button all funnel a `TilingCommand` through here:
+  // strip, the Group button and the pane title-bar controls (maximize,
+  // collapse, sizing, acquire space) all funnel a `TilingCommand` through here:
   // snapshot, pure router, effect step. Returns `true` exactly when the router
   // returned a step, i.e. when `canRun` said so: the keyboard caller uses it to
   // decide `preventDefault`, so a command that changes nothing leaves its key to
@@ -7556,6 +7417,10 @@ const TilingRendererComponent = React.forwardRef<
     },
     [applyCommandStep, readCommandState, requested],
   );
+  // The dispatch of the last commit, for the pane title-bar callbacks: a tile
+  // may hold a callback across renders (a memoized handler, a timer), and its
+  // press must act on the state of now, not of the render that made it.
+  const dispatchCommandRef = useLatestRef(dispatchCommand);
   /** Whether `command` would change anything now: exactly when `dispatchCommand` would. */
   const canRunCommand = React.useCallback(
     (command: TilingCommand): boolean => canRunTilingCommand(requested.read(readCommandState()), command),
@@ -9507,25 +9372,29 @@ const TilingRendererComponent = React.forwardRef<
           moveTargetPlacement,
           isMaximized: isMaximizedLeaf,
           isMaximizeEnabled,
+          // The title-bar controls dispatch their commands (`pane-controls`):
+          // a press does what `dispatch` does, and nothing where `canRun` is
+          // false. Through the latest dispatch, so a callback a tile holds
+          // across renders acts on the state of now.
           onToggleMaximize: (): void => {
-            toggleMaximizeLeaf(node.id);
+            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "maximize" }));
           },
           isTitleBarSizingEnabled,
           isTitleBarAcquireSpaceEnabled,
           widthSizingMode: resolveSizingMode(node.sizing, "width"),
           heightSizingMode: resolveSizingMode(node.sizing, "height"),
           onSetSizingMode: (mode: TilingTitleBarSizingMode): void => {
-            setLeafSizingFromBbox(node.id, mode);
+            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "sizing", mode }));
           },
           onAcquireSpace: (direction: TilingFocusDirection): void => {
-            acquireLeafSpace(node.id, direction);
+            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "acquire-space", direction }));
           },
           isCollapsed: node.collapsed === true,
           collapsedDimension:
             node.collapsed === true ? (node.collapsedDimension ?? null) : null,
           isCollapseEnabled,
           onToggleCollapse: (): void => {
-            toggleCollapseLeaf(node.id);
+            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "collapse" }));
           },
           dropZone: effectiveDropZone,
           preview: resolveLeafDropPreviewForMode(
@@ -10669,7 +10538,6 @@ const TilingRendererComponent = React.forwardRef<
       config,
       tileSeatCounts,
       paneWorkspaceId,
-      toggleCollapseLeaf,
       isCollapseEnabled,
       leafIds,
       dragShownTabLeafId,
@@ -10696,11 +10564,9 @@ const TilingRendererComponent = React.forwardRef<
       isMaximizeEnabled,
       isTitleBarSizingEnabled,
       isTitleBarAcquireSpaceEnabled,
-      setLeafSizingFromBbox,
-      acquireLeafSpace,
+      dispatchCommandRef,
       isLeafRearrangeEligible,
       renderTile,
-      toggleMaximizeLeaf,
       resolveLiveHitLogState,
       setFocusedLeaf,
       setSplitContainerRef,
