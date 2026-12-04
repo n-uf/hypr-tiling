@@ -400,7 +400,7 @@ describe("an echo host applying the step's reports ends at the step's state", ()
         }
       }
       if (process.env.STEP_COUNTS != null) {
-        // eslint-disable-next-line no-console -- the counts the floors were set from, printed on request
+        // The counts the floors were set from, printed on request.
         console.log(arm.name, JSON.stringify(Object.fromEntries([...counts].sort())));
       }
       expect(problems.slice(0, 10)).toEqual([]);
