@@ -2427,8 +2427,9 @@ interface TitleBarAcquireButton {
 }
 
 /**
- * Per-pane directional acquire-space actions: claim the maximum available space
- * in a direction via `annexDirection` (evict every pane in the vector to the
+ * Per-pane directional acquire-space actions, each the `acquire-space` command
+ * toward its direction: claim the maximum available space in a direction via
+ * `annexDirection` (evict every pane in the vector to the
  * edge, re-seed them into the complementary region pinned at minimum; falls
  * through to the `growLeafToward` ratio-push when nothing lies in the vector).
  */

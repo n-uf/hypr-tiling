@@ -2122,29 +2122,56 @@ export interface TilingRenderTileProps {
   moveTargetPlacement: TilingMovePlacement | null;
   /** Whether this pane is currently maximized (fills the tiling viewport). */
   isMaximized: boolean;
-  /** Whether the maximize capability is enabled (controls header button visibility). */
+  /**
+   * Whether the maximize capability is enabled (controls header button
+   * visibility). Whether a press on this pane would change anything is
+   * `canRun({ kind: "toggle-maximize", leafId })` on the handle.
+   */
   isMaximizeEnabled: boolean;
-  /** Toggle maximize/restore for this pane. */
+  /**
+   * Toggle maximize/restore for this pane: dispatches
+   * `{ kind: "toggle-maximize", leafId }`. It does what `dispatch` does, and
+   * nothing where `canRun` of that command is `false`. It reads the state of
+   * the call, not of the render that made it, so a callback held across
+   * renders stays right.
+   */
   onToggleMaximize: () => void;
-  /** Whether the per-pane title-bar sizing control (FLEX / STATIC H / STATIC W / BOTH) is enabled. */
+  /**
+   * Whether the per-pane title-bar sizing control (FLEX / STATIC H / STATIC W /
+   * BOTH) is enabled (`paneTitleBarControls.sizing`). Whether a press would
+   * change anything is `canRun({ kind: "set-sizing", leafId, mode })`.
+   */
   isTitleBarSizingEnabled: boolean;
-  /** Whether the per-pane title-bar directional acquire-space controls (→ ← ↑ ↓) are enabled. */
+  /**
+   * Whether the per-pane title-bar directional acquire-space controls
+   * (→ ← ↑ ↓) are enabled (`paneTitleBarControls.acquireSpace`). Whether a
+   * press would change anything is
+   * `canRun({ kind: "acquire-space", leafId, direction })`.
+   */
   isTitleBarAcquireSpaceEnabled: boolean;
   /** This pane's current WIDTH sizing mode (static/flexible) — drives the active control state. */
   widthSizingMode: TilingPaneSizingMode;
   /** This pane's current HEIGHT sizing mode (static/flexible) — drives the active control state. */
   heightSizingMode: TilingPaneSizingMode;
   /**
-   * Set THIS pane's sizing mode. STATIC modes measure the pane's current bbox
-   * (getBoundingClientRect on its `[data-leaf-id]` element) and pin the chosen
-   * dimension(s) to that pixel value; FLEX clears the pin and returns the pane
-   * to ratio distribution. Emits via `onLayoutChange` (controlled).
+   * Set THIS pane's sizing mode: dispatches
+   * `{ kind: "set-sizing", leafId, mode }`. STATIC modes pin the chosen
+   * dimension(s) to the pane's current layout size (the offset size of its
+   * `[data-leaf-id]` element, rounded to whole px); FLEX clears the pin and
+   * returns the pane to ratio distribution. Emits via `onLayoutChange`
+   * (controlled). It does what `dispatch` does: nothing where `canRun` of that
+   * command is `false` (`paneTitleBarControls.sizing` is off, or the pane
+   * already has that sizing).
    */
   onSetSizingMode: (mode: TilingTitleBarSizingMode) => void;
   /**
-   * Grow THIS pane to claim the maximum available space in `direction` by
-   * pushing matching-axis ancestor dividers toward the limit (siblings clamped
-   * to their minimum). Emits via `onLayoutChange` (controlled).
+   * Claim the whole extent to the edge in `direction` for THIS pane:
+   * dispatches `{ kind: "acquire-space", leafId, direction }`. Every pane in
+   * that direction moves out of the way, into the space beside, at its minimum
+   * size; with none there, the pane's dividers move toward that edge. Emits
+   * via `onLayoutChange` (controlled). It does what `dispatch` does: nothing
+   * where `canRun` of that command is `false`
+   * (`paneTitleBarControls.acquireSpace` is off, or nothing would move).
    */
   onAcquireSpace: (direction: TilingFocusDirection) => void;
   /** Whether THIS pane is currently collapsed to titlebar-only. */
@@ -2158,7 +2185,12 @@ export interface TilingRenderTileProps {
    * for a `"width"` collapse vs. the short horizontal strip for `"height"`.
    */
   collapsedDimension: TilingDimension | null;
-  /** Whether the per-pane collapse control is enabled (`paneTitleBarControls.collapse`). */
+  /**
+   * Whether the per-pane collapse control is enabled
+   * (`paneTitleBarControls.collapse`). Whether a press on this pane would
+   * change anything is `canRun({ kind: "toggle-collapse", leafId })` (a pane
+   * in a tab group does not collapse).
+   */
   isCollapseEnabled: boolean;
   /**
    * Toggle THIS pane's collapse (titlebar-only) state. Collapse pins the
@@ -2167,7 +2199,9 @@ export interface TilingRenderTileProps {
    * under a side-by-side parent) to the chrome extent (its body is hidden) so
    * its sibling reclaims the freed space; expand restores the pre-collapse
    * sizing. Emits via `onLayoutChange` (controlled) and fires
-   * {@link TilingRendererCommonProps.onPaneCollapsedChange}.
+   * {@link TilingRendererCommonProps.onPaneCollapsedChange}. Dispatches
+   * `{ kind: "toggle-collapse", leafId }`: it does what `dispatch` does, and
+   * nothing where `canRun` of that command is `false`.
    */
   onToggleCollapse: () => void;
   /** The resolved drop zone under the cursor for this pane, or `null`. */
