@@ -138,7 +138,7 @@ function createProbes(ids: ReadonlyArray<string> = TILE_IDS): Map<string, Probe>
 }
 
 function ObservedPane({ args, probes }: { args: TilingRenderTileProps; probes: Map<string, Probe> }): React.ReactElement {
-  const tokenRef = React.useRef<object>({});
+  const [token] = React.useState<object>((): object => ({}));
   const [counter, setCounter] = React.useState<number>(0);
   const probe: Probe | undefined = probes.get(args.tile.id);
   // eslint-disable-next-line react-hooks/immutability -- test instrumentation: the probe counts mounts on a shared object
@@ -150,7 +150,7 @@ function ObservedPane({ args, probes }: { args: TilingRenderTileProps; probes: M
   }, [probe]);
   if (probe != null) {
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation
-    probe.token = tokenRef.current;
+    probe.token = token;
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation
     probe.counter = counter;
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation

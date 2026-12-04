@@ -124,7 +124,7 @@ function ObservedPane({
   args: TilingRenderTileProps;
   observations: Map<string, PaneObservation>;
 }): React.ReactElement {
-  const tokenRef = React.useRef<object>({});
+  const [token] = React.useState<object>((): object => ({}));
   const observation: PaneObservation | undefined = observations.get(args.tile.id);
   // eslint-disable-next-line react-hooks/immutability -- test instrumentation: the probe records its mounts on a shared object
   React.useEffect((): void => {
@@ -134,7 +134,7 @@ function ObservedPane({
   }, [observation]);
   if (observation != null) {
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation: each render records what the test reads back
-    observation.instanceToken = tokenRef.current;
+    observation.instanceToken = token;
   }
   return React.createElement(
     "article",
