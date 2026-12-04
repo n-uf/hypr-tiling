@@ -132,6 +132,7 @@ import {
   type TilingWorkspaceCommitRecord,
   type TilingWorkspaceMemoryEntry,
 } from "../engine/workspace-memory";
+import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
 import {
   shouldArmIdleWatchdog,
   type DragInputDriver,
@@ -866,7 +867,6 @@ function dragHitOptions(geometry: ResolvedTilingDropHitZoneGeometryCapability): 
   const g = currentGeometryConfig(geometry);
   return { regions: { centerX: g.centerRatioX ?? g.centerRatio, centerY: g.centerRatioY ?? g.centerRatio, centerMin: g.centerMinPx, pixelRatio: g.devicePixelRatio } };
 }
-
 
 function createDragHitSession(
   inputs: DragHitInputs,
@@ -3809,6 +3809,11 @@ interface TilingWorkspaceCommandBridge {
   rootStyle?: React.CSSProperties;
   /** The workspace half of the command state (the set, its seed, follow), read when the router asks. */
   readWorkspaceCommandState?: () => TilingWorkspaceCommandState | null;
+  /**
+   * The requested state of the outermost renderer (the set-mode wrapper owns it): what this handler has asked the
+   * host for. Absent: the renderer owns one itself. Kept across the inner renderer's remount.
+   */
+  requestedState?: TilingRequestedState;
   /** Apply a workspace step the router returned, against the wrapper's set. */
   onWorkspaceStep?: (step: TilingWorkspaceStep, via: TilingWorkspaceCommandDispatchVia) => void;
   /** Told after a commit that changed a router input, so the wrapper's handle can tell its listeners. */
@@ -4049,6 +4054,7 @@ const TilingRendererComponent = React.forwardRef<
     onExternalDragHoverChange,
     workspaceCommandsEnabled = false,
     readWorkspaceCommandState,
+    requestedState: requestedStateProp,
     onWorkspaceStep,
     onCommandStateChange,
     onRootElementChange,
@@ -4088,6 +4094,21 @@ const TilingRendererComponent = React.forwardRef<
   // (collapse events included). `layoutRef` is advanced eagerly on emit so
   // chained commits in the same tick (rAF flush → normalize) diff against the
   // tree just reported, not a stale pre-setState snapshot.
+  // The requested state: the layout, focus and maximize this handler has
+  // reported and the host has not answered yet. Commands and the three report
+  // points (`commitLayoutChange`, `setFocusedLeaf`, `setMaximizedLeaf`) read
+  // it, so commands in one handler build on each other. The outermost
+  // renderer owns it (the set-mode wrapper passes its own down). It is
+  // cleared at the end of the synchronous run, and at every commit in an
+  // insertion effect, before any layout effect reads it (the command-state
+  // notification, a `canRun` from a listener): after a commit the props win.
+  const [ownRequestedState] = React.useState<TilingRequestedState>(
+    (): TilingRequestedState => createTilingRequestedState(),
+  );
+  const requested: TilingRequestedState = requestedStateProp ?? ownRequestedState;
+  React.useInsertionEffect((): void => {
+    requested.clear(); // the renderer's commit clears what was requested
+  });
   const layoutRef = React.useRef(layout);
   // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: a render after an emit resets it to the host's layout; only render order tells that from an update still pending; a render React throws away can leave its layout until the next commit
   layoutRef.current = layout;
@@ -4144,19 +4165,25 @@ const TilingRendererComponent = React.forwardRef<
   // way as an explicit toggle instead of only the call site the developer
   // remembered to instrument. Every internal layout emit below routes through
   // here so no edit path is silently exempt; see `diffCollapsedLeaves`.
+  //
+  // The edit is requested before it is reported, so a command the host runs
+  // from inside `onLayoutChange` builds on it; the collapse diff starts from
+  // the layout this handler last asked for.
   const commitLayoutChange = React.useCallback(
     (next: TilingLayoutNode): void => {
-      const before: TilingLayoutNode = layoutRef.current;
+      const requestedLayout: TilingLayoutNode | undefined = requested.patch().layout;
+      const before: TilingLayoutNode = requestedLayout ?? layoutRef.current;
       const collapsedHandler = onPaneCollapsedChangeRef.current;
       const collapsedChanges: ReadonlyArray<TilingPaneCollapsedChangeEvent> =
         collapsedHandler != null ? diffCollapsedLeaves(before, next) : [];
+      requested.request({ layout: next });
       onLayoutChangeRef.current(next);
       layoutRef.current = next;
       for (const changeEvent of collapsedChanges) {
         collapsedHandler?.(changeEvent);
       }
     },
-    [onLayoutChangeRef, onPaneCollapsedChangeRef],
+    [onLayoutChangeRef, onPaneCollapsedChangeRef, requested],
   );
   // Active theme: a full consumer-authored `theme` object takes precedence
   // over the built-in `themeId` selection. The registry returns a stable
@@ -7142,18 +7169,23 @@ const TilingRendererComponent = React.forwardRef<
       if (!isFocusSelectionEnabled) {
         return;
       }
+      // The focus this handler last asked for, else the committed one.
+      const requestedFocus: string | null | undefined = requested.patch().focusedLeafId;
+      const before: string | null = requestedFocus !== undefined ? requestedFocus : activeFocusedLeafId;
+      requested.request({ focusedLeafId: leafId });
       controller.updateFocusHistory(
         (history: FocusHistory): FocusHistory =>
           pushFocusHistory(history, leafId),
       );
       controller.setFocus(leafId);
       // The pane already focused (DOM focus returning to it, a maximize moving
-      // DOM focus there) is no other pane: nothing to report.
-      if (leafId !== activeFocusedLeafId) {
+      // DOM focus there, a focus command moving DOM focus to the pane it just
+      // reported) is no other pane: nothing to report.
+      if (leafId !== before) {
         onFocusedLeafChange?.(leafId, "input");
       }
     },
-    [activeFocusedLeafId, controller, isFocusSelectionEnabled, onFocusedLeafChange],
+    [activeFocusedLeafId, controller, isFocusSelectionEnabled, onFocusedLeafChange, requested],
   );
 
   // Empty the multi-selection. A no-op (same reference) when already empty so a
@@ -7186,10 +7218,18 @@ const TilingRendererComponent = React.forwardRef<
       if (!isMaximizeEnabled) {
         return;
       }
+      // Compared with what this handler asked for only: the committed value
+      // is not the one to compare (a lift reports its restore while the drawn
+      // maximize is already none).
+      const requestedMaximize: string | null | undefined = requested.patch().maximizedLeafId;
+      if (requestedMaximize !== undefined && requestedMaximize === nextLeafId) {
+        return;
+      }
+      requested.request({ maximizedLeafId: nextLeafId });
       controller.setMaximize(nextLeafId);
       onMaximizedLeafChange?.(nextLeafId, "input");
     },
-    [controller, isMaximizeEnabled, onMaximizedLeafChange],
+    [controller, isMaximizeEnabled, onMaximizedLeafChange, requested],
   );
 
   // The lift restores a maximize, reported once per drag before paint; a
@@ -7441,19 +7481,21 @@ const TilingRendererComponent = React.forwardRef<
       command: TilingCommand,
       via: TilingWorkspaceCommandDispatchVia = "command",
     ): boolean => {
-      const step: TilingCommandStep | null = routeTilingCommand(readCommandState(), command);
+      // The state this handler has asked for so far, laid over the commit.
+      const state: TilingCommandState = requested.read(readCommandState());
+      const step: TilingCommandStep | null = routeTilingCommand(state, command);
       if (step == null) {
         return false;
       }
       applyCommandStep(step, via);
       return true;
     },
-    [applyCommandStep, readCommandState],
+    [applyCommandStep, readCommandState, requested],
   );
   /** Whether `command` would change anything now: exactly when `dispatchCommand` would. */
   const canRunCommand = React.useCallback(
-    (command: TilingCommand): boolean => canRunTilingCommand(readCommandState(), command),
-    [readCommandState],
+    (command: TilingCommand): boolean => canRunTilingCommand(requested.read(readCommandState()), command),
+    [readCommandState, requested],
   );
 
   // Whether the selected panes offer the Group control: the router can run the
@@ -11485,6 +11527,15 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const onMoveLeafRef = useLatestRef(onMoveLeaf);
   const onWorkspaceSwitchRef = useLatestRef(onWorkspaceSwitch);
   const innerHandleRef = React.useRef<TilingCommandHandle | null>(null);
+  // The requested state is the wrapper's: the inner renderer remounts on a
+  // switch and is absent on an empty workspace, and the holder outlives both.
+  // A commit of either clears it.
+  const [requestedState] = React.useState<TilingRequestedState>(
+    (): TilingRequestedState => createTilingRequestedState(),
+  );
+  React.useInsertionEffect((): void => {
+    requestedState.clear(); // the wrapper's commit clears what was requested
+  });
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
   warnWheelSwipeObject(rest.interaction);
@@ -12095,6 +12146,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         onExternalDrop={handleExternalDrop}
         workspaceCommandsEnabled
         readWorkspaceCommandState={readWorkspaceCommandState}
+        requestedState={requestedState}
         onWorkspaceStep={applyWorkspaceStep}
         onCommandStateChange={notifyCommandState}
         onRootElementChange={observeSwipeHost}
