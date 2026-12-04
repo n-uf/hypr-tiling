@@ -14,8 +14,9 @@ A command bar asks the renderer whether a command would do anything
 once; a pane's vertical overscroll no longer bounces or refreshes a page that
 has nothing to scroll; a render React throws away leaves no callback behind;
 the workspace set controller keeps an action run in a transition and honours a
-switch made right after a create; a swipe keeps its listeners through a render
-React throws away, and a maximize that shows or hides the tab strip glides
+switch made right after a create; a swipe keeps its listeners, and a pane kept
+mounted out of sight its last drawn props, through a render React throws away;
+a maximize that shows or hides the tab strip glides
 again.
 
 ### Commands
@@ -93,6 +94,12 @@ again.
   that was then interrupted or suspended no longer drops its touch and wheel
   listeners at the next render with the earlier numbers, so a swipe in
   progress keeps going.
+- **A pane kept mounted out of sight rests on what was last drawn.** With
+  `paneIdentity: "stable"`, a pane parked for an inactive workspace
+  (`inactiveWorkspaces: "keep-mounted"`) or waiting where the frame draws no
+  place for it no longer takes its props from a render React threw away (a
+  transition that suspended): its `paneWidthPx` and its callbacks are those
+  of the last render that was committed.
 - A maximize or restore that shows or hides the tab strip glides again, as
   26.11.3 promised, instead of snapping.
 
