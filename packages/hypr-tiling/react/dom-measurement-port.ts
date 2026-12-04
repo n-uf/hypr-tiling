@@ -20,7 +20,8 @@ export interface DomMeasurementRefs {
  *
  *   - `measureViewportRect` ← `viewportRef.current?.getBoundingClientRect()`
  *   - `measureLeafRect` ← the leaf's pane root in `rootRef.current` (`findPaneRoot`,
- *     root-scoped, matching `setLeafSizingFromBbox`'s out-of-viewport-safe path)
+ *     root-scoped, so a pane drawn outside the viewport subtree still resolves;
+ *     the `set-sizing` command measures through it)
  *   - `measureGroupTabStripRect` ← `groupTabStripRefs.current.get(groupId)`
  *   - `measureGroupDropTargetRects` ← `groupDropTargetRefs.current.get(leafId)`
  *   - `readComputedTransform` ← `getComputedStyle(leafEl).transform`
