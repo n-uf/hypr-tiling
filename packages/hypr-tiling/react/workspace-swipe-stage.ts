@@ -173,8 +173,8 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
   // The swipe machine's settle waits for the stage: `done` is held until the stage reports settled, or released at
   // once when no transition is in flight for this swipe. At most one hold at a time.
   const settleHoldRef = React.useRef<(() => void) | null>(null);
-  const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
-  workspacesRef.current = workspaces;
+  // For the handlers and effects; `onBeforeSwitch` (run before insertion effects) reads `workspaces` itself.
+  const workspacesRef = useLatestRef<TilingWorkspaceSet>(workspaces);
   const cardOfRef = useLatestRef(params.cardOf);
   const modeRef = useLatestRef<TilingWorkspaceTransitionMode>(mode);
   const wrapRef = useLatestRef<boolean>(params.wrap);
@@ -205,7 +205,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
         : undefined;
       stage.begin(target == null ? { direction } : { direction, card: cardOfRef.current(target) });
     },
-    [cardOfRef, releaseSettleHold],
+    [cardOfRef, releaseSettleHold, workspacesRef],
   );
 
   const emitSwitch = React.useCallback(
@@ -216,11 +216,13 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
     [begin],
   );
 
+  // Called by the sentinel's `getSnapshotBeforeUpdate`, which runs before this commit's insertion effects: the set it
+  // switches in is this render's, not the last commit's.
   const onBeforeSwitch = React.useCallback(
     (from: string, to: string): void => {
-      begin(to, workspaceSwitchDirection(workspacesRef.current, from, to), false);
+      begin(to, workspaceSwitchDirection(workspaces, from, to), false);
     },
-    [begin],
+    [begin, workspaces],
   );
 
   const onAfterSwitch = React.useCallback((): void => {
@@ -275,7 +277,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
         store.publish({ ...snapshot, position });
       }
     },
-    [store, wrapRef],
+    [store, workspacesRef, wrapRef],
   );
 
   const bridge: TilingWorkspaceTransitionBridge | undefined = React.useMemo(
@@ -319,7 +321,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
         }
       }, SWIPE_COMMIT_REFUSED_MS);
     },
-    [modeRef, releaseSettleHold],
+    [modeRef, releaseSettleHold, workspacesRef],
   );
 
   // A finger held past the first or last workspace: the stage draws the band (`rubberBand`, the same offset a `draw`
@@ -388,7 +390,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
       armedForRef.current = null;
       stageRef.current?.finish("cancel");
     });
-  }, [mode, swipeEnabled, store, begin]);
+  }, [mode, swipeEnabled, store, begin, workspacesRef]);
 
   return { bridge, emitSwitch, onBeforeSwitch, onAfterSwitch, settleGate, onFrame };
 }
