@@ -34,6 +34,7 @@ import { isDevelopment } from "./development";
 import { pageFrame, scrollPaddingPx, type PageFrameRect, type PageInset } from "./page-frame";
 import { resolveWorkspaceTransition, useTilingTheme } from "./theme";
 import { useLatestRef } from "./use-latest-ref";
+import { useMirroredState } from "./use-mirrored-state";
 import {
   DEFAULT_WORKSPACE_TRANSITION_DURATION_MS,
   resolveTransitionMode,
@@ -286,22 +287,18 @@ export function useWorkspaceTransition(
   const viewportRef = options.viewportRef;
 
   const [phase, setPhase] = React.useState<WorkspaceTransitionPhase>("idle");
-  const [activeMode, setActiveMode] =
-    React.useState<TilingWorkspaceTransitionMode>("none");
-  const [direction, setDirection] =
-    React.useState<TilingWorkspaceTransitionDirection | null>(null);
-  const [unitProgress, setUnitProgress] = React.useState<number>(0);
+  // Each mirror holds the newest value asked for: a render that lacks a pending update never puts an older one back.
+  const [activeMode, setActiveMode, activeModeRef] =
+    useMirroredState<TilingWorkspaceTransitionMode>("none");
+  const [direction, setDirection, directionRef] =
+    useMirroredState<TilingWorkspaceTransitionDirection | null>(null);
+  const [unitProgress, setUnitProgress, unitProgressRef] = useMirroredState<number>(0);
   const [outgoingNode, setOutgoingNode] = React.useState<HTMLElement | null>(
     null,
   );
 
-  // Each written with every set of its state, so it holds the newest value asked for: a render that lacks a pending
-  // update never puts an older one back.
-  const activeModeRef = React.useRef<TilingWorkspaceTransitionMode>(activeMode);
-  const directionRef = React.useRef<TilingWorkspaceTransitionDirection | null>(
-    direction,
-  );
-  const unitProgressRef = React.useRef<number>(unitProgress);
+  // Written with every set of its state, so it holds the newest value asked for; also cleared alone when the
+  // component unmounts (the clone is disposed, and no state is set then).
   const outgoingNodeRef = React.useRef<HTMLElement | null>(outgoingNode);
   // Render writes these refs on purpose (react-hooks/refs): read in `begin`, which a switch calls from
   // `getSnapshotBeforeUpdate`, before insertion effects run.
@@ -344,9 +341,6 @@ export function useWorkspaceTransition(
     (kind: WorkspaceTransitionSettleKind): void => {
       cancelRaf();
       releaseClone();
-      activeModeRef.current = "none";
-      directionRef.current = null;
-      unitProgressRef.current = 0;
       setPhase("idle");
       setActiveMode("none");
       setDirection(null);
@@ -355,7 +349,7 @@ export function useWorkspaceTransition(
       setHandoverAt(null);
       onSettledRef.current?.(kind);
     },
-    [cancelRaf, onSettledRef, releaseClone],
+    [cancelRaf, onSettledRef, releaseClone, setActiveMode, setDirection, setUnitProgress],
   );
 
   const begin = React.useCallback(
@@ -381,9 +375,6 @@ export function useWorkspaceTransition(
         { reducedMotion: reducedMotionRef.current, degraded: false },
       );
       if (withoutCapture === "none" || viewport == null) {
-        activeModeRef.current = "none";
-        directionRef.current = input.direction;
-        unitProgressRef.current = 0;
         setPhase("idle");
         setActiveMode("none");
         setDirection(input.direction);
@@ -400,9 +391,6 @@ export function useWorkspaceTransition(
       );
       if (resolved === "none") {
         disposeClone(captured.node);
-        activeModeRef.current = "none";
-        directionRef.current = input.direction;
-        unitProgressRef.current = 0;
         setPhase("idle");
         setActiveMode("none");
         setDirection(input.direction);
@@ -410,9 +398,6 @@ export function useWorkspaceTransition(
         return;
       }
       outgoingNodeRef.current = captured.node;
-      activeModeRef.current = resolved;
-      directionRef.current = input.direction;
-      unitProgressRef.current = 0;
       setOutgoingNode(captured.node);
       setPhase("scrubbing");
       setActiveMode(resolved);
@@ -421,7 +406,7 @@ export function useWorkspaceTransition(
       // The incoming slot shows the card, not the live tree (still the outgoing workspace until the commit).
       setCard(input.card ?? null);
     },
-    [cancelRaf, releaseClone, viewportRef],
+    [cancelRaf, releaseClone, setActiveMode, setDirection, setUnitProgress, viewportRef],
   );
 
   const scrub = React.useCallback((progress: number): void => {
@@ -435,11 +420,10 @@ export function useWorkspaceTransition(
     }
     cancelRaf();
     const unit: number = unitProgressFromSigned(progress, currentDirection);
-    unitProgressRef.current = unit;
     setUnitProgress(unit);
     setPhase("scrubbing");
     report(unit);
-  }, [cancelRaf, report]);
+  }, [activeModeRef, cancelRaf, directionRef, report, setUnitProgress]);
 
   const finish = React.useCallback(
     (kind: WorkspaceTransitionSettleKind): void => {
@@ -460,7 +444,6 @@ export function useWorkspaceTransition(
       // The commit has put the incoming tree in the DOM: it shows under the card, which fades over the settle.
       if (kind === "commit") setHandoverAt(from);
       if (duration <= 0 || from === target) {
-        unitProgressRef.current = target;
         setUnitProgress(target);
         report(target);
         settle(kind);
@@ -474,7 +457,6 @@ export function useWorkspaceTransition(
         const t: number = Math.min(1, (now - startedAt) / duration);
         const eased: number = sampleTransitionEase(t);
         const next: number = from + (target - from) * eased;
-        unitProgressRef.current = next;
         setUnitProgress(next);
         report(next);
         if (t >= 1) {
@@ -486,7 +468,7 @@ export function useWorkspaceTransition(
       };
       rafRef.current = requestAnimationFrame(tick);
     },
-    [cancelRaf, durationMsRef, settle, report],
+    [activeModeRef, cancelRaf, directionRef, durationMsRef, settle, report, setUnitProgress, unitProgressRef],
   );
 
   const stopBandSpring = React.useCallback((): void => {

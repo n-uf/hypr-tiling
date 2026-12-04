@@ -33,6 +33,7 @@ import {
   type TilingWorkspaceSet,
 } from "../engine/workspace-set";
 import { useLatestRef } from "./use-latest-ref";
+import { useMirroredState } from "./use-mirrored-state";
 
 /** Why {@link useTilingWorkspaceSetController} handed a set to the host. */
 export type TilingWorkspaceSetCommitReason = "tree" | "lifecycle" | "move" | "reveal";
@@ -178,21 +179,19 @@ export function useTilingWorkspaceSetController(
     defaults,
   } = options;
 
-  const [localTrees, setLocalTrees] = React.useState<
+  // Each mirror holds the newest value asked for: a render that lacks a pending update (a sync render while a
+  // transition waits) never puts an older one back.
+  const [localTrees, replaceLocalTrees, localTreesRef] = useMirroredState<
     Map<TilingWorkspaceId, TilingLayoutNode | null>
   >(() => new Map<TilingWorkspaceId, TilingLayoutNode | null>());
-  const [localActiveId, setLocalActiveId] = React.useState<TilingWorkspaceId | null>(null);
-  const [baseSet, setBaseSet] = React.useState<TilingWorkspaceSet>(value);
+  const [localActiveId, replaceLocalActiveId, localActiveIdRef] =
+    useMirroredState<TilingWorkspaceId | null>(null);
+  const [baseSet, setBaseSet, baseSetRef] = useMirroredState<TilingWorkspaceSet>(value);
   const [pending, setPending] = React.useState<boolean>(false);
 
   const pendingRef = React.useRef<Map<TilingWorkspaceId, TilingLayoutNode | null>>(
     new Map<TilingWorkspaceId, TilingLayoutNode | null>(),
   );
-  // Each written with every set of its state, so it holds the newest value asked for: a render that lacks a pending
-  // update (a sync render while a transition waits) never puts an older one back.
-  const localTreesRef = React.useRef<Map<TilingWorkspaceId, TilingLayoutNode | null>>(localTrees);
-  const baseSetRef = React.useRef<TilingWorkspaceSet>(baseSet);
-  const localActiveIdRef = React.useRef<TilingWorkspaceId | null>(localActiveId);
   const lastCommittedSetRef = React.useRef<TilingWorkspaceSet>(value);
   const aheadRef = React.useRef<boolean>(false);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -217,14 +216,6 @@ export function useTilingWorkspaceSetController(
     }
   }, []);
 
-  const replaceLocalTrees = React.useCallback(
-    (next: Map<TilingWorkspaceId, TilingLayoutNode | null>): void => {
-      localTreesRef.current = next;
-      setLocalTrees(next);
-    },
-    [],
-  );
-
   const reconcileLocalTrees = React.useCallback(
     (committed: TilingWorkspaceSet): void => {
       const current: Map<TilingWorkspaceId, TilingLayoutNode | null> = localTreesRef.current;
@@ -247,7 +238,7 @@ export function useTilingWorkspaceSetController(
         replaceLocalTrees(next);
       }
     },
-    [replaceLocalTrees],
+    [localTreesRef, replaceLocalTrees],
   );
 
   const emit = React.useCallback(
@@ -258,14 +249,13 @@ export function useTilingWorkspaceSetController(
       clearTimer();
       pendingRef.current = new Map<TilingWorkspaceId, TilingLayoutNode | null>();
       setPending(false);
-      baseSetRef.current = next;
       setBaseSet(next);
       lastCommittedSetRef.current = next;
       aheadRef.current = true;
       reconcileLocalTrees(next);
       onCommitRef.current(next, reason);
     },
-    [clearTimer, onCommitRef, reconcileLocalTrees],
+    [baseSetRef, clearTimer, onCommitRef, reconcileLocalTrees, setBaseSet],
   );
 
   /** Fold pending trees into the base and clear the debounce; does not commit. */
@@ -277,7 +267,7 @@ export function useTilingWorkspaceSetController(
       setPending(false);
     }
     return foldPendingTrees(baseSetRef.current, pendingTrees);
-  }, [clearTimer]);
+  }, [baseSetRef, clearTimer]);
 
   const emitFlushedIfChanged = React.useCallback(
     (original: TilingWorkspaceSet, flushed: TilingWorkspaceSet): void => {
@@ -287,11 +277,6 @@ export function useTilingWorkspaceSetController(
     },
     [emit],
   );
-
-  const replaceLocalActiveId = React.useCallback((next: TilingWorkspaceId | null): void => {
-    localActiveIdRef.current = next;
-    setLocalActiveId(next);
-  }, []);
 
   // Reads the newest set asked for, not the last commit: a switch made right after a create (in the same handler,
   // or while a transition holds the create) sees the new workspace and the new active id.
@@ -323,7 +308,7 @@ export function useTilingWorkspaceSetController(
       emit(next, next === base ? "tree" : "lifecycle");
       replaceLocalActiveId(id);
     },
-    [emit, readOnlyRef, replaceLocalActiveId, withPendingFlushed],
+    [baseSetRef, emit, localActiveIdRef, localTreesRef, readOnlyRef, replaceLocalActiveId, withPendingFlushed],
   );
 
   // Diffs against the committed set on purpose: the renderer reports what it drew, so against a newer set a report
@@ -369,7 +354,18 @@ export function useTilingWorkspaceSetController(
         switchTo(next.activeId);
       }
     },
-    [clearTimer, emit, readOnlyRef, replaceLocalTrees, switchTo, treeDebounceMsRef, viewedRef, withPendingFlushed],
+    [
+      baseSetRef,
+      clearTimer,
+      emit,
+      localTreesRef,
+      readOnlyRef,
+      replaceLocalTrees,
+      switchTo,
+      treeDebounceMsRef,
+      viewedRef,
+      withPendingFlushed,
+    ],
   );
 
   const create = React.useCallback((): TilingWorkspaceId | null => {
@@ -394,6 +390,7 @@ export function useTilingWorkspaceSetController(
     replaceLocalActiveId(id);
     return id;
   }, [
+    baseSetRef,
     emit,
     emitFlushedIfChanged,
     maxWorkspacesRef,
@@ -418,7 +415,7 @@ export function useTilingWorkspaceSetController(
       }
       emit(next, "lifecycle");
     },
-    [emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
+    [baseSetRef, emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
   );
 
   const remove = React.useCallback(
@@ -437,7 +434,7 @@ export function useTilingWorkspaceSetController(
       replaceLocalActiveId(result.set.activeId);
       return result.removedTileIds;
     },
-    [emit, emitFlushedIfChanged, readOnlyRef, replaceLocalActiveId, withPendingFlushed],
+    [baseSetRef, emit, emitFlushedIfChanged, readOnlyRef, replaceLocalActiveId, withPendingFlushed],
   );
 
   const moveTile = React.useCallback(
@@ -456,7 +453,7 @@ export function useTilingWorkspaceSetController(
       emit(switched, "move");
       replaceLocalActiveId(to);
     },
-    [emit, emitFlushedIfChanged, readOnlyRef, replaceLocalActiveId, withPendingFlushed],
+    [baseSetRef, emit, emitFlushedIfChanged, readOnlyRef, replaceLocalActiveId, withPendingFlushed],
   );
 
   const reveal = React.useCallback(
@@ -490,7 +487,17 @@ export function useTilingWorkspaceSetController(
       replaceLocalActiveId(result.set.activeId);
       return result;
     },
-    [emit, emitFlushedIfChanged, readOnlyRef, replaceLocalActiveId, replaceLocalTrees, viewedRef, withPendingFlushed],
+    [
+      baseSetRef,
+      emit,
+      emitFlushedIfChanged,
+      localTreesRef,
+      readOnlyRef,
+      replaceLocalActiveId,
+      replaceLocalTrees,
+      viewedRef,
+      withPendingFlushed,
+    ],
   );
 
   const reset = React.useCallback(
@@ -515,7 +522,7 @@ export function useTilingWorkspaceSetController(
       emit(next, "lifecycle");
       return true;
     },
-    [defaultsRef, emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
+    [baseSetRef, defaultsRef, emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
   );
 
   const atDefaults: boolean =
@@ -525,7 +532,7 @@ export function useTilingWorkspaceSetController(
     const original: TilingWorkspaceSet = baseSetRef.current;
     const next: TilingWorkspaceSet = withPendingFlushed();
     emitFlushedIfChanged(original, next);
-  }, [emitFlushedIfChanged, withPendingFlushed]);
+  }, [baseSetRef, emitFlushedIfChanged, withPendingFlushed]);
   const flushRef = useLatestRef<() => void>(flush);
 
   // Leaving the page commits the edits still waiting for the debounce, so the
@@ -584,17 +591,15 @@ export function useTilingWorkspaceSetController(
     aheadRef.current = false;
     lastCommittedSetRef.current = value;
     if (kind === "authoritative") {
-      baseSetRef.current = value;
       setBaseSet(value);
       replaceLocalActiveId(null);
       return;
     }
     // echo — take the host object only when the viewed base is not already aligned
     if (baseSetRef.current !== value) {
-      baseSetRef.current = value;
       setBaseSet(value);
     }
-  }, [value, clearTimer, replaceLocalActiveId, replaceLocalTrees]);
+  }, [value, baseSetRef, clearTimer, localTreesRef, replaceLocalActiveId, replaceLocalTrees, setBaseSet]);
 
   React.useEffect((): (() => void) => {
     return (): void => {
@@ -610,12 +615,13 @@ export function useTilingWorkspaceSetController(
         pendingRef.current,
       );
       pendingRef.current = new Map<TilingWorkspaceId, TilingLayoutNode | null>();
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the newest base asked for, on purpose
       if (next !== baseSetRef.current) {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the callback of the last commit, on purpose
         onCommitRef.current(next, "tree");
       }
     };
-  }, [onCommitRef]);
+  }, [baseSetRef, onCommitRef]);
 
   return {
     set: viewed,
