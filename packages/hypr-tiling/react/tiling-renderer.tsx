@@ -3870,6 +3870,35 @@ interface TilingWorkspaceArrival {
   readonly maximizeInherited: boolean;
 }
 
+/** What the set-mode wrapper held in its last commit. */
+interface TilingWorkspaceCommitRecord {
+  readonly activeId: string;
+  readonly focus: string | null | undefined;
+  readonly maximize: string | null;
+}
+
+/**
+ * The arrival of a render that draws `activeId` with this focus and maximize, against the wrapper's last commit
+ * (`committed`) and what each workspace last drew (`memory`); none when it draws the workspace last committed.
+ */
+function workspaceArrivalFor(
+  committed: TilingWorkspaceCommitRecord | null,
+  memory: ReadonlyMap<string, TilingWorkspaceMemoryEntry>,
+  activeId: string,
+  focus: string | null | undefined,
+  maximize: string | null,
+): TilingWorkspaceArrival | undefined {
+  if (committed == null || committed.activeId === activeId) {
+    return undefined;
+  }
+  return {
+    from: committed.activeId,
+    remembered: memory.get(activeId),
+    focusInherited: focus === committed.focus,
+    maximizeInherited: maximize === committed.maximize,
+  };
+}
+
 /**
  * The drag FSM narrowed to what the set-mode wrapper's dwell FSM keys on:
  * phase plus the pointer / source identity of the live gesture. Reported
@@ -11462,27 +11491,20 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // to one counts). A held value equal to the one in that commit is
   // inherited; one the host changed in this render is its choice for the
   // workspace. The inner renderer reads it once, in its commit.
-  const committedRef = React.useRef<{
-    activeId: string;
-    focus: string | null | undefined;
-    maximize: string | null;
-  } | null>(null);
+  const committedRef = React.useRef<TilingWorkspaceCommitRecord | null>(null);
   // Render reads two commit-time records here on purpose: an arrival is, by
   // definition, this render compared with the last commit (`committedRef`,
   // written after each commit), and it inherits what the workspace last drew
   // (`memoryRef`, written by commits and the switch routes). Held as state,
   // the arrival would outlive its render, and following each focus and
   // maximize would cost a render per change.
-  const committed = committedRef.current;
-  const workspaceArrival: TilingWorkspaceArrival | undefined =
-    committed != null && committed.activeId !== activeId
-      ? {
-          from: committed.activeId,
-          remembered: memoryRef.current.get(activeId),
-          focusInherited: effectiveFocusedLeafId === committed.focus,
-          maximizeInherited: effectiveMaximizedLeafId === committed.maximize,
-        }
-      : undefined;
+  const workspaceArrival: TilingWorkspaceArrival | undefined = workspaceArrivalFor(
+    // eslint-disable-next-line react-hooks/refs -- an arrival compares this render with the commit-time records above
+    committedRef.current, memoryRef.current,
+    activeId,
+    effectiveFocusedLeafId,
+    effectiveMaximizedLeafId,
+  );
   React.useLayoutEffect((): void => {
     committedRef.current = {
       activeId,
