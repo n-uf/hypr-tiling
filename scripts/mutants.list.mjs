@@ -38,6 +38,11 @@ const DRAG_MACHINE = `${PKG}/engine/drag-machine.ts`;
 const CURRENT_PROPS = "__tests__/current-props-renderer.test.tsx";
 const ROUTER = `${PKG}/engine/command-router.ts`;
 const ROUTER_TEST = "__tests__/command-router.test.ts";
+const WORKSPACE_MEMORY = `${PKG}/engine/workspace-memory.ts`;
+const COMMAND_STEP = `${PKG}/engine/command-step.ts`;
+const COMMAND_CHAIN = `${PKG}/engine/command-chain.ts`;
+const COMMAND_STEP_TEST = "__tests__/command-step.test.ts";
+const COMMAND_CHAIN_TEST = "__tests__/command-chain.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
 const PANE_OVERSCROLL = `${PKG}/react/pane-overscroll.ts`;
 const PANE_OVERSCROLL_TEST = "__tests__/pane-overscroll.test.tsx";
@@ -1400,13 +1405,9 @@ export const MUTANTS = [
   {
     name: "stale focus: render never reads the kept replacement",
     package: PKG,
-    file: RENDERER,
-    find: [
-      "    : onScreen(keptFocusReplacement)",
-      "      ? keptFocusReplacement",
-      "      : (paneTabLeafIds[0] ?? null);\n",
-    ].join("\n"),
-    replace: "    : (paneTabLeafIds[0] ?? null);\n",
+    file: WORKSPACE_MEMORY,
+    find: "  if (kept != null && onScreen.includes(kept)) {\n    return kept;\n  }\n",
+    replace: "",
     tests: ["__tests__/stale-controlled-state.test.tsx"],
     grep: "the fold opens the pane reported for it",
   },

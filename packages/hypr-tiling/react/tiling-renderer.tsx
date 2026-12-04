@@ -121,6 +121,18 @@ import {
   type FocusHistory,
 } from "../engine/focus-history";
 import {
+  arrivalFocus,
+  arrivalMaximize,
+  drawnMemoryEntry,
+  forgottenWorkspaceIds,
+  rememberedFocusEntry,
+  staleFocusReplacement,
+  workspaceArrivalFor,
+  type TilingWorkspaceArrival,
+  type TilingWorkspaceCommitRecord,
+  type TilingWorkspaceMemoryEntry,
+} from "../engine/workspace-memory";
+import {
   shouldArmIdleWatchdog,
   type DragInputDriver,
 } from "../engine/input-driver";
@@ -3849,57 +3861,6 @@ interface TilingWorkspaceCommandBridge {
 }
 
 /**
- * What a workspace last drew (set mode): the focused pane, if any, and the
- * maximized pane. `maximize` is absent when the workspace was never drawn and
- * `null` when it was left with nothing maximized; the focus has no "none".
- */
-interface TilingWorkspaceMemoryEntry {
-  readonly focus?: string;
-  readonly maximize?: string | null;
-}
-
-/** The set-mode wrapper's note that this render arrives at a workspace. */
-interface TilingWorkspaceArrival {
-  /** The workspace the wrapper last committed. */
-  readonly from: string;
-  /** What the workspace arrived at last drew (absent: never drawn, no route set it). */
-  readonly remembered: TilingWorkspaceMemoryEntry | undefined;
-  /** The held focus is the one held in the wrapper's last commit (not chosen for this workspace). */
-  readonly focusInherited: boolean;
-  /** The held maximize is the one held in the wrapper's last commit. */
-  readonly maximizeInherited: boolean;
-}
-
-/** What the set-mode wrapper held in its last commit. */
-interface TilingWorkspaceCommitRecord {
-  readonly activeId: string;
-  readonly focus: string | null | undefined;
-  readonly maximize: string | null;
-}
-
-/**
- * The arrival of a render that draws `activeId` with this focus and maximize, against the wrapper's last commit
- * (`committed`) and what each workspace last drew (`memory`); none when it draws the workspace last committed.
- */
-function workspaceArrivalFor(
-  committed: TilingWorkspaceCommitRecord | null,
-  memory: ReadonlyMap<string, TilingWorkspaceMemoryEntry>,
-  activeId: string,
-  focus: string | null | undefined,
-  maximize: string | null,
-): TilingWorkspaceArrival | undefined {
-  if (committed == null || committed.activeId === activeId) {
-    return undefined;
-  }
-  return {
-    from: committed.activeId,
-    remembered: memory.get(activeId),
-    focusInherited: focus === committed.focus,
-    maximizeInherited: maximize === committed.maximize,
-  };
-}
-
-/**
  * The drag FSM narrowed to what the set-mode wrapper's dwell FSM keys on:
  * phase plus the pointer / source identity of the live gesture. Reported
  * only when one of these fields changes — never per pointer-move frame.
@@ -5174,37 +5135,19 @@ const TilingRendererComponent = React.forwardRef<
   // none (or the pane left its tree), nothing is maximized. `undefined`: no
   // arrival rule.
   const arrivalMaximizedLeafId: string | null | undefined = React.useMemo(
-    (): string | null | undefined => {
-      if (workspaceArrival == null || !workspaceArrival.maximizeInherited || maximizedLeafId === undefined) {
-        return undefined;
-      }
-      const remembered: string | null | undefined = workspaceArrival.remembered?.maximize;
-      return remembered != null && findLeafById(layout, remembered) != null ? remembered : null;
-    },
+    (): string | null | undefined => arrivalMaximize(workspaceArrival, maximizedLeafId, layout),
     [layout, maximizedLeafId, workspaceArrival],
   );
   const arrivalFocusedLeafId: string | null | undefined = React.useMemo(
-    (): string | null | undefined => {
-      if (workspaceArrival == null || !workspaceArrival.focusInherited || focusedLeafId === undefined) {
-        return undefined;
-      }
-      // The panes on screen once the arrival maximize is drawn (it can show a hidden group member).
-      const shownMaximize: string | null =
-        arrivalMaximizedLeafId === undefined
-          ? activeMaximizedLeafId
-          : isMaximizeEnabled
-            ? arrivalMaximizedLeafId
-            : null;
-      const shown: ReadonlyArray<string> = readLeafNodeIds(layoutWithMaximizedGroupMember(layout, shownMaximize));
-      const remembered: string | undefined = workspaceArrival.remembered?.focus;
-      if (remembered !== undefined && shown.includes(remembered)) {
-        return remembered;
-      }
-      if (focusedLeafId === null || shown.includes(focusedLeafId)) {
-        return focusedLeafId;
-      }
-      return shown[0] ?? null;
-    },
+    (): string | null | undefined =>
+      arrivalFocus({
+        arrival: workspaceArrival,
+        focus: focusedLeafId,
+        layout,
+        arrivalMaximize: arrivalMaximizedLeafId,
+        drawnMaximize: activeMaximizedLeafId,
+        maximizeEnabled: isMaximizeEnabled,
+      }),
     [activeMaximizedLeafId, arrivalMaximizedLeafId, focusedLeafId, isMaximizeEnabled, layout, workspaceArrival],
   );
   // A stale value (an id the renderer cannot draw) is reported once per (kind,
@@ -5223,19 +5166,17 @@ const TilingRendererComponent = React.forwardRef<
     reportedStaleFocus != null && reportedStaleFocus.key === staleFocusKey
       ? reportedStaleFocus.replacement
       : null;
-  const onScreen = (leafId: string | null | undefined): leafId is string =>
-    leafId != null && paneTabLeafIds.includes(leafId);
   // A focus is stale when it names no pane on screen. The replacement is what
   // the renderer focuses for itself: on arriving at a workspace, the pane the
   // arrival rule names; while the same stale id is held, the pane already
   // reported; else the first pane in reading order. While a focus is stale
   // (or, uncontrolled, not chosen yet) the fold plan reads the replacement, so
   // an echo host never paints a frame it will change.
-  const focusReplacementLeafId: string | null = onScreen(arrivalFocusedLeafId)
-    ? arrivalFocusedLeafId
-    : onScreen(keptFocusReplacement)
-      ? keptFocusReplacement
-      : (paneTabLeafIds[0] ?? null);
+  const focusReplacementLeafId: string | null = staleFocusReplacement(
+    paneTabLeafIds,
+    arrivalFocusedLeafId,
+    keptFocusReplacement,
+  );
   const isFocusLive: boolean =
     activeFocusedLeafId != null && paneTabLeafIds.includes(activeFocusedLeafId);
   const foldFocusLeafId: string | null = isFocusLive
@@ -11280,11 +11221,6 @@ const TilingSingleLayoutRenderer =
     TilingSingleLayoutRendererProps & React.RefAttributes<TilingCommandHandle>
   >;
 
-/** The memory entry of a workspace that last drew `focus` and `maximize`. */
-function drawnMemoryEntry(focus: string | null, maximize: string | null): TilingWorkspaceMemoryEntry {
-  return focus == null ? { maximize } : { focus, maximize };
-}
-
 /**
  * H6 — the set-wide seat census the wrapper hands the inner renderer: the
  * active tree's own (deduplicated, reading-order) tile ids, how many
@@ -11526,13 +11462,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     if (memory.size === 0) {
       return;
     }
-    const ids: Set<string> = new Set<string>(
-      workspaces.workspaces.map((workspace: TilingWorkspace): string => workspace.id),
-    );
-    for (const workspaceId of [...memory.keys()]) {
-      if (!ids.has(workspaceId)) {
-        memory.delete(workspaceId);
-      }
+    const ids: ReadonlyArray<string> = workspaces.workspaces.map((workspace: TilingWorkspace): string => workspace.id);
+    for (const workspaceId of forgottenWorkspaceIds(memory, ids)) {
+      memory.delete(workspaceId);
     }
   }, [workspaces]);
   const handleWorkspaceDrawn = React.useCallback(
@@ -11544,7 +11476,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   /** A switch route sets the focus its destination comes back with. */
   const rememberFocus = React.useCallback((workspaceId: string, leafId: string): void => {
     const memory: Map<string, TilingWorkspaceMemoryEntry> = memoryRef.current;
-    memory.set(workspaceId, { ...memory.get(workspaceId), focus: leafId });
+    memory.set(workspaceId, rememberedFocusEntry(memory.get(workspaceId), leafId));
   }, []);
 
   const workspacesRef = useLatestRef<TilingWorkspaceSet>(workspaces);
