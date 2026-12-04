@@ -151,6 +151,21 @@ describe("the requested state", (): void => {
     expect(holder.read(committed()).focusedLeafId).toBe("A");
   });
 
+  it("a request of one value pins that value only: the others stay the committed ones", (): void => {
+    const { holder, runQueued } = manual();
+    holder.request({ maximizedLeafId: "B" });
+    expect(Object.keys(holder.patch())).toEqual(["maximizedLeafId"]);
+    const later: TilingCommandState = committed({ layout: leaf("A"), focusedLeafId: "B" });
+    const read: TilingCommandState = holder.read(later);
+    expect(read.maximizedLeafId).toBe("B");
+    expect(read.layout).toBe(later.layout);
+    expect(read.focusedLeafId).toBe("B");
+    expect(read.workspaces?.set).toBe(SET);
+    holder.request({ focusedLeafId: "A" });
+    expect(runQueued()).toBe(1);
+    expect(holder.read(later)).toBe(later);
+  });
+
   it("single-layout mode: no set to lay over", (): void => {
     const { holder } = manual();
     holder.advance(committed({ workspaces: null, focusedLeafId: "B" }));

@@ -34,6 +34,11 @@ export interface TilingRequestedState {
   read(committed: TilingCommandState): TilingCommandState;
   /** Record the values `next` asks for. The first advance after a clear schedules the end-of-run clear. */
   advance(next: TilingCommandState): void;
+  /**
+   * Record only the values `patch` names: a report of one value pins that value and nothing else. Schedules the
+   * end-of-run clear as {@link TilingRequestedState.advance} does.
+   */
+  request(patch: TilingRequestedPatch): void;
   /** Forget every requested value (a commit, or the end of the run). */
   clear(): void;
   /** The requested values held now (empty when none). */
@@ -67,7 +72,7 @@ export function createTilingRequestedState(
     held = EMPTY;
     generation += 1;
   };
-  return {
+  const holder: TilingRequestedState = {
     read(committed: TilingCommandState): TilingCommandState {
       if (held === EMPTY) {
         return committed;
@@ -89,7 +94,10 @@ export function createTilingRequestedState(
       };
     },
     advance(next: TilingCommandState): void {
-      held = { ...held, ...requestedPatchOf(next) };
+      holder.request(requestedPatchOf(next));
+    },
+    request(patch: TilingRequestedPatch): void {
+      held = { ...held, ...patch };
       if (scheduledFor !== generation) {
         const owner: number = generation;
         scheduledFor = owner;
@@ -103,4 +111,5 @@ export function createTilingRequestedState(
     clear,
     patch: (): TilingRequestedPatch => held,
   };
+  return holder;
 }
