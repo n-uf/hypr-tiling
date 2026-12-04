@@ -248,6 +248,7 @@ import {
   TILING_MAIN_WORKSPACE_ID,
   activeWorkspace,
   defaultWorkspaceMintLeafId,
+  layoutsEqual,
   moveGroupToWorkspace,
   moveLeafToWorkspace,
   queryWorkspaceSet,
@@ -6826,8 +6827,10 @@ const TilingRendererComponent = React.forwardRef<
     }
 
     // The last ratio this gesture reported: its end builds on it even where
-    // the host has not committed that frame yet.
+    // the host has not committed that frame yet. And the tree it reported
+    // with it: the end reports no tree the gesture has already told the host.
     let reportedRatio: number | null = null;
+    let reportedTree: TilingLayoutNode | null = null;
 
     const takePendingResizeTree = (): TilingLayoutNode => {
       if (resizeRafHandleRef.current != null) {
@@ -6859,9 +6862,13 @@ const TilingRendererComponent = React.forwardRef<
             return;
           }
           reportedRatio = pendingRatio;
-          commitLayoutChange(
-            updateSplitRatio(readLayout(), resizeState.splitId, pendingRatio),
+          const frameTree: TilingLayoutNode = updateSplitRatio(
+            readLayout(),
+            resizeState.splitId,
+            pendingRatio,
           );
+          reportedTree = frameTree;
+          commitLayoutChange(frameTree);
           armLayoutIdleSettle();
         },
       );
@@ -6897,14 +6904,19 @@ const TilingRendererComponent = React.forwardRef<
       }
       const flushedTree: TilingLayoutNode = takePendingResizeTree();
       // Commit-time reconciliation is mandatory on every resize end edge that
-      // moved. Always emit the reconciled tree (covers a flushed mid-frame ratio).
+      // moved. It reports the reconciled tree unless the gesture has reported
+      // that very tree: a flushed mid-frame ratio and a reconcile that changed
+      // something are news; the last frame again is not (a host that clamped
+      // or snapped it keeps its value, and one that applies it gets no copy).
       const normalized: TilingLayoutNode = normalizeLayout(flushedTree, {
         containerWidthPx: viewportSizeRef.current.width,
         containerHeightPx: viewportSizeRef.current.height,
         config: configRef.current,
         expectedTileIds: expectedTileIdsRef.current,
       });
-      commitLayoutChange(normalized);
+      if (reportedTree == null || !layoutsEqual(normalized, reportedTree)) {
+        commitLayoutChange(normalized);
+      }
       armLayoutIdleSettle();
       setResizeState(null);
     };

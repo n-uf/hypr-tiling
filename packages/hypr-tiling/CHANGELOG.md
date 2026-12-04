@@ -65,6 +65,11 @@ again; a pane held still with the button down stays held.
   edge) is left to the browser. Move mode is still modal: it keeps its keys.
 - **A command naming a pane, split or group that is not in the layout is
   refused.**
+- **The end of a divider resize no longer reports a tree its last frame already
+  reported.** A host that clamps or snaps the ratio keeps its own value (it was
+  sent the dragged ratio again at the release), and one that applies the ratio
+  gets one report fewer. The end still reports a frame that was not reported
+  yet and any reconcile that changed the tree.
 - **`group-tab-jump` (and `TilingGroupMemberView.activateMember`) with a
   fractional or NaN number no longer throws** from `dispatch` or `canRun`; it is
   refused like any other number outside the group.
