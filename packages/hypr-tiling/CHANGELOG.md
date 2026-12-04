@@ -102,6 +102,14 @@ again.
   of the last render that was committed.
 - A maximize or restore that shows or hides the tab strip glides again, as
   26.11.3 promised, instead of snapping.
+- **A maximized pane the host removes while it is held is reported once.**
+  Lifting the maximized pane (or a tab of its group) reports
+  `onMaximizedLeafChange(null, "input")`. If the host then removed that pane
+  before the drag ended, the cancel gave the maximize back and reported
+  `(id, "input")` for a pane that was gone, followed by `(null, "stale")`. The
+  give-back now happens only for a pane still in the layout, so the host sees
+  the lift's report alone. This holds whether the host passes
+  `maximizedLeafId` or leaves the renderer to hold it.
 
 ### Motion
 
