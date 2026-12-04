@@ -9184,7 +9184,6 @@ const TilingRendererComponent = React.forwardRef<
         intent,
       };
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- interactionCapabilities.dropHitZoneGeometry is not listed: the hover diagnostics keep the old hit-zone geometry until another listed value changes
     [
       activeFocusedLeafId,
       config,
@@ -9194,9 +9193,9 @@ const TilingRendererComponent = React.forwardRef<
       layout,
       leafFootprintsById,
       paneHitZoneSourceLeafId,
-      viewportSize.height,
-      viewportSize.width,
+      viewportSize,
       measurementPort,
+      interactionCapabilities.dropHitZoneGeometry,
     ],
   );
 
@@ -10836,7 +10835,6 @@ const TilingRendererComponent = React.forwardRef<
         </section>
       );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- tileSeatCounts, paneWorkspaceId, toggleCollapseLeaf and the config fields beyond the three listed are not: the tree keeps the old seat counts, workspace id, collapse extent or config until a listed value changes. isCollapseEnabled and leafIds follow interactionCapabilities and layout, which are listed
     [
       beginResize,
       controller,
@@ -10845,9 +10843,15 @@ const TilingRendererComponent = React.forwardRef<
       handleSeparatorKeyDown,
       isViewportMeasured,
       moveModeState,
-      config.gapPx,
-      config.handleSizePx,
-      config.minPaneSizePx,
+      config,
+      tileSeatCounts,
+      paneWorkspaceId,
+      toggleCollapseLeaf,
+      isCollapseEnabled,
+      leafIds,
+      dragShownTabLeafId,
+      drawnClientRectOf,
+      dispatchDrag,
       activeFocusedLeafId,
       activeMaximizedLeafId,
       maximizePathIds,
@@ -10871,7 +10875,6 @@ const TilingRendererComponent = React.forwardRef<
       isTitleBarAcquireSpaceEnabled,
       setLeafSizingFromBbox,
       acquireLeafSpace,
-      isRearrangeEnabled,
       isLeafRearrangeEligible,
       renderTile,
       toggleMaximizeLeaf,
@@ -10894,7 +10897,6 @@ const TilingRendererComponent = React.forwardRef<
       showGroupTabStrip,
       showPaneTabStrip,
       keepGroupTabStrip,
-      interactionCapabilities,
       prefersReducedMotion,
       groupContextByActiveLeafId,
       keptOrderKeys,
