@@ -3863,11 +3863,26 @@ interface TilingWorkspaceCommandBridge {
    */
   workspaceArrival?: TilingWorkspaceArrival;
   /**
+   * Set mode: the stale focus and maximize a command already reported for the set this render draws. The stale-value
+   * effect records them as reported, so a host that ignored those reports gets no second one.
+   */
+  staleReported?: TilingStaleReported;
+  /**
    * Set mode: after each commit, what this workspace now draws (the focused
    * pane if on screen, else `null`; the maximized pane or `null`). The
    * wrapper's memory: what a workspace last drew is what it comes back with.
    */
   onWorkspaceDrawn?: (workspaceId: string, focus: string | null, maximize: string | null) => void;
+}
+
+/**
+ * The stale reports a set-mode command made in a workspace: the focus it held and the pane reported in its place, and
+ * the maximize it held (reported as restored).
+ */
+interface TilingStaleReported {
+  readonly workspaceId: string;
+  readonly focus?: { readonly held: string; readonly replacement: string };
+  readonly maximize?: string;
 }
 
 /**
@@ -4072,6 +4087,7 @@ const TilingRendererComponent = React.forwardRef<
     workspaceTransition,
     springLoad,
     workspaceArrival,
+    staleReported,
     onWorkspaceDrawn,
   }: TilingSingleLayoutRendererProps,
   ref: React.ForwardedRef<TilingCommandHandle>,
@@ -6650,10 +6666,18 @@ const TilingRendererComponent = React.forwardRef<
     } else if (focusedLeafId !== null && !focusLive(focusedLeafId)) {
       const key: string = `${paneWorkspaceId}\u0000${focusedLeafId}`;
       if (reportedStaleFocusRef.current?.key !== key && focusReplacementLeafId != null) {
-        recordStaleFocus({ key, replacement: focusReplacementLeafId });
+        // A command reported this stale focus already: recorded, not reported again.
+        const reportedReplacement: string | undefined =
+          staleReported?.workspaceId === paneWorkspaceId && staleReported.focus?.held === focusedLeafId
+            ? staleReported.focus.replacement
+            : undefined;
+        const replacement: string = reportedReplacement ?? focusReplacementLeafId;
+        recordStaleFocus({ key, replacement });
         // The internal state keyboard commands read points at a live pane.
-        controller.setFocus(focusReplacementLeafId);
-        onFocusedLeafChange?.(focusReplacementLeafId, "stale");
+        controller.setFocus(replacement);
+        if (reportedReplacement === undefined) {
+          onFocusedLeafChange?.(replacement, "stale");
+        }
       }
     } else {
       recordStaleFocus(null);
@@ -6681,7 +6705,9 @@ const TilingRendererComponent = React.forwardRef<
       const key: string = `${paneWorkspaceId}\u0000${maximizedLeafId}`;
       if (reportedStaleMaximizeRef.current !== key) {
         reportedStaleMaximizeRef.current = key;
-        onMaximizedLeafChange?.(null, "stale");
+        if (staleReported?.workspaceId !== paneWorkspaceId || staleReported.maximize !== maximizedLeafId) {
+          onMaximizedLeafChange?.(null, "stale");
+        }
       }
     } else {
       reportedStaleMaximizeRef.current = null;
@@ -6702,6 +6728,7 @@ const TilingRendererComponent = React.forwardRef<
     paneWorkspaceId,
     reportedStaleFocusRef,
     setReportedStaleFocus,
+    staleReported,
     workspaceArrival,
   ]);
   // Set mode: what this workspace draws now, for the wrapper's memory.
@@ -11521,12 +11548,23 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     arrivalAtRender != null && routedSwitchRef.current?.set === workspaces
       ? { ...arrivalAtRender, reported: true }
       : arrivalAtRender;
+  // The stale focus and maximize a command reported in the workspace on screen, with the set it asked for. A render of
+  // that set tells the inner renderer, whose commit then reports them no more.
+  const stepStaleRef = React.useRef<{ readonly set: TilingWorkspaceSet; readonly reported: TilingStaleReported } | null>(
+    null,
+  );
+  const staleReported: TilingStaleReported | undefined =
+    // eslint-disable-next-line react-hooks/refs -- the same commit-time record as above: the stale reports this render draws
+    stepStaleRef.current?.set === workspaces ? stepStaleRef.current.reported : undefined;
   React.useLayoutEffect((): void => {
     committedRef.current = {
       activeId,
       focus: effectiveFocusedLeafId,
       maximize: effectiveMaximizedLeafId,
     };
+    if (stepStaleRef.current?.set === workspaces) {
+      stepStaleRef.current = null;
+    }
     const routed: RoutedWorkspaceSwitch | null = routedSwitchRef.current;
     if (routed != null && routed.set === workspaces) {
       routedSwitchRef.current = null;
@@ -11608,6 +11646,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       const routed: RoutedWorkspaceSwitch | null = routedSwitchRef.current;
       if (routed != null && routed.set === readSet()) {
         routedSwitchRef.current = { ...routed, set: next };
+      }
+      const stale = stepStaleRef.current;
+      if (stale != null && stale.set === readSet()) {
+        stepStaleRef.current = { ...stale, set: next };
       }
       requestedState.request(layoutOfNext != null ? { set: next, layout: layoutOfNext } : { set: next });
       onWorkspacesChangeRef.current(next);
@@ -11841,6 +11883,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       let focusReason: TilingControlledChangeReason = "input";
       let nextMaximize: string | null = maximize;
       let maximizeReason: TilingControlledChangeReason = "input";
+      // The stale values this step reports in the workspace on screen (no switch).
+      let staleFocus: TilingStaleReported["focus"];
+      let staleMaximize: string | undefined;
       if (switched && layoutOfNext != null) {
         const arrival: TilingSwitchArrival = workspaceSwitchArrival({
           from,
@@ -11869,10 +11914,16 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           maximizeEnabled,
         );
         if (settled.maximize !== nextMaximize) {
+          if (!switched && nextMaximize != null) {
+            staleMaximize = nextMaximize;
+          }
           nextMaximize = settled.maximize;
           maximizeReason = "stale";
         }
         if (settled.focus !== nextFocus) {
+          if (!switched && nextFocus != null && settled.focus != null) {
+            staleFocus = { held: nextFocus, replacement: settled.focus };
+          }
           nextFocus = settled.focus;
           focusReason = "stale";
         }
@@ -11883,6 +11934,25 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         ...(focusChanged ? { focusedLeafId: nextFocus } : {}),
         ...(nextMaximize !== maximize ? { maximizedLeafId: nextMaximize } : {}),
       });
+      if (staleFocus != null || staleMaximize != null) {
+        // The commit of this set finds these values stale where the host ignored the reports: reported here, once.
+        // (A switch's arrival records its own.)
+        const previous = stepStaleRef.current;
+        const kept: TilingStaleReported | undefined =
+          previous != null && previous.set === current && previous.reported.workspaceId === next.activeId
+            ? previous.reported
+            : undefined;
+        const focusReported = staleFocus ?? kept?.focus;
+        const maximizeReported: string | undefined = staleMaximize ?? kept?.maximize;
+        stepStaleRef.current = {
+          set: next,
+          reported: {
+            workspaceId: next.activeId,
+            ...(focusReported != null ? { focus: focusReported } : {}),
+            ...(maximizeReported != null ? { maximize: maximizeReported } : {}),
+          },
+        };
+      }
       if (switched) {
         // The memory of each workspace left in this handler, kept by the
         // commit of this set.
@@ -12341,6 +12411,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         }
         springLoad={springLoadBridge}
         workspaceArrival={workspaceArrival}
+        // eslint-disable-next-line react-hooks/refs -- the commit-time record read above, passed on as it is
+        staleReported={staleReported}
         onWorkspaceDrawn={handleWorkspaceDrawn}
       />
       {workspaceTransition != null ? (

@@ -769,6 +769,25 @@ describe("set mode: a batch reports what one command per commit reports", (): vo
     expect(one.log).toEqual(each.log);
   });
 
+  it("a host that ignores focus and maximize gets the stale reports of a move once, at the command", async (): Promise<void> => {
+    // A is focused and maximized; the move sends it to w2. The set is applied, the focus and maximize are not: the
+    // commit holds A, stale on w1, and has nothing more to report.
+    const options: HostOptions = { mode: "workspace-set", applyFocus: false, applyMaximize: "never", maximize: "A" };
+    const commands: ReadonlyArray<TilingCommand> = [
+      { kind: "move-leaf-to-workspace", leafId: "A", workspaceId: "w2", follow: false },
+    ];
+    const one = mount(options);
+    const batched: ReadonlyArray<string> = batch(one, commands);
+    await settle();
+    cleanup();
+    const each = mount(options);
+    const committed: ReadonlyArray<string> = await perCommit(each, commands);
+    await settle();
+    expect(short(batched)).toEqual(["workspaces w1", "focus B stale", "maximize null stale"]);
+    expect(short(committed)).toEqual(short(batched));
+    expect(each.host()).toMatchObject({ active: "w1", focus: "A", maximize: "A" });
+  });
+
   it("an empty workspace: after a switch to it in the handler, the wrapper's own route answers", (): void => {
     const mounted = mount({ mode: "workspace-set" });
     expect(
