@@ -16,6 +16,8 @@ const FOLD_FLIP = "__tests__/workspace-arrival-fold-flip.test.tsx";
 const LEAF_MOTION = `${PKG}/engine/leaf-motion.ts`;
 const LEAF_MOTION_TEST = "__tests__/leaf-motion.test.ts";
 const LEAF_RENDERER = "__tests__/leaf-motion-renderer.test.tsx";
+const LEAF_FRAME = `${PKG}/react/leaf-motion-dom.ts`;
+const MAX_GLIDE = "__tests__/maximize-glide.test.tsx";
 const HELD_LOOK = "__tests__/held-look-renderer.test.tsx";
 const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
 const FOLD_FLOOR = "__tests__/fold-floor.test.ts";
@@ -510,6 +512,82 @@ export const MUTANTS = [
     replace: "} else if (!known || firstSync) {",
     tests: [LEAF_RENDERER],
     grep: "resize",
+  },
+  // A maximize or restore that shows or hides the renderer's own tab strip glides: snap only when the host resized
+  // the renderer, carry the leaves whenever their container moved within the root.
+  {
+    name: "maximize glide: the renderer's own strip counted as a resize",
+    package: PKG,
+    file: LEAF_FRAME,
+    find: "    snap: resized && (rootResized || arriving),",
+    replace: "    snap: resized,",
+    tests: [MAX_GLIDE],
+    grep: "glides from where the pane is on screen|the restore glides back",
+  },
+  {
+    name: "maximize glide: no carry",
+    package: PKG,
+    file: RENDERER,
+    find: "      motion.rebase(change.moveX, change.moveY);",
+    replace: "      void 0;",
+    tests: [MAX_GLIDE],
+    grep: "glides from where the pane is on screen|the restore glides back|root that grows",
+  },
+  {
+    name: "maximize glide: every container resize taken for the renderer's own strip",
+    package: PKG,
+    file: LEAF_FRAME,
+    find: "    snap: resized && (rootResized || arriving),",
+    replace: "    snap: resized && arriving,",
+    tests: [LEAF_RENDERER],
+    grep: "a resized container snaps",
+  },
+  {
+    name: "maximize glide: carried by the size change, not the move",
+    package: PKG,
+    file: LEAF_FRAME,
+    find: "    moveY: next.y - previous.y,",
+    replace: "    moveY: previous.height - next.height,",
+    tests: [MAX_GLIDE],
+    grep: "strip under the viewport",
+  },
+  {
+    name: "maximize glide: carry sign flipped",
+    package: PKG,
+    file: RENDERER,
+    find: "      motion.rebase(change.moveX, change.moveY);",
+    replace: "      motion.rebase(-change.moveX, -change.moveY);",
+    tests: [MAX_GLIDE],
+    grep: "glides from where the pane is on screen",
+  },
+  {
+    name: "maximize glide: carried by a hold, which says the rect was seen",
+    package: PKG,
+    file: RENDERER,
+    find: "      motion.rebase(change.moveX, change.moveY);",
+    replace:
+      "      for (const id of motion.ids()) {\n        const drawn = motion.drawn(id);\n        if (drawn != null) motion.hold(id, { ...drawn, x: drawn.x - change.moveX, y: drawn.y - change.moveY });\n      }",
+    tests: [MAX_GLIDE],
+    grep: "right after a snap",
+  },
+  {
+    name: "maximize glide: a root-only change snaps",
+    package: PKG,
+    file: LEAF_FRAME,
+    find: "    snap: resized && (rootResized || arriving),",
+    replace: "    snap: rootResized || (resized && arriving),",
+    tests: [MAX_GLIDE],
+    grep: "root that grows",
+  },
+  {
+    name: "maximize glide: the root's size not stored on a snapping sync",
+    package: PKG,
+    file: RENDERER,
+    find: "    leafMotionFrameRef.current = frame;",
+    replace:
+      "    leafMotionFrameRef.current =\n      change.snap && previousFrame != null\n        ? { ...frame, rootWidth: previousFrame.rootWidth, rootHeight: previousFrame.rootHeight }\n        : frame;",
+    tests: [MAX_GLIDE],
+    grep: "right after a snap",
   },
   // The window itself is read by the renderer's own animations: the fold flip and the pop-in.
   {
