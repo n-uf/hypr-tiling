@@ -755,7 +755,10 @@ export interface TilingCommandGates {
 
 // @public
 export interface TilingCommandHandle {
+    canRun: (command: TilingCommand) => boolean;
     dispatch: (command: TilingCommand) => void;
+    subscribe: (listener: () => void) => () => void;
+    version: () => number;
 }
 
 // @public
