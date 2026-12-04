@@ -93,13 +93,28 @@ again.
     after a switch in the handler a command that measures the new workspace
     or moves document focus into it reads the workspace still drawn; after a
     switch to an empty workspace only workspace commands run until the
-    commit; a pane dropped on a workspace tab, or carried there by a
-    spring-loaded tab, reads and reports the set the commands before it asked
-    for, but its arrival is still reported at the commit, and what the
-    workspace it left comes back with is what that workspace drew at the
     commit;
+  - a pane dropped on a workspace tab, or carried there by a spring-loaded
+    tab, is part of the chain too: a command later in the same handler, or one
+    the host dispatches from `onMoveLeaf`, builds on the moved set. The drop
+    reports `onWorkspacesChange`, `onMoveLeaf`, then `onWorkspaceSwitch` and
+    the arrival's focus and maximize (reason `"switch"`), and the commit
+    reports the arrival no more; what the workspace it left comes back with
+    is what it was left with in the handler; a drop that stays reports a
+    moved-away focus or maximize at once (reason `"stale"`), not at the
+    commit;
+  - the title-bar and divider controls (collapse, sizing, the arrow-key
+    divider nudge) build on a layout asked for earlier in the handler;
   - the default pane tile reports a `focus-pane` once; it reported the focus a
     second time when the command moved keyboard focus into the pane.
+
+### Changed
+
+- A controlled host that ignores a layout report is not sent it again when
+  motion settles. The settle after a move normalizes the layout the host
+  holds, and an edit in a later handler reports collapse changes against it,
+  not against the ignored layout (it reported a pane expanded that the host
+  had never collapsed).
 
 ### Phones
 
