@@ -3796,6 +3796,13 @@ function MovePaneAffordance({
  */
 /** How a workspace command reached the inner router (imperative, keymap, or a swipe gesture). */
 type TilingWorkspaceCommandDispatchVia = "key" | "command" | "swipe";
+/** How a workspace step reached the wrapper: a command, or a drop on a workspace tab (a release or a spring load). */
+type TilingWorkspaceStepVia = TilingWorkspaceCommandDispatchVia | "tab-drop" | "spring-load";
+/** The panes a drop moved into another workspace, reported once each through `onMoveLeaf`. */
+interface TilingWorkspaceMovedLeaves {
+  readonly leafIds: ReadonlyArray<string>;
+  readonly to: string;
+}
 
 /**
  * Internal bridge the set-mode wrapper uses so workspace commands share the
@@ -11426,6 +11433,22 @@ interface RoutedWorkspaceSwitch {
   readonly left: ReadonlyMap<string, TilingWorkspaceMemoryEntry>;
 }
 
+/**
+ * A drop on a workspace tab (a release, or a spring load) as the workspace step a command makes: from `current` to
+ * `next`, and where it switches, the dragged pane is the focus the destination comes back with, as
+ * `move-leaf-to-workspace` with `follow` remembers it.
+ */
+function workspaceDropStep(current: TilingWorkspaceSet, next: TilingWorkspaceSet, leafId: string): TilingWorkspaceStep {
+  return {
+    current,
+    next,
+    cycleDirection: null,
+    reveal: false,
+    rememberFocus: next.activeId !== current.activeId ? { workspaceId: next.activeId, leafId } : null,
+    revealed: null,
+  };
+}
+
 const TilingWorkspaceSetRendererComponent = React.forwardRef<
   TilingCommandHandle,
   TilingRendererWorkspaceSetProps & TilingRendererObservabilityProps
@@ -11754,83 +11777,6 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     [maximizeControlledByHost, onMaximizedLeafChange],
   );
 
-  // Native workspace-tab settle (§5.5 claim-before-settle): the inner renderer
-  // fires this synchronously on release BEFORE the FSM settles `claimed`, so
-  // the moved set lands in the same tick and nothing settles home. Any
-  // other external hover is the host's to claim through its own callback.
-  // A dragged group moves whole: every member, in order, with its active tab.
-  const handleExternalDrop: TilingOnExternalDrop = React.useCallback(
-    (
-      leafId: string,
-      targetId: string,
-      point: TilingClientPoint,
-      hover: TilingExternalDragHover,
-      subject: TilingExternalDropSubject,
-    ): boolean => {
-      if (hover.kind !== "workspace-tab") {
-        // Not a tab: the host's claim (absent host callback → decline, i.e.
-        // the same cancel single-layout mode does without one).
-        return (
-          onExternalDrop != null &&
-          onExternalDrop(leafId, targetId, point, hover, subject) !== false
-        );
-      }
-      const current: TilingWorkspaceSet = readSet(); // the tab drop's set
-      const from: string = current.activeId;
-      const moved: TilingWorkspaceSet =
-        subject.kind === "group"
-          ? moveGroupToWorkspace(
-              current,
-              subject.groupId,
-              hover.workspaceId,
-              hover.placement,
-            )
-          : moveLeafToWorkspace(
-              current,
-              leafId,
-              hover.workspaceId,
-              hover.placement,
-            );
-      if (moved === current) {
-        // Unknown destination workspace (or a no-op re-seat): decline the
-        // claim so the release settles through the ordinary cancel.
-        return false;
-      }
-      // `followMovedLeaf` lands move + switch in ONE `onWorkspacesChange`, the
-      // same edge `move-leaf-to-workspace` takes. A host switching afterwards
-      // from `onMoveLeaf` would paint an intermediate set with the leaf seated
-      // only in an inactive workspace — under `inactiveWorkspaces: "unmount"`
-      // that remounts the pane and drops its local state.
-      const follow: boolean = followMovedLeafRef.current;
-      const next: TilingWorkspaceSet = follow
-        ? switchWorkspace(moved, hover.workspaceId)
-        : moved;
-      if (next.activeId !== from) {
-        emitSwitch(next.activeId, workspaceSwitchDirection(current, from, next.activeId));
-      }
-      emitSet(next);
-      // One report per leaf that moved (a group's members, in tab order).
-      for (const member of subject.kind === "group" ? subject.members : [{ id: leafId }]) {
-        onMoveLeafRef.current?.(member.id, from, hover.workspaceId);
-      }
-      if (next.activeId !== from) {
-        onWorkspaceSwitchRef.current?.({ from, to: next.activeId, via: "tab-drop" });
-        rememberFocus(next.activeId, leafId);
-      }
-      return true;
-    },
-    [
-      emitSet,
-      emitSwitch,
-      followMovedLeafRef,
-      onExternalDrop,
-      onMoveLeafRef,
-      onWorkspaceSwitchRef,
-      readSet,
-      rememberFocus,
-    ],
-  );
-
   // The workspace half of the router's state, read when the router asks. The
   // active workspace's tiles are worked out once per set (`canRun` asks in
   // render).
@@ -11868,7 +11814,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // the commit's own rule (`workspaceSwitchArrival`), applied here once; the
   // commit of this set reports it no more.
   const applyWorkspaceStep = React.useCallback(
-    (step: TilingWorkspaceStep, via: TilingWorkspaceCommandDispatchVia): void => {
+    (step: TilingWorkspaceStep, via: TilingWorkspaceStepVia, moved: TilingWorkspaceMovedLeaves | null = null): void => {
       const current: TilingWorkspaceSet = step.current;
       const next: TilingWorkspaceSet = step.next;
       const from: string = current.activeId;
@@ -11998,6 +11944,12 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       if (next !== current) {
         emitSet(next);
       }
+      if (moved != null) {
+        // A drop's move: one report per pane that moved (a group's members, in tab order).
+        for (const leafId of moved.leafIds) {
+          onMoveLeafRef.current?.(leafId, from, moved.to);
+        }
+      }
       if (switched) {
         onWorkspaceSwitchRef.current?.({ from, to: next.activeId, via: switchVia });
       }
@@ -12018,6 +11970,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       handleFocusedLeafChange,
       handleMaximizedLeafChange,
       maximizeEnabledRef,
+      onMoveLeafRef,
       onWorkspaceSwitchRef,
       readFocus,
       readMaximize,
@@ -12025,6 +11978,70 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       rememberFocus,
       requestedState,
     ],
+  );
+
+  // Native workspace-tab settle (§5.5 claim-before-settle): the inner renderer
+  // fires this synchronously on release BEFORE the FSM settles `claimed`, so
+  // the moved set lands in the same tick and nothing settles home. Any
+  // other external hover is the host's to claim through its own callback.
+  // A dragged group moves whole: every member, in order, with its active tab.
+  // The drop is a workspace step as a command's is: everything it asks for is
+  // requested before its first report, its switch arrives at the switch, and
+  // a command later in the same handler builds on it.
+  const handleExternalDrop: TilingOnExternalDrop = React.useCallback(
+    (
+      leafId: string,
+      targetId: string,
+      point: TilingClientPoint,
+      hover: TilingExternalDragHover,
+      subject: TilingExternalDropSubject,
+    ): boolean => {
+      if (hover.kind !== "workspace-tab") {
+        // Not a tab: the host's claim (absent host callback → decline, i.e.
+        // the same cancel single-layout mode does without one).
+        return (
+          onExternalDrop != null &&
+          onExternalDrop(leafId, targetId, point, hover, subject) !== false
+        );
+      }
+      const current: TilingWorkspaceSet = readSet(); // the tab drop's set
+      const moved: TilingWorkspaceSet =
+        subject.kind === "group"
+          ? moveGroupToWorkspace(
+              current,
+              subject.groupId,
+              hover.workspaceId,
+              hover.placement,
+            )
+          : moveLeafToWorkspace(
+              current,
+              leafId,
+              hover.workspaceId,
+              hover.placement,
+            );
+      if (moved === current) {
+        // Unknown destination workspace (or a no-op re-seat): decline the
+        // claim so the release settles through the ordinary cancel.
+        return false;
+      }
+      // `followMovedLeaf` lands move + switch in ONE `onWorkspacesChange`, the
+      // same edge `move-leaf-to-workspace` takes. A host switching afterwards
+      // from `onMoveLeaf` would paint an intermediate set with the leaf seated
+      // only in an inactive workspace — under `inactiveWorkspaces: "unmount"`
+      // that remounts the pane and drops its local state.
+      const next: TilingWorkspaceSet = followMovedLeafRef.current
+        ? switchWorkspace(moved, hover.workspaceId)
+        : moved;
+      const dropMoved: TilingWorkspaceMovedLeaves = {
+        leafIds: (subject.kind === "group" ? subject.members : [{ id: leafId }]).map(
+          (member: { readonly id: string }): string => member.id,
+        ),
+        to: hover.workspaceId,
+      };
+      applyWorkspaceStep(workspaceDropStep(current, next, leafId), "tab-drop", dropMoved);
+      return true;
+    },
+    [applyWorkspaceStep, followMovedLeafRef, onExternalDrop, readSet],
   );
 
   // Without an inner renderer (an empty workspace) and for a swipe, the
@@ -12282,14 +12299,15 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       fromWorkspaceId: from,
       client,
     };
-    // (b) move + switch through the same edges `applyWorkspaceStep` takes.
-    emitSwitch(next.activeId, workspaceSwitchDirection(current, from, next.activeId));
-    emitSet(next);
-    for (const member of dragGroup != null ? dragGroup.members : [{ id: intent.leafId }]) {
-      onMoveLeafRef.current?.(member.id, from, intent.workspaceId);
-    }
-    onWorkspaceSwitchRef.current?.({ from, to: intent.workspaceId, via: "spring-load" });
-    rememberFocus(intent.workspaceId, intent.leafId);
+    // (b) move + switch as a workspace step: requested before it is
+    // reported, the arrival made at the switch.
+    const springMoved: TilingWorkspaceMovedLeaves = {
+      leafIds: (dragGroup != null ? dragGroup.members : [{ id: intent.leafId }]).map(
+        (member: { readonly id: string }): string => member.id,
+      ),
+      to: intent.workspaceId,
+    };
+    applyWorkspaceStep(workspaceDropStep(current, next, intent.leafId), "spring-load", springMoved);
     // (c) end the live drag as the claimed external commit; the inner
     // renderer keeps pointer capture and re-arms once the destination tree
     // renders with the leaf.
