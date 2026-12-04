@@ -3,14 +3,23 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import {
-  commandRequiredCapability,
-  isCommandEnabled,
   isWorkspaceNavigationCommand,
   keyboardActionToCommand,
   resolveCommandGates,
   tabDoubleClickMaximizeCommand,
   type TilingCommandGates,
 } from "../engine/commands";
+import {
+  canRunTilingCommand,
+  routeTilingCommand,
+  routeWorkspaceCommand,
+  type TilingCommandMeasure,
+  type TilingCommandSize,
+  type TilingCommandState,
+  type TilingCommandStep,
+  type TilingWorkspaceCommandState,
+  type TilingWorkspaceStep,
+} from "../engine/command-router";
 import {
   createTilingController,
   type TilingController,
@@ -109,7 +118,6 @@ import {
 import {
   pruneFocusHistory,
   pushFocusHistory,
-  resolveFocusCurrentOrLast,
   type FocusHistory,
 } from "../engine/focus-history";
 import {
@@ -156,7 +164,6 @@ import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
 import type { MeasurementPort } from "../engine/measurement-port";
 import {
-  canGroupMultiSelection,
   isMultiSelectModifierActive,
   pruneMultiSelection,
   resolveMultiSelectGroupCommand,
@@ -175,15 +182,11 @@ import {
   advancePaneSwitcher,
   chordRequiresModifier,
   commitPaneSwitcher,
-  directionToPlacement,
   isSwitcherHoldReleased,
   jumpPaneSwitcher,
   matchKeymapAction,
   openPaneSwitcher,
-  resolveCycledPaneId,
-  resolveJumpedPaneId,
   resolveMaximizeToggle,
-  type TilingKeymapActionGuards,
 } from "../engine/pane-switching";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
 import { resolveProjectedLandingOverlays } from "../engine/drag-landing";
@@ -193,11 +196,9 @@ import {
   createLayoutTilingDrag,
   deriveDropCommitTree,
   deriveDropPreviewTree,
-  resolveTilingMove,
   resolveTilingSwapPreview,
   sameLayoutTree,
   tilingStillTiles,
-  type TilingKeyboardMove,
   tilingDragParts,
   tilingDragZoneRefusals,
   tilingHitPaneCenter,
@@ -210,52 +211,31 @@ import {
 } from "../engine/tiling-drag-tree";
 import type { TilingGrowConstraints } from "../engine/state";
 import {
-  addLeafToGroup,
-  adjustSplitMasterCount,
-  adjustSplitRatio,
   annexDirection,
   collectGroups,
-  collectSplitNodes,
-  cycleActiveGroupMember,
-  cycleSplitLayoutMode,
-  cycleSplitMasterOrientation,
   diffCollapsedLeaves,
-  findGroupById,
   findGroupContainingLeaf,
-  findLeafByDirection,
   findLeafById,
-  groupLeaves,
   isStructurallyValidLayout,
   readLeafNodeIds,
-  removeMemberFromGroup,
   setActiveGroupMember,
   setLeafCollapsed,
   setLeafSizing,
   toggleLeafCollapsed,
-  setSplitLayoutMode,
-  setSplitMasterCount,
-  setSplitMasterOrientation,
-  toggleSplitAxis,
-  ungroupNode,
   updateSplitRatio,
 } from "../engine/state";
 import {
   TILING_DEFAULT_WORKSPACE_PLACEMENT,
   TILING_MAIN_WORKSPACE_ID,
   activeWorkspace,
-  cycleWorkspace,
   defaultWorkspaceMintLeafId,
   moveGroupToWorkspace,
   moveLeafToWorkspace,
   queryWorkspaceSet,
   repairWorkspaceSet,
-  resetWorkspaceLayout,
-  resetWorkspaceSet,
-  revealTile,
   setWorkspaceLayout,
   switchWorkspace,
   workspaceSetIssues,
-  type TilingRevealTileResult,
   type TilingWorkspace,
   type TilingWorkspaceSet,
   type TilingWorkspaceSetIssue,
@@ -348,6 +328,7 @@ import {
   createPaneRootCheckState,
   disposePaneRootCheck,
   findPaneRoot,
+  paneOfDocumentFocus,
   paneRootFromElement,
   paneRootIn,
   reviewPaneRoots,
@@ -3813,22 +3794,12 @@ interface TilingWorkspaceCommandBridge {
   onDragGestureActiveChange?: (active: boolean) => void;
   /** Inline style merged onto the root (`overscroll-behavior-x` / `touch-action` for swipe). */
   rootStyle?: React.CSSProperties;
-  /** Apply a gated workspace command against the wrapper's set. */
-  onWorkspaceCommand?: (
-    command: Extract<
-      TilingCommand,
-      {
-        kind:
-          | "switch-workspace"
-          | "cycle-workspace"
-          | "move-leaf-to-workspace"
-          | "reveal-tile"
-          | "reset-workspace"
-          | "reset-workspaces";
-      }
-    >,
-    via: TilingWorkspaceCommandDispatchVia,
-  ) => boolean;
+  /** The workspace half of the command state (the set, its seed, follow), read when the router asks. */
+  readWorkspaceCommandState?: () => TilingWorkspaceCommandState | null;
+  /** Apply a workspace step the router returned, against the wrapper's set. */
+  onWorkspaceStep?: (step: TilingWorkspaceStep, via: TilingWorkspaceCommandDispatchVia) => void;
+  /** Told after a commit that changed a router input, so the wrapper's handle can tell its listeners. */
+  onCommandStateChange?: () => void;
   /**
    * H6 — coverage override. The tile ids this tree is expected to seat; the
    * inner renderer heals / refuses commits against THESE instead of
@@ -4048,7 +4019,9 @@ const TilingRendererComponent = React.forwardRef<
     resolveExternalDragHover,
     onExternalDragHoverChange,
     workspaceCommandsEnabled = false,
-    onWorkspaceCommand,
+    readWorkspaceCommandState,
+    onWorkspaceStep,
+    onCommandStateChange,
     onRootElementChange,
     onDragGestureActiveChange,
     rootStyle,
@@ -4487,15 +4460,6 @@ const TilingRendererComponent = React.forwardRef<
     isMaximizeEnabled &&
     interactionCapabilities.paneSwitching.tabDoubleClickMaximize;
   const keymap: ResolvedTilingKeymap = interactionCapabilities.keymap;
-  // The keyboard path's guards: the command gates, with the rearrange guard
-  // off while the layout folds (the rule the router applies to move commands).
-  const keymapActionGuards: TilingKeymapActionGuards = React.useMemo(
-    (): TilingKeymapActionGuards => ({
-      ...commandGates,
-      rearrangeEnabled: isRearrangeEnabled,
-    }),
-    [commandGates, isRearrangeEnabled],
-  );
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   // Callback ref so the set-mode wrapper's swipe driver learns the root
   // element (`rootRef` itself stays the object every port reads through).
@@ -7187,24 +7151,6 @@ const TilingRendererComponent = React.forwardRef<
   // Gated by `paneTitleBarControls.collapse`.
   const resolvedCollapsedExtentPx: number =
     config.collapsedExtentPx ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
-  const setLeafCollapsedState = React.useCallback(
-    (targetLeafId: string, collapsed: boolean): void => {
-      if (!isCollapseEnabled) {
-        return;
-      }
-      const next: TilingLayoutNode = setLeafCollapsed(
-        layout,
-        targetLeafId,
-        collapsed,
-        resolvedCollapsedExtentPx,
-      );
-      if (next === layout) {
-        return;
-      }
-      commitLayoutChange(next);
-    },
-    [isCollapseEnabled, layout, commitLayoutChange, resolvedCollapsedExtentPx],
-  );
   const toggleCollapseLeaf = React.useCallback(
     (targetLeafId: string): void => {
       if (!isCollapseEnabled) {
@@ -7264,589 +7210,148 @@ const TilingRendererComponent = React.forwardRef<
     findPaneRoot(rootRef.current, leafId)?.focus({ preventScroll: true });
   }, []);
 
-  // --- One move rule ---------------------------------------------------------
-  // A keyboard move (move mode's commit) or a move command (`swap-panes`,
-  // `insert-adjacent`) is the drag of its subject to one place: it commits what
-  // a drag's release there commits (placement's `after(place).tree`, on the
-  // same stage, minimum size and still panes), reconciled as a drop's commit
-  // is, and it is refused wherever that drag is (under the minimum, a still
-  // pane, no room).
-  const resolveMove = React.useCallback(
-    (move: TilingKeyboardMove) =>
-      resolveTilingMove({
-        layout,
-        move,
-        container: viewportSizeRef.current,
-        config: configRef.current,
-        gated: rearrangeGatedLeafIds,
-      }),
-    [layout, rearrangeGatedLeafIds],
+  // --- The command router's state and effect step ---------------------------
+  // The router (`routeTilingCommand`) is pure: this renderer hands it a
+  // snapshot of its command state and applies the step it returns. The
+  // snapshot reads what the router read before it was pure: the render's
+  // gates, fold, layout, focus and drawn maximize; the controller's move mode
+  // and focus history at call time; the stage size, config and expected tiles
+  // from their refs; and the DOM through a lazy measure port (most commands
+  // measure nothing). `canRun` asks the same router with the same snapshot.
+  const commandMeasure: TilingCommandMeasure = React.useMemo(
+    (): TilingCommandMeasure => ({
+      paneSize: (leafId: string): TilingCommandSize | null => {
+        // Root-scoped (as the focus and maximize paths are), so a pane drawn
+        // outside the viewport subtree still resolves.
+        const rect: DOMRect | null = measurementPort.measureLeafRect(leafId);
+        if (rect == null) {
+          return null;
+        }
+        // The LAYOUT size: mid-glide the box can be popping in (scaled), so
+        // prefer the element's offset size, which no transform changes.
+        const pane: HTMLElement | null = findPaneRoot(rootRef.current, leafId);
+        return {
+          width: Math.round(pane != null && pane.offsetWidth > 0 ? pane.offsetWidth : rect.width),
+          height: Math.round(pane != null && pane.offsetHeight > 0 ? pane.offsetHeight : rect.height),
+        };
+      },
+      viewport: (): TilingCommandSize | null => {
+        const rect: DOMRect | null = measurementPort.measureViewportRect();
+        return rect == null ? null : { width: rect.width, height: rect.height };
+      },
+      paneDrawn: (leafId: string): boolean => findPaneRoot(rootRef.current, leafId) != null,
+    }),
+    [measurementPort],
   );
-  const commitMove = React.useCallback(
-    (move: TilingKeyboardMove): boolean => {
-      const moved: TilingLayoutNode | null = resolveMove(move).layout;
-      // The same gate a drop's commit runs: a structurally broken tree, or one
-      // that drops a host tile, is refused and the layout stays as it was.
-      const expectedTileIds: ReadonlyArray<string> = expectedTileIdsRef.current;
-      if (
-        moved == null ||
-        !isStructurallyValidLayout(moved) ||
-        (expectedTileIds.length > 0 && !layoutCoversExpectedTiles(moved, expectedTileIds))
-      ) {
-        return false;
+  const readCommandState = React.useCallback(
+    (): TilingCommandState => ({
+      gates: commandGates,
+      folded: isLayoutFolded,
+      layout,
+      focusedLeafId: activeFocusedLeafId,
+      maximizedLeafId: activeMaximizedLeafId,
+      focusHistory: controller.getFocusHistory(),
+      moveMode: controller.getState().moveMode,
+      domFocusLeafId: paneOfDocumentFocus(rootRef.current),
+      stage: viewportSizeRef.current,
+      config: configRef.current,
+      expectedTileIds: expectedTileIdsRef.current,
+      collapsedExtentPx: resolvedCollapsedExtentPx,
+      measure: commandMeasure,
+      workspaces: readWorkspaceCommandState?.() ?? null,
+    }),
+    [
+      activeFocusedLeafId,
+      activeMaximizedLeafId,
+      commandGates,
+      commandMeasure,
+      controller,
+      isLayoutFolded,
+      layout,
+      readWorkspaceCommandState,
+      resolvedCollapsedExtentPx,
+    ],
+  );
+  // The effect step: the router's step applied in today's order (move mode,
+  // layout, settle, focus, maximize, document focus); a workspace step goes to
+  // the set-mode wrapper. Each field is a change: the router kept only those.
+  const applyCommandStep = React.useCallback(
+    (step: TilingCommandStep, via: TilingWorkspaceCommandDispatchVia): void => {
+      if (step.moveMode !== undefined) {
+        controller.setMoveMode(step.moveMode);
       }
-      commitLayoutChange(
-        normalizeLayout(moved, {
-          containerWidthPx: viewportSizeRef.current.width,
-          containerHeightPx: viewportSizeRef.current.height,
-          config: configRef.current,
-          expectedTileIds,
-        }),
-      );
-      armLayoutIdleSettle();
-      return true;
+      if (step.layout !== undefined) {
+        commitLayoutChange(step.layout);
+      }
+      if (step.settle === true) {
+        armLayoutIdleSettle();
+      }
+      if (step.focus !== undefined) {
+        // Pushes the same history the step carries.
+        setFocusedLeaf(step.focus.leafId);
+      }
+      if (step.maximizedLeafId !== undefined) {
+        setMaximizedLeaf(step.maximizedLeafId);
+      }
+      if (step.domFocusLeafId !== undefined) {
+        focusLeafElement(step.domFocusLeafId);
+      }
+      if (step.workspaces !== undefined) {
+        onWorkspaceStep?.(step.workspaces, via);
+      }
     },
-    [armLayoutIdleSettle, commitLayoutChange, resolveMove],
+    [
+      armLayoutIdleSettle,
+      commitLayoutChange,
+      controller,
+      focusLeafElement,
+      onWorkspaceStep,
+      setFocusedLeaf,
+      setMaximizedLeaf,
+    ],
   );
 
-  // --- Keyboard move mode (accessible drag analog) -------------------------
-  // Enter move mode on a source pane; arrow keys then pick a destination
-  // neighbor (focusDirection), Enter commits through the one move rule above,
-  // Escape cancels. A still source cannot enter move mode
-  // (`isLeafRearrangeEligible`), an arrow never aims a place the move rule
-  // refuses, and a commit the rule refuses (the layout changed since the aim)
-  // leaves move mode without a change, as a drag released there does.
-  const enterMoveMode = React.useCallback(
-    (sourceLeafId: string): void => {
-      controller.setMoveMode({
-        sourceLeafId,
-        targetLeafId: null,
-        placement: null,
-      });
-    },
-    [controller],
-  );
-
-  const cancelMoveMode = React.useCallback((): void => {
-    controller.setMoveMode(null);
-  }, [controller]);
-
-  const aimMoveMode = React.useCallback(
-    (direction: TilingFocusDirection): void => {
-      controller.setMoveMode(
-        (current: TilingMoveModeState | null): TilingMoveModeState | null => {
-          if (current == null) {
-            return current;
-          }
-          const targetLeafId: string | null = findLeafByDirection(
-            layout,
-            current.sourceLeafId,
-            direction,
-          );
-          if (targetLeafId == null) {
-            return current;
-          }
-          const placement: TilingMovePlacement = directionToPlacement(direction);
-          const verdict = resolveMove({
-            kind: "move-mode",
-            sourceLeafId: current.sourceLeafId,
-            targetLeafId,
-            placement,
-          });
-          return verdict.refusal != null ? current : { ...current, targetLeafId, placement };
-        },
-      );
-    },
-    [controller, layout, resolveMove],
-  );
-
-  const commitMoveMode = React.useCallback((): void => {
-    const current: TilingMoveModeState | null = controller.getState().moveMode;
-    controller.setMoveMode(null);
-    if (
-      current == null ||
-      current.targetLeafId == null ||
-      current.placement == null
-    ) {
-      return;
-    }
-    // A pane in a tab group moves the whole group, as its title bar drags it.
-    const committed: boolean = commitMove({
-      kind: "move-mode",
-      sourceLeafId: current.sourceLeafId,
-      targetLeafId: current.targetLeafId,
-      placement: current.placement,
-    });
-    if (committed) {
-      setFocusedLeaf(current.sourceLeafId);
-    }
-  }, [commitMove, controller, setFocusedLeaf]);
-
-  // The ONE effectful command router. Both
-  // the keyboard layer and the imperative `dispatch` handle funnel a
-  // `TilingCommand` through here so there is a single action-execution path (no
-  // duplicated logic). Returns `true` when the command produced an effect (the
-  // keyboard caller uses this to decide `preventDefault`, staying browser-
-  // graceful for a no-op); a command targeting a disabled capability is gated
-  // out up front and returns `false`. The macOS-switcher held-modifier OVERLAY
-  // flow is NOT here — it is a keyboard-only modal interaction kept in
-  // `runTilingKeyDown`; a direct `focus-cycle` dispatch always activates
-  // immediately (correct programmatic semantics).
+  // The ONE command path. The keyboard layer, the imperative handle, the tab
+  // strip and the Group button all funnel a `TilingCommand` through here:
+  // snapshot, pure router, effect step. Returns `true` exactly when the router
+  // returned a step, i.e. when `canRun` said so: the keyboard caller uses it to
+  // decide `preventDefault`, so a command that changes nothing leaves its key to
+  // the browser. The macOS-switcher held-modifier OVERLAY flow is NOT here: it is
+  // a keyboard-only modal interaction kept in `runTilingKeyDown`; a direct
+  // `focus-cycle` dispatch always activates immediately.
   const dispatchCommand = React.useCallback(
     (
       command: TilingCommand,
       via: TilingWorkspaceCommandDispatchVia = "command",
     ): boolean => {
-      if (!isCommandEnabled(command, commandGates)) {
+      const step: TilingCommandStep | null = routeTilingCommand(readCommandState(), command);
+      if (step == null) {
         return false;
       }
-      // A folded layout refuses every move command: the same rule the
-      // keyboard guards and the drag apply (`isRearrangeEnabled`).
-      if (
-        isLayoutFolded &&
-        commandRequiredCapability(command) === "rearrangeEnabled"
-      ) {
-        return false;
-      }
-      if (isWorkspaceNavigationCommand(command)) {
-        return onWorkspaceCommand?.(command, via) ?? false;
-      }
-      switch (command.kind) {
-        case "focus-pane": {
-          if (findLeafById(layout, command.leafId) == null) {
-            return false;
-          }
-          activateLeaf(command.leafId);
-          focusLeafElement(command.leafId);
-          return true;
-        }
-        case "focus-direction": {
-          if (activeFocusedLeafId == null) {
-            return false;
-          }
-          const nextLeafId: string | null = findLeafByDirection(
-            layout,
-            activeFocusedLeafId,
-            command.direction,
-          );
-          if (nextLeafId == null) {
-            return false;
-          }
-          setFocusedLeaf(nextLeafId);
-          focusLeafElement(nextLeafId);
-          return true;
-        }
-        case "focus-cycle": {
-          const nextLeafId: string | null = resolveCycledPaneId(
-            leafIds,
-            activeFocusedLeafId,
-            command.direction,
-          );
-          if (nextLeafId == null) {
-            return false;
-          }
-          activateLeaf(nextLeafId);
-          return true;
-        }
-        case "focus-jump": {
-          const jumpLeafId: string | null = resolveJumpedPaneId(
-            leafIds,
-            command.paneNumber,
-          );
-          if (jumpLeafId == null) {
-            return false;
-          }
-          activateLeaf(jumpLeafId);
-          return true;
-        }
-        case "focus-current-or-last": {
-          const target: string | null = resolveFocusCurrentOrLast(
-            controller.getFocusHistory(),
-            activeFocusedLeafId,
-          );
-          if (target == null || findLeafById(layout, target) == null) {
-            return false;
-          }
-          activateLeaf(target);
-          focusLeafElement(target);
-          return true;
-        }
-        case "toggle-maximize": {
-          const id: string | null = command.leafId ?? activeFocusedLeafId;
-          if (id == null) {
-            return false;
-          }
-          toggleMaximizeLeaf(id);
-          return true;
-        }
-        case "maximize": {
-          const id: string | null = command.leafId ?? activeFocusedLeafId;
-          if (id == null) {
-            return false;
-          }
-          setMaximizedLeaf(id);
-          return true;
-        }
-        case "restore": {
-          if (activeMaximizedLeafId == null) {
-            return false;
-          }
-          setMaximizedLeaf(null);
-          return true;
-        }
-        case "enter-move-mode": {
-          const id: string | null = command.leafId ?? activeFocusedLeafId;
-          if (id == null || !isLeafRearrangeEligible(id)) {
-            return false;
-          }
-          enterMoveMode(id);
-          return true;
-        }
-        case "move-aim": {
-          if (controller.getState().moveMode == null) {
-            return false;
-          }
-          aimMoveMode(command.direction);
-          return true;
-        }
-        case "commit-move-mode": {
-          if (controller.getState().moveMode == null) {
-            return false;
-          }
-          commitMoveMode();
-          return true;
-        }
-        case "cancel-move-mode": {
-          if (controller.getState().moveMode == null) {
-            return false;
-          }
-          cancelMoveMode();
-          return true;
-        }
-        case "swap-panes": {
-          // The one move rule: refused (no effect) where a drag would be.
-          return commitMove({
-            kind: "swap-panes",
-            sourceLeafId: command.sourceLeafId,
-            targetLeafId: command.targetLeafId,
-          });
-        }
-        case "insert-adjacent": {
-          if (
-            !commitMove({
-              kind: "insert-adjacent",
-              sourceLeafId: command.sourceLeafId,
-              targetLeafId: command.targetLeafId,
-              placement: command.placement,
-            })
-          ) {
-            return false;
-          }
-          setFocusedLeaf(command.sourceLeafId);
-          return true;
-        }
-        case "acquire-space": {
-          const id: string | null = command.leafId ?? activeFocusedLeafId;
-          if (id == null) {
-            return false;
-          }
-          acquireLeafSpace(id, command.direction);
-          return true;
-        }
-        case "set-sizing": {
-          const id: string | null = command.leafId ?? activeFocusedLeafId;
-          if (id == null) {
-            return false;
-          }
-          setLeafSizingFromBbox(id, command.mode);
-          return true;
-        }
-        case "toggle-collapse": {
-          const id: string | null = command.leafId ?? activeFocusedLeafId;
-          if (id == null || findLeafById(layout, id) == null) {
-            return false;
-          }
-          toggleCollapseLeaf(id);
-          return true;
-        }
-        case "set-collapsed": {
-          const id: string | null = command.leafId ?? activeFocusedLeafId;
-          if (id == null || findLeafById(layout, id) == null) {
-            return false;
-          }
-          setLeafCollapsedState(id, command.collapsed);
-          return true;
-        }
-        case "set-split-ratio": {
-          commitLayoutChange(
-            updateSplitRatio(layout, command.splitId, command.ratio),
-          );
-          return true;
-        }
-        case "toggle-split-axis": {
-          commitLayoutChange(toggleSplitAxis(layout, command.splitId));
-          return true;
-        }
-        case "set-layout-mode":
-        case "cycle-layout-mode":
-        case "set-master-count":
-        case "adjust-master-count":
-        case "set-master-orientation":
-        case "cycle-master-orientation":
-        case "adjust-master-ratio": {
-          // `splitId` is optional on the master-layout commands; omitted resolves
-          // against the ROOT split (the workspace-level layout selector). When the
-          // layout is a single leaf there is no split to retarget — no-op.
-          const targetSplitId: string | null =
-            command.splitId ?? (layout.kind === "split" ? layout.id : null);
-          if (targetSplitId == null) {
-            return false;
-          }
-          let next: TilingLayoutNode = layout;
-          switch (command.kind) {
-            case "set-layout-mode":
-              next = setSplitLayoutMode(layout, targetSplitId, command.mode);
-              break;
-            case "cycle-layout-mode":
-              next = cycleSplitLayoutMode(layout, targetSplitId);
-              break;
-            case "set-master-count":
-              next = setSplitMasterCount(layout, targetSplitId, command.count);
-              break;
-            case "adjust-master-count":
-              next = adjustSplitMasterCount(
-                layout,
-                targetSplitId,
-                command.delta,
-              );
-              break;
-            case "set-master-orientation":
-              next = setSplitMasterOrientation(
-                layout,
-                targetSplitId,
-                command.orientation,
-              );
-              break;
-            case "cycle-master-orientation": {
-              let workingLayout: TilingLayoutNode = layout;
-              const targetSplit: TilingSplitNode | undefined =
-                collectSplitNodes(workingLayout).find(
-                  (split: TilingSplitNode): boolean =>
-                    split.id === targetSplitId,
-                );
-              if (
-                targetSplit != null &&
-                (targetSplit.layoutMode ?? "dwindle") !== "master"
-              ) {
-                workingLayout = setSplitLayoutMode(
-                  workingLayout,
-                  targetSplitId,
-                  "master",
-                );
-              }
-              next = cycleSplitMasterOrientation(workingLayout, targetSplitId);
-              break;
-            }
-            case "adjust-master-ratio":
-              next = adjustSplitRatio(layout, targetSplitId, command.delta);
-              break;
-          }
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          return true;
-        }
-        case "group-leaves": {
-          const next: TilingLayoutNode = groupLeaves(layout, command.leafIds, {
-            hostLeafId: command.hostLeafId,
-          });
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          return true;
-        }
-        case "toggle-group": {
-          // Focused (or explicit) leaf: if grouped → ungroup; else group it with
-          // its reading-order neighbor (the Hyprland `togglegroup` ergonomic).
-          const focusLeafId: string | null =
-            command.leafId ?? activeFocusedLeafId;
-          if (focusLeafId == null) {
-            return false;
-          }
-          const existingGroup = findGroupContainingLeaf(layout, focusLeafId);
-          if (existingGroup != null) {
-            const next: TilingLayoutNode = ungroupNode(
-              layout,
-              existingGroup.id,
-            );
-            if (next === layout) {
-              return false;
-            }
-            commitLayoutChange(next);
-            return true;
-          }
-          const outerIds: ReadonlyArray<string> = readLeafNodeIds(layout);
-          const focusIndex: number = outerIds.indexOf(focusLeafId);
-          if (focusIndex === -1 || outerIds.length < 2) {
-            return false;
-          }
-          const neighborId: string =
-            focusIndex + 1 < outerIds.length
-              ? outerIds[focusIndex + 1]
-              : outerIds[focusIndex - 1];
-          const next: TilingLayoutNode = groupLeaves(layout, [
-            focusLeafId,
-            neighborId,
-          ]);
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          return true;
-        }
-        case "ungroup": {
-          const groupId: string | null =
-            command.groupId ??
-            (activeFocusedLeafId != null
-              ? (findGroupContainingLeaf(layout, activeFocusedLeafId)?.id ??
-                null)
-              : null);
-          if (groupId == null) {
-            return false;
-          }
-          const next: TilingLayoutNode = ungroupNode(layout, groupId);
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          return true;
-        }
-        case "add-to-group": {
-          const next: TilingLayoutNode = addLeafToGroup(
-            layout,
-            command.groupId,
-            command.sourceLeafId,
-          );
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          return true;
-        }
-        case "remove-from-group": {
-          const next: TilingLayoutNode = removeMemberFromGroup(
-            layout,
-            command.groupId,
-            command.memberId,
-          );
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          activateLeaf(command.memberId);
-          return true;
-        }
-        case "group-tab-cycle": {
-          const groupId: string | null =
-            command.groupId ??
-            (activeFocusedLeafId != null
-              ? (findGroupContainingLeaf(layout, activeFocusedLeafId)?.id ??
-                null)
-              : null);
-          if (groupId == null) {
-            return false;
-          }
-          const next: TilingLayoutNode = cycleActiveGroupMember(
-            layout,
-            groupId,
-            command.direction,
-          );
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          const cycledGroup = findGroupById(next, groupId);
-          if (cycledGroup != null) {
-            activateLeaf(cycledGroup.activeMemberId);
-          }
-          return true;
-        }
-        case "group-tab-jump": {
-          const groupId: string | null =
-            command.groupId ??
-            (activeFocusedLeafId != null
-              ? (findGroupContainingLeaf(layout, activeFocusedLeafId)?.id ??
-                null)
-              : null);
-          if (groupId == null) {
-            return false;
-          }
-          const targetGroup = findGroupById(layout, groupId);
-          if (targetGroup == null) {
-            return false;
-          }
-          const memberIndex: number = command.memberNumber - 1;
-          if (memberIndex < 0 || memberIndex >= targetGroup.members.length) {
-            return false;
-          }
-          const memberId: string = targetGroup.members[memberIndex].id;
-          const next: TilingLayoutNode = setActiveGroupMember(
-            layout,
-            groupId,
-            memberId,
-          );
-          if (next === layout) {
-            return false;
-          }
-          commitLayoutChange(next);
-          activateLeaf(memberId);
-          return true;
-        }
-        default:
-          return false;
-      }
+      applyCommandStep(step, via);
+      return true;
     },
-    [
-      acquireLeafSpace,
-      activateLeaf,
-      activeFocusedLeafId,
-      activeMaximizedLeafId,
-      aimMoveMode,
-      cancelMoveMode,
-      commandGates,
-      commitMove,
-      commitMoveMode,
-      controller,
-      enterMoveMode,
-      focusLeafElement,
-      isLayoutFolded,
-      isLeafRearrangeEligible,
-      layout,
-      onWorkspaceCommand,
-      commitLayoutChange,
-      setFocusedLeaf,
-      setLeafSizingFromBbox,
-      setLeafCollapsedState,
-      toggleCollapseLeaf,
-      setMaximizedLeaf,
-      toggleMaximizeLeaf,
-      leafIds,
-    ],
+    [applyCommandStep, readCommandState],
+  );
+  /** Whether `command` would change anything now: exactly when `dispatchCommand` would. */
+  const canRunCommand = React.useCallback(
+    (command: TilingCommand): boolean => canRunTilingCommand(readCommandState(), command),
+    [readCommandState],
   );
 
-  // Whether the current multi-selection can be folded into one group right now
-  // (≥2 selected AND `group-leaves` would change the layout under the grouping
-  // op's anchor/sibling constraint). Drives whether the selected panes offer the
-  // Group control. Recomputes only when the layout, the selection, or the
-  // feature gate changes.
-  const canGroupMultiSelectionNow: boolean = React.useMemo(
-    (): boolean =>
-      isMultiSelectGroupingEnabled &&
-      canGroupMultiSelection(layout, multiSelectedLeafIds),
-    [isMultiSelectGroupingEnabled, layout, multiSelectedLeafIds],
-  );
+  // Whether the selected panes offer the Group control: the router can run the
+  // `group-leaves` command Alt+G would dispatch for this selection (the host a
+  // click picks only changes which slot the group takes).
+  const canGroupMultiSelectionNow: boolean = React.useMemo((): boolean => {
+    if (!isMultiSelectGroupingEnabled) {
+      return false;
+    }
+    const command: TilingCommand | null = resolveMultiSelectGroupCommand(
+      multiSelectedLeafIds,
+      resolveMultiSelectGroupHost(multiSelectedLeafIds, null, activeFocusedLeafId),
+    );
+    return command != null && canRunCommand(command);
+  }, [activeFocusedLeafId, canRunCommand, isMultiSelectGroupingEnabled, multiSelectedLeafIds]);
 
   // Fold the multi-selection into one group via the EXISTING `group-leaves`
   // command, then clear the selection — but ONLY on a successful group (the
@@ -7898,19 +7403,42 @@ const TilingRendererComponent = React.forwardRef<
     );
   }, [controller, leafIds]);
 
-  // Public imperative handle: a consumer
-  // holds a `ref` and drives the tiler programmatically (the Hyprland `dispatch`
-  // analog). It routes through the SAME `dispatchCommand` router the keyboard
-  // layer uses, so a disabled-capability command is a safe no-op. The boolean
-  // effect signal is internal — the public `dispatch` returns void.
+  // Command-state notifications: a host asking `canRun` re-reads when a router
+  // input changed in a commit (gates, fold, layout, focus, drawn maximize, move
+  // mode, the workspace reader). Told from a layout effect, so a strip corrects
+  // before paint; never per drag frame (the drag's store changes are not
+  // inputs). Measured sizes and document-focus moves notify no one.
+  const commandListenersRef = React.useRef<Set<() => void>>(new Set<() => void>());
+  const commandVersionRef = React.useRef<number>(0);
+  const onCommandStateChangeRef = React.useRef(onCommandStateChange);
+  onCommandStateChangeRef.current = onCommandStateChange;
+  React.useLayoutEffect((): void => {
+    commandVersionRef.current += 1;
+    for (const listener of [...commandListenersRef.current]) {
+      listener();
+    }
+    onCommandStateChangeRef.current?.();
+  }, [readCommandState, moveModeState]);
+
+  // Public imperative handle: a consumer holds a `ref` and drives the tiler
+  // programmatically (the Hyprland `dispatch` analog), and asks first whether a
+  // command would do anything (`canRun`): the same router, the same snapshot.
   React.useImperativeHandle(
     ref,
     (): TilingCommandHandle => ({
       dispatch: (command: TilingCommand): void => {
         dispatchCommand(command);
       },
+      canRun: canRunCommand,
+      subscribe: (listener: () => void): (() => void) => {
+        commandListenersRef.current.add(listener);
+        return (): void => {
+          commandListenersRef.current.delete(listener);
+        };
+      },
+      version: (): number => commandVersionRef.current,
     }),
-    [dispatchCommand],
+    [canRunCommand, dispatchCommand],
   );
 
   // Single keyboard dispatch shared by the document-level keydown listener.
@@ -7937,11 +7465,12 @@ const TilingRendererComponent = React.forwardRef<
       }
       // Move mode is modal: while it is open, Escape cancels, bare Enter commits
       // (the one move rule), the focus-direction bindings aim the destination,
-      // and every other key is swallowed so the move stays predictable.
+      // and every other key is swallowed so the move stays predictable (the one
+      // place a key is consumed whether or not its command runs).
       if (controller.getState().moveMode != null) {
         if (event.code === "Escape") {
           preventDefault();
-          cancelMoveMode();
+          dispatchCommand({ kind: "cancel-move-mode" }, "key");
           return;
         }
         if (
@@ -7952,7 +7481,7 @@ const TilingRendererComponent = React.forwardRef<
           !event.shiftKey
         ) {
           preventDefault();
-          commitMoveMode();
+          dispatchCommand({ kind: "commit-move-mode" }, "key");
           return;
         }
         const moveAction: TilingKeyboardAction | null = matchKeymapAction(
@@ -7974,7 +7503,7 @@ const TilingRendererComponent = React.forwardRef<
         );
         if (moveAction != null && moveAction.kind === "focus-direction") {
           preventDefault();
-          aimMoveMode(moveAction.direction);
+          dispatchCommand({ kind: "move-aim", direction: moveAction.direction }, "key");
         }
         return;
       }
@@ -8021,7 +7550,9 @@ const TilingRendererComponent = React.forwardRef<
           shiftKey: event.shiftKey,
         },
         keymap,
-        keymapActionGuards,
+        // Chord precedence by capability; whether the matched command does
+        // anything (a fold, an edge, nothing maximized) is the router's.
+        commandGates,
       );
       if (action == null) {
         return;
@@ -8118,14 +7649,11 @@ const TilingRendererComponent = React.forwardRef<
     },
     [
       activeFocusedLeafId,
-      aimMoveMode,
-      cancelMoveMode,
       cancelPaneSwitcher,
-      commitMoveMode,
+      commandGates,
       controller,
       dispatchCommand,
       interactionCapabilities.keyBindings,
-      keymapActionGuards,
       showSwitcherOverlay,
       keymap,
       leafIds,
@@ -11832,7 +11360,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // viewport; the wrapper owns WHEN it begins (before the tree swaps) and
   // settles (after), through the swipe-stage wiring it shares with the page
   // stage (`./workspace-swipe-stage`). Every switch routed through
-  // `applyWorkspaceCommand`, the tab drop or the spring load calls
+  // `applyWorkspaceStep`, the tab drop or the spring load calls
   // `emitSwitch` with the exact direction; a host-driven `activeId` change is
   // caught by `WorkspaceSwitchSentinel` (pre-mutation) with the tab-order
   // direction.
@@ -11957,124 +11485,27 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     [emitSwitch, onExternalDrop, rememberFocus],
   );
 
-  const applyWorkspaceCommand = React.useCallback(
-    (
-      command: Extract<
-        TilingCommand,
-        {
-          kind:
-            | "switch-workspace"
-            | "cycle-workspace"
-            | "move-leaf-to-workspace"
-            | "reveal-tile"
-            | "reset-workspace"
-            | "reset-workspaces";
-        }
-      >,
-      via: TilingWorkspaceCommandDispatchVia,
-    ): boolean => {
-      if (!workspacesEnabledRef.current) {
-        return false;
-      }
-      const current: TilingWorkspaceSet = workspacesRef.current;
+  // The workspace half of the router's state, read when the router asks.
+  const readWorkspaceCommandState = React.useCallback(
+    (): TilingWorkspaceCommandState => ({
+      set: workspacesRef.current,
+      defaults: workspaceDefaultsRef.current,
+      followMovedLeaf: followMovedLeafRef.current,
+    }),
+    [],
+  );
+
+  // The workspace effect step: what the router decided, applied against the
+  // host's set (the switch transition, the set, the switch report, the focus a
+  // workspace comes back with).
+  const applyWorkspaceStep = React.useCallback(
+    (step: TilingWorkspaceStep, via: TilingWorkspaceCommandDispatchVia): void => {
+      const current: TilingWorkspaceSet = step.current;
+      const next: TilingWorkspaceSet = step.next;
       const from: string = current.activeId;
-      const switchVia: TilingWorkspaceSwitchVia =
-        command.kind === "reveal-tile" ? "reveal" : via;
-      let next: TilingWorkspaceSet = current;
-      let revealLeafId: string | null = null;
-      let revealWorkspaceId: string | null = null;
-
-      switch (command.kind) {
-        case "switch-workspace": {
-          const workspaceId: string | undefined =
-            "index" in command
-              ? current.workspaces[command.index - 1]?.id
-              : command.workspaceId;
-          if (workspaceId == null) {
-            return false;
-          }
-          next = switchWorkspace(current, workspaceId);
-          break;
-        }
-        case "cycle-workspace": {
-          next = cycleWorkspace(current, command.direction);
-          break;
-        }
-        case "move-leaf-to-workspace": {
-          const leafId: string | null = command.leafId ?? focusedLeafRef.current;
-          if (leafId == null) {
-            return false;
-          }
-          const targetId: string | null =
-            "workspaceId" in command
-              ? command.workspaceId
-              : queryWorkspaceSet(current).neighbour(
-                  current.activeId,
-                  command.direction,
-                );
-          if (targetId == null) {
-            return false;
-          }
-          const moved: TilingWorkspaceSet = moveLeafToWorkspace(
-            current,
-            leafId,
-            targetId,
-            command.placement,
-          );
-          if (moved === current) {
-            return false;
-          }
-          const follow: boolean = command.follow ?? followMovedLeafRef.current;
-          next = follow ? switchWorkspace(moved, targetId) : moved;
-          if (follow) {
-            rememberFocus(targetId, leafId);
-          }
-          break;
-        }
-        case "reveal-tile": {
-          // Engine `revealTile` prefers the active workspace when it shows the
-          // tile, else the first in tab order; activates a grouped member tab.
-          const revealed: TilingRevealTileResult | null = revealTile(
-            current,
-            command.tileId,
-            current.activeId,
-          );
-          if (revealed == null) {
-            return false;
-          }
-          next = revealed.set;
-          revealLeafId = revealed.leafId;
-          revealWorkspaceId = revealed.workspaceId;
-          break;
-        }
-        case "reset-workspace": {
-          const defaults: TilingWorkspaceSet | undefined = workspaceDefaultsRef.current;
-          if (defaults == null) {
-            return false;
-          }
-          next = resetWorkspaceLayout(
-            current,
-            defaults,
-            command.workspaceId ?? current.activeId,
-          );
-          break;
-        }
-        case "reset-workspaces": {
-          const defaults: TilingWorkspaceSet | undefined = workspaceDefaultsRef.current;
-          if (defaults == null) {
-            return false;
-          }
-          next = resetWorkspaceSet(current, defaults);
-          break;
-        }
-      }
-
-      const focusAlready: boolean =
-        revealLeafId != null &&
-        focusedLeafRef.current === revealLeafId &&
-        current.activeId === revealWorkspaceId;
-      if (next === current && (revealLeafId == null || focusAlready)) {
-        return false;
+      const switchVia: TilingWorkspaceSwitchVia = step.reveal ? "reveal" : via;
+      if (step.rememberFocus != null) {
+        rememberFocus(step.rememberFocus.workspaceId, step.rememberFocus.leafId);
       }
       if (next.activeId !== from) {
         // N2: capture the outgoing tree BEFORE the host applies the switch.
@@ -12082,8 +11513,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         // else compares tab-order positions.
         emitSwitch(
           next.activeId,
-          command.kind === "cycle-workspace"
-            ? command.direction === "previous"
+          step.cycleDirection != null
+            ? step.cycleDirection === "previous"
               ? "prev"
               : "next"
             : workspaceSwitchDirection(current, from, next.activeId),
@@ -12099,19 +11530,52 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           via: switchVia,
         });
       }
-      if (revealLeafId != null && revealWorkspaceId != null) {
+      if (step.revealed != null) {
         if (next.activeId !== from) {
           // The workspace comes back with the revealed pane: the arrival
           // reports it ("switch"), once.
-          rememberFocus(revealWorkspaceId, revealLeafId);
+          rememberFocus(step.revealed.workspaceId, step.revealed.leafId);
         } else {
-          handleFocusedLeafChange(revealLeafId, "input");
+          handleFocusedLeafChange(step.revealed.leafId, "input");
         }
       }
-      return true;
     },
     [emitSwitch, handleFocusedLeafChange, rememberFocus],
   );
+
+  // Without an inner renderer (an empty workspace) and for a swipe, the
+  // wrapper asks the router's workspace half itself, behind the same gate.
+  const routeOwnWorkspaceCommand = React.useCallback(
+    (command: TilingCommand): TilingWorkspaceStep | null =>
+      isWorkspaceNavigationCommand(command) && workspacesEnabledRef.current
+        ? routeWorkspaceCommand(readWorkspaceCommandState(), focusedLeafRef.current, command)
+        : null,
+    [readWorkspaceCommandState],
+  );
+  const runOwnWorkspaceCommand = React.useCallback(
+    (command: TilingCommand, via: TilingWorkspaceCommandDispatchVia): void => {
+      const step: TilingWorkspaceStep | null = routeOwnWorkspaceCommand(command);
+      if (step != null) {
+        applyWorkspaceStep(step, via);
+      }
+    },
+    [applyWorkspaceStep, routeOwnWorkspaceCommand],
+  );
+
+  // The handle's listeners live here: the inner renderer may remount (an empty
+  // workspace has none). It tells the wrapper of its own changes; the wrapper
+  // adds the set, its seed and the workspace switches.
+  const commandListenersRef = React.useRef<Set<() => void>>(new Set<() => void>());
+  const commandVersionRef = React.useRef<number>(0);
+  const notifyCommandState = React.useCallback((): void => {
+    commandVersionRef.current += 1;
+    for (const listener of [...commandListenersRef.current]) {
+      listener();
+    }
+  }, []);
+  React.useLayoutEffect((): void => {
+    notifyCommandState();
+  }, [notifyCommandState, workspaces, workspaceDefaults, workspacesEnabled, followMovedLeaf]);
 
   React.useImperativeHandle(
     ref,
@@ -12121,18 +11585,27 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           innerHandleRef.current.dispatch(command);
           return;
         }
-        if (isWorkspaceNavigationCommand(command)) {
-          applyWorkspaceCommand(command, "command");
-        }
+        runOwnWorkspaceCommand(command, "command");
       },
+      canRun: (command: TilingCommand): boolean =>
+        innerHandleRef.current != null
+          ? innerHandleRef.current.canRun(command)
+          : routeOwnWorkspaceCommand(command) != null,
+      subscribe: (listener: () => void): (() => void) => {
+        commandListenersRef.current.add(listener);
+        return (): void => {
+          commandListenersRef.current.delete(listener);
+        };
+      },
+      version: (): number => commandVersionRef.current,
     }),
-    [applyWorkspaceCommand],
+    [routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
   );
 
   // N1 — swipe navigation. The FSM runs over the wheel / touch ports attached
   // to the (inner or empty-shell) `hpt-root`; a committed swipe dispatches its
-  // `cycle-workspace` through `applyWorkspaceCommand(…, "swipe")` so it shares
-  // the keymap / handle path (enable gate, `onWorkspaceSwitch`).
+  // `cycle-workspace` through the router's workspace half (`"swipe"`) so it
+  // shares the keymap / handle path (enable gate, `onWorkspaceSwitch`).
   const wheelSwipe: boolean = swipeInputs.wheel;
   const touchSwipe: boolean = swipeInputs.touch;
   const swipeEnabled: boolean = wheelSwipe || touchSwipe;
@@ -12143,11 +11616,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   );
   const dispatchSwipeCommand = React.useCallback(
     (command: TilingCommand): void => {
-      if (isWorkspaceNavigationCommand(command)) {
-        applyWorkspaceCommand(command, "swipe");
-      }
+      runOwnWorkspaceCommand(command, "swipe");
     },
-    [applyWorkspaceCommand],
+    [runOwnWorkspaceCommand],
   );
   // The band past an end, the settle gate and the stage's scrub are the
   // swipe-stage wiring's (`swipeStage`).
@@ -12188,7 +11659,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // identity it reports; ONE scheduler timer per dwell fires `TICK`. On
   // `fired` the wrapper runs commit-and-rearm in the module doc's order:
   // capture the pointer + last point, move the leaf and switch the set
-  // (`emitSwitch` first, like `applyWorkspaceCommand`), emit the
+  // (`emitSwitch` first, like `applyWorkspaceStep`), emit the
   // three callbacks, remember the leaf as the destination's focused leaf, end
   // the live drag as a claimed commit through the inner channel (which keeps
   // pointer capture and queues the `REARM` for the destination tree), then
@@ -12328,7 +11799,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       fromWorkspaceId: from,
       client,
     };
-    // (b) move + switch through the same edges `applyWorkspaceCommand` takes.
+    // (b) move + switch through the same edges `applyWorkspaceStep` takes.
     emitSwitch(next.activeId, workspaceSwitchDirection(current, from, next.activeId));
     onWorkspacesChangeRef.current(next);
     for (const member of dragGroup != null ? dragGroup.members : [{ id: intent.leafId }]) {
@@ -12447,7 +11918,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         onMaximizedLeafChange={handleMaximizedLeafChange}
         onExternalDrop={handleExternalDrop}
         workspaceCommandsEnabled
-        onWorkspaceCommand={applyWorkspaceCommand}
+        readWorkspaceCommandState={readWorkspaceCommandState}
+        onWorkspaceStep={applyWorkspaceStep}
+        onCommandStateChange={notifyCommandState}
         onRootElementChange={observeSwipeHost}
         onDragGestureActiveChange={observeDragGesture}
         rootStyle={swipeRootStyle}

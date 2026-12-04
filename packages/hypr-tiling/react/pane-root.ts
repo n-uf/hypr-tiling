@@ -72,6 +72,19 @@ export function findPaneRoot(scope: ParentNode | null | undefined, leafId: strin
 }
 
 /**
+ * The leaf whose drawn pane under `root` holds document focus (its pane root or anything inside it), or `null`: what
+ * the command router compares a focus move against.
+ */
+export function paneOfDocumentFocus(root: HTMLElement | null): string | null {
+  const active: Element | null = root?.ownerDocument.activeElement ?? null;
+  if (root == null || active == null || !root.contains(active)) {
+    return null;
+  }
+  const leafId: string | null = active.closest("[data-leaf-id]")?.getAttribute("data-leaf-id") ?? null;
+  return leafId != null && findPaneRoot(root, leafId)?.contains(active) === true ? leafId : null;
+}
+
+/**
  * Whether `wrapper` holds something the host rendered: an element that is not the renderer's own (the motion frame,
  * the move affordance) and, in stable mode, a relocated pane host (`[data-hpt-pane]`) that has children. A stable slot
  * whose pane is not placed yet, or a pane that renders nothing, holds none.
