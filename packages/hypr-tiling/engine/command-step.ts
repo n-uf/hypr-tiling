@@ -219,13 +219,13 @@ export function applyTilingCommandStep(
 
   // The rules a commit applies to what the step left.
   history = pruneFocusHistory(history, readLeafNodeIds(layout));
-  if (maximize != null && findLeafById(layout, maximize) == null) {
-    maximize = null;
+  const settled: TilingStaleSettle = settleStaleFocusAndMaximize(layout, focus, maximize, maximizeEnabled);
+  if (settled.maximize !== maximize) {
+    maximize = settled.maximize;
     maximizeReason = "stale";
   }
-  const onScreen: ReadonlyArray<string> = panesOnScreen(layout, maximizeEnabled ? maximize : null);
-  if (focus != null && !onScreen.includes(focus)) {
-    focus = staleFocusReplacement(onScreen, undefined, null);
+  if (settled.focus !== focus) {
+    focus = settled.focus;
     focusReason = "stale";
   }
   if (workspaces?.focusHeld === false && focus != null && focus !== state.focusedLeafId) {
@@ -246,6 +246,30 @@ export function applyTilingCommandStep(
     },
     cause: { layoutEdit: step.layout !== undefined, focusReason, maximizeReason, switchVia },
   };
+}
+
+/** A focus and maximize after the stale rules. @internal */
+export interface TilingStaleSettle {
+  readonly focus: string | null;
+  readonly maximize: string | null;
+}
+
+/**
+ * The stale rules a commit applies: a maximize naming no pane in `layout` is restored, and a focus naming no pane on
+ * screen moves to the first pane on screen. Each value is the one given when it is not stale.
+ * @internal
+ */
+export function settleStaleFocusAndMaximize(
+  layout: TilingLayoutNode,
+  focus: string | null,
+  maximize: string | null,
+  maximizeEnabled: boolean,
+): TilingStaleSettle {
+  const nextMaximize: string | null = maximize != null && findLeafById(layout, maximize) == null ? null : maximize;
+  const onScreen: ReadonlyArray<string> = panesOnScreen(layout, maximizeEnabled ? nextMaximize : null);
+  const nextFocus: string | null =
+    focus != null && !onScreen.includes(focus) ? staleFocusReplacement(onScreen, undefined, null) : focus;
+  return { focus: nextFocus, maximize: nextMaximize };
 }
 
 /**
