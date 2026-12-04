@@ -1,9 +1,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import {
-  isCommandEnabled,
   queryTilingLayout,
-  resolveCommandGates,
   resolveInteractionCapabilities,
   WORKSPACE_KEY_BINDINGS,
   type TilingFocusDirection,
@@ -12,7 +10,6 @@ import {
   type TilingKeyBinding,
   type TilingLayoutNode,
   type TilingLayoutQuery,
-  type TilingSplitNode,
   type TilingWorkspace,
   type TilingWorkspaceSet,
   type ResolvedTilingInteractionCapabilities,
@@ -20,7 +17,6 @@ import {
   type ResolvedTilingKeyChordModifiers,
   type ResolvedTilingKeymap,
   type TilingCommand,
-  type TilingCommandGates,
   type TilingCommandHandle,
   type TilingInteractionCapabilities,
 } from "@n-uf/hypr-tiling";
@@ -28,19 +24,17 @@ import {
 // Clickable, context-dependent keyboard-shortcut affordances for the homepage,
 // hosted in the page-level bottom bar (`HomeShortcuts`). Each entry dispatches a
 // REAL tiling command through the renderer's command handle (the same router the
-// keyboard layer uses), and shows its key combo. An entry is surfaced only when
-// the capabilities allow its command (the library's gates: resolveCommandGates,
-// then isCommandEnabled) AND it is actionable given the live layout/focus state
-// (a neighbor exists, a group is focused, etc.). The second half is this site's
-// own reading of the layout. Dogfoods the command API directly on the docs
-// homepage.
+// keyboard layer uses), and shows its key combo. An entry is shown exactly when
+// the handle's `canRun` says its command would change something now: the
+// renderer's own answer (capabilities, fold, neighbors, groups, workspaces), so
+// this site keeps no reading of its own. The strip re-reads on the handle's
+// `subscribe`/`version`. Dogfoods the command API directly on the docs homepage.
 
 interface ShortcutEntry {
   readonly id: string;
   readonly label: string;
   readonly combo: string;
   readonly command: TilingCommand;
-  readonly isVisible: boolean;
 }
 
 interface ShortcutSection {
@@ -131,43 +125,19 @@ function workspaceBindingLabel(
   return null;
 }
 
-function workspaceBindingVisible(args: {
-  command: TilingCommand;
-  gates: TilingCommandGates;
-  workspaceCount: number;
-  activeIndex: number;
-  focusedLeafId: string | null;
-}): boolean {
-  const { command, gates, workspaceCount, activeIndex, focusedLeafId } = args;
-  if (!isCommandEnabled(command, gates)) {
-    return false;
-  }
-  if (workspaceCount < 2) {
-    return false;
-  }
-  if (command.kind === "switch-workspace" && "index" in command) {
-    return command.index <= workspaceCount && command.index !== activeIndex + 1;
-  }
-  if (command.kind === "move-leaf-to-workspace") {
-    return focusedLeafId != null;
-  }
-  return true;
-}
-
-function buildSections(args: {
+/** The strip's sections, each entry kept only where `canRun` says its command would change something now. */
+export function buildSections(args: {
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
   focusedLeafId: string | null;
-  maximizedLeafId: string | null;
   keymap: ResolvedTilingKeymap;
-  gates: TilingCommandGates;
+  canRun: (command: TilingCommand) => boolean;
 }): ReadonlyArray<ShortcutSection> {
-  const { layout, workspaceSet, focusedLeafId, maximizedLeafId, keymap, gates } =
-    args;
+  const { layout, workspaceSet, focusedLeafId, keymap, canRun } = args;
+  // Labels only: the layout says which way a toggle reads ("Group" or
+  // "Ungroup", "Master" or "Dwindle"). Whether an entry shows is `canRun`'s.
   const query: TilingLayoutQuery | null =
     layout == null ? null : queryTilingLayout(layout);
-  const leafIds: ReadonlyArray<string> = query?.leafIds ?? [];
-  const hasMultiplePanes: boolean = leafIds.length > 1;
   const groups: ReadonlyArray<TilingGroupNode> = query?.groups ?? [];
   const focusedGroup: TilingGroupNode | undefined =
     focusedLeafId == null
@@ -177,63 +147,38 @@ function buildSections(args: {
         );
   const isFocusedGrouped: boolean =
     focusedGroup != null && focusedGroup.members.length > 1;
-  const splits: ReadonlyArray<TilingSplitNode> = query?.splits ?? [];
   const isMasterActive: boolean = query?.hasMasterSplit ?? false;
 
-  const directionExists = (direction: TilingFocusDirection): boolean =>
-    focusedLeafId != null &&
-    query != null &&
-    query.neighborLeafId(focusedLeafId, direction) != null;
-
+  const entry = (
+    id: string,
+    label: string,
+    chord: ResolvedTilingKeyChord,
+    command: TilingCommand,
+  ): ShortcutEntry => ({ id, label, combo: formatChord(chord), command });
   const directionEntry = (
     direction: TilingFocusDirection,
     chord: ResolvedTilingKeyChord,
-  ): ShortcutEntry => {
-    const command: TilingCommand = { kind: "focus-direction", direction };
-    return {
-      id: `focus-${direction}`,
-      label: `Focus ${direction}`,
-      combo: formatChord(chord),
-      command,
-      isVisible: isCommandEnabled(command, gates) && directionExists(direction),
-    };
-  };
+  ): ShortcutEntry =>
+    entry(`focus-${direction}`, `Focus ${direction}`, chord, {
+      kind: "focus-direction",
+      direction,
+    });
 
   const focusSection: ShortcutSection = {
     id: "focus",
     heading: "focus",
     entries: [
-      {
-        id: "focus-previous",
-        label: "Previous pane",
-        combo: formatChord(keymap.previousPane),
-        command: { kind: "focus-cycle", direction: "previous" },
-        isVisible:
-          isCommandEnabled(
-            { kind: "focus-cycle", direction: "previous" },
-            gates,
-          ) && hasMultiplePanes,
-      },
-      {
-        id: "focus-next",
-        label: "Next pane",
-        combo: formatChord(keymap.nextPane),
-        command: { kind: "focus-cycle", direction: "next" },
-        isVisible:
-          isCommandEnabled(
-            { kind: "focus-cycle", direction: "next" },
-            gates,
-          ) && hasMultiplePanes,
-      },
-      {
-        id: "focus-current-or-last",
-        label: "Last pane",
-        combo: formatChord(keymap.focusCurrentOrLast),
-        command: { kind: "focus-current-or-last" },
-        isVisible:
-          isCommandEnabled({ kind: "focus-current-or-last" }, gates) &&
-          hasMultiplePanes,
-      },
+      entry("focus-previous", "Previous pane", keymap.previousPane, {
+        kind: "focus-cycle",
+        direction: "previous",
+      }),
+      entry("focus-next", "Next pane", keymap.nextPane, {
+        kind: "focus-cycle",
+        direction: "next",
+      }),
+      entry("focus-current-or-last", "Last pane", keymap.focusCurrentOrLast, {
+        kind: "focus-current-or-last",
+      }),
       directionEntry("left", keymap.focusLeft),
       directionEntry("down", keymap.focusDown),
       directionEntry("up", keymap.focusUp),
@@ -245,35 +190,15 @@ function buildSections(args: {
     id: "window",
     heading: "window",
     entries: [
-      {
-        id: "maximize",
-        label: "Maximize pane",
-        combo: formatChord(keymap.toggleMaximize),
-        command: { kind: "toggle-maximize" },
-        isVisible:
-          isCommandEnabled({ kind: "toggle-maximize" }, gates) &&
-          focusedLeafId != null &&
-          maximizedLeafId == null,
-      },
-      {
-        id: "restore",
-        label: "Restore pane",
-        combo: formatChord(keymap.restore),
-        command: { kind: "restore" },
-        isVisible:
-          isCommandEnabled({ kind: "restore" }, gates) &&
-          maximizedLeafId != null,
-      },
-      {
-        id: "move-mode",
-        label: "Move pane",
-        combo: formatChord(keymap.enterMoveMode),
-        command: { kind: "enter-move-mode" },
-        isVisible:
-          isCommandEnabled({ kind: "enter-move-mode" }, gates) &&
-          focusedLeafId != null &&
-          hasMultiplePanes,
-      },
+      // `maximize`, not the key's `toggle-maximize`: a chip that only
+      // maximizes runs nothing (and hides) once the pane is maximized.
+      entry("maximize", "Maximize pane", keymap.toggleMaximize, {
+        kind: "maximize",
+      }),
+      entry("restore", "Restore pane", keymap.restore, { kind: "restore" }),
+      entry("move-mode", "Move pane", keymap.enterMoveMode, {
+        kind: "enter-move-mode",
+      }),
     ],
   };
 
@@ -281,68 +206,31 @@ function buildSections(args: {
     id: "layout",
     heading: "layout",
     entries: [
-      {
-        id: "cycle-layout-mode",
-        label: isMasterActive ? "Dwindle layout" : "Master layout",
-        combo: formatChord(keymap.cycleLayoutMode),
-        command: { kind: "cycle-layout-mode" },
-        isVisible:
-          isCommandEnabled({ kind: "cycle-layout-mode" }, gates) &&
-          splits.length > 0,
-      },
-      {
-        id: "master-orientation",
-        label: "Master side",
-        combo: formatChord(keymap.cycleMasterOrientation),
-        command: { kind: "cycle-master-orientation" },
-        isVisible:
-          isCommandEnabled({ kind: "cycle-master-orientation" }, gates) &&
-          isMasterActive,
-      },
-      {
-        id: "master-count-inc",
-        label: "Master +1",
-        combo: formatChord(keymap.incrementMasterCount),
-        command: { kind: "adjust-master-count", delta: 1 },
-        isVisible:
-          isCommandEnabled(
-            { kind: "adjust-master-count", delta: 1 },
-            gates,
-          ) && isMasterActive,
-      },
-      {
-        id: "master-count-dec",
-        label: "Master \u22121",
-        combo: formatChord(keymap.decrementMasterCount),
-        command: { kind: "adjust-master-count", delta: -1 },
-        isVisible:
-          isCommandEnabled(
-            { kind: "adjust-master-count", delta: -1 },
-            gates,
-          ) && isMasterActive,
-      },
-      {
-        id: "master-ratio-inc",
-        label: "Wider master",
-        combo: formatChord(keymap.incrementMasterRatio),
-        command: { kind: "adjust-master-ratio", delta: 0.05 },
-        isVisible:
-          isCommandEnabled(
-            { kind: "adjust-master-ratio", delta: 0.05 },
-            gates,
-          ) && isMasterActive,
-      },
-      {
-        id: "master-ratio-dec",
-        label: "Narrower master",
-        combo: formatChord(keymap.decrementMasterRatio),
-        command: { kind: "adjust-master-ratio", delta: -0.05 },
-        isVisible:
-          isCommandEnabled(
-            { kind: "adjust-master-ratio", delta: -0.05 },
-            gates,
-          ) && isMasterActive,
-      },
+      entry(
+        "cycle-layout-mode",
+        isMasterActive ? "Dwindle layout" : "Master layout",
+        keymap.cycleLayoutMode,
+        { kind: "cycle-layout-mode" },
+      ),
+      entry("master-orientation", "Master side", keymap.cycleMasterOrientation, {
+        kind: "cycle-master-orientation",
+      }),
+      entry("master-count-inc", "Master +1", keymap.incrementMasterCount, {
+        kind: "adjust-master-count",
+        delta: 1,
+      }),
+      entry("master-count-dec", "Master \u22121", keymap.decrementMasterCount, {
+        kind: "adjust-master-count",
+        delta: -1,
+      }),
+      entry("master-ratio-inc", "Wider master", keymap.incrementMasterRatio, {
+        kind: "adjust-master-ratio",
+        delta: 0.05,
+      }),
+      entry("master-ratio-dec", "Narrower master", keymap.decrementMasterRatio, {
+        kind: "adjust-master-ratio",
+        delta: -0.05,
+      }),
     ],
   };
 
@@ -350,67 +238,36 @@ function buildSections(args: {
     id: "group",
     heading: "group",
     entries: [
-      {
-        id: "toggle-group",
-        label: isFocusedGrouped ? "Ungroup pane" : "Group pane",
-        combo: formatChord(keymap.toggleGroup),
-        command: { kind: "toggle-group" },
-        isVisible:
-          isCommandEnabled({ kind: "toggle-group" }, gates) &&
-          focusedLeafId != null &&
-          (hasMultiplePanes || isFocusedGrouped),
-      },
-      {
-        id: "group-tab-next",
-        label: "Next tab",
-        combo: formatChord(keymap.groupTabNext),
-        command: { kind: "group-tab-cycle", direction: "next" },
-        isVisible:
-          isCommandEnabled(
-            { kind: "group-tab-cycle", direction: "next" },
-            gates,
-          ) && isFocusedGrouped,
-      },
-      {
-        id: "group-tab-previous",
-        label: "Previous tab",
-        combo: formatChord(keymap.groupTabPrevious),
-        command: { kind: "group-tab-cycle", direction: "previous" },
-        isVisible:
-          isCommandEnabled(
-            { kind: "group-tab-cycle", direction: "previous" },
-            gates,
-          ) && isFocusedGrouped,
-      },
+      entry(
+        "toggle-group",
+        isFocusedGrouped ? "Ungroup pane" : "Group pane",
+        keymap.toggleGroup,
+        { kind: "toggle-group" },
+      ),
+      entry("group-tab-next", "Next tab", keymap.groupTabNext, {
+        kind: "group-tab-cycle",
+        direction: "next",
+      }),
+      entry("group-tab-previous", "Previous tab", keymap.groupTabPrevious, {
+        kind: "group-tab-cycle",
+        direction: "previous",
+      }),
     ],
   };
 
   const workspaces: ReadonlyArray<TilingWorkspace> = workspaceSet.workspaces;
-  const activeIndex: number = workspaces.findIndex(
-    (workspace: TilingWorkspace): boolean => workspace.id === workspaceSet.activeId,
-  );
   const workspaceSection: ShortcutSection = {
     id: "workspace",
     heading: "workspace",
     entries: WORKSPACE_KEY_BINDINGS.map(
-      (binding: TilingKeyBinding, index: number): ShortcutEntry => {
-        const label: string =
+      (binding: TilingKeyBinding, index: number): ShortcutEntry =>
+        entry(
+          `workspace-${index}`,
           workspaceBindingLabel(binding.command, workspaces) ??
-          binding.command.kind;
-        return {
-          id: `workspace-${index}`,
-          label,
-          combo: formatChord(resolveChord(binding.chord)),
-          command: binding.command,
-          isVisible: workspaceBindingVisible({
-            command: binding.command,
-            gates,
-            workspaceCount: workspaces.length,
-            activeIndex,
-            focusedLeafId,
-          }),
-        };
-      },
+            binding.command.kind,
+          resolveChord(binding.chord),
+          binding.command,
+        ),
     ),
   };
 
@@ -423,8 +280,8 @@ function buildSections(args: {
   ].map(
     (section: ShortcutSection): ShortcutSection => ({
       ...section,
-      entries: section.entries.filter(
-        (entry: ShortcutEntry): boolean => entry.isVisible,
+      entries: section.entries.filter((shown: ShortcutEntry): boolean =>
+        canRun(shown.command),
       ),
     }),
   );
@@ -621,6 +478,9 @@ function ShortcutChip({
   );
 }
 
+const RESET_WORKSPACE: TilingCommand = { kind: "reset-workspace" };
+const RESET_ALL: TilingCommand = { kind: "reset-workspaces" };
+
 // The keyboard-shortcut strip hosted in the page-level bottom bar. It dogfoods
 // the same context-dependent command affordances the old standalone controls
 // pane carried — only shortcuts that are actionable right now are shown, each
@@ -655,27 +515,42 @@ function ResetCommandChip({
   );
 }
 
+/**
+ * The handle's `version`, re-read whenever its `subscribe` listeners are told:
+ * a component that asks `canRun` while rendering re-renders exactly when an
+ * answer may have changed. `-1` until the renderer has mounted its handle (and
+ * on the server), when every `canRun` reads `false`.
+ */
+export function useCommandVersion(
+  handleRef: React.RefObject<TilingCommandHandle | null>,
+): number {
+  const subscribe = React.useCallback(
+    (onChange: () => void): (() => void) =>
+      handleRef.current?.subscribe(onChange) ?? ((): void => undefined),
+    [handleRef],
+  );
+  const read = React.useCallback(
+    (): number => handleRef.current?.version() ?? -1,
+    [handleRef],
+  );
+  return React.useSyncExternalStore(subscribe, read, (): number => -1);
+}
+
 export function HomeShortcuts({
   commandHandleRef,
   layout,
   workspaceSet,
   focusedLeafId,
-  maximizedLeafId,
   interaction,
   skin,
-  resetWorkspaceDisabled,
-  resetAllDisabled,
   onResetCommand,
 }: {
   commandHandleRef: React.RefObject<TilingCommandHandle | null>;
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
   focusedLeafId: string | null;
-  maximizedLeafId: string | null;
   interaction?: TilingInteractionCapabilities;
   skin: ShortcutSkin;
-  resetWorkspaceDisabled: boolean;
-  resetAllDisabled: boolean;
   onResetCommand: (scope: "workspace" | "all") => void;
 }): React.ReactElement | null {
   const tokens: ShortcutBarTokens = SHORTCUT_BAR_SKIN[skin];
@@ -684,18 +559,24 @@ export function HomeShortcuts({
       resolveInteractionCapabilities(interaction),
     [interaction],
   );
+  const commandVersion: number = useCommandVersion(commandHandleRef);
+  const canRun = React.useCallback(
+    (command: TilingCommand): boolean =>
+      commandVersion >= 0 && (commandHandleRef.current?.canRun(command) ?? false),
+    // `commandVersion` is the read: a new version is a new answer.
+    [commandHandleRef, commandVersion],
+  );
   const sections: ReadonlyArray<ShortcutSection> = React.useMemo(
     (): ReadonlyArray<ShortcutSection> =>
       buildSections({
+        // Labels only; which entries show is `canRun`'s.
         layout,
         workspaceSet,
         focusedLeafId,
-        maximizedLeafId,
         keymap: capabilities.keymap,
-        // The strip is mounted only beside a workspace-set renderer.
-        gates: resolveCommandGates(capabilities, "workspace-set"),
+        canRun,
       }),
-    [layout, workspaceSet, focusedLeafId, maximizedLeafId, capabilities],
+    [layout, workspaceSet, focusedLeafId, capabilities, canRun],
   );
 
   const dispatch = React.useCallback(
@@ -724,15 +605,15 @@ export function HomeShortcuts({
       <ResetCommandChip
         tokens={tokens}
         label="Reset workspace"
-        command={{ kind: "reset-workspace" }}
-        disabled={resetWorkspaceDisabled}
+        command={RESET_WORKSPACE}
+        disabled={!canRun(RESET_WORKSPACE)}
         onDispatch={dispatch}
       />
       <ResetCommandChip
         tokens={tokens}
         label="Reset all"
-        command={{ kind: "reset-workspaces" }}
-        disabled={resetAllDisabled}
+        command={RESET_ALL}
+        disabled={!canRun(RESET_ALL)}
         onDispatch={dispatch}
       />
       {visibleSections.length > 0 ? (
