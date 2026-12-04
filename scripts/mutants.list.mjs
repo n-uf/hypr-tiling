@@ -1289,6 +1289,29 @@ export const MUTANTS = [
     replace: "      begin(to, workspaceSwitchDirection(workspacesRef.current, from, to), false);",
     tests: [REF_WRITES_TEST],
   },
+  {
+    name: "swipe config: cached during render",
+    package: PKG,
+    file: `${PKG}/react/use-workspace-swipe.ts`,
+    find: [
+      "  const [held, setHeld] = React.useState<{ key: string; config: TilingSwipeConfig }>(",
+      "    (): { key: string; config: TilingSwipeConfig } => ({ key, config }),",
+      "  );",
+      "  if (held.key !== key) {",
+      "    setHeld({ key, config });",
+      "    return config;",
+      "  }",
+      "  return held.config;",
+    ].join("\n"),
+    replace: [
+      "  const held = React.useRef<{ key: string; config: TilingSwipeConfig } | null>(null);",
+      "  if (held.current == null || held.current.key !== key) {",
+      "    held.current = { key, config };",
+      "  }",
+      "  return held.current.config;",
+    ].join("\n"),
+    tests: [REF_WRITES_TEST],
+  },
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
