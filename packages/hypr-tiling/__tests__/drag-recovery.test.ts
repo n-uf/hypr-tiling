@@ -3,6 +3,8 @@ import {
   DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS,
   type TimerScheduler,
   createDragWatchdog,
+  resolveIdleExpiry,
+  resolveLostCapture,
 } from "../engine/drag-recovery";
 
 /**
@@ -205,5 +207,66 @@ describe("drag-recovery — M3 watchdog input-grounded keep-alive (Fix B: raw po
       watchdog.progress();
       expect(scheduler.liveTimerCount()).toBe(1);
     }
+  });
+
+  it("a progress() from onExpire arms the watchdog again (an expiry that keeps the drag)", (): void => {
+    const scheduler: FakeScheduler = new FakeScheduler();
+    let nowMs: number = 0;
+    let expiries: number = 0;
+    const watchdog = createDragWatchdog({
+      maxIdleMs: 100,
+      now: (): number => nowMs,
+      scheduler,
+      onExpire: (): void => {
+        expiries += 1;
+        watchdog.progress();
+      },
+    });
+    watchdog.progress();
+    nowMs = 100;
+    scheduler.fireActiveTimer();
+    expect(expiries).toBe(1);
+    expect(scheduler.liveTimerCount()).toBe(1);
+    nowMs = 200;
+    scheduler.fireActiveTimer();
+    expect(expiries).toBe(2);
+  });
+});
+
+describe("drag-recovery — the idle expiry ends only a drag whose pointer is no longer held", (): void => {
+  it("a held pointer re-arms, seated or not", (): void => {
+    expect(resolveIdleExpiry({ pointerHeld: true, competingCancelAllowed: true })).toBe("rearm");
+    expect(resolveIdleExpiry({ pointerHeld: true, competingCancelAllowed: false })).toBe("rearm");
+  });
+
+  it("without capture the drag ends, unless a drop is seated or latched", (): void => {
+    expect(resolveIdleExpiry({ pointerHeld: false, competingCancelAllowed: true })).toBe("cancel");
+    expect(resolveIdleExpiry({ pointerHeld: false, competingCancelAllowed: false })).toBe("rearm");
+  });
+});
+
+describe("drag-recovery — a lost capture with the button down is taken back", (): void => {
+  const lost = {
+    buttons: 1,
+    live: true,
+    latched: false,
+    rootHoldsCapture: false,
+    retakenSinceMove: false,
+  } as const;
+
+  it("a live drag with the button down takes capture back", (): void => {
+    expect(resolveLostCapture(lost)).toBe("retake");
+  });
+
+  it("the root still holding capture means the event was about another element: ignored", (): void => {
+    expect(resolveLostCapture({ ...lost, rootHoldsCapture: true })).toBe("ignore");
+    expect(resolveLostCapture({ ...lost, rootHoldsCapture: true, buttons: 0 })).toBe("ignore");
+  });
+
+  it("the button up, a drag no longer live, a latched release or a second loss before a move cancel", (): void => {
+    expect(resolveLostCapture({ ...lost, buttons: 0 })).toBe("cancel");
+    expect(resolveLostCapture({ ...lost, live: false })).toBe("cancel");
+    expect(resolveLostCapture({ ...lost, latched: true })).toBe("cancel");
+    expect(resolveLostCapture({ ...lost, retakenSinceMove: true })).toBe("cancel");
   });
 });

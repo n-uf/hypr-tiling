@@ -116,3 +116,68 @@ export function createDragWatchdog(params: {
     },
   };
 }
+
+/** What an idle expiry of the watchdog does: end the drag, or arm the watchdog again. */
+export type DragIdleExpiryVerdict = "cancel" | "rearm";
+
+/**
+ * The watchdog's verdict when a drag has been idle past its deadline. A timer is not an end of a drag: while the root
+ * still holds pointer capture the button is down (a browser drops capture after any pointerup or pointercancel it
+ * sends), so the drag is live and the watchdog arms again. Without capture the drag may have lost its terminal event:
+ * it ends, unless a drop is seated or latched (`competingCancelAllowed` false), which a release still commits; the
+ * watchdog then arms again too, so the drag ends once nothing is seated.
+ */
+export function resolveIdleExpiry(params: {
+  /** Whether the drag's root still holds pointer capture for the drag's pointer. */
+  pointerHeld: boolean;
+  /** Whether a competing cancel may end the drag now (no seated or latched drop). */
+  competingCancelAllowed: boolean;
+}): DragIdleExpiryVerdict {
+  if (params.pointerHeld) {
+    return "rearm";
+  }
+  return params.competingCancelAllowed ? "cancel" : "rearm";
+}
+
+/**
+ * What a `lostpointercapture` for the drag's pointer does: nothing (`"ignore"`), take capture back on the root
+ * (`"retake"`), or the competing cancel (`"cancel"`, which a seated or latched drop still suppresses).
+ */
+export type DragLostCaptureVerdict = "ignore" | "retake" | "cancel";
+
+/**
+ * The verdict on a lost pointer capture. A lost capture with the button down is not an end of a drag (a host element
+ * or a remount took it): the root takes it back, at most once between two pointer moves so a host that keeps taking
+ * it cannot fight the root. In order:
+ * - the root still holds capture: the event was about another element → ignore;
+ * - the button is up: the pointer is being released → cancel;
+ * - the drag is no longer `armed` / `dragging`, or a release is latched: nothing to keep → cancel;
+ * - capture was already taken back since the last move: a host keeps taking it → cancel;
+ * - otherwise → retake.
+ */
+export function resolveLostCapture(params: {
+  /** The `buttons` of the `lostpointercapture` event. */
+  buttons: number;
+  /** Whether the drag is `armed` or `dragging` now. */
+  live: boolean;
+  /** Whether a release commit is latched. */
+  latched: boolean;
+  /** Whether the root still holds capture for the pointer. */
+  rootHoldsCapture: boolean;
+  /** Whether capture was already taken back since the last pointer move. */
+  retakenSinceMove: boolean;
+}): DragLostCaptureVerdict {
+  if (params.rootHoldsCapture) {
+    return "ignore";
+  }
+  if (params.buttons === 0) {
+    return "cancel";
+  }
+  if (!params.live || params.latched) {
+    return "cancel";
+  }
+  if (params.retakenSinceMove) {
+    return "cancel";
+  }
+  return "retake";
+}
