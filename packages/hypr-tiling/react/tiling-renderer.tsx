@@ -11360,6 +11360,12 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     focus: string | null | undefined;
     maximize: string | null;
   } | null>(null);
+  // Render reads two commit-time records here on purpose: an arrival is, by
+  // definition, this render compared with the last commit (`committedRef`,
+  // written after each commit), and it inherits what the workspace last drew
+  // (`memoryRef`, written by commits and the switch routes). Held as state,
+  // the arrival would outlive its render, and following each focus and
+  // maximize would cost a render per change.
   const committed = committedRef.current;
   const workspaceArrival: TilingWorkspaceArrival | undefined =
     committed != null && committed.activeId !== activeId
