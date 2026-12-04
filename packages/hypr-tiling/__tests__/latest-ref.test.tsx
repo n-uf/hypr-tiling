@@ -65,13 +65,20 @@ afterEach((): void => {
   }
 });
 
-function mount(element: React.ReactElement): HTMLElement {
+/** Commits `element` at once; `inTransition` renders the next element in a transition and does not wait for it. */
+function mount(element: React.ReactElement): {
+  readonly container: HTMLElement;
+  readonly inTransition: (next: React.ReactElement) => void;
+} {
   const container: HTMLElement = document.createElement("div");
   document.body.appendChild(container);
   const root: Root = createRoot(container);
   mounted.push({ root, container });
   flushSync((): void => root.render(element));
-  return container;
+  return {
+    container,
+    inTransition: (next: React.ReactElement): void => React.startTransition((): void => root.render(next)),
+  };
 }
 
 /** One macrotask: the scheduler runs the pending transition's render in it. */
@@ -95,7 +102,6 @@ describe("useLatestRef", (): void => {
   it("a render React throws away publishes nothing: a handler reads the last committed value", async (): Promise<void> => {
     const renders: string[] = [];
     const reads: string[] = [];
-    let setValue: (value: string) => void = (): void => undefined;
     function Probe({ value }: { readonly value: string }): React.ReactElement {
       const valueRef = useLatestRef<string>(value);
       renders.push(value);
@@ -105,9 +111,7 @@ describe("useLatestRef", (): void => {
         </button>
       );
     }
-    function App(): React.ReactElement {
-      const [value, set] = React.useState<string>("A");
-      setValue = set;
+    function App({ value }: { readonly value: string }): React.ReactElement {
       return (
         <React.Suspense fallback={null}>
           <Probe value={value} />
@@ -115,10 +119,10 @@ describe("useLatestRef", (): void => {
         </React.Suspense>
       );
     }
-    const container: HTMLElement = mount(<App />);
+    const { container, inTransition } = mount(<App value="A" />);
     expect(renders).toEqual(["A"]);
 
-    React.startTransition((): void => setValue("B"));
+    inTransition(<App value="B" />);
     await tick();
     await until((): boolean => renders.includes("B"), "the transition's render of B");
     container.querySelector("button")!.click();
@@ -187,14 +191,12 @@ describe("the renderer's layout callback", (): void => {
         {tile.id}
       </article>
     );
-    let setWhich: (which: string) => void = (): void => undefined;
+    // The renderer is rendered before the suspending sibling, so the discarded render reaches it.
     function Tracked({ which }: { readonly which: string }): React.ReactElement {
       renders.push(which);
       return <TilingRenderer tiles={TILES} config={CONFIG} layout={PAIR} onLayoutChange={callbacks[which]} renderTile={renderTile} />;
     }
-    function Host(): React.ReactElement {
-      const [which, set] = React.useState<string>("A");
-      setWhich = set;
+    function Host({ which }: { readonly which: string }): React.ReactElement {
       return (
         <React.Suspense fallback={null}>
           <Tracked which={which} />
@@ -202,12 +204,12 @@ describe("the renderer's layout callback", (): void => {
         </React.Suspense>
       );
     }
-    const container: HTMLElement = mount(<Host />);
+    const { container, inTransition } = mount(<Host which="A" />);
     await tick();
     container.querySelector<HTMLElement>("[data-leaf-id]")!.focus();
     expect(container.contains(document.activeElement)).toBe(true);
 
-    React.startTransition((): void => setWhich("B"));
+    inTransition(<Host which="B" />);
     await tick();
     await until((): boolean => renders.includes("B"), "the transition's render with callback B");
     // Alt+L: the layout mode cycles, a layout change.
