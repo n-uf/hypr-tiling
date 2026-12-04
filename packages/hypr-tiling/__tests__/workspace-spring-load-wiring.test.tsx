@@ -23,6 +23,7 @@ import { TilingRenderer } from "../react/tiling-renderer";
 import { WORKSPACE_TRANSITION_CLONE_ATTR } from "../react/dom-view-capture";
 import { resolveTilingTheme, type TilingTheme } from "../react/theme";
 import { queryWorkspaceSet, type TilingWorkspaceSet } from "../engine/workspace-set";
+import { DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS } from "../engine/drag-recovery";
 import { seeded } from "./golden/cases";
 import type {
   TilingClientPoint,
@@ -157,6 +158,8 @@ interface HostProps {
   readonly onMaximizedLeafChange?: (leafId: string | null, reason: TilingControlledChangeReason) => void;
   /** The host keeps its set: it ignores every `onWorkspacesChange`. */
   readonly ignoreSets?: boolean;
+  /** The drag recovery layer (default off, so the long `advance` calls here never meet the idle watchdog). */
+  readonly dragRecovery?: TilingInteractionCapabilities["dragRecovery"];
 }
 
 /** A controlled host that APPLIES every emitted set (unless `ignoreSets`) and forwards the callbacks. */
@@ -188,7 +191,7 @@ function Host(props: HostProps): React.ReactElement {
       config: { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 },
       theme: props.theme,
       interaction: {
-        dragRecovery: { enable: false },
+        dragRecovery: props.dragRecovery ?? { enable: false },
         paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
         workspaces: props.workspaces ?? { springLoad: { dwellMs: DWELL_MS } },
       },
@@ -326,6 +329,47 @@ describe("N3 wiring — spring-loaded tab drop on the set-mode renderer", (): vo
     // A stale release afterwards is inert.
     releasePointer(100, 100);
     expect(onWorkspacesChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("with the drag recovery on, a carried pane held still on the tab past the idle deadline stays held, and the release then ends the drag", (): void => {
+    // jsdom has no pointer capture: the root holds it as a browser would until the release.
+    const held: Set<number> = new Set<number>();
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    proto.setPointerCapture = (id: number): void => {
+      held.add(id);
+    };
+    proto.releasePointerCapture = (id: number): void => {
+      held.delete(id);
+    };
+    proto.hasPointerCapture = (id: number): boolean => held.has(id);
+    try {
+      const onWorkspacesChange = jest.fn((_next: TilingWorkspaceSet): void => {});
+      const result: RenderResult = render(
+        React.createElement(Host, { onWorkspacesChange, dragRecovery: { enable: true } }),
+      );
+      startLiveDrag(result.container, "leaf:a");
+      movePointer(320, 24);
+      advance(DWELL_MS + 10);
+      expect(activeWorkspaceId(result)).toBe("ops");
+      expect(ghost()).not.toBeNull();
+      // Held still on the tab, the button down, past the default idle deadline.
+      advance(DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS + 100);
+      expect(ghost()).not.toBeNull();
+      expect(document.querySelector("[data-hpt-drag-held]")).not.toBeNull();
+      expect(held.has(1)).toBe(true);
+      // The release ends it as an ordinary drag on the new tree.
+      act((): void => {
+        held.delete(1);
+      });
+      releasePointer(320, 24);
+      expect(ghost()).toBeNull();
+      expect(document.querySelector("[data-hpt-drag-held]")).toBeNull();
+      expect(liveLeafIds(result.container)).toEqual(["leaf:a", "leaf:c"]);
+    } finally {
+      delete proto.setPointerCapture;
+      delete proto.releasePointerCapture;
+      delete proto.hasPointerCapture;
+    }
   });
 
   it("a dragged tab group is carried whole: moved, reported per member, and re-armed as a group in the destination", (): void => {
