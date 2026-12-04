@@ -567,8 +567,10 @@ describe("an echo host never paints a frame it will change: routes that move a p
           else await until("the spring load into A", (): boolean => first != null, SPRING_DWELL_MS + 3000);
         }
         await act(async (): Promise<void> => nextFrames());
-        expect([route, first]).toEqual([route, { atRest: true, full: ["a"] }]);
-        expect([route, frame(view.container)]).toEqual([route, { atRest: true, full: ["a"] }]);
+        // A pane carried in on a spring-loaded tab is still held: A's whole tree is drawn, from its first frame.
+        const full: string[] = route === "spring load" ? [] : ["a"];
+        expect([route, first]).toEqual([route, { atRest: true, full }]);
+        expect([route, frame(view.container)]).toEqual([route, { atRest: true, full }]);
         if (route === "spring load") await pointerStep(window, "pointerup", 200, 300);
       });
     }
