@@ -91,8 +91,8 @@ importers:
   packages/hypr-tiling:
     dependencies:
       '@n-uf/motion':
-        specifier: 26.12.4
-        version: 26.12.4
+        specifier: 26.12.6
+        version: 26.12.6
       '@n-uf/placement':
         specifier: 26.12.4
         version: 26.12.4
@@ -755,8 +755,8 @@ packages:
   '@microsoft/tsdoc@0.16.0':
     resolution: {integrity: sha512-xgAyonlVVS+q7Vc7qLW0UrJU7rSFcETRWsqdXZtjzRU8dF+6CkozTK4V4y1LwOX7j8r/vHphjDeMeGI4tNGeGA==}
 
-  '@n-uf/motion@26.12.4':
-    resolution: {integrity: sha512-/UHYkkbvzPHBbKn4AS1Ht2E1WVjhM7Ox+bWta8RlwHWEHuw8NVRzvOSy42frbYb/4CgVtCG8pe9GiNTTUbsoHA==}
+  '@n-uf/motion@26.12.6':
+    resolution: {integrity: sha512-mH3uuh+e9CFYtVSW/c+wTGCyRUX7rVv4L1+bBqLGFfDkwA4fSXPJeH4By3kETyzfNeLK80y6X4Nj4XH17wxNqA==}
 
   '@n-uf/placement@26.12.4':
     resolution: {integrity: sha512-SUMz/zjWJ9aqr2jIOEKoCmPh6btV+hn2baEYQld559ENnTCnny3NYEUBMiTlftvTwIIgUV/s+G99XiTstzNbSw==}
@@ -3843,7 +3843,7 @@ snapshots:
 
   '@microsoft/tsdoc@0.16.0': {}
 
-  '@n-uf/motion@26.12.4':
+  '@n-uf/motion@26.12.6':
     dependencies:
       alien-signals: 3.2.1
 
