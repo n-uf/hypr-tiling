@@ -7,6 +7,19 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+A pane's render args and the hover diagnostics follow the props at once.
+
+### Fixes
+
+- **A pane's render args follow the props at once.** A tile seated in a
+  second workspace reports its new `seatCount`, and a switch to a workspace
+  that draws the same tree reports the new `workspaceId`, without waiting for
+  another change. The hover diagnostics (`onLiveHitLogChange`) report the
+  `interaction.dropHitZoneGeometry` in effect, not the one the page started
+  with.
+
 ## 26.12.3 — 2026-12-04
 
 A pane never glides from a place that was never painted: not after a
