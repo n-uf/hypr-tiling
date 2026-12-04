@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.3 — 2026-12-04
 
 A pane never glides from a place that was never painted: not after a
 workspace switch, the first mount, a resize or a new pane. A master-stack
@@ -17,7 +17,13 @@ small window is kept and comes back when the window grows.
 
 ### Motion
 
-- hypr-tiling now uses motion 26.12.3 and placement 26.12.3.
+- hypr-tiling now uses motion 26.12.4 and placement 26.12.4. Placement's
+  breaking change (a pin is a form's `level`, `RANK_LEVEL` removed) is in its
+  bar and stack API, which hypr-tiling does not use; its tiling API is
+  unchanged.
+- A pane dropped after the pointer rested on a slow page, where no frame was
+  drawn, no longer arms a spring-loaded workspace tab on the release alone:
+  the drag intent counts none of the time no frame drew (motion 26.12.4).
 - **BREAKING (behaviour): a pane never glides from a place that was never
   painted.** When a pane is put in place without a glide, a change that lands
   before the next frame now puts it at its new place at once. This used to
