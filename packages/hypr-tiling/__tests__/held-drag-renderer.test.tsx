@@ -583,6 +583,53 @@ describe("held drag — home and cancel restore the exact layout", (): void => {
   });
 });
 
+describe("held drag — a lift of its own", (): void => {
+  for (const [how, end] of [
+    ["released at home", async (): Promise<void> => release(300, 400)],
+    [
+      "cancelled with Escape",
+      async (): Promise<void> => {
+        await act(async (): Promise<void> => {
+          window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+          await wait(20);
+        });
+      },
+    ],
+  ] as const) {
+    it(`a pane lifted again on the unchanged tree, after a lift ${how}, is drawn with its own geometry and resolves targets as a first lift does`, async (): Promise<void> => {
+      restGeometry();
+      const changes = jest.fn((_next: TilingLayoutNode): void => undefined);
+      const { container } = render(<Host onLayoutReported={changes} />);
+      await liftA(container, 140, 60);
+      await moveTo(300, 400);
+      restGeometry();
+      await end();
+      await act(async (): Promise<void> => {
+        await wait(700);
+      });
+      expect(lifted(container)).toBeNull();
+      expect(changes).not.toHaveBeenCalled();
+
+      // The same pane, lifted again: the first lift's session is not this lift's.
+      await liftA(container, 140, 60);
+      const holder: HTMLElement | null = lifted(container);
+      expect(holder).not.toBeNull();
+      const a: HTMLElement = wrapperOf(container, "a");
+      expect(holder!.contains(a)).toBe(true);
+      expect(holder!.style.left).toBe("0px");
+      expect(holder!.style.width).toBe("500px");
+      expect(a.style.transform).toBe("translate(40px, 0px)");
+      expect(container.querySelector('[data-drag-held-slot-leaf="A"]')).not.toBeNull();
+
+      // Over b it resolves a target: the indicator marks it, and the release commits it.
+      await moveTo(960, 300);
+      expect(indicatorRect(container)).not.toBeNull();
+      await release(960, 300);
+      expect(changes).toHaveBeenCalledTimes(1);
+    });
+  }
+});
+
 describe('held drag — paneIdentity "slot"', (): void => {
   it("lifts and holds the pane like stable mode, but the lifted pane is a second mount", async (): Promise<void> => {
     restGeometry();
