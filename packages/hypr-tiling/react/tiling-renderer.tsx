@@ -4224,9 +4224,6 @@ const TilingRendererComponent = React.forwardRef<
   const stablePanePoolRef = React.useRef<HTMLDivElement | null>(null);
   // Pane wrappers the pool moved in the current commit (see `PaneScrollKeeper`).
   const stablePaneRelocatedRef = React.useRef<Set<Element>>(new Set<Element>());
-  const stablePaneEntriesRef = React.useRef<Map<string, StablePaneEntry>>(
-    new Map<string, StablePaneEntry>(),
-  );
   // The kept-order record, by each list's place in the tree as drawn (the
   // element React reuses there; `keptOrderPlacesOf`). The record holds only
   // what the last commit drew; a render never changes it.
@@ -4245,6 +4242,7 @@ const TilingRendererComponent = React.forwardRef<
   const mountedPoolTilesRef = React.useRef<ReadonlySet<string>>(EMPTY_IDS);
   // Last in-tree render props per tile — the resting source for panes the
   // pool keeps mounted while their workspace is inactive (H6 keep-mounted).
+  // Written after each commit from the renders it drew, read by the next render.
   const lastStablePaneEntriesRef = React.useRef<Map<string, StablePaneEntry>>(
     new Map<string, StablePaneEntry>(),
   );
@@ -9183,6 +9181,10 @@ const TilingRendererComponent = React.forwardRef<
 
   const renderBranch = React.useCallback(
     (
+      // This render's stable-mode pane entries: each pane drawn adds its own.
+      // An argument, not a ref: a render React discards leaves nothing behind,
+      // and the callback keeps its identity.
+      paneEntries: Map<string, StablePaneEntry>,
       node: TilingLayoutNode,
       containerWidthPx: number,
       containerHeightPx: number,
@@ -9566,9 +9568,9 @@ const TilingRendererComponent = React.forwardRef<
         if (
           isStablePaneSlot &&
           !renderReservedDragSlot &&
-          !stablePaneEntriesRef.current.has(node.tileId)
+          !paneEntries.has(node.tileId)
         ) {
-          stablePaneEntriesRef.current.set(node.tileId, {
+          paneEntries.set(node.tileId, {
             tileId: node.tileId,
             tileArgs,
             defaultTileArgs,
@@ -9850,6 +9852,7 @@ const TilingRendererComponent = React.forwardRef<
                       >
                         {/* eslint-disable-next-line react-hooks/immutability -- a recursive call, made when the callback runs, after its declaration */}
                         {renderBranch(
+                          paneEntries,
                           member,
                           // A tab the maximized one covers keeps its size at rest.
                           isActiveMember ? containerWidthPx : restWidthPx,
@@ -9862,6 +9865,7 @@ const TilingRendererComponent = React.forwardRef<
                     );
                   })
                 : renderBranch(
+                    paneEntries,
                     activeMember,
                     containerWidthPx,
                     memberHeightPx,
@@ -9986,6 +9990,7 @@ const TilingRendererComponent = React.forwardRef<
                         // pane covers is not drawn.
                         null
                       : renderBranch(
+                          paneEntries,
                           slot,
                           holdsMaximized ? containerWidthPx : slotFootprint.width,
                           holdsMaximized ? containerHeightPx : slotFootprint.height,
@@ -10038,7 +10043,22 @@ const TilingRendererComponent = React.forwardRef<
       // A split the fold plan folded: one side open, the other a spine.
       const fold: TilingFold | null = lookup.foldBySplitId?.get(node.id) ?? null;
       if (fold != null && !isOnMaximizePath) {
-        return renderFoldedSplit(node, fold, renderBranch, isLeafMotionOverflowWindow, lookup, hidden);
+        return renderFoldedSplit(
+          node,
+          fold,
+          (
+            child: TilingLayoutNode,
+            widthPx: number,
+            heightPx: number,
+            isLiftedChild: boolean,
+            childLookup: FoldLookup,
+            childHidden: PaneHiddenMode,
+          ): React.ReactElement =>
+            renderBranch(paneEntries, child, widthPx, heightPx, isLiftedChild, childLookup, childHidden),
+          isLeafMotionOverflowWindow,
+          lookup,
+          hidden,
+        );
       }
 
       // The split's decision is placement's (`decideSplit`), made at the box
@@ -10220,12 +10240,12 @@ const TilingRendererComponent = React.forwardRef<
               {...(holdsMaximized ? {} : { [UNDRAWN_PLACE_ATTRIBUTE]: "" })}
             >
               {holdsMaximized
-                ? renderBranch(child, containerWidthPx, containerHeightPx, false, rest.lookup, hidden, {
+                ? renderBranch(paneEntries, child, containerWidthPx, containerHeightPx, false, rest.lookup, hidden, {
                     width: rest.width,
                     height: rest.height,
                   })
                 : paneIdentityMode === "stable"
-                  ? renderBranch(child, rest.width, rest.height, false, rest.lookup, "undrawn")
+                  ? renderBranch(paneEntries, child, rest.width, rest.height, false, rest.lookup, "undrawn")
                   : // Slot mode keeps nothing hidden: what a maximized pane
                     // covers is not drawn.
                     null}
@@ -10276,6 +10296,7 @@ const TilingRendererComponent = React.forwardRef<
             }}
           >
             {renderBranch(
+              paneEntries,
               node.first,
               firstBranchWidthPx,
               firstBranchHeightPx,
@@ -10417,6 +10438,7 @@ const TilingRendererComponent = React.forwardRef<
             }}
           >
             {renderBranch(
+              paneEntries,
               node.second,
               secondBranchWidthPx,
               secondBranchHeightPx,
@@ -10675,10 +10697,9 @@ const TilingRendererComponent = React.forwardRef<
     showDropPreviewOverlays && !liveDragModeEnabled;
 
   // Tree pass FIRST (it collects the stable-mode pane entries), pool pass
-  // second. The entries map is reset per render so a StrictMode double render
-  // or a bailed-out render never leaks stale tiles into the pool.
-  // Render writes this ref on purpose (react-hooks/refs): `renderBranch` fills it in the tree pass and the pool pass reads it in the same render.
-  stablePaneEntriesRef.current = new Map<string, StablePaneEntry>();
+  // second. The entries map is this render's own, so a StrictMode double
+  // render or a render React discards never leaks tiles into the pool.
+  const drawnPaneEntries: Map<string, StablePaneEntry> = new Map<string, StablePaneEntry>();
   // The fold flip slides the pane that folds out and the one that opens in
   // (`FoldFlipCapture`); it must wrap the tree to capture before the commit.
   // The tree is always rendered, in the same element. A maximized pane is
@@ -10695,6 +10716,7 @@ const TilingRendererComponent = React.forwardRef<
     >
       <div data-hpt-tree="" style={{ display: "contents" }}>
         {renderBranch(
+          drawnPaneEntries,
           displayLayout,
           viewportSize.width,
           viewportSize.height,
@@ -10732,6 +10754,7 @@ const TilingRendererComponent = React.forwardRef<
           data-hpt-held-look={resolvedHeldLook ?? undefined}
         >
           {renderBranch(
+            drawnPaneEntries,
             // A dragged group is lifted whole: it renders as a group (strip and
             // active pane), the same members, order and active tab.
             dragSubjectGroup != null
@@ -10814,18 +10837,18 @@ const TilingRendererComponent = React.forwardRef<
         </span>
       </div>
     ) : null;
-  const stablePaneEntries: Map<string, StablePaneEntry> =
-    stablePaneEntriesRef.current;
+  // The pool's entries: the panes this render drew, then those it keeps at
+  // rest from their last committed render.
+  const stablePaneEntries: Map<string, StablePaneEntry> = new Map<string, StablePaneEntry>(drawnPaneEntries);
   // H6 `inactiveWorkspaces: "keep-mounted"`: a pool tile seated only in an
   // inactive workspace keeps its pane mounted (hidden, parked in the pool)
   // using its last in-tree render props at rest. A tile that has never been
   // shown has no last render and mounts lazily the first time its workspace
   // is active. Tiles neither in the tree nor retained leave the pool.
   if (paneIdentityMode === "stable") {
-    const lastEntries: Map<string, StablePaneEntry> = lastStablePaneEntriesRef.current;
-    for (const [tileId, entry] of stablePaneEntries) {
-      lastEntries.set(tileId, entry);
-    }
+    // What the last commit drew: this render only reads it. A pane this
+    // render drew has its entry already, so it never reads its own.
+    const lastEntries: ReadonlyMap<string, StablePaneEntry> = lastStablePaneEntriesRef.current;
     if (retainedPanes != null) {
       for (const retained of retainedPanes) {
         if (stablePaneEntries.has(retained.tileId)) {
@@ -10887,12 +10910,16 @@ const TilingRendererComponent = React.forwardRef<
       ? keptOrderKeys.firstDrawnOrder(STABLE_PANE_POOL_PLACE, [...stablePaneEntries.keys()])
       : [];
   // After the commit, from what it committed: the panes the next render may
-  // keep hidden, and the last renders of tiles that left the pool dropped. A
-  // render React discards (StrictMode, a transition) changes neither.
+  // keep hidden, the last render of each pane it drew (not the ones it kept
+  // at rest), and the last renders of tiles that left the pool dropped. A
+  // render React discards (StrictMode, a transition) changes none of them.
   React.useLayoutEffect((): void => {
     const committed: Set<string> = new Set<string>(stablePanePoolOrder);
     mountedPoolTilesRef.current = committed;
     const lastEntries: Map<string, StablePaneEntry> = lastStablePaneEntriesRef.current;
+    for (const [tileId, entry] of drawnPaneEntries) {
+      lastEntries.set(tileId, entry);
+    }
     for (const tileId of Array.from(lastEntries.keys())) {
       if (!committed.has(tileId)) {
         lastEntries.delete(tileId);

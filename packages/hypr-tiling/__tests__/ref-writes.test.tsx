@@ -31,6 +31,8 @@ import { useWorkspaceSwipeStage, workspaceCardOf, WorkspaceSwitchSentinel } from
 import type { UseWorkspaceTransitionResult } from "../react/workspace-transition";
 import type { TilingWorkspaceTransitionDirection } from "../engine/workspace-transition";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
+import { TilingRenderer } from "../react/tiling-renderer";
+import type { TilingRenderTileProps, TilingTile } from "../engine/types";
 
 const actFlag = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const savedActFlag: boolean | undefined = actFlag.IS_REACT_ACT_ENVIRONMENT;
@@ -67,6 +69,9 @@ function syncRoot(): (element: React.ReactElement) => void {
 }
 
 const leaf = (id: string) => ({ kind: "leaf" as const, id: `leaf:${id}`, tileId: id });
+
+/** One macrotask: the scheduler runs a pending render in it. */
+const tick = (): Promise<void> => new Promise<void>((resolve: () => void): void => void setTimeout(resolve, 0));
 
 const TWO: TilingWorkspaceSet = {
   workspaces: [
@@ -227,5 +232,103 @@ describe("a value kept across renders changes only with a render that commits", 
     expect(added.mock.calls.length - addedAtRest).toBe(0);
     expect(removed.mock.calls.length - removedAtRest).toBe(0);
     element.remove();
+  });
+});
+
+describe("a pane kept mounted for an inactive workspace rests on its last committed render", (): void => {
+  // jsdom lays nothing out: give the viewport a size, so the gap changes the panes' widths.
+  const stubbed: Array<[string, PropertyDescriptor | undefined]> = [];
+  const globalScope = globalThis as unknown as { ResizeObserver?: unknown };
+  let savedResizeObserver: unknown;
+  beforeAll((): void => {
+    for (const [name, value] of [["clientWidth", 1000], ["clientHeight", 600]] as const) {
+      stubbed.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: (): number => value });
+    }
+    savedResizeObserver = globalScope.ResizeObserver;
+    globalScope.ResizeObserver ??= class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  });
+  afterAll((): void => {
+    for (const [name, descriptor] of stubbed.splice(0)) {
+      if (descriptor == null) Reflect.deleteProperty(HTMLElement.prototype, name);
+      else Object.defineProperty(HTMLElement.prototype, name, descriptor);
+    }
+    globalScope.ResizeObserver = savedResizeObserver;
+  });
+
+  it("a render React discards does not become the parked pane's props", async (): Promise<void> => {
+    const tiles: ReadonlyArray<TilingTile> = ["a", "b", "c"].map(
+      (id: string): TilingTile => ({ id, title: id, accent: "amber" }),
+    );
+    const split = (id: string, first: string, second: string) => ({
+      kind: "split" as const,
+      id,
+      axis: "horizontal" as const,
+      ratio: 0.5,
+      first: leaf(first),
+      second: leaf(second),
+    });
+    const setAt = (activeId: string): TilingWorkspaceSet => ({
+      workspaces: [
+        { id: "main", name: "Main", layout: split("main-root", "a", "b") },
+        { id: "ops", name: "Ops", layout: split("ops-root", "a", "c") },
+      ],
+      activeId,
+    });
+    // Every width `b` rendered with, and the ones it rendered with while hidden.
+    const widthsOfB: number[] = [];
+    const hiddenWidthsOfB: number[] = [];
+    const renderTile = (args: TilingRenderTileProps): React.ReactNode => {
+      if (args.tile.id === "b") {
+        widthsOfB.push(args.paneWidthPx);
+        if (args.isHidden === true) hiddenWidthsOfB.push(args.paneWidthPx);
+      }
+      return <article data-tile-id={args.tile.id} />;
+    };
+    const never: Promise<never> = new Promise<never>((): void => undefined);
+    // Suspends for good while `on`: the transition that renders it never commits.
+    function Suspender({ on }: { readonly on: boolean }): null {
+      if (on) React.use(never);
+      return null;
+    }
+    // The suspender comes after the renderer, so the renderer's render finishes before the throw.
+    function App({ gapPx, activeId, suspend }: { readonly gapPx: number; readonly activeId: string; readonly suspend: boolean }): React.ReactElement {
+      return (
+        <React.Suspense fallback={null}>
+          <TilingRenderer
+            tiles={tiles}
+            config={{ gapPx, minPaneSizePx: 100, handleSizePx: 6 }}
+            paneIdentity="stable"
+            inactiveWorkspaces="keep-mounted"
+            workspaces={setAt(activeId)}
+            onWorkspacesChange={(): void => undefined}
+            renderTile={renderTile}
+          />
+          <Suspender on={suspend} />
+        </React.Suspense>
+      );
+    }
+    const root: Root = createRoot(document.createElement("div"));
+    mounted.push(root);
+    flushSync((): void => root.render(<App gapPx={8} activeId="main" suspend={false} />));
+    // The viewport's size arrives from an effect.
+    const lastWidth = (): number => widthsOfB[widthsOfB.length - 1] ?? 0;
+    for (let step = 0; step < 20 && lastWidth() <= 1; step += 1) await tick();
+    const committedWidth: number = lastWidth();
+    expect(committedWidth).toBeGreaterThan(1);
+
+    // The transition's render draws `b` with a wider gap, then suspends for good: React discards it.
+    React.startTransition((): void => root.render(<App gapPx={40} activeId="main" suspend />));
+    for (let step = 0; step < 20 && lastWidth() === committedWidth; step += 1) await tick();
+    expect(lastWidth()).toBe(committedWidth - 16);
+
+    // A sync switch away: `b` parks, at rest, with what the last commit drew. Read before React retries the
+    // transition, which draws it again.
+    flushSync((): void => root.render(<App gapPx={8} activeId="ops" suspend={false} />));
+    expect(hiddenWidthsOfB).toEqual([committedWidth]);
   });
 });
