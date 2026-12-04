@@ -247,10 +247,10 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
     navLabel: "Build a command bar / shortcuts",
     title: "Build a command bar and keyboard shortcuts for panes",
     description:
-      "Build a command bar or key bindings for a React tiling layout that show and fire only when the command can run, with resolveCommandGates.",
+      "Build a command bar or key bindings for a React tiling layout that show and fire only when the command can run, with the handle's canRun.",
     h1: "Build a command bar or keyboard shortcuts",
     summary:
-      "ADVANCED. Build your own command bar or key bindings: get the gates with resolveCommandGates(resolveInteractionCapabilities(interaction), mode), then use isCommandEnabled to hide dead controls and keep keyboard bindings browser-graceful (only preventDefault when the command runs). Gates are necessary, not sufficient: the layout's state can still make a command a no-op.",
+      "ADVANCED. Build your own command bar or key bindings: the handle's canRun(command) is true exactly when dispatch(command) would change something now (the same router, so capabilities and the layout's state both count). Re-read it with useSyncExternalStore(handle.subscribe, handle.version) to disable dead controls, and preventDefault a key only when canRun says so.",
   }),
   guide("group-split-maximize", "howto-group-split-maximize", {
     navLabel: "Group, split & maximize panes",

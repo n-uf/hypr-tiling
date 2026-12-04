@@ -1,31 +1,28 @@
-import { useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   TilingRenderer,
-  resolveCommandGates,
-  resolveInteractionCapabilities,
-  isCommandEnabled,
   DEFAULT_TILING_LAYOUT_CONFIG,
   type TilingCommand,
-  type TilingCommandGates,
   type TilingCommandHandle,
   type TilingLayoutNode,
   type TilingTile,
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
 
-// ADVANCED: build your own command bar / keyboard shortcuts. resolveCommandGates
-// gives the gates the renderer itself checks before every dispatch, from your
-// resolved capabilities and the renderer's mode; isCommandEnabled then says
-// whether the capabilities allow a command. Use it to hide dead buttons and to
-// keep a keyboard binding browser-graceful (only preventDefault when the command
-// runs). Gates are necessary, not sufficient: the layout's state can still make
-// a command a no-op (no neighbour, nothing maximized).
-
-// This bar sits beside a single-layout renderer (a `layout` prop, no workspace set).
-const gates: TilingCommandGates = resolveCommandGates(
-  resolveInteractionCapabilities(undefined),
-  "single-layout",
-);
+// ADVANCED: build your own command bar / keyboard shortcuts. The handle's
+// canRun(command) says whether dispatching it now would change anything: the
+// same router dispatch runs, so it covers the capabilities AND the layout's
+// state (no neighbour, nothing maximized, a folded layout). subscribe/version
+// tell the bar when to ask again. Use it to disable dead buttons and to keep a
+// key browser-graceful: preventDefault only when the command runs.
 
 interface BarEntry {
   readonly label: string;
@@ -35,7 +32,8 @@ interface BarEntry {
 
 const ENTRIES: ReadonlyArray<BarEntry> = [
   { label: "Next pane", key: "]", command: { kind: "focus-cycle", direction: "next" } },
-  { label: "Maximize", key: "m", command: { kind: "toggle-maximize" } },
+  { label: "Maximize", key: "m", command: { kind: "maximize" } },
+  { label: "Restore", key: "r", command: { kind: "restore" } },
   { label: "Master layout", key: "l", command: { kind: "cycle-layout-mode" } },
 ];
 
@@ -57,14 +55,23 @@ export function CommandBarExample(): ReactElement {
   const [layout, setLayout] = useState<TilingLayoutNode>(initialLayout);
   const handle = useRef<TilingCommandHandle>(null);
 
-  // Only surface commands that are actually enabled right now.
-  const available: ReadonlyArray<BarEntry> = ENTRIES.filter((entry): boolean =>
-    isCommandEnabled(entry.command, gates),
+  // Re-render whenever an answer may have changed (-1 until the renderer mounts).
+  const subscribe = useCallback(
+    (onChange: () => void) => handle.current?.subscribe(onChange) ?? (() => undefined),
+    [],
   );
+  const version: number = useSyncExternalStore(
+    subscribe,
+    () => handle.current?.version() ?? -1,
+    () => -1,
+  );
+  const canRun = (command: TilingCommand): boolean =>
+    version >= 0 && (handle.current?.canRun(command) ?? false);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const match = available.find((entry): boolean => entry.key === event.key);
-    if (match != null) {
+    const match = ENTRIES.find((entry): boolean => entry.key === event.key);
+    // Leave the key to the browser when the command would do nothing.
+    if (match != null && canRun(match.command)) {
       event.preventDefault();
       handle.current?.dispatch(match.command);
     }
@@ -77,11 +84,12 @@ export function CommandBarExample(): ReactElement {
       style={{ display: "flex", flexDirection: "column", gap: 8, height: "100%", outline: "none" }}
     >
       <div style={{ display: "flex", gap: 6 }}>
-        {available.map((entry): ReactElement => (
+        {ENTRIES.map((entry): ReactElement => (
           <button
             key={entry.label}
             type="button"
             title={`shortcut: ${entry.key}`}
+            disabled={!canRun(entry.command)}
             onClick={(): void => handle.current?.dispatch(entry.command)}
           >
             {entry.label}

@@ -9,7 +9,42 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A pane's render args and the hover diagnostics follow the props at once.
+A command bar asks the renderer whether a command would do anything
+(`canRun`); a pane's render args and the hover diagnostics follow the props at
+once.
+
+### Commands
+
+- **`TilingCommandHandle.canRun(command)`** says whether `dispatch(command)`
+  would change anything now: the layout, focus, maximize, move mode or the
+  workspace set. It asks the same router `dispatch` runs, so a command bar no
+  longer needs its own reading of the layout. **`subscribe(listener)`** and
+  **`version()`** tell a host when to ask again
+  (`useSyncExternalStore(handle.subscribe, handle.version)`): after each commit
+  that changes focus, maximize, move mode, the layout, the fold, the
+  capabilities or the workspace set; never per drag frame.
+- **BREAKING (API):** `TilingCommandHandle` has the three new members. An
+  object of your own typed as `TilingCommandHandle` (a test double, a wrapper)
+  must add them.
+- **BREAKING (behaviour): a command that would change nothing does nothing**,
+  and no callback fires for it. Before, some such commands still called
+  `onWorkspacesChange` with an equal set (a move into the workspace that
+  already holds the pane) or set a focus the renderer then handed back.
+- **BREAKING (behaviour): a key is consumed only when its command changes
+  something.** A key whose command would do nothing (`Alt+digit` for the pane
+  or workspace already shown, `Alt+[` / `Alt+]` with one pane, an arrow at the
+  edge) is left to the browser. Move mode is still modal: it keeps its keys.
+- **A command naming a pane, split or group that is not in the layout is
+  refused.**
+- **Focus moves only to a pane on screen**: a group's hidden member takes it
+  only when the same command maximizes it (`focus-pane`, `reveal-tile` in the
+  workspace shown). **Move mode starts only on a pane on screen** that has
+  somewhere to go: not a hidden group member, not a pane behind a maximized
+  one, not a lone pane.
+- With a custom keymap that gives the move-mode chord to another action too,
+  the move chord now takes the key while the layout is folded (and, as it
+  moves nothing there, leaves it to the browser) instead of passing it to the
+  other action.
 
 ### Fixes
 
