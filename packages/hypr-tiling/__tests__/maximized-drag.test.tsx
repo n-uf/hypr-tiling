@@ -5,7 +5,8 @@
  * and while a commit or a claim settles, no pane is drawn maximized, so the drag is drawn over the tree it targets with
  * every pane of it shown. The lift reports `onMaximizedLeafChange(null, "input")` once. A cancel changes nothing, as
  * every cancel does: from its first settling frame the same pane is maximized again, reported `(<id>, "input")`. A
- * commit or a claim keeps the tree restored.
+ * commit or a claim keeps the tree restored. A cancel gives the maximize back only to a pane still in the layout: when
+ * the host removes the maximized pane while it is held (or the pane whose tab is held), the lift's report is the only one.
  *
  * jsdom has no layout: every leaf wrapper (`[data-hpt-leaf]`, keyed by tile id) reports the rect the test puts in
  * `GEOMETRY`; the viewport is 1000×600 at the origin.
@@ -145,11 +146,17 @@ interface Run {
   readonly focus: Array<[string | null, TilingControlledChangeReason]>;
   readonly changes: TilingLayoutNode[];
   /** The host's values and layout now. */
-  readonly host: { maximized: string | null; focused: string | null; layout: TilingLayoutNode };
+  readonly host: {
+    maximized: string | null;
+    focused: string | null;
+    layout: TilingLayoutNode;
+    /** The host's own layout setter: a test lands a layout edit the way a host does. */
+    setLayout: ((next: TilingLayoutNode) => void) | null;
+  };
 }
 
 function newRun(layout: TilingLayoutNode, maximized: string, focused: string): Run {
-  return { renders: [], latest: new Map(), maximize: [], focus: [], changes: [], host: { maximized, focused, layout } };
+  return { renders: [], latest: new Map(), maximize: [], focus: [], changes: [], host: { maximized, focused, layout, setLayout: null } };
 }
 
 const HOVER: TilingExternalDragHover = { targetId: "ws:other", point: { x: 640, y: 300 } };
@@ -169,7 +176,14 @@ function tilesOfTree(tree: TilingLayoutNode): TilingTile[] {
 }
 
 /** What the host holds after each of its commits. */
-function recordHost(run: Run, layout: TilingLayoutNode, maximized: string | null, focused: string | null): void {
+function recordHost(
+  run: Run,
+  layout: TilingLayoutNode,
+  maximized: string | null,
+  focused: string | null,
+  setLayout: (next: TilingLayoutNode) => void,
+): void {
+  run.host.setLayout = setLayout;
   run.host.layout = layout;
   run.host.maximized = maximized;
   run.host.focused = focused;
@@ -186,6 +200,7 @@ function Host({
   hover = null,
   claimAfterMs = 60,
   dragMode = "live",
+  controlled = true,
 }: {
   initial: TilingLayoutNode;
   run: Run;
@@ -193,11 +208,13 @@ function Host({
   hover?: TilingExternalDragHover | null;
   claimAfterMs?: number;
   dragMode?: TilingDragMode;
+  /** False: the host passes no `maximizedLeafId`, so the renderer holds the maximize itself. */
+  controlled?: boolean;
 }): React.ReactElement {
   const [layout, setLayout] = React.useState<TilingLayoutNode>(initial);
   const [maximized, setMaximized] = React.useState<string | null>(run.host.maximized);
   const [focused, setFocused] = React.useState<string | null>(run.host.focused);
-  React.useLayoutEffect((): void => recordHost(run, layout, maximized, focused));
+  React.useLayoutEffect((): void => recordHost(run, layout, maximized, focused, setLayout), [run, layout, maximized, focused, setLayout]);
   return (
     <TilingRenderer
       layout={layout}
@@ -221,7 +238,7 @@ function Host({
         customCursor: false,
         paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
       }}
-      maximizedLeafId={maximized}
+      maximizedLeafId={controlled ? maximized : undefined}
       onMaximizedLeafChange={(leafId, reason): void => {
         run.maximize.push([leafId, reason]);
         if (echo) setMaximized(leafId);
@@ -555,5 +572,141 @@ describe("a drag over a maximized pane: outcomes", (): void => {
     expect(run.latest.get("A")?.isMaximized).toBe(true);
     // B was never shown, so it was never mounted.
     expect(run.latest.get("B")?.isHidden ?? true).toBe(true);
+  });
+});
+
+/** Mounts `AB` with `A` maximized; an uncontrolled host maximizes it by the pane's own toggle. Returns the render. */
+async function mountAB(run: Run, props: { controlled: boolean; strict: boolean; echo?: boolean; dragMode?: TilingDragMode }): Promise<HTMLElement> {
+  currentRun = run;
+  restGeometry(AB);
+  const host: React.ReactElement = <Host initial={AB} run={run} echo={props.echo ?? true} controlled={props.controlled} dragMode={props.dragMode} />;
+  const { container } = render(props.strict ? <React.StrictMode>{host}</React.StrictMode> : host);
+  await step(20);
+  if (!props.controlled) {
+    await step(20, (): void => run.latest.get("A")!.onToggleMaximize());
+    expect(run.maximize).toEqual([["A", "input"]]);
+    run.maximize.length = 0;
+  }
+  expect(run.latest.get("A")?.isMaximized).toBe(true);
+  return container;
+}
+
+/** The host lands a layout edit now, as a host does between two frames. */
+async function hostEdits(run: Run, edit: (tree: TilingLayoutNode) => TilingLayoutNode): Promise<void> {
+  await step(20, (): void => run.host.setLayout!(edit(run.host.layout)));
+}
+
+describe("a drag over a maximized pane: the maximized pane is removed while held", (): void => {
+  it.each([
+    ["a host that holds the maximize", true],
+    ["a host that passes no maximize (the renderer holds it)", false],
+  ] as const)("V1: %s sees the lift's restore only; the cancel gives back a pane that is gone to nobody", async (_name, controlled): Promise<void> => {
+    const run: Run = newRun(AB, "A", "A");
+    const container: HTMLElement = await mountAB(run, { controlled, strict: false });
+    await lift(container, AB, "A");
+    expect(run.maximize).toEqual([[null, "input"]]);
+    await hostEdits(run, (tree) => removeLeafTile(tree, "A"));
+    await step(400);
+    expect(run.maximize).toEqual([[null, "input"]]);
+    expect(run.host.maximized).toBeNull();
+    expect(run.latest.get("B")?.isHidden).toBe(false);
+  });
+
+  it('V3: in "preview" drag mode too', async (): Promise<void> => {
+    const run: Run = newRun(AB, "A", "A");
+    const container: HTMLElement = await mountAB(run, { controlled: true, strict: false, dragMode: "preview" });
+    await lift(container, AB, "A");
+    await hostEdits(run, (tree) => removeLeafTile(tree, "A"));
+    await step(400);
+    expect(run.maximize).toEqual([[null, "input"]]);
+  });
+
+  it("V4: a group's maximized tab removed while another tab of the group is held", async (): Promise<void> => {
+    // g[M*, S] | B, M maximized: the group's strip stays over a maximized member, and S's tab is pressed.
+    const group: TilingLayoutNode = { kind: "group", id: "G", members: [leaf("M", "m"), leaf("S", "s")], activeMemberId: "M" };
+    const tree: TilingLayoutNode = { kind: "split", id: "root", axis: "horizontal", ratio: 0.5, first: group, second: leaf("B", "b") };
+    const run: Run = newRun(tree, "M", "M");
+    currentRun = run;
+    restGeometry(tree);
+    GEOMETRY.set("m", { x: 0, y: 0, ...CONTAINER });
+    GEOMETRY.set("s", { x: 0, y: 0, ...CONTAINER });
+    const { container } = render(<Host initial={tree} run={run} echo />);
+    await step(20);
+    expect(run.latest.get("M")?.isMaximized).toBe(true);
+    const tab: HTMLElement | null = container.querySelector<HTMLElement>('[data-group-id="G"] [data-member-index="1"]');
+    if (tab == null) throw new Error("no tab for S");
+    await step(5, (): void => pointer(tab, "pointerdown", 30, 10));
+    restGeometry(tree);
+    await step(20, (): void => pointer(window, "pointermove", 400, 300));
+    expect(container.querySelector("[data-hpt-lifted]")).not.toBeNull();
+    // The held tab lifted the group's maximize.
+    expect(run.maximize).toEqual([[null, "input"]]);
+    await hostEdits(run, (current) => removeLeafTile(current, "M"));
+    await step(20, escape);
+    await step(400);
+    expect(run.maximize).toEqual([[null, "input"]]);
+    expect(run.host.maximized).toBeNull();
+  });
+
+  it("G1: StrictMode: a plain cancel gives the maximize back once and reports it once", async (): Promise<void> => {
+    for (const controlled of [true, false]) {
+      const run: Run = newRun(AB, "A", "A");
+      const container: HTMLElement = await mountAB(run, { controlled, strict: true });
+      await lift(container, AB, "A");
+      await step(20, escape);
+      await step(400);
+      expect(run.maximize).toEqual([
+        [null, "input"],
+        ["A", "input"],
+      ]);
+      expect(run.latest.get("A")?.isMaximized).toBe(true);
+      cleanup();
+      GEOMETRY.clear();
+    }
+  });
+
+  it("G2: a host that ignores the restore sees the lift's report and one stale report", async (): Promise<void> => {
+    const run: Run = newRun(AB, "A", "A");
+    const container: HTMLElement = await mountAB(run, { controlled: true, strict: false, echo: false });
+    await lift(container, AB, "A");
+    await hostEdits(run, (tree) => removeLeafTile(tree, "A"));
+    await step(400);
+    expect(run.maximize).toEqual([
+      [null, "input"],
+      [null, "stale"],
+    ]);
+  });
+
+  it("G3: a pane removed after the cancel finished was given back, and is reported stale once", async (): Promise<void> => {
+    const run: Run = newRun(AB, "A", "A");
+    const container: HTMLElement = await mountAB(run, { controlled: true, strict: false });
+    await lift(container, AB, "A");
+    await step(20, escape);
+    await step(400);
+    expect(run.maximize).toEqual([
+      [null, "input"],
+      ["A", "input"],
+    ]);
+    await hostEdits(run, (tree) => removeLeafTile(tree, "A"));
+    await step(100);
+    expect(run.maximize).toEqual([
+      [null, "input"],
+      ["A", "input"],
+      [null, "stale"],
+    ]);
+  });
+
+  it("G4: another pane removed while the maximized one is held: the cancel still gives the maximize back", async (): Promise<void> => {
+    const run: Run = newRun(AB, "A", "A");
+    const container: HTMLElement = await mountAB(run, { controlled: true, strict: false });
+    await lift(container, AB, "A");
+    await hostEdits(run, (tree) => removeLeafTile(tree, "B"));
+    await step(20, escape);
+    await step(400);
+    expect(run.maximize).toEqual([
+      [null, "input"],
+      ["A", "input"],
+    ]);
+    expect(run.latest.get("A")?.isMaximized).toBe(true);
   });
 });
