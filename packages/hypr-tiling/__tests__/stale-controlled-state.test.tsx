@@ -187,6 +187,24 @@ describe("a stale controlled focus or maximize", (): void => {
     expect(reports).toEqual({ focus: ["a", "a"], maximize: [null, null] });
   });
 
+  it("reports again when the same id goes stale after it was live once more, naming the pane first now", async () => {
+    const reports: Reports = { focus: [], maximize: [] };
+    const log: Map<string, TilingRenderTileProps> = new Map();
+    const props = { tiles: ABC_TILES, focus: "c", maximize: null, echo: false, reports, log };
+    const view = render(<ControlledHost {...props} layout={ABC} />);
+    await act(async (): Promise<void> => undefined);
+    view.rerender(<ControlledHost {...props} layout={removeLeafTile(ABC, "c")} />);
+    await act(async (): Promise<void> => undefined);
+    expect(reports.focus).toEqual(["a"]);
+    // Live again: the report is done with.
+    view.rerender(<ControlledHost {...props} layout={ABC} />);
+    await act(async (): Promise<void> => undefined);
+    // Stale again, in a layout whose first pane is `b`.
+    view.rerender(<ControlledHost {...props} layout={split("root", "horizontal", leaf("b"), leaf("a"))} />);
+    await act(async (): Promise<void> => undefined);
+    expect(reports.focus).toEqual(["a", "b"]);
+  });
+
   it("never reports a live value", async () => {
     const reports: Reports = { focus: [], maximize: [] };
     const log: Map<string, TilingRenderTileProps> = new Map();
