@@ -123,6 +123,11 @@ export interface TilingWorkspaceCommandState {
    * and nothing was reported yet: a switch then applies no arrival focus rule (absent: held).
    */
   readonly focusHeld?: boolean;
+  /**
+   * The tiles the set's active workspace seats: in set mode, the move rule's coverage (`expectedTileIds`) is these,
+   * read from the set this handler asked for (absent: the renderer's own).
+   */
+  readonly activeTileIds?: ReadonlyArray<string>;
 }
 
 /** A snapshot of one renderer's command state: everything the router reads. @internal */
