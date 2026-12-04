@@ -8,6 +8,7 @@ import { pagedSwipeConfigOf, type TilingSwipeConfig } from "../engine/swipe-conf
 import { FOLD_INCOMING_ATTRIBUTE, readFoldIncoming, type FoldIncomingBox } from "./fold-lookup";
 import { isFoldTurnRunningOver, onFoldTurnsChange } from "./fold-section-hold";
 import { createFoldStrip, type FoldStrip, type FoldStripEnd } from "./fold-strip";
+import { useLatestRef } from "./use-latest-ref";
 import { useConfigByValue } from "./use-workspace-swipe";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 
@@ -78,8 +79,7 @@ export function useFoldSwipe(params: {
 }): void {
   const { rootRef, enabled } = params;
   const config: TilingSwipeConfig = useConfigByValue(params.config);
-  const latest = React.useRef(params);
-  latest.current = params;
+  const latest = useLatestRef(params);
   const pagers = React.useRef<Map<HTMLElement, FoldPager>>(new Map());
   const scheduler: SchedulerPort = React.useMemo(
     (): SchedulerPort => params.scheduler ?? createWindowSchedulerPort(),
@@ -98,7 +98,7 @@ export function useFoldSwipe(params: {
     for (const [element, pager] of pagers.current) {
       pager.on.swipe.send({ type: "block", on: latest.current.blocked || isFoldTurnRunningOver(element) });
     }
-  }, []);
+  }, [latest]);
 
   // The numbers or the clock changed: every pager is rebuilt on the next pass.
   React.useEffect((): void => disposeAll(), [config, scheduler, disposeAll]);

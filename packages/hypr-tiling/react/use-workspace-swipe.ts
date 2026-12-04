@@ -211,8 +211,7 @@ export function useConfigByValue(config: TilingSwipeConfig): TilingSwipeConfig {
 function usePagedSwipe(params: UsePagedSwipeParams): void {
   const { element, wheel, touch, band, hasPrev, hasNext, blocked } = params;
   const config: TilingSwipeConfig = useConfigByValue(params.config);
-  const latest = React.useRef<UsePagedSwipeParams>(params);
-  latest.current = params;
+  const latest = useLatestRef<UsePagedSwipeParams>(params);
   const onRef = React.useRef<PagedSwipeOn | null>(null);
   const scheduler: SchedulerPort = React.useMemo(
     (): SchedulerPort => params.scheduler ?? createWindowSchedulerPort(),
@@ -268,10 +267,11 @@ function usePagedSwipe(params: UsePagedSwipeParams): void {
       unsubscribe();
       onRef.current = null;
       on.dispose();
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the callback of the last commit, on purpose
       latest.current.onState(PAGED_SWIPE_IDLE, 1);
     };
     // The machine is rebuilt only when its element, inputs or numbers change; pages and blocking are sent below.
-  }, [enabled, element, wheel, touch, band, config, scheduler]);
+  }, [enabled, element, wheel, touch, band, config, scheduler, latest]);
 
   React.useEffect((): void => {
     onRef.current?.swipe.send({ type: "context", hasPrev, hasNext });
@@ -355,8 +355,7 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
   const { store } = params;
   const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
   const dispatchRef = useLatestRef(params.dispatch);
-  const latest = React.useRef(params);
-  latest.current = params;
+  const latest = useLatestRef(params);
   const factsRef = React.useRef(createSwipeFacts());
   const onState = React.useCallback(
     (state: PagedSwipeState, sizePx: number): void => {
@@ -374,7 +373,7 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
       snapshotRef.current = workspaceSwipeSnapshotOf(state, current, held);
       store.publish(snapshotRef.current);
     },
-    [store],
+    [latest, store],
   );
   const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget): void => {
     dispatchRef.current(swipeCommitCommand(target));
@@ -437,8 +436,7 @@ export function useTilingWorkspaceSwipe(
   const set = controller.set;
   const index: number = set.workspaces.findIndex((workspace: TilingWorkspace): boolean => workspace.id === set.activeId);
   const count: number = set.workspaces.length;
-  const latest = React.useRef({ controller, options, index, count, config });
-  latest.current = { controller, options, index, count, config };
+  const latest = useLatestRef({ controller, options, index, count, config });
   const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
   const pendingDraw = React.useRef<Promise<void> | null>(null);
   const factsRef = React.useRef(createSwipeFacts());
@@ -462,7 +460,7 @@ export function useTilingWorkspaceSwipe(
       const result: void | Promise<void> = draw(frame);
       pendingDraw.current = state.phase === "settling" && result instanceof Promise ? result : null;
     },
-    [store],
+    [latest, store],
   );
   const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget): void => {
     const { controller: live, index: at, count: total, config: numbers } = latest.current;
@@ -475,7 +473,7 @@ export function useTilingWorkspaceSwipe(
     if (workspace != null) {
       live.onWorkspacesChange(switchWorkspace(live.set, workspace.id));
     }
-  }, []);
+  }, [latest]);
   const settleGate = React.useCallback((_outcome: TilingSwipeOutcome, done: () => void): void => {
     const pending: Promise<void> | null = pendingDraw.current;
     pendingDraw.current = null;
