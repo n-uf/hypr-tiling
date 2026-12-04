@@ -37,6 +37,8 @@ const CURRENT_PROPS = "__tests__/current-props-renderer.test.tsx";
 const ROUTER = `${PKG}/engine/command-router.ts`;
 const ROUTER_TEST = "__tests__/command-router.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
+const PANE_OVERSCROLL = `${PKG}/react/pane-overscroll.ts`;
+const PANE_OVERSCROLL_TEST = "__tests__/pane-overscroll.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -968,6 +970,46 @@ export const MUTANTS = [
     find: "      measurementPort,\n      interactionCapabilities.dropHitZoneGeometry,\n    ],",
     replace: "      measurementPort,\n    ],",
     tests: [CURRENT_PROPS],
+  },
+  {
+    name: "pane overscroll: contained whatever the page",
+    package: PKG,
+    file: PANE_OVERSCROLL,
+    find: "    if (shouldContainPaneOverscroll(root)) {",
+    replace: "    if (true) {",
+    tests: [PANE_OVERSCROLL_TEST],
+  },
+  {
+    name: "pane overscroll: only the document is asked, not the scrollers above",
+    package: PKG,
+    file: PANE_OVERSCROLL,
+    find: "    if (scrollsY(node, view)) {\n      return false;\n    }",
+    replace: "    if (scrollsY(node, view) && false) {\n      return false;\n    }",
+    tests: [PANE_OVERSCROLL_TEST],
+  },
+  {
+    name: "pane overscroll: a page pinned by overflow on html counts as scrolling",
+    package: PKG,
+    file: PANE_OVERSCROLL,
+    find: "  if (CLOSED_OVERFLOW.has(overflowYOf(html, view))) {",
+    replace: "  if (false) {",
+    tests: [PANE_OVERSCROLL_TEST],
+  },
+  {
+    name: "pane overscroll: contained inside a frame",
+    package: PKG,
+    file: PANE_OVERSCROLL,
+    find: "  if (view == null || inFrame(view)) {",
+    replace: "  if (view == null) {",
+    tests: [PANE_OVERSCROLL_TEST],
+  },
+  {
+    name: "pane overscroll: decided on the first wheel, not on pointerover",
+    package: PKG,
+    file: PANE_OVERSCROLL,
+    find: '  root.addEventListener("pointerover", update);',
+    replace: '  root.addEventListener("wheel", update, { passive: true });',
+    tests: [PANE_OVERSCROLL_TEST],
   },
 
   // The command predicate: canRun is "the router would change something", and the router keeps only changes.
