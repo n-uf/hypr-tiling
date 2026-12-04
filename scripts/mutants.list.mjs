@@ -34,6 +34,9 @@ const STILL = "__tests__/still-panes.test.ts";
 const MAX_DRAG = "__tests__/maximized-drag.test.tsx";
 const DRAG_MACHINE = `${PKG}/engine/drag-machine.ts`;
 const CURRENT_PROPS = "__tests__/current-props-renderer.test.tsx";
+const ROUTER = `${PKG}/engine/command-router.ts`;
+const ROUTER_TEST = "__tests__/command-router.test.ts";
+const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -965,6 +968,104 @@ export const MUTANTS = [
     find: "      measurementPort,\n      interactionCapabilities.dropHitZoneGeometry,\n    ],",
     replace: "      measurementPort,\n    ],",
     tests: [CURRENT_PROPS],
+  },
+
+  // The command predicate: canRun is "the router would change something", and the router keeps only changes.
+  {
+    name: "command predicate: the capability gate alone",
+    package: PKG,
+    file: ROUTER,
+    find: "  return routeTilingCommand(state, command) !== null;\n}",
+    replace: "  return isCommandEnabled(command, state.gates);\n}",
+    tests: [ROUTER_TEST, PREDICATE],
+  },
+  {
+    name: "command predicate: a focus already there counts as a change",
+    package: PKG,
+    file: ROUTER,
+    find: "    candidate.focusLeafId !== state.focusedLeafId &&\n",
+    replace: "",
+    tests: [ROUTER_TEST, PREDICATE],
+  },
+  {
+    name: "command predicate: document focus already there counts as a change",
+    package: PKG,
+    file: ROUTER,
+    find: "    candidate.domFocusLeafId !== state.domFocusLeafId &&\n",
+    replace: "",
+    tests: [ROUTER_TEST],
+  },
+  {
+    name: "command predicate: a pane that cannot take focus still gets a document-focus step",
+    package: PKG,
+    file: ROUTER,
+    find: "    state.measure.paneFocusable(candidate.domFocusLeafId)",
+    replace: "    candidate.domFocusLeafId != null",
+    tests: [ROUTER_TEST],
+  },
+  {
+    name: "command predicate: focus may rest on a pane not drawn",
+    package: PKG,
+    file: ROUTER,
+    find: "    drawnAfter.includes(candidate.focusLeafId)",
+    replace: "    drawnAfter.length >= 0",
+    tests: [ROUTER_TEST],
+  },
+  {
+    name: "command predicate: a folded layout runs move commands",
+    package: PKG,
+    file: ROUTER,
+    find: 'if (state.folded && commandRequiredCapability(command) === "rearrangeEnabled") {',
+    replace: 'if (false && state.folded && commandRequiredCapability(command) === "rearrangeEnabled") {',
+    tests: [ROUTER_TEST, "__tests__/command-gates-renderer.test.tsx"],
+  },
+  {
+    name: "command predicate: toggle-maximize takes an id the layout does not have",
+    package: PKG,
+    file: ROUTER,
+    find: "      const id: string | null = targetLeaf(state, command.leafId);\n      return id == null ? null : { maximizedLeafId: resolveMaximizeToggle",
+    replace: "      const id: string | null = command.leafId ?? state.focusedLeafId;\n      return id == null ? null : { maximizedLeafId: resolveMaximizeToggle",
+    tests: [ROUTER_TEST],
+  },
+  {
+    name: "command predicate: move mode opens with nowhere to go",
+    package: PKG,
+    file: ROUTER,
+    find: "      if (!DIRECTIONS.some((direction: TilingFocusDirection): boolean => aimFor(state, id, direction) != null)) {",
+    replace: "      if (DIRECTIONS.length === 0) {",
+    tests: [ROUTER_TEST],
+  },
+  {
+    name: "command predicate: move mode opens on a pane off screen",
+    package: PKG,
+    file: ROUTER,
+    find: "if (id == null || !onScreen || collectStaticGatedLeafIds(layout).has(id)) {",
+    replace: "if (id == null || (!onScreen && false) || collectStaticGatedLeafIds(layout).has(id)) {",
+    tests: [ROUTER_TEST],
+  },
+  {
+    name: "command predicate: a reveal focuses a pane the maximize hides",
+    package: PKG,
+    file: ROUTER,
+    find: "readLeafNodeIds(layoutWithMaximizedGroupMember(revealedLayout, maximizedLeafId))",
+    replace: "readLeafNodeIds(revealedLayout)",
+    tests: [ROUTER_TEST],
+  },
+  {
+    name: "command predicate: a key is consumed whether or not its command runs",
+    package: PKG,
+    file: RENDERER,
+    find: '      if (dispatchCommand(keyboardActionToCommand(action), "key")) {\n        preventDefault();\n      }',
+    replace: '      dispatchCommand(keyboardActionToCommand(action), "key");\n      preventDefault();',
+    tests: [PREDICATE],
+  },
+  {
+    name: "command predicate: subscribers are not told when move mode opens",
+    package: PKG,
+    file: RENDERER,
+    find: "  }, [readCommandState, moveModeState]);",
+    replace: "  }, [readCommandState]);",
+    tests: [PREDICATE],
   },
 
   // Stand-ins inside the property tests.
