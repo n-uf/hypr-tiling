@@ -100,8 +100,8 @@ export default defineConfig([
     extends: [reactHooks.configs.flat["recommended-latest"]],
     rules: {
       "react-hooks/exhaustive-deps": "error",
-      // Off until the render-time ref writes are judged; may show real faults.
-      "react-hooks/refs": "off",
+      // No render writes or reads a ref, except where a directive gives the reason.
+      "react-hooks/refs": "error",
       // Compiler-only: they say the React Compiler can't optimise the code, not that it is wrong.
       "react-hooks/use-memo": "off",
       "react-hooks/preserve-manual-memoization": "off",
