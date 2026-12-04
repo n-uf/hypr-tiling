@@ -406,18 +406,18 @@ interface StageHarnessProps {
   readonly onSettled: (kind: WorkspaceTransitionSettleKind) => void;
 }
 
-function StageHarness(props: StageHarnessProps): React.ReactElement {
+function StageHarness({ label, stageRef, viewportRef, onSettled }: StageHarnessProps): React.ReactElement {
   return (
-    <div ref={props.viewportRef} data-testid="viewport">
+    <div ref={viewportRef} data-testid="viewport">
       <article id="outgoing-pane" data-leaf-id="leaf-out">
-        {props.label}
+        {label}
       </article>
       <WorkspaceTransitionStage
-        ref={props.stageRef}
-        viewportRef={props.viewportRef}
+        ref={stageRef}
+        viewportRef={viewportRef}
         mode="slide"
         durationMs={0}
-        onSettled={props.onSettled}
+        onSettled={onSettled}
       >
         <div data-testid="incoming">incoming-tree</div>
       </WorkspaceTransitionStage>

@@ -164,11 +164,11 @@ function groupLiftedGeometry(): void {
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A custom tile whose header is a group drop target (as the homepage's). */
-function HostTile(args: TilingRenderTileProps): React.ReactElement {
+function HostTile({ leafId, groupDropTargetRef, onHandlePointerDown, tile }: TilingRenderTileProps): React.ReactElement {
   return (
-    <article data-leaf-id={args.leafId}>
-      <header ref={args.groupDropTargetRef} onPointerDown={args.onHandlePointerDown}>
-        {args.tile.title}
+    <article data-leaf-id={leafId}>
+      <header ref={groupDropTargetRef} onPointerDown={onHandlePointerDown}>
+        {tile.title}
       </header>
     </article>
   );
