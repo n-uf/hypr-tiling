@@ -26,9 +26,10 @@ again.
   workspace set. It asks the same router `dispatch` runs, so a command bar no
   longer needs its own reading of the layout. **`subscribe(listener)`** and
   **`version()`** tell a host when to ask again
-  (`useSyncExternalStore(handle.subscribe, handle.version)`): after each commit
-  that changes focus, maximize, move mode, the layout, the fold, the
-  capabilities or the workspace set; never per drag frame.
+  (`useSyncExternalStore(handle.subscribe, handle.version)`): once after each
+  commit that changes focus, maximize, move mode, the layout, the fold, the
+  capabilities, the `config`, the tiles the layout is expected to seat or the
+  workspace set; never per drag frame.
 - **BREAKING (API):** `TilingCommandHandle` has the three new members. An
   object of your own typed as `TilingCommandHandle` (a test double, a wrapper)
   must add them.
@@ -128,6 +129,21 @@ again.
 
 ### Fixes
 
+- **A commit that changes both the layout and the workspace set tells
+  `TilingCommandHandle.subscribe` listeners once.** In a workspace set the
+  layout renderer and the set-mode wrapper each told them, so a command bar
+  re-read its answers twice and `version()` moved twice for one commit. A
+  commit tells once now, and a re-render with an equal set that keeps its
+  layout objects, an equal `workspaceDefaults` or an equal `config` tells no
+  one. A change to `config` (a pane's minimum size decides which moves fit) or
+  to the tiles the layout is expected to seat tells listeners, which it did
+  not before; both compare by value.
+- **`canRun` asked inside a listener answers for the commit just made.** In a
+  single layout the handle was `null` there on most commits (the ref is
+  refreshed after the listeners were told), and in a workspace set the layout
+  renderer's notification answered for the wrong state. What a pane measures
+  and where document focus sits still move after the commit and are not
+  reported.
 - **A layout edit after an ignored one reports collapse changes against the
   host's layout.** With a controlled host that ignored a layout report, an
   edit in a later handler compared collapse flags with the ignored layout and
