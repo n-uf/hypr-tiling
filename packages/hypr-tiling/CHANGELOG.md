@@ -42,7 +42,23 @@ again.
 - **BREAKING (behaviour): a command that would change nothing does nothing**,
   and no callback fires for it. Before, some such commands still called
   `onWorkspacesChange` with an equal set (a move into the workspace that
-  already holds the pane) or set a focus the renderer then handed back.
+  already holds the pane) or set a focus the renderer then handed back. The
+  pane title-bar controls follow the same rule: maximize, collapse, the sizing
+  modes and the acquire-space arrows (the default tile's buttons, and a custom
+  `renderTile`'s `onToggleMaximize`, `onToggleCollapse`, `onSetSizingMode` and
+  `onAcquireSpace`) dispatch `toggle-maximize`, `toggle-collapse`, `set-sizing`
+  and `acquire-space` for their pane, so a press does what `dispatch` does.
+  Before, FLEX on a flexible pane, the same pin again, and an arrow toward an
+  edge the pane already reaches each still called `onLayoutChange` with an
+  equal layout; a host that counts those calls (a revision number, an undo
+  entry) now sees fewer.
+- **BREAKING (behaviour): `onSetSizingMode` and `onAcquireSpace` follow their
+  capability.** With `paneTitleBarControls.sizing` or
+  `paneTitleBarControls.acquireSpace` off, calling them from a custom
+  `renderTile` now does nothing, as `onToggleMaximize` and `onToggleCollapse`
+  already did with their capability off. Both default to on, so only a host
+  that turned one off and still calls it from its own chrome is affected: turn
+  the capability on to keep the control.
 - **BREAKING (behaviour): a key is consumed only when its command changes
   something.** A key whose command would do nothing (`Alt+digit` for the pane
   or workspace already shown, `Alt+[` / `Alt+]` with one pane, an arrow at the
@@ -113,8 +129,11 @@ again.
     is what it was left with in the handler; a drop that stays reports a
     moved-away focus or maximize at once (reason `"stale"`), not at the
     commit;
-  - the title-bar and divider controls (collapse, sizing, the arrow-key
-    divider nudge) build on a layout asked for earlier in the handler;
+  - the title-bar and divider controls (maximize, collapse, sizing, acquire
+    space, the arrow-key divider nudge) build on a layout and a maximize asked
+    for earlier in the handler: `maximize B` then B's maximize button restores
+    (it kept B maximized). A title-bar callback a custom tile holds across
+    renders acts on the state of the call, not of the render that made it;
   - the default pane tile reports a `focus-pane` once; it reported the focus a
     second time when the command moved keyboard focus into the pane.
 
