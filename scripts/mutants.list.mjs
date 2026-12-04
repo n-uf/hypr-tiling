@@ -1412,6 +1412,82 @@ export const MUTANTS = [
     grep: "the fold opens the pane reported for it",
   },
 
+  // The command step gives the whole state a command asks for, with the rules a commit applies (command-step: an
+  // echo host applying the reports ends at the step's state; the state is one a commit could draw; named cases).
+  {
+    name: "command step: a later command reads the focus from before the step",
+    package: PKG,
+    file: COMMAND_STEP,
+    find: "    focus = step.focus.leafId;\n",
+    replace: "",
+    tests: [COMMAND_STEP_TEST],
+  },
+  {
+    name: "command step: a switch keeps the old workspace's layout",
+    package: PKG,
+    file: COMMAND_STEP,
+    find: "    if (activeLayout != null) {\n      layout = activeLayout;\n    }\n",
+    replace: "",
+    tests: [COMMAND_STEP_TEST],
+  },
+  {
+    name: "command step: the workspace left remembers nothing",
+    package: PKG,
+    file: COMMAND_STEP,
+    find: "      memory.set(from, drawnMemoryEntry(focus != null && onScreen.includes(focus) ? focus : null, drawnMaximize));\n",
+    replace: "",
+    tests: [COMMAND_STEP_TEST],
+  },
+  {
+    name: "command step: the focus history left to the commit",
+    package: PKG,
+    file: COMMAND_STEP,
+    find: "  history = pruneFocusHistory(history, readLeafNodeIds(layout));\n",
+    replace: "",
+    tests: [COMMAND_STEP_TEST],
+  },
+  {
+    name: "command step: a stale maximize kept",
+    package: PKG,
+    file: COMMAND_STEP,
+    find: "  if (maximize != null && findLeafById(layout, maximize) == null) {",
+    replace: "  if (maximize != null && findLeafById(layout, maximize) == null && false) {",
+    tests: [COMMAND_STEP_TEST],
+  },
+  {
+    name: "command reports: the collapse diff left out",
+    package: PKG,
+    file: COMMAND_STEP,
+    find: '      reports.push({ kind: "collapsed", event });\n',
+    replace: "",
+    tests: [COMMAND_STEP_TEST],
+  },
+  // The requested state lives until a clear or the end of the synchronous run, and holds only what a host answers.
+  {
+    name: "requested state: no end-of-run clear",
+    package: PKG,
+    file: COMMAND_CHAIN,
+    find: "      if (scheduledFor !== generation) {",
+    replace: "      if (scheduledFor !== generation && false) {",
+    tests: [COMMAND_CHAIN_TEST],
+  },
+  {
+    name: "requested state: a clear scheduled for an older request clears a newer one",
+    package: PKG,
+    file: COMMAND_CHAIN,
+    find: "          if (generation === owner) {",
+    replace: "          if (generation >= owner) {",
+    tests: [COMMAND_CHAIN_TEST],
+  },
+  {
+    name: "requested state: holds the move mode, which is read live",
+    package: PKG,
+    file: COMMAND_CHAIN,
+    find: "    maximizedLeafId: next.maximizedLeafId,\n",
+    replace: "    maximizedLeafId: next.maximizedLeafId,\n    ...({ moveMode: next.moveMode } as object),\n",
+    tests: [COMMAND_CHAIN_TEST],
+  },
+
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
   arm("fold floor: a pin kept in full", FOLD_PIN, "the mutant fold chain keeps a pin in full fails"),
