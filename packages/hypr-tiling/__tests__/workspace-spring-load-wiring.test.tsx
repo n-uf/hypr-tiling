@@ -155,18 +155,23 @@ interface HostProps {
   readonly handle?: React.Ref<TilingCommandHandle>;
   readonly onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
   readonly onMaximizedLeafChange?: (leafId: string | null, reason: TilingControlledChangeReason) => void;
+  /** The host keeps its set: it ignores every `onWorkspacesChange`. */
+  readonly ignoreSets?: boolean;
 }
 
-/** A controlled host that APPLIES every emitted set and forwards the callbacks. */
+/** A controlled host that APPLIES every emitted set (unless `ignoreSets`) and forwards the callbacks. */
 function Host(props: HostProps): React.ReactElement {
   const [set, setSet] = React.useState<TilingWorkspaceSet>(props.initial ?? twoWorkspaces());
   const onWorkspacesChange = props.onWorkspacesChange;
+  const ignoreSets: boolean = props.ignoreSets === true;
   const handleChange = React.useCallback(
     (next: TilingWorkspaceSet): void => {
-      setSet(next);
+      if (!ignoreSets) {
+        setSet(next);
+      }
       onWorkspacesChange?.(next);
     },
-    [onWorkspacesChange],
+    [ignoreSets, onWorkspacesChange],
   );
   return React.createElement(
     "div",
@@ -716,10 +721,14 @@ describe("a drop on a workspace tab and the commands in its handler", (): void =
     readonly log: string[];
     readonly handle: () => TilingCommandHandle;
   }
-  /** A host that applies every set and logs every report; `fromMove` runs inside `onMoveLeaf`. */
+  /**
+   * A host that applies every set (or, with `ignoreSets`, none) and logs every report; `fromMove` runs inside
+   * `onMoveLeaf`.
+   */
   function mountLogged(
     workspaces: TilingInteractionCapabilities["workspaces"],
     fromMove?: (handle: TilingCommandHandle) => void,
+    ignoreSets: boolean = false,
   ): Logged {
     const log: string[] = [];
     const ref = React.createRef<TilingCommandHandle>();
@@ -727,6 +736,7 @@ describe("a drop on a workspace tab and the commands in its handler", (): void =
       React.createElement(Host, {
         handle: ref,
         workspaces,
+        ignoreSets,
         onWorkspacesChange: (next: TilingWorkspaceSet): void => {
           log.push(`workspaces ${next.activeId} ${next.workspaces.map((workspace) => queryWorkspaceSet(next).tileIds(workspace.id).join(",")).join(" | ")}`);
         },
@@ -849,5 +859,49 @@ describe("a drop on a workspace tab and the commands in its handler", (): void =
       "switch main->ops spring-load",
     ]);
     pressEscape();
+  });
+
+  describe("a host that ignores the set: the drop's reports are made once, and its commit adds nothing", (): void => {
+    /** A drag of `leafId` released over the `ops` tab against a host that keeps its set; every report after the press. */
+    function dropIgnored(workspaces: TilingInteractionCapabilities["workspaces"], leafId: string): ReadonlyArray<string> {
+      const mounted: Logged = mountLogged(workspaces, undefined, true);
+      startLiveDrag(mounted.result.container, leafId);
+      movePointer(320, 24);
+      const start: number = mounted.log.length;
+      releasePointer(320, 24);
+      advance(DWELL_MS * 2);
+      return mounted.log.slice(start);
+    }
+
+    it("a drop that switches", (): void => {
+      expect(dropIgnored(FOLLOW, "leaf:b")).toEqual([
+        "workspaces ops a | c,b",
+        "move leaf:b main->ops",
+        "switch main->ops tab-drop",
+      ]);
+    });
+
+    it("a drop that stays", (): void => {
+      expect(dropIgnored(STAY, "leaf:a")).toEqual([
+        "workspaces main b | c,a",
+        "move leaf:a main->ops",
+        "focus leaf:b stale",
+      ]);
+    });
+
+    it("a spring load", (): void => {
+      const mounted: Logged = mountLogged({ springLoad: { dwellMs: DWELL_MS } }, undefined, true);
+      startLiveDrag(mounted.result.container, "leaf:b");
+      movePointer(320, 24);
+      const start: number = mounted.log.length;
+      advance(DWELL_MS + 10);
+      advance(DWELL_MS * 2);
+      pressEscape();
+      expect(mounted.log.slice(start)).toEqual([
+        "workspaces ops a | c,b",
+        "move leaf:b main->ops",
+        "switch main->ops spring-load",
+      ]);
+    });
   });
 });
