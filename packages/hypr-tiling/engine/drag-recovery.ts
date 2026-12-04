@@ -9,7 +9,11 @@
  * `idle`. The exposure this module closes is a lost terminal event:
  *
  * - No max-duration watchdog on `armed` / `dragging`: if every terminal pointer
- *   event is lost the FSM stays `dragging` forever, holding pointer capture. → M3.
+ *   event is lost the FSM stays `dragging` forever. → M3. A timer is not an end
+ *   of a drag, though: while the root still holds pointer capture the button is
+ *   down and the watchdog arms again (`resolveIdleExpiry`); it ends only a drag
+ *   whose pointer is no longer captured. A terminal event lost while capture is
+ *   still held waits for the next pointer input or Escape.
  *
  * The panes themselves — the dragged one included — move on leaf motion
  * (`leaf-motion.ts`): a settle stepped by one frame loop, with no CSS
@@ -27,10 +31,11 @@
 
 /**
  * Default M3 idle deadline (ms): a drag with no `POINTER_MOVE` /
- * `TARGET_RESOLVED` progress for this long (monotonic) is force-reconciled to
- * `idle` via the existing `POINTER_CANCEL` edge. Comfortably longer than any
- * real deliberate re-aim pause (so no genuine drag trips it), short enough that
- * a wedged `dragging` self-heals within a few seconds.
+ * `TARGET_RESOLVED` progress for this long (monotonic) is checked; one whose
+ * root no longer holds the pointer is reconciled to `idle` via the existing
+ * `POINTER_CANCEL` edge (unless a drop is seated or latched). A drag held still
+ * with the button down keeps its capture and is never ended by it; a wedged
+ * drag whose pointer was lost self-heals within a few seconds.
  */
 export const DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS: number = 5100;
 

@@ -655,6 +655,15 @@ seat exists, by design — Fix A prioritizes commit over self-heal). In practice
 not a snap-back. Genuine hard cancels (`pointercancel`) and `Escape` are never
 suppressed.
 
+A second residual edge follows from INV-R2: the watchdog no longer ends a drag
+whose root still holds pointer capture, because a drag held still with the
+button down is live. So a terminal event lost WHILE capture is still held (an
+OS gesture steal, devtools, a wedged compositor) is no longer healed by the
+timer; the drag ends on the next `pointerup` (which commits at the current
+seat), a `pointercancel` or Escape. Browsers drop capture after any `pointerup` /
+`pointercancel` they deliver, so a drag whose terminal event the browser sent
+but the page missed has no capture and still self-heals.
+
 ---
 
 ## 9. Verdict — content-agnostic drag (correction landed)
@@ -826,7 +835,7 @@ All four edits were re-anchored on **symbols** (not line numbers) since
 | # | Invariant | Enforced by | Tested |
 |---|---|---|---|
 | INV-R1 | No `[data-leaf-id]` leaf or ghost retains a non-identity inline `transform`/`transition` once the FSM is `idle` | M4 routed into settle teardown + dip `onfinish`; idempotent | `drag-recovery.test.ts` (M4 clears all fields, idempotent on repeat); `drag-recovery-dom.test.ts` (jsdom: real `[data-leaf-id]` element resolves to identity via the M1 timeout fallback when rAF never fires; M3 expiry strips real inline `transform`/`transition`) |
-| INV-R2 | An `armed`/`dragging` drag idle (monotonic) past `maxDraggingIdleMs` force-reconciles to `idle` with capture released | M3 watchdog → existing `POINTER_CANCEL` edge | `drag-recovery.test.ts` (expiry after `maxIdleMs`, re-arm on `progress()`, never trips when progress recent); `drag-machine.test.ts` (watchdog-driven `POINTER_CANCEL` drives `dragging → settling(cancel) → idle`); `drag-recovery-dom.test.ts` (jsdom: a never-arriving `pointerup` self-heals the harnessed drag to `idle`, and a late fire after progress re-arms instead of tripping) |
+| INV-R2 | An `armed`/`dragging` drag idle (monotonic) past `maxDraggingIdleMs` whose root NO LONGER holds pointer capture reconciles to `idle` (unless a drop is seated or latched); a drag whose root still holds capture (the button is down) is never ended by the deadline, and a lost capture with the button down is taken back once between two moves instead of ending the drag (a take-back that throws ends it) | M3 watchdog → `resolveIdleExpiry` → existing `POINTER_CANCEL` edge or re-arm; `lostpointercapture` → `resolveLostCapture` | `drag-recovery.test.ts` (expiry after `maxIdleMs`, re-arm on `progress()`, never trips when progress recent, re-arm from `onExpire`, both verdicts' truth tables); `drag-machine.test.ts` (watchdog-driven `POINTER_CANCEL` drives `dragging → settling(cancel) → idle`); `drag-held-ends.test.tsx` (renderer: held still past the deadline stays live, a drag with no capture still ends, a seated drop survives the expiry, a lost capture taken back / ignored / bounded / throwing, Escape and a touch pointercancel still end); `workspace-spring-load-wiring.test.tsx` (a spring-load carry held still on the tab stays live). See §8.2's second residual edge. |
 | INV-R3 | Each FLIP play-to-identity write runs **exactly once and always** | M1 first-wins race + idempotent single run | `drag-recovery.test.ts` (M1 fires once whether the rAF or the timeout wins; `cancel()` drops both); `drag-recovery-dom.test.ts` (jsdom: rAF-starved survivor still reaches identity; a late frame after the timeout-won play is a no-op — no transform thrash) |
 | INV-R4 | A hidden→shown tab leaves the FSM `idle` with styles stripped | M5: `visibilitychange` hidden → `VISIBILITY_HIDDEN` (existing cancel edge) + M4 | covered by the FSM `VISIBILITY_HIDDEN` cancel edge (`drag-machine.test.ts`) + M4 idempotence (`drag-recovery.test.ts`); live manual repro: `_agent/drag-recovery-cdp-throttle.md` §5 (CDP `Page.setWebLifecycleState` hidden→active under CPU throttle) |
 | INV-R5 | A latched release commit / seated committable drop WINS over any competing cancel (M3 `onExpire`, `lostpointercapture`, `blur`, `visibilitychange`); the watchdog measures REAL input idleness, not frame-flush idleness | Fix A: synchronous `watchdog.cancel()` + `releaseCommitLatchedRef` at `pointerup`, `shouldSuppressCompetingCancel` gating every competing cancel, decaying `committableSeatFallbackRef` for the last-move-clears-seat tertiary. Fix B: `handlePointerMove` → `watchdog.progress()` (input-grounded) | `drag-machine.test.ts` ("commit latch wins over competing cancel": latch-suppresses-cancel, transient-clear-still-commits, sustained-leave-cancels, never-committable-cancels); `drag-recovery.test.ts` ("input-grounded keep-alive": raw-move progress keeps a frame-starved drag alive, trips only after input stops, single-armed). See §8.2. |
@@ -843,7 +852,13 @@ unit-tests nor the jsdom integration test can reproduce. The recipe's
 where inline reads `"none"` but the compositor transition is still mid-flight;
 Scenario C2 exercises the seated-stall-with-held-seat case end-to-end.
 
-> jsdom scoping note: `drag-recovery-dom.test.ts` does NOT mount the full
+> `drag-recovery-dom.test.ts`, cited in the INV-R1, INV-R3 and INV-R6 rows and
+> below, no longer exists; its pure cases live in `drag-recovery.test.ts`, and
+> the renderer's own wiring of the watchdog and the lost capture is covered by
+> `drag-held-ends.test.tsx`, which mounts the full `TilingRenderer` with stubbed
+> geometry and pointer capture.
+>
+> jsdom scoping note (historical): `drag-recovery-dom.test.ts` did NOT mount the full
 > `TilingRenderer` — under jsdom `viewportSize` (from `ResizeObserver`) and
 > all drag geometry (`getBoundingClientRect`) are unavailable/zero, so a
 > pointer-driven drag cannot reach `dragging`. It mounts the smallest harness that
