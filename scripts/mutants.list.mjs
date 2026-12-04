@@ -39,6 +39,8 @@ const ROUTER_TEST = "__tests__/command-router.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
 const PANE_OVERSCROLL = `${PKG}/react/pane-overscroll.ts`;
 const PANE_OVERSCROLL_TEST = "__tests__/pane-overscroll.test.tsx";
+const LATEST_REF = `${PKG}/react/use-latest-ref.ts`;
+const LATEST_REF_TEST = "__tests__/latest-ref.test.tsx";
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -1129,9 +1131,33 @@ export const MUTANTS = [
     name: "command predicate: subscribers are not told when move mode opens",
     package: PKG,
     file: RENDERER,
-    find: "  }, [readCommandState, moveModeState]);",
-    replace: "  }, [readCommandState]);",
+    find: "  }, [onCommandStateChangeRef, readCommandState, moveModeState]);",
+    replace: "  }, [onCommandStateChangeRef, readCommandState]);",
     tests: [PREDICATE],
+  },
+  {
+    name: "latest ref: written during render",
+    package: PKG,
+    file: LATEST_REF,
+    find: "  React.useInsertionEffect((): void => {\n    ref.current = value;\n  });",
+    replace: "  ref.current = value;",
+    tests: [LATEST_REF_TEST],
+  },
+  {
+    name: "latest ref: written in a layout effect",
+    package: PKG,
+    file: LATEST_REF,
+    find: "  React.useInsertionEffect((): void => {",
+    replace: "  React.useLayoutEffect((): void => {",
+    tests: [LATEST_REF_TEST],
+  },
+  {
+    name: "latest ref: the renderer's layout callback written during render again",
+    package: PKG,
+    file: RENDERER,
+    find: "  const onLayoutChangeRef = useLatestRef(onLayoutChange);",
+    replace: "  const onLayoutChangeRef = React.useRef(onLayoutChange);\n  onLayoutChangeRef.current = onLayoutChange;",
+    tests: [LATEST_REF_TEST],
   },
 
   // Stand-ins inside the property tests.
