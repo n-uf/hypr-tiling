@@ -1594,7 +1594,7 @@ function StablePaneHost({
   leafId,
   slotRegistry,
   poolRef,
-  relocated,
+  relocatedRef,
   onPlaced,
   registerWrapper,
   renderPane,
@@ -1605,7 +1605,7 @@ function StablePaneHost({
   slotRegistry: React.RefObject<StablePaneSlotRegistry>;
   poolRef: React.RefObject<HTMLDivElement | null>;
   /** Wrappers moved in this commit, read by `PaneScrollKeeper` after the pool. */
-  relocated: Set<Element>;
+  relocatedRef: React.RefObject<Set<Element>>;
   /** The commit in which the pane's children first mounted in a real slot. */
   onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
   /** The renderer's record of its panes' wrappers (the slot refs seat and rescue them). */
@@ -1650,7 +1650,7 @@ function StablePaneHost({
     const target: HTMLElement | null = slot ?? pool;
     if (target != null && wrapper.parentNode !== target) {
       movePaneNode(target, wrapper, target.firstChild);
-      relocated.add(wrapper);
+      relocatedRef.current.add(wrapper);
     }
     if (!placed && slot != null) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- set once, when the slot first exists after a commit
@@ -1755,7 +1755,7 @@ function StablePanePool({
   order,
   poolRef,
   slotRegistry,
-  relocated,
+  relocatedRef,
   renderTile,
   onPlaced,
   registerWrapper,
@@ -1764,7 +1764,7 @@ function StablePanePool({
   order: ReadonlyArray<string>;
   poolRef: React.RefObject<HTMLDivElement | null>;
   slotRegistry: React.RefObject<StablePaneSlotRegistry>;
-  relocated: Set<Element>;
+  relocatedRef: React.RefObject<Set<Element>>;
   renderTile: ((args: TilingRenderTileProps) => React.ReactNode) | undefined;
   onPlaced: (tileId: string, leafId: string, wrapper: HTMLElement) => void;
   registerWrapper: (tileId: string, wrapper: HTMLElement | null) => void;
@@ -1788,7 +1788,7 @@ function StablePanePool({
             leafId={entry.tileArgs.leafId}
             slotRegistry={slotRegistry}
             poolRef={poolRef}
-            relocated={relocated}
+            relocatedRef={relocatedRef}
             onPlaced={onPlaced}
             registerWrapper={registerWrapper}
             frozenKey={entry.undrawn === true ? hiddenPaneSignature(entry.tileArgs) : null}
@@ -11028,7 +11028,7 @@ const TilingRendererComponent = React.forwardRef<
             order={stablePanePoolOrder}
             poolRef={stablePanePoolRef}
             slotRegistry={stablePaneSlotRegistryRef}
-            relocated={stablePaneRelocatedRef.current}
+            relocatedRef={stablePaneRelocatedRef}
             renderTile={renderTile}
             onPlaced={onStablePanePlaced}
             registerWrapper={registerStablePaneWrapper}
@@ -11040,7 +11040,7 @@ const TilingRendererComponent = React.forwardRef<
           // reset; it reads them before the commit's first DOM op.
           <PaneScrollKeeper
             rootRef={rootRef}
-            relocated={stablePaneRelocatedRef.current}
+            relocatedRef={stablePaneRelocatedRef}
             moveKey={[
               displayLayout,
               displayFoldPlan,
