@@ -120,7 +120,7 @@ function ObservedPane({
   args: TilingRenderTileProps;
   observations: Map<string, PaneObservation>;
 }): React.ReactElement {
-  const tokenRef = React.useRef<object>({});
+  const [token] = React.useState<object>((): object => ({}));
   const [counter, setCounter] = React.useState<number>(0);
   const observation: PaneObservation | undefined = observations.get(
     args.tile.id,
@@ -133,7 +133,7 @@ function ObservedPane({
   }, [observation]);
   if (observation != null) {
     // eslint-disable-next-line react-hooks/immutability -- test instrumentation: each render records what the test reads back
-    observation.instanceToken = tokenRef.current;
+    observation.instanceToken = token;
     // eslint-disable-next-line react-hooks/immutability -- as above
     observation.counter = counter;
     // eslint-disable-next-line react-hooks/immutability -- as above
