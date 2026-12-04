@@ -29,6 +29,7 @@ import { layoutCoversExpectedTiles, normalizeLayout } from "./layout-normalize";
 import { measuredStaticSizing } from "./pane-sizing";
 import {
   directionToPlacement,
+  jumpToPaneIndex,
   resolveCycledPaneId,
   resolveJumpedPaneId,
   resolveMaximizeToggle,
@@ -67,6 +68,7 @@ import { collectStaticGatedLeafIds, resolveTilingMove, type TilingKeyboardMove }
 import type {
   TilingCommand,
   TilingFocusDirection,
+  TilingGroupNode,
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingMoveModeState,
@@ -239,9 +241,9 @@ export function routeTilingCommand(state: TilingCommandState, command: TilingCom
 /**
  * Why the router refused a command: its capability gate is off (`gate`); a move command while the layout is folded
  * (`folded`); a workspace command in single-layout mode (`no-workspaces`); a pane, split, group, workspace or tile
- * the command names that the state does not have (`no-target`); the command's own state rules (`rule`: no neighbour,
- * nothing maximized, a move the move rule refuses, a workspace command that changes nothing); or a proposal equal to
- * the state (`no-change`).
+ * the command names that the state does not have, or a jump number that is no pane or group member (`no-target`);
+ * the command's own state rules (`rule`: no neighbour, nothing maximized, a move the move rule refuses, a workspace
+ * command that changes nothing); or a proposal equal to the state (`no-change`).
  * @internal
  */
 export type TilingCommandRefusal = "gate" | "folded" | "no-workspaces" | "no-target" | "rule" | "no-change";
@@ -346,7 +348,26 @@ function namesMissingTarget(state: TilingCommandState, command: TilingCommand): 
     return true;
   }
   const groupId: unknown = fields.groupId;
-  return typeof groupId === "string" && findGroupById(layout, groupId) == null;
+  if (typeof groupId === "string" && findGroupById(layout, groupId) == null) {
+    return true;
+  }
+  // A jump number that is no pane or member: the panes the planner counts (a group is one pane), and the members of
+  // the group the command targets (the focused one when it names none). No group to jump in is no missing number.
+  if (command.kind === "focus-jump") {
+    return resolveJumpedPaneId(readLeafNodeIds(layout), command.paneNumber) == null;
+  }
+  if (command.kind === "group-tab-jump") {
+    const targetId: string | null = targetGroupId(state, command.groupId);
+    const group: TilingGroupNode | null = targetId != null ? findGroupById(layout, targetId) : null;
+    return group != null && jumpedGroupMemberId(group, command.memberNumber) == null;
+  }
+  return false;
+}
+
+/** The id of the member that `memberNumber` (1-based) names in `group`, or `null` when it is no member. */
+function jumpedGroupMemberId(group: TilingGroupNode, memberNumber: number): string | null {
+  const index: number | null = jumpToPaneIndex(memberNumber, group.members.length);
+  return index == null ? null : group.members[index].id;
 }
 
 /**
@@ -851,11 +872,10 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
       if (groupId == null || group == null) {
         return null;
       }
-      const memberIndex: number = command.memberNumber - 1;
-      if (memberIndex < 0 || memberIndex >= group.members.length) {
+      const memberId: string | null = jumpedGroupMemberId(group, command.memberNumber);
+      if (memberId == null) {
         return null;
       }
-      const memberId: string = group.members[memberIndex].id;
       const next: TilingLayoutNode | null = changedLayout(state, setActiveGroupMember(layout, groupId, memberId));
       return next == null ? null : { layout: next, ...activate(state, memberId) };
     }

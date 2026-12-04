@@ -1727,6 +1727,31 @@ export const MUTANTS = [
     replace: "  return reason;\n",
     tests: [COMMAND_STEP_TEST],
   },
+  // Jump numbers (command-router: the verdict of a number that is no pane or member; command-step: the named case).
+  {
+    name: "jump numbers: a group member number past the members is refused as a rule",
+    package: PKG,
+    file: ROUTER,
+    find: "    return group != null && jumpedGroupMemberId(group, command.memberNumber) == null;\n",
+    replace: "    return false;\n",
+    tests: [ROUTER_TEST, COMMAND_STEP_TEST],
+  },
+  {
+    name: "jump numbers: a pane number past the panes is refused as a rule",
+    package: PKG,
+    file: ROUTER,
+    find: "    return resolveJumpedPaneId(readLeafNodeIds(layout), command.paneNumber) == null;\n",
+    replace: "    return false;\n",
+    tests: [ROUTER_TEST, COMMAND_STEP_TEST],
+  },
+  {
+    name: "jump numbers: a fractional or NaN number is taken for a position",
+    package: PKG,
+    file: `${PKG}/engine/pane-switching.ts`,
+    find: "  if (!Number.isInteger(paneNumber)) {\n",
+    replace: "  if (false) {\n",
+    tests: [ROUTER_TEST],
+  },
   {
     name: "commands in one handler: the inner renderer owns a holder of its own in set mode",
     package: PKG,

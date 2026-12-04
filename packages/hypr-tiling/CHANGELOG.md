@@ -65,6 +65,9 @@ again; a pane held still with the button down stays held.
   edge) is left to the browser. Move mode is still modal: it keeps its keys.
 - **A command naming a pane, split or group that is not in the layout is
   refused.**
+- **`group-tab-jump` (and `TilingGroupMemberView.activateMember`) with a
+  fractional or NaN number no longer throws** from `dispatch` or `canRun`; it is
+  refused like any other number outside the group.
 - **Focus moves only to a pane on screen**: a group's hidden member takes it
   only when the same command maximizes it (`focus-pane`, `reveal-tile` in the
   workspace shown). **Move mode starts only on a pane on screen** that has

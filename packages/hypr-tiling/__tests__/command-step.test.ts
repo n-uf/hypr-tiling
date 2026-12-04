@@ -676,6 +676,12 @@ describe("named cases: each command reads the state the one before asked for", (
     ]);
     const focusedThere: TilingCommandState = measured({ ...single, domFocusLeafId: "A" });
     expect(run(focusedThere, [{ kind: "focus-pane", leafId: "A" }]).log).toEqual(["refused focus-pane no-change"]);
+    // A number that is no pane (four are on screen) or no member of the group (two) names a missing target.
+    expect(run(single, [{ kind: "focus-jump", paneNumber: 9 }]).log).toEqual(["refused focus-jump no-target"]);
+    expect(run(single, [{ kind: "group-tab-jump", groupId: "G", memberNumber: 9 }]).log).toEqual([
+      "refused group-tab-jump no-target",
+    ]);
+    expect(run(focusedThere, [{ kind: "focus-jump", paneNumber: 1 }]).log).toEqual(["refused focus-jump no-change"]);
     const off: TilingCommandState = measured({ ...single, gates: { ...GATES_ON, maximizeEnabled: false } });
     expect(run(off, [{ kind: "maximize", leafId: "B" }]).log).toEqual(["refused maximize gate"]);
     expect(run(measured({ ...single, folded: true }), [{ kind: "swap-panes", sourceLeafId: "A", targetLeafId: "C" }]).log).toEqual([

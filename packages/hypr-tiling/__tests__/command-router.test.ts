@@ -11,6 +11,8 @@
  * - P2: the router reads only its arguments: a deep-frozen state, asked twice, gives equal answers;
  * - a focus history that differs, with nothing a host can see changing, is no step;
  * - an id that is not in the layout is refused for every kind that targets a pane;
+ * - a jump number that is no pane or group member (zero, negative, past the end, a fraction, NaN) is refused as a
+ *   missing target and never throws;
  * - a folded layout refuses every move kind; a gate that is off refuses its kinds;
  * - `layoutsEqual`, the router's change test, sees every field of every node.
  */
@@ -18,6 +20,7 @@ import { describe, expect, it } from "@jest/globals";
 import {
   canRunTilingCommand,
   routeTilingCommand,
+  routeTilingCommandVerdict,
   type TilingCommandMeasure,
   type TilingCommandState,
   type TilingCommandStep,
@@ -441,6 +444,60 @@ describe("the command router and the can-run predicate", (): void => {
         expect([command.kind, routeTilingCommand(state, command)]).toEqual([command.kind, null]);
       }
     }
+  });
+
+  it("a jump to a number that is no pane or member is refused as a missing target, and never throws", (): void => {
+    const layout: TilingLayoutNode = {
+      kind: "split",
+      id: "S",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: { kind: "leaf", id: "A", tileId: "ta" },
+      second: {
+        kind: "group",
+        id: "G",
+        activeMemberId: "B",
+        members: [
+          { kind: "leaf", id: "B", tileId: "tb" },
+          { kind: "leaf", id: "C", tileId: "tc" },
+        ],
+      },
+    };
+    const state: TilingCommandState = { ...baseState(layout), focusedLeafId: "A", domFocusLeafId: "A" };
+    // The outer layout shows two panes (A and the group, which counts once); the group has two members. Zero, a
+    // negative number, one past the last, a fraction, NaN and the infinities are neither pane nor member.
+    for (const number of [0, -1, 3, 9, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const paneJump: TilingCommand = { kind: "focus-jump", paneNumber: number };
+      expect([String(number), routeTilingCommand(state, paneJump)]).toEqual([String(number), null]);
+      expect([String(number), routeTilingCommandVerdict(state, paneJump)]).toEqual([
+        String(number),
+        { refused: "no-target" },
+      ]);
+    }
+    for (const number of [0, -1, 3, 9, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const memberJump: TilingCommand = { kind: "group-tab-jump", groupId: "G", memberNumber: number };
+      expect([String(number), routeTilingCommand(state, memberJump)]).toEqual([String(number), null]);
+      expect([String(number), routeTilingCommandVerdict(state, memberJump)]).toEqual([
+        String(number),
+        { refused: "no-target" },
+      ]);
+    }
+    // With no group named, the group is the one holding the focus.
+    const inGroup: TilingCommandState = { ...state, focusedLeafId: "B", domFocusLeafId: "B" };
+    for (const number of [9, 1.5, Number.NaN]) {
+      expect([String(number), routeTilingCommandVerdict(inGroup, { kind: "group-tab-jump", memberNumber: number })]).toEqual([
+        String(number),
+        { refused: "no-target" },
+      ]);
+    }
+    // Controls: a number that is there is a step, or the refusal for what the command does; no group to jump in is
+    // not a missing number.
+    expect(routeTilingCommandVerdict(state, { kind: "focus-jump", paneNumber: 2 })).toHaveProperty("step");
+    expect(routeTilingCommandVerdict(state, { kind: "focus-jump", paneNumber: 1 })).toEqual({ refused: "no-change" });
+    expect(routeTilingCommandVerdict(state, { kind: "group-tab-jump", groupId: "G", memberNumber: 2 })).toHaveProperty(
+      "step",
+    );
+    expect(routeTilingCommandVerdict(state, { kind: "group-tab-jump", memberNumber: 9 })).toEqual({ refused: "rule" });
   });
 
   it("a folded layout refuses every move kind; a gate that is off refuses its kinds", (): void => {
