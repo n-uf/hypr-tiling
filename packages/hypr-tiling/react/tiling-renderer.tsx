@@ -4128,7 +4128,7 @@ const TilingRendererComponent = React.forwardRef<
   // chained commits in the same tick (rAF flush → normalize) diff against the
   // tree just reported, not a stale pre-setState snapshot.
   const layoutRef = React.useRef(layout);
-  // Render writes this ref on purpose (react-hooks/refs): a render after an emit resets it to the host's layout; only render order tells that from an update still pending.
+  // eslint-disable-next-line react-hooks/refs -- an on-purpose render write: a render after an emit resets it to the host's layout; only render order tells that from an update still pending
   layoutRef.current = layout;
   const onLayoutChangeRef = useLatestRef(onLayoutChange);
   const onPaneCollapsedChangeRef = useLatestRef(onPaneCollapsedChange);
@@ -4652,6 +4652,7 @@ const TilingRendererComponent = React.forwardRef<
   // rects) rather than scattered inline `getBoundingClientRect()` reads.
   const measurementPort: MeasurementPort = React.useMemo(
     () =>
+      // eslint-disable-next-line react-hooks/refs -- a port passed on, not read: it reads the refs only when a handler measures
       createDomMeasurementPort({
         rootRef,
         viewportRef,
@@ -4703,6 +4704,7 @@ const TilingRendererComponent = React.forwardRef<
   // there; the driver calls these only during a drag, long after).
   const controllerHostRef = React.useRef<TilingControllerHost | null>(null);
   const [controller] = React.useState<TilingController>(
+    // eslint-disable-next-line react-hooks/refs -- the initializer only builds the host closures; they read the ref during a drag, never in render
     (): TilingController =>
       createTilingController({
         host: {
@@ -4799,6 +4801,7 @@ const TilingRendererComponent = React.forwardRef<
   const watchdogRef = React.useRef<DragWatchdog | null>(null);
   // The root-bound pointer-capture seam. Ref-backed and stable — created once.
   const pointerCapturePort: PointerCapturePort = React.useMemo(
+    // eslint-disable-next-line react-hooks/refs -- a port passed on, not read: it reads the root only when a handler captures the pointer
     (): PointerCapturePort => createDomPointerCapturePort(rootRef),
     [],
   );
@@ -8990,6 +8993,7 @@ const TilingRendererComponent = React.forwardRef<
         },
       };
       for (const member of groupNode.members) {
+        // eslint-disable-next-line react-hooks/refs -- stores the context's closures, which dispatch on a click, not in render
         contexts.set(member.id, context);
       }
     }
@@ -10864,6 +10868,7 @@ const TilingRendererComponent = React.forwardRef<
       reducedMotion={(): boolean => unpaintedArrival.isOpen() || readPrefersReducedMotion()()}
     >
       <div data-hpt-tree="" style={{ display: "contents" }}>
+        {/* eslint-disable-next-line react-hooks/refs -- a commit-time record: the branch reads the pool's set of mounted panes, written after each commit */}
         {renderBranch(
           drawnPaneEntries,
           displayLayout,
@@ -10902,6 +10907,7 @@ const TilingRendererComponent = React.forwardRef<
           className="flex h-full w-full"
           data-hpt-held-look={resolvedHeldLook ?? undefined}
         >
+          {/* eslint-disable-next-line react-hooks/refs -- a commit-time record: the branch reads the pool's set of mounted panes, written after each commit */}
           {renderBranch(
             drawnPaneEntries,
             // A dragged group is lifted whole: it renders as a group (strip and
@@ -11003,6 +11009,7 @@ const TilingRendererComponent = React.forwardRef<
         if (stablePaneEntries.has(retained.tileId)) {
           continue;
         }
+        // eslint-disable-next-line react-hooks/refs -- a commit-time record: the pane's last committed render, written by the layout effect
         const last: StablePaneEntry | undefined = lastEntries.get(retained.tileId);
         if (last == null) {
           continue;
@@ -11028,6 +11035,7 @@ const TilingRendererComponent = React.forwardRef<
       if (stablePaneEntries.has(tileId)) {
         continue;
       }
+      // eslint-disable-next-line react-hooks/refs -- a commit-time record: the pane's last committed render, written by the layout effect
       const last: StablePaneEntry | undefined = lastEntries.get(tileId);
       if (last != null) {
         const resting: StablePaneEntry = restingRetainedPaneEntry(
