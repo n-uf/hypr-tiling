@@ -87,7 +87,10 @@ again.
     `onMaximizedLeafChange`, `onLayoutChange`, `onWorkspacesChange`) builds on
     that report;
   - a host that refuses a change may see it again in a later report of the
-    same handler; the next handler reads what the renderer committed;
+    same handler; the next handler reads what the renderer committed. A
+    controlled host that ignores a layout report is never sent it again when
+    motion settles: the settle after a move normalizes the layout the host
+    holds;
   - not chained: a command after an `await` or in a later event; what a
     command reads from the drawn page (document focus, measured sizes), so
     after a switch in the handler a command that measures the new workspace
@@ -108,14 +111,6 @@ again.
   - the default pane tile reports a `focus-pane` once; it reported the focus a
     second time when the command moved keyboard focus into the pane.
 
-### Changed
-
-- A controlled host that ignores a layout report is not sent it again when
-  motion settles. The settle after a move normalizes the layout the host
-  holds, and an edit in a later handler reports collapse changes against it,
-  not against the ignored layout (it reported a pane expanded that the host
-  had never collapsed).
-
 ### Phones
 
 - **A pane's vertical overscroll never reaches a page with nothing to
@@ -133,6 +128,11 @@ again.
 
 ### Fixes
 
+- **A layout edit after an ignored one reports collapse changes against the
+  host's layout.** With a controlled host that ignored a layout report, an
+  edit in a later handler compared collapse flags with the ignored layout and
+  reported a pane expanded that the host had never collapsed
+  (`onPaneCollapsedChange`). It now compares with the layout the host holds.
 - **A pane's render args follow the props at once.** A tile seated in a
   second workspace reports its new `seatCount`, and a switch to a workspace
   that draws the same tree reports the new `workspaceId`, without waiting for
