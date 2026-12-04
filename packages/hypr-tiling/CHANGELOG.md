@@ -17,7 +17,7 @@ the workspace set controller keeps an action run in a transition and honours a
 switch made right after a create; a swipe keeps its listeners, and a pane kept
 mounted out of sight its last drawn props, through a render React throws away;
 a maximize that shows or hides the tab strip glides
-again.
+again; a pane held still with the button down stays held.
 
 ### Commands
 
@@ -154,6 +154,19 @@ again.
 
 ### Fixes
 
+- **A drag held still stays a drag.** A pane held without moving, with the
+  button down and over no drop, for example parked on a workspace tab after a
+  spring load switched the set, was cancelled once the drag idle deadline
+  (`dragRecovery.maxDraggingIdleMs`, 5100 ms by default) passed. A lost pointer
+  capture with the button down cancelled it too. The idle watchdog now ends
+  only a drag whose pointer is no longer captured, and a lost capture with the
+  button down is taken back (once between two moves; if that throws, the drag
+  ends, even over a seated drop). A drag ends on release, pointercancel,
+  Escape, a window blur, a hidden page, or the held pane leaving the layout; a
+  blur, a hidden page and a lost capture with the button up do not end it
+  while a drop is seated or latched. The cost: a release
+  the browser never delivers while it still holds the capture now waits for
+  the next pointer input or Escape instead of the deadline.
 - **A layout edit after an ignored one reports collapse changes against the
   host's layout.** With a controlled host that ignored a layout report, an
   edit in a later handler compared collapse flags with the ignored layout and
