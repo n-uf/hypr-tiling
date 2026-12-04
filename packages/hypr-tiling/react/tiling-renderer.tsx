@@ -370,6 +370,7 @@ import {
   placeFixedLayer,
   type ViewportClientFrame,
 } from "./viewport-frame";
+import { useLatestRef } from "./use-latest-ref";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 import {
   WorkspaceTransitionStage,
@@ -4042,31 +4043,25 @@ const TilingRendererComponent = React.forwardRef<
   // tree just reported, not a stale pre-setState snapshot.
   const layoutRef = React.useRef(layout);
   layoutRef.current = layout;
-  const onLayoutChangeRef = React.useRef(onLayoutChange);
-  onLayoutChangeRef.current = onLayoutChange;
-  const onPaneCollapsedChangeRef = React.useRef(onPaneCollapsedChange);
-  onPaneCollapsedChangeRef.current = onPaneCollapsedChange;
+  const onLayoutChangeRef = useLatestRef(onLayoutChange);
+  const onPaneCollapsedChangeRef = useLatestRef(onPaneCollapsedChange);
   // Engine-resolved external hover (`resolveExternalDragHover`): a ref for the
   // synchronous release-time claim. A host-supplied `externalDragHover` prop
   // takes precedence over it.
   const resolvedExternalDragHoverRef =
     React.useRef<TilingExternalDragHover | null>(null);
-  const externalDragHoverPropRef = React.useRef<TilingExternalDragHover | null>(
+  const externalDragHoverPropRef = useLatestRef<TilingExternalDragHover | null>(
     externalDragHoverProp ?? null,
   );
-  externalDragHoverPropRef.current = externalDragHoverProp ?? null;
-  const resolveExternalDragHoverRef = React.useRef<
+  const resolveExternalDragHoverRef = useLatestRef<
     TilingExternalDragHoverResolver | undefined
   >(resolveExternalDragHover);
-  resolveExternalDragHoverRef.current = resolveExternalDragHover;
-  const onExternalDragHoverChangeRef = React.useRef<
+  const onExternalDragHoverChangeRef = useLatestRef<
     ((hover: TilingExternalDragHover | null) => void) | undefined
   >(onExternalDragHoverChange);
-  onExternalDragHoverChangeRef.current = onExternalDragHoverChange;
-  const onExternalDropRef = React.useRef<TilingOnExternalDrop | undefined>(
+  const onExternalDropRef = useLatestRef<TilingOnExternalDrop | undefined>(
     onExternalDrop,
   );
-  onExternalDropRef.current = onExternalDrop;
   /**
    * Run the host resolver for `point` (no-op without one) and publish the
    * result: ref synchronously (release-time claim), and
@@ -4088,7 +4083,7 @@ const TilingRendererComponent = React.forwardRef<
         onExternalDragHoverChangeRef.current?.(next);
       }
     },
-    [],
+    [onExternalDragHoverChangeRef, resolveExternalDragHoverRef],
   );
 
   // Single choke point for every layout edit (collapse events included): reports
@@ -4113,7 +4108,7 @@ const TilingRendererComponent = React.forwardRef<
         collapsedHandler?.(changeEvent);
       }
     },
-    [],
+    [onLayoutChangeRef, onPaneCollapsedChangeRef],
   );
   // Active theme: a full consumer-authored `theme` object takes precedence
   // over the built-in `themeId` selection. The registry returns a stable
@@ -4587,8 +4582,7 @@ const TilingRendererComponent = React.forwardRef<
   // listener (race: release between cleanup and re-subscribe → stuck resize,
   // persisted mid-drag ratios, no self-heal on pointerup). `layoutRef` /
   // `onLayoutChangeRef` are owned by the commit choke point above.
-  const configRef = React.useRef(config);
-  configRef.current = config;
+  const configRef = useLatestRef(config);
   // Coverage source of truth: every commit/idle normalize must heal
   // missing/duplicate/unknown tileIds against it. Single-layout mode: the
   // host tile map. Set mode (H6): the wrapper's `expectedTileIds` — the
@@ -4599,17 +4593,14 @@ const TilingRendererComponent = React.forwardRef<
       expectedTileIdsProp ?? expectedTileIdsFromHostTiles(tiles),
     [expectedTileIdsProp, tiles],
   );
-  const expectedTileIdsRef = React.useRef<ReadonlyArray<string>>(expectedTileIds);
-  expectedTileIdsRef.current = expectedTileIds;
-  const viewportSizeRef = React.useRef(viewportSize);
-  viewportSizeRef.current = viewportSize;
+  const expectedTileIdsRef = useLatestRef<ReadonlyArray<string>>(expectedTileIds);
+  const viewportSizeRef = useLatestRef(viewportSize);
   // Live resize ratio updates are rAF-coalesced (one layout commit per frame).
   // Pending values flush on pointerup before commit-time normalizeLayout.
   const pendingResizeRatioRef = React.useRef<number | null>(null);
   const resizeRafHandleRef = React.useRef<number | null>(null);
   const layoutIdleSettleHandleRef = React.useRef<number | null>(null);
-  const resizeStateRef = React.useRef<TilingSplitResizeState | null>(null);
-  resizeStateRef.current = resizeState;
+  const resizeStateRef = useLatestRef<TilingSplitResizeState | null>(resizeState);
   // SINGLE drag-lifecycle owner (Pointer Events + explicit FSM). Replaces the
   // scattered HTML5-DnD state slots (`dragSourceLeafId` / `dropState` /
   // `dragHoverLeafId` / `dragVisualState` useStates + `didDropSucceedRef` /
@@ -4666,8 +4657,7 @@ const TilingRendererComponent = React.forwardRef<
   // the current phase synchronously without re-subscribing on every move.
   const dragStateRef = React.useRef<DragMachineState>(dragState);
   // The drop preview, read by the pointer listeners between renders.
-  const dragPreviewRef = React.useRef<TilingDragPreview>(dragPreview);
-  dragPreviewRef.current = dragPreview;
+  const dragPreviewRef = useLatestRef<TilingDragPreview>(dragPreview);
   // Snap preview: the drop the lifted pane is snapped into and its landing slot
   // (viewport px), or `null` while the pane follows the pointer. A ref for the
   // pointer listeners (the inset it takes to settle in, the target the resolver
@@ -4793,10 +4783,9 @@ const TilingRendererComponent = React.forwardRef<
   // `onFocus` (which takes focus as the user's choice: it sets the focused
   // leaf and clears a multi-selection) leaves both alone.
   const restoringFocusRef = React.useRef<boolean>(false);
-  const onDragIdentityChangeRef = React.useRef<
+  const onDragIdentityChangeRef = useLatestRef<
     ((identity: TilingDragIdentity) => void) | undefined
   >(springLoad?.onDragIdentityChange);
-  onDragIdentityChangeRef.current = springLoad?.onDragIdentityChange;
   const springLoadBridgeActive: boolean = springLoad != null;
   React.useEffect((): void => {
     if (!springLoadBridgeActive) {
@@ -4810,6 +4799,7 @@ const TilingRendererComponent = React.forwardRef<
       subject: dragIdentity.subject,
     });
   }, [
+    onDragIdentityChangeRef,
     springLoadBridgeActive,
     dragIdentity.phase,
     dragIdentity.pointerId,
@@ -5759,10 +5749,8 @@ const TilingRendererComponent = React.forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
     dragState.phase === "dragging" ? dragState.pointerAnchorOffset : null,
   ]);
-  const liftGeometryRef = React.useRef(liftGeometry);
-  liftGeometryRef.current = liftGeometry;
-  const isPaneHeldRef = React.useRef<boolean>(isPaneHeld);
-  isPaneHeldRef.current = isPaneHeld;
+  const liftGeometryRef = useLatestRef(liftGeometry);
+  const isPaneHeldRef = useLatestRef<boolean>(isPaneHeld);
   // ── The held pane's look ──────────────────────────────────────────────────
   // From the lift the held pane glides into its look (`heldLook`, the tile's
   // own choice first) and keeps it for the whole drag, wherever the pointer
@@ -5784,8 +5772,7 @@ const TilingRendererComponent = React.forwardRef<
           // The drag's own preview (fixed at the lift): no fade under snap.
           preview: liveDragHit?.preview ?? dragPreview,
         });
-  const resolvedHeldLookRef = React.useRef<ResolvedHeldLook | null>(resolvedHeldLook);
-  resolvedHeldLookRef.current = resolvedHeldLook;
+  const resolvedHeldLookRef = useLatestRef<ResolvedHeldLook | null>(resolvedHeldLook);
   const heldLookMotionRef = React.useRef<HeldLookMotion | null>(null);
   // The inner layer of the lifted wrapper the thumbnail scale and the fade are
   // written on (the wrapper's own box is measured to place it, so it carries
@@ -5827,7 +5814,7 @@ const TilingRendererComponent = React.forwardRef<
     return look == null
       ? fullHeldLookFrame(geometry)
       : heldLookFrame(look, heldLookMotionRef.current?.amount ?? 0, geometry);
-  }, []);
+  }, [liftGeometryRef, resolvedHeldLookRef]);
   /**
    * Where the lifted pane is drawn (viewport layout px), from a client point,
    * through the viewport's frame as it is now (scrolled, scaled): where the
@@ -5883,7 +5870,7 @@ const TilingRendererComponent = React.forwardRef<
         origin: { x: pointX + dx, y: pointY + dy },
       };
     },
-    [],
+    [liftGeometryRef, viewportSizeRef],
   );
   /**
    * Put the lifted pane where the pointer is: held 1:1 (indicator) or settling
@@ -5943,7 +5930,7 @@ const TilingRendererComponent = React.forwardRef<
         motion.flush();
       }
     },
-    [currentHeldLookFrame, heldRectAt],
+    [currentHeldLookFrame, dragPreviewRef, heldRectAt, isPaneHeldRef, liftGeometryRef],
   );
   // The look's amount: one settle on the leaf motion's frame loop, at its
   // tempo (snapping when the leaves snap); every step re-places the held pane.
@@ -6022,7 +6009,7 @@ const TilingRendererComponent = React.forwardRef<
       measureViewportClientFrame(viewportRef.current),
       lift.layoutRect,
     );
-  }, []);
+  }, [liftGeometryRef]);
   // Raise the dragged pane from the lift; it stays raised until its drop
   // settle ends (cleared by the leaf motion once the pane rests).
   React.useLayoutEffect((): void => {
@@ -6062,8 +6049,7 @@ const TilingRendererComponent = React.forwardRef<
   const dragCursorEnabled: boolean =
     liveDragModeEnabled && interactionCapabilities.customCursor;
   const prefersReducedMotion: boolean = usePrefersReducedMotion();
-  const prefersReducedMotionRef = React.useRef<boolean>(prefersReducedMotion);
-  prefersReducedMotionRef.current = prefersReducedMotion;
+  const prefersReducedMotionRef = useLatestRef<boolean>(prefersReducedMotion);
   const dragCursorPresentation: DragCursorPresentation = React.useMemo(
     (): DragCursorPresentation =>
       resolveDragCursorPresentation(
@@ -6649,7 +6635,7 @@ const TilingRendererComponent = React.forwardRef<
       }
       return normalized;
     },
-    [commitLayoutChange],
+    [commitLayoutChange, configRef, expectedTileIdsRef, viewportSizeRef],
   );
 
   const armLayoutIdleSettle = React.useCallback((): void => {
@@ -6670,7 +6656,7 @@ const TilingRendererComponent = React.forwardRef<
       },
       LAYOUT_RECONCILE_IDLE_MS,
     );
-  }, [cancelLayoutIdleSettle, commitNormalizedLayout]);
+  }, [cancelLayoutIdleSettle, commitNormalizedLayout, resizeStateRef]);
 
   // Integrity settle: heal missing/duplicate host tiles and (in dev) fill-slack
   // voids so a poison controlled tree cannot stick after load or a missed commit.
@@ -6845,7 +6831,7 @@ const TilingRendererComponent = React.forwardRef<
         resizeRafHandleRef.current = null;
       }
     };
-  }, [armLayoutIdleSettle, commitLayoutChange, resizeState]);
+  }, [armLayoutIdleSettle, commitLayoutChange, configRef, expectedTileIdsRef, resizeState, viewportSizeRef]);
 
   React.useEffect((): (() => void) => {
     return (): void => {
@@ -7250,11 +7236,14 @@ const TilingRendererComponent = React.forwardRef<
       activeMaximizedLeafId,
       commandGates,
       commandMeasure,
+      configRef,
       controller,
+      expectedTileIdsRef,
       isLayoutFolded,
       layout,
       readWorkspaceCommandState,
       resolvedCollapsedExtentPx,
+      viewportSizeRef,
     ],
   );
   // The effect step: the router's step applied in today's order (move mode,
@@ -7395,15 +7384,14 @@ const TilingRendererComponent = React.forwardRef<
   // inputs). Measured sizes and document-focus moves notify no one.
   const commandListenersRef = React.useRef<Set<() => void>>(new Set<() => void>());
   const commandVersionRef = React.useRef<number>(0);
-  const onCommandStateChangeRef = React.useRef(onCommandStateChange);
-  onCommandStateChangeRef.current = onCommandStateChange;
+  const onCommandStateChangeRef = useLatestRef(onCommandStateChange);
   React.useLayoutEffect((): void => {
     commandVersionRef.current += 1;
     for (const listener of [...commandListenersRef.current]) {
       listener();
     }
     onCommandStateChangeRef.current?.();
-  }, [readCommandState, moveModeState]);
+  }, [onCommandStateChangeRef, readCommandState, moveModeState]);
 
   // Public imperative handle: a consumer holds a `ref` and drives the tiler
   // programmatically (the Hyprland `dispatch` analog), and asks first whether a
@@ -10436,8 +10424,7 @@ const TilingRendererComponent = React.forwardRef<
   // workspace swipe's element, so it is the nearer one that way; any other
   // way goes on to the workspace. Only a pane actually lifted blocks it (a
   // press on a title bar arms a drag first).
-  const foldBySplitIdRef = React.useRef(foldBySplitId);
-  foldBySplitIdRef.current = foldBySplitId;
+  const foldBySplitIdRef = useLatestRef(foldBySplitId);
   useFoldSwipe({
     rootRef: viewportRef,
     enabled: foldBySplitId != null,
@@ -11195,8 +11182,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     [orphanTiles, workspaces, poolTileIds],
   );
   const issueFingerprint: string = workspaceSetIssueFingerprint(issues);
-  const onIntegrityIssuesRef = React.useRef(onIntegrityIssues);
-  onIntegrityIssuesRef.current = onIntegrityIssues;
+  const onIntegrityIssuesRef = useLatestRef(onIntegrityIssues);
   // `"report"` / `"seat-in-active"`: deliver the issue list when it CHANGES
   // (fingerprint), including the transition back to clean. A set that mounts
   // clean fires nothing.
@@ -11210,7 +11196,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     }
     reportedFingerprintRef.current = issueFingerprint;
     onIntegrityIssuesRef.current?.(issues);
-  }, [orphanTiles, issueFingerprint, issues]);
+  }, [onIntegrityIssuesRef, orphanTiles, issueFingerprint, issues]);
   const retainedPanes: ReadonlyArray<TilingRetainedPane> | undefined =
     inactiveWorkspaces === "keep-mounted" ? census.retainedPanes : undefined;
 
@@ -11290,16 +11276,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     memory.set(workspaceId, { ...memory.get(workspaceId), focus: leafId });
   }, []);
 
-  const workspacesRef = React.useRef<TilingWorkspaceSet>(workspaces);
-  workspacesRef.current = workspaces;
-  const workspaceDefaultsRef = React.useRef<TilingWorkspaceSet | undefined>(workspaceDefaults);
-  workspaceDefaultsRef.current = workspaceDefaults;
-  const onWorkspacesChangeRef = React.useRef(onWorkspacesChange);
-  onWorkspacesChangeRef.current = onWorkspacesChange;
-  const onMoveLeafRef = React.useRef(onMoveLeaf);
-  onMoveLeafRef.current = onMoveLeaf;
-  const onWorkspaceSwitchRef = React.useRef(onWorkspaceSwitch);
-  onWorkspaceSwitchRef.current = onWorkspaceSwitch;
+  const workspacesRef = useLatestRef<TilingWorkspaceSet>(workspaces);
+  const workspaceDefaultsRef = useLatestRef<TilingWorkspaceSet | undefined>(workspaceDefaults);
+  const onWorkspacesChangeRef = useLatestRef(onWorkspacesChange);
+  const onMoveLeafRef = useLatestRef(onMoveLeaf);
+  const onWorkspaceSwitchRef = useLatestRef(onWorkspaceSwitch);
   const innerHandleRef = React.useRef<TilingCommandHandle | null>(null);
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
@@ -11310,19 +11291,15 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     "workspace-set",
   ).workspacesEnabled;
   const followMovedLeaf: boolean = interactionCapabilities.workspaces.followMovedLeaf;
-  const workspacesEnabledRef = React.useRef<boolean>(workspacesEnabled);
-  workspacesEnabledRef.current = workspacesEnabled;
-  const followMovedLeafRef = React.useRef<boolean>(followMovedLeaf);
-  followMovedLeafRef.current = followMovedLeaf;
-  const focusedLeafRef = React.useRef<string | null>(effectiveFocusedLeafId ?? null);
-  focusedLeafRef.current = effectiveFocusedLeafId ?? null;
+  const workspacesEnabledRef = useLatestRef<boolean>(workspacesEnabled);
+  const followMovedLeafRef = useLatestRef<boolean>(followMovedLeaf);
+  const focusedLeafRef = useLatestRef<string | null>(effectiveFocusedLeafId ?? null);
 
   // H6 `orphanTiles: "seat-in-active"`: repair once per offending set
   // identity — the host applies the emitted set (issues → empty) or ignores
   // it (same identity seen again → no second emission).
   const repairedSetRef = React.useRef<TilingWorkspaceSet | null>(null);
-  const mintLeafIdRef = React.useRef(mintLeafId);
-  mintLeafIdRef.current = mintLeafId;
+  const mintLeafIdRef = useLatestRef(mintLeafId);
   React.useLayoutEffect((): void => {
     if (orphanTiles !== "seat-in-active" || issues.length === 0) {
       return;
@@ -11339,7 +11316,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     if (repaired.set !== workspaces) {
       onWorkspacesChangeRef.current(repaired.set);
     }
-  }, [orphanTiles, issues, workspaces, poolTileIds]);
+  }, [mintLeafIdRef, onWorkspacesChangeRef, orphanTiles, issues, workspaces, poolTileIds]);
 
   // N2 — switch transition. The stage lives inside the inner renderer's
   // viewport; the wrapper owns WHEN it begins (before the tree swaps) and
@@ -11379,7 +11356,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         onWorkspacesChangeRef.current(next);
       }
     },
-    [],
+    [onWorkspacesChangeRef, workspacesRef],
   );
 
   const handleFocusedLeafChange = React.useCallback(
@@ -11467,7 +11444,16 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       }
       return true;
     },
-    [emitSwitch, onExternalDrop, rememberFocus],
+    [
+      emitSwitch,
+      followMovedLeafRef,
+      onExternalDrop,
+      onMoveLeafRef,
+      onWorkspaceSwitchRef,
+      onWorkspacesChangeRef,
+      rememberFocus,
+      workspacesRef,
+    ],
   );
 
   // The workspace half of the router's state, read when the router asks.
@@ -11477,7 +11463,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       defaults: workspaceDefaultsRef.current,
       followMovedLeaf: followMovedLeafRef.current,
     }),
-    [],
+    [followMovedLeafRef, workspaceDefaultsRef, workspacesRef],
   );
 
   // The workspace effect step: what the router decided, applied against the
@@ -11525,7 +11511,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         }
       }
     },
-    [emitSwitch, handleFocusedLeafChange, rememberFocus],
+    [emitSwitch, handleFocusedLeafChange, onWorkspaceSwitchRef, onWorkspacesChangeRef, rememberFocus],
   );
 
   // Without an inner renderer (an empty workspace) and for a swipe, the
@@ -11535,7 +11521,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       isWorkspaceNavigationCommand(command) && workspacesEnabledRef.current
         ? routeWorkspaceCommand(readWorkspaceCommandState(), focusedLeafRef.current, command)
         : null,
-    [readWorkspaceCommandState],
+    [focusedLeafRef, readWorkspaceCommandState, workspacesEnabledRef],
   );
   const runOwnWorkspaceCommand = React.useCallback(
     (command: TilingCommand, via: TilingWorkspaceCommandDispatchVia): void => {
@@ -11654,19 +11640,16 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     ? interactionCapabilities.workspaces.springLoad
     : null;
   const springLoadEnabled: boolean = springLoadConfig != null;
-  const springLoadConfigRef = React.useRef<TilingSpringLoadConfig | null>(springLoadConfig);
-  springLoadConfigRef.current = springLoadConfig;
+  const springLoadConfigRef = useLatestRef<TilingSpringLoadConfig | null>(springLoadConfig);
   const springLoadStateRef = React.useRef<TilingSpringLoadState>(TILING_SPRING_LOAD_INITIAL_STATE);
   const springLoadTimerRef = React.useRef<number | null>(null);
   const springLoadChannelRef = React.useRef<TilingSpringLoadChannel | null>(null);
   const dragIdentityRef = React.useRef<TilingDragIdentity>(IDLE_DRAG_IDENTITY);
   const springLoadResolvedHoverRef = React.useRef<TilingExternalDragHover | null>(null);
-  const externalDragHoverPropRef = React.useRef<TilingExternalDragHover | null>(
+  const externalDragHoverPropRef = useLatestRef<TilingExternalDragHover | null>(
     rest.externalDragHover ?? null,
   );
-  externalDragHoverPropRef.current = rest.externalDragHover ?? null;
-  const hostOnExternalDragHoverChangeRef = React.useRef(rest.onExternalDragHoverChange);
-  hostOnExternalDragHoverChangeRef.current = rest.onExternalDragHoverChange;
+  const hostOnExternalDragHoverChangeRef = useLatestRef(rest.onExternalDragHoverChange);
   const clearSpringLoadTimer = React.useCallback((): void => {
     if (springLoadTimerRef.current != null) {
       WINDOW_SCHEDULER_PORT.clearTimer(springLoadTimerRef.current);
@@ -11728,7 +11711,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         runSpringLoadCommitRef.current(next.intent);
       }
     },
-    [clearSpringLoadTimer],
+    [clearSpringLoadTimer, springLoadConfigRef],
   );
   runSpringLoadCommitRef.current = (intent: TilingSpringLoadIntent): void => {
     const channel: TilingSpringLoadChannel | null = springLoadChannelRef.current;
@@ -11809,7 +11792,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       activeWorkspaceId: workspacesRef.current.activeId,
       ts: WINDOW_SCHEDULER_PORT.now(),
     });
-  }, [sendSpringLoad]);
+  }, [externalDragHoverPropRef, sendSpringLoad, workspacesRef]);
   const handleDragIdentityChange = React.useCallback(
     (identity: TilingDragIdentity): void => {
       const previous: TilingDragIdentity = dragIdentityRef.current;
@@ -11837,7 +11820,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       feedSpringLoadHover();
       hostOnExternalDragHoverChangeRef.current?.(hover);
     },
-    [feedSpringLoadHover],
+    [feedSpringLoadHover, hostOnExternalDragHoverChangeRef],
   );
   const externalDragHoverProp: TilingExternalDragHover | null | undefined = rest.externalDragHover;
   React.useEffect((): void => {
