@@ -35,18 +35,42 @@ function scrollsY(element: Element, view: Window): boolean {
   return SCROLLING_OVERFLOW.has(overflowYOf(element, view)) && element.scrollHeight > element.clientHeight;
 }
 
-/** Whether the document itself can scroll vertically. */
+/** `visible`, or nothing computed (an engine without layout): the box hands its overflow on. */
+function isVisible(overflow: string): boolean {
+  return overflow === "" || overflow === "visible";
+}
+
+/**
+ * Whether the document can scroll vertically: the viewport, or a body that scrolls on its own. The viewport takes
+ * html's overflow, or body's while html's is `visible` (CSS overflow propagation); once html's is not `visible`,
+ * body is a box of its own and may be the page's real scroller (`html { overflow: hidden } body { overflow: auto }`).
+ */
 function documentScrollsY(doc: Document, view: Window): boolean {
   const html: HTMLElement = doc.documentElement;
   const body: HTMLElement | null = doc.body;
-  if (CLOSED_OVERFLOW.has(overflowYOf(html, view))) {
-    return false;
+  const htmlY: string = overflowYOf(html, view);
+  const bodyReachesViewport: boolean = isVisible(htmlY);
+  if (body != null && !bodyReachesViewport && scrollsY(body, view)) {
+    return true;
   }
-  if (body != null && CLOSED_OVERFLOW.has(overflowYOf(body, view))) {
+  const viewportY: string = bodyReachesViewport && body != null ? overflowYOf(body, view) : htmlY;
+  if (CLOSED_OVERFLOW.has(viewportY)) {
     return false;
   }
   const scroller: Element = doc.scrollingElement ?? html;
   return scroller.scrollHeight > Math.max(scroller.clientHeight, view.innerHeight);
+}
+
+/** The next box up the scroll chain (the flat tree): a light child's slot, the parent, or a shadow root's host. */
+function boxAbove(node: Element): Element | null {
+  if (node.assignedSlot != null) {
+    return node.assignedSlot;
+  }
+  if (node.parentElement != null) {
+    return node.parentElement;
+  }
+  const top: Node = node.getRootNode();
+  return top !== node.ownerDocument && "host" in top ? (top as ShadowRoot).host : null;
 }
 
 function inFrame(view: Window): boolean {
@@ -68,7 +92,7 @@ export function shouldContainPaneOverscroll(root: HTMLElement): boolean {
   if (view == null || inFrame(view)) {
     return false;
   }
-  for (let node: Element | null = root.parentElement; node != null; node = node.parentElement) {
+  for (let node: Element | null = boxAbove(root); node != null; node = boxAbove(node)) {
     if (node === doc.documentElement || node === doc.body) {
       break;
     }
@@ -95,8 +119,10 @@ export function attachPaneOverscroll(root: HTMLElement): () => void {
       }
     }
     if (shouldContainPaneOverscroll(root)) {
-      root.style.setProperty(PROPERTY, "contain");
-      written = true;
+      if (!written) {
+        root.style.setProperty(PROPERTY, "contain");
+        written = true;
+      }
     } else if (written) {
       root.style.removeProperty(PROPERTY);
       written = false;

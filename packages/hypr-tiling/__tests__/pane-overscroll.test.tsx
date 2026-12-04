@@ -125,6 +125,25 @@ describe("a pane's overscroll never reaches a page with nothing to scroll", () =
     expect(contained(root)).toBe("contain");
   });
 
+  it("a body that scrolls on its own under a closed html: nothing contained", () => {
+    documentHeight(PAGE_HEIGHT);
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflowY = "auto";
+    SIZES.set(document.body, { scroll: PAGE_HEIGHT * 3, client: PAGE_HEIGHT });
+    const { root } = mount();
+    gesture(root);
+    expect(contained(root)).toBe("");
+  });
+
+  it("a hidden body doesn't close a viewport that html opens: a tall page gets nothing", () => {
+    documentHeight(PAGE_HEIGHT * 3);
+    document.documentElement.style.overflowY = "scroll";
+    document.body.style.overflow = "hidden";
+    const { root } = mount();
+    gesture(root);
+    expect(contained(root)).toBe("");
+  });
+
   it("the page grows between two gestures: contained, then not", () => {
     documentHeight(PAGE_HEIGHT);
     const { root } = mount();
@@ -176,6 +195,32 @@ describe("a pane's overscroll never reaches a page with nothing to scroll", () =
     SIZES.set(main as unknown as HTMLElement, { scroll: 500, client: 500 });
     gesture(root);
     expect(contained(root)).toBe("contain");
+  });
+
+  it("inside a shadow root, a scroller above its host still counts: nothing contained", () => {
+    documentHeight(PAGE_HEIGHT);
+    const main: HTMLElement = document.createElement("main");
+    main.style.overflowY = "auto";
+    SIZES.set(main, { scroll: 2000, client: 500 });
+    const host: HTMLElement = document.createElement("div");
+    main.appendChild(host);
+    document.body.appendChild(main);
+    const mountPoint: HTMLElement = document.createElement("div");
+    host.attachShadow({ mode: "open" }).appendChild(mountPoint);
+    const reactRoot: Root = createRoot(mountPoint);
+    try {
+      act((): void => {
+        reactRoot.render(renderer());
+      });
+      const root = mountPoint.querySelector<HTMLElement>(".hpt-root") as HTMLElement;
+      gesture(root);
+      expect(contained(root)).toBe("");
+    } finally {
+      act((): void => {
+        reactRoot.unmount();
+      });
+      main.remove();
+    }
   });
 
   it("inside a frame: nothing contained (the parent page owns pull-to-refresh)", () => {
