@@ -4619,32 +4619,32 @@ const TilingRendererComponent = React.forwardRef<
   // re-subscribes); its host seam (DOM target resolution, pointer capture, live
   // slot-commitment) is populated below once `resolvePointerTarget` exists, and
   // the driver reads it LAZILY through `controllerHostRef` so creation order is
-  // decoupled from the host wiring (`controllerHostRef` is declared there; the
-  // driver calls these only during a drag, long after).
-  const controllerRef = React.useRef<TilingController | null>(null);
-  if (controllerRef.current == null) {
-    controllerRef.current = createTilingController({
-      host: {
-        resolveTarget: (
-          clientX: number,
-          clientY: number,
-          sourceLeafId: string,
-          previousTarget: TilingDropState | null,
-        ): TilingDropState | null =>
-          controllerHostRef.current?.resolveTarget(
-            clientX,
-            clientY,
-            sourceLeafId,
-            previousTarget,
-          ) ?? null,
-        heldHome: (): boolean => controllerHostRef.current?.heldHome?.() ?? false,
-        capturePointer: (pointerId: number): void => {
-          controllerHostRef.current?.capturePointer(pointerId);
+  // decoupled from the host wiring (the host object is built and published
+  // there; the driver calls these only during a drag, long after).
+  const controllerHostRef = React.useRef<TilingControllerHost | null>(null);
+  const [controller] = React.useState<TilingController>(
+    (): TilingController =>
+      createTilingController({
+        host: {
+          resolveTarget: (
+            clientX: number,
+            clientY: number,
+            sourceLeafId: string,
+            previousTarget: TilingDropState | null,
+          ): TilingDropState | null =>
+            controllerHostRef.current?.resolveTarget(
+              clientX,
+              clientY,
+              sourceLeafId,
+              previousTarget,
+            ) ?? null,
+          heldHome: (): boolean => controllerHostRef.current?.heldHome?.() ?? false,
+          capturePointer: (pointerId: number): void => {
+            controllerHostRef.current?.capturePointer(pointerId);
+          },
         },
-      },
-    });
-  }
-  const controller: TilingController = controllerRef.current;
+      }),
+  );
   const controllerState: TilingControllerState = React.useSyncExternalStore(
     // eslint-disable-next-line @typescript-eslint/unbound-method -- the controller's methods are closures and never read `this`
     controller.subscribe,
@@ -7846,7 +7846,7 @@ const TilingRendererComponent = React.forwardRef<
   // commit (reads through live refs / the stable pointer-capture port) so the
   // once-created driver always resolves through the committed inputs without
   // re-creating the driver. The driver only INVOKES these during an active drag.
-  const controllerHostRef = useLatestRef<TilingControllerHost>({
+  const controllerHost: TilingControllerHost = {
     resolveTarget: (
       clientX: number,
       clientY: number,
@@ -7877,6 +7877,11 @@ const TilingRendererComponent = React.forwardRef<
         capturedPointerIdRef.current = pointerId;
       }
     },
+  };
+  // Published by each commit (as `useLatestRef` does; the controller, created
+  // above, reads the ref).
+  React.useInsertionEffect((): void => {
+    controllerHostRef.current = controllerHost;
   });
   // The framework-free FSM input driver (owns the seat/latch cluster + the
   // lifted `processPointerSample` + release-latch pipeline), obtained from the
