@@ -295,18 +295,16 @@ export function useWorkspaceTransition(
     null,
   );
 
-  const phaseRef = React.useRef<WorkspaceTransitionPhase>(phase);
-  phaseRef.current = phase;
+  // Each written with every set of its state, so it holds the newest value asked for: a render that lacks a pending
+  // update never puts an older one back.
   const activeModeRef = React.useRef<TilingWorkspaceTransitionMode>(activeMode);
-  activeModeRef.current = activeMode;
   const directionRef = React.useRef<TilingWorkspaceTransitionDirection | null>(
     direction,
   );
-  directionRef.current = direction;
   const unitProgressRef = React.useRef<number>(unitProgress);
-  unitProgressRef.current = unitProgress;
   const outgoingNodeRef = React.useRef<HTMLElement | null>(outgoingNode);
-  outgoingNodeRef.current = outgoingNode;
+  // Render writes these refs on purpose (react-hooks/refs): read in `begin`, which a switch calls from
+  // `getSnapshotBeforeUpdate`, before insertion effects run.
   const requestedModeRef = React.useRef<TilingWorkspaceTransitionMode>(
     requestedMode,
   );
@@ -346,7 +344,6 @@ export function useWorkspaceTransition(
     (kind: WorkspaceTransitionSettleKind): void => {
       cancelRaf();
       releaseClone();
-      phaseRef.current = "idle";
       activeModeRef.current = "none";
       directionRef.current = null;
       unitProgressRef.current = 0;
@@ -384,7 +381,6 @@ export function useWorkspaceTransition(
         { reducedMotion: reducedMotionRef.current, degraded: false },
       );
       if (withoutCapture === "none" || viewport == null) {
-        phaseRef.current = "idle";
         activeModeRef.current = "none";
         directionRef.current = input.direction;
         unitProgressRef.current = 0;
@@ -404,7 +400,6 @@ export function useWorkspaceTransition(
       );
       if (resolved === "none") {
         disposeClone(captured.node);
-        phaseRef.current = "idle";
         activeModeRef.current = "none";
         directionRef.current = input.direction;
         unitProgressRef.current = 0;
@@ -415,7 +410,6 @@ export function useWorkspaceTransition(
         return;
       }
       outgoingNodeRef.current = captured.node;
-      phaseRef.current = "scrubbing";
       activeModeRef.current = resolved;
       directionRef.current = input.direction;
       unitProgressRef.current = 0;
@@ -442,7 +436,6 @@ export function useWorkspaceTransition(
     cancelRaf();
     const unit: number = unitProgressFromSigned(progress, currentDirection);
     unitProgressRef.current = unit;
-    phaseRef.current = "scrubbing";
     setUnitProgress(unit);
     setPhase("scrubbing");
     report(unit);
@@ -473,7 +466,6 @@ export function useWorkspaceTransition(
         settle(kind);
         return;
       }
-      phaseRef.current = "settling";
       setPhase("settling");
       // A swipe settles on the stage's own timed curve (the theme's `durationMs`), from where the finger left it; the
       // cues, the card's fade and the swipe's position all follow its unit progress.
