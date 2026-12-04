@@ -1288,6 +1288,15 @@ export const MUTANTS = [
     tests: [REF_WRITES_TEST],
   },
   {
+    name: "drag hit: a session outlives its lift",
+    package: PKG,
+    file: RENDERER,
+    find: "anchor == null || mirrored?.lift.anchor === anchor ? mirrored : null",
+    replace: "mirrored",
+    tests: ["__tests__/held-drag-renderer.test.tsx"],
+    grep: "a pane lifted again on the unchanged tree",
+  },
+  {
     name: "mirrored state: the setter does not write the mirror",
     package: PKG,
     file: MIRRORED_STATE,
