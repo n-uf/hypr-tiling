@@ -188,10 +188,10 @@ export function useTilingWorkspaceSetController(
   const pendingRef = React.useRef<Map<TilingWorkspaceId, TilingLayoutNode | null>>(
     new Map<TilingWorkspaceId, TilingLayoutNode | null>(),
   );
+  // Each written with every set of its state, so it holds the newest value asked for: a render that lacks a pending
+  // update (a sync render while a transition waits) never puts an older one back.
   const localTreesRef = React.useRef<Map<TilingWorkspaceId, TilingLayoutNode | null>>(localTrees);
-  localTreesRef.current = localTrees;
   const baseSetRef = React.useRef<TilingWorkspaceSet>(baseSet);
-  baseSetRef.current = baseSet;
   const lastCommittedSetRef = React.useRef<TilingWorkspaceSet>(value);
   const aheadRef = React.useRef<boolean>(false);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -511,8 +511,7 @@ export function useTilingWorkspaceSetController(
     const next: TilingWorkspaceSet = withPendingFlushed();
     emitFlushedIfChanged(original, next);
   }, [emitFlushedIfChanged, withPendingFlushed]);
-  const flushRef = React.useRef<() => void>(flush);
-  flushRef.current = flush;
+  const flushRef = useLatestRef<() => void>(flush);
 
   // Leaving the page commits the edits still waiting for the debounce, so the
   // last one is never lost. `pagehide` covers a close, a reload and a page
@@ -538,7 +537,7 @@ export function useTilingWorkspaceSetController(
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
+  }, [flushRef]);
 
   React.useEffect((): void => {
     const lastCommitted: TilingWorkspaceSet = lastCommittedSetRef.current;
