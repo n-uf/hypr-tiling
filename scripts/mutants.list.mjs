@@ -50,6 +50,9 @@ const COMMAND_NOTICE_TEST = "__tests__/command-notice.test.ts";
 const SPRING_LOAD = "__tests__/workspace-spring-load-wiring.test.tsx";
 const PANE_CONTROLS = `${PKG}/engine/pane-controls.ts`;
 const TITLE_BAR = "__tests__/title-bar-router-renderer.test.tsx";
+const DRAG_RECOVERY = `${PKG}/engine/drag-recovery.ts`;
+const DRAG_RECOVERY_TEST = "__tests__/drag-recovery.test.ts";
+const HELD_ENDS = "__tests__/drag-held-ends.test.tsx";
 /** The idle settle's arming, up to its timer's first line (the mutant settles a layout read when it was armed). */
 const IDLE_SETTLE_ARM = [
   "    cancelLayoutIdleSettle();",
@@ -1922,6 +1925,105 @@ export const MUTANTS = [
     find: '      return { kind: "toggle-maximize", leafId };\n',
     replace: '      return { kind: "maximize", leafId };\n',
     tests: [TITLE_BAR],
+  },
+
+  // A held drag ends only on its ends: the idle watchdog keeps a drag whose root holds the pointer, and a lost capture
+  // with the button down is taken back (drag-held-ends, the spring-load carry held still, the pure verdicts).
+  {
+    name: "held drag: an idle expiry ignores the held pointer",
+    package: PKG,
+    file: DRAG_RECOVERY,
+    find: "  if (params.pointerHeld) {\n",
+    replace: "  if (false) {\n",
+    tests: [DRAG_RECOVERY_TEST, HELD_ENDS],
+  },
+  {
+    name: "held drag: the watchdog reads no pointer capture",
+    package: PKG,
+    file: RENDERER,
+    find: "&& pointerCapturePort.has(live.pointerId),",
+    replace: "&& false,",
+    tests: [HELD_ENDS, SPRING_LOAD],
+  },
+  {
+    name: "held drag: an expiry that keeps the drag does not arm the watchdog again",
+    package: PKG,
+    file: RENDERER,
+    find: 'if (verdict === "rearm") {',
+    replace: 'if (String(verdict) === "never") {',
+    tests: [HELD_ENDS, SPRING_LOAD],
+  },
+  {
+    name: "held drag: the watchdog ignores a seated drop",
+    package: PKG,
+    file: RENDERER,
+    find: "competingCancelAllowed: inputDriver.shouldDispatchCompetingCancel(),",
+    replace: "competingCancelAllowed: true,",
+    tests: [HELD_ENDS],
+  },
+  {
+    name: "held drag: a drag that lost its pointer never ends",
+    package: PKG,
+    file: DRAG_RECOVERY,
+    find: '  return params.competingCancelAllowed ? "cancel" : "rearm";\n',
+    replace: '  return "rearm";\n',
+    tests: [DRAG_RECOVERY_TEST, HELD_ENDS],
+  },
+  {
+    name: "held drag: a lost capture the root still holds is taken again",
+    package: PKG,
+    file: DRAG_RECOVERY,
+    find: "  if (params.rootHoldsCapture) {\n",
+    replace: "  if (false) {\n",
+    tests: [DRAG_RECOVERY_TEST, HELD_ENDS],
+  },
+  {
+    name: "held drag: a lost capture with the button up is taken back",
+    package: PKG,
+    file: DRAG_RECOVERY,
+    find: "  if (params.buttons === 0) {\n",
+    replace: "  if (false) {\n",
+    tests: [DRAG_RECOVERY_TEST, HELD_ENDS],
+  },
+  {
+    name: "held drag: a lost capture is taken back after the drag ended",
+    package: PKG,
+    file: DRAG_RECOVERY,
+    find: "  if (!params.live || params.latched) {\n",
+    replace: "  if (false) {\n",
+    tests: [DRAG_RECOVERY_TEST, HELD_ENDS],
+  },
+  {
+    name: "held drag: a host taking the pointer again is fought without end",
+    package: PKG,
+    file: DRAG_RECOVERY,
+    find: "  if (params.retakenSinceMove) {\n",
+    replace: "  if (false) {\n",
+    tests: [DRAG_RECOVERY_TEST, HELD_ENDS],
+  },
+  {
+    name: "held drag: a move does not allow another take-back",
+    package: PKG,
+    file: RENDERER,
+    find: "      captureRetakenSinceMove = false;\n",
+    replace: "",
+    tests: [HELD_ENDS],
+  },
+  {
+    name: "held drag: a lost capture is not taken back",
+    package: PKG,
+    file: RENDERER,
+    find: "if (pointerCapturePort.capture(owningPointerId)) { // lost capture",
+    replace: "if (true) { // lost capture",
+    tests: [HELD_ENDS],
+  },
+  {
+    name: "held drag: a take-back that throws leaves the drag hanging",
+    package: PKG,
+    file: RENDERER,
+    find: 'dispatchDrag({ type: "POINTER_CANCEL", pointerId: owningPointerId }); // pointer gone',
+    replace: "void 0; // pointer gone",
+    tests: [HELD_ENDS],
   },
 
   // Stand-ins inside the property tests.

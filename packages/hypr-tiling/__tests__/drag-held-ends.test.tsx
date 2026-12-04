@@ -365,6 +365,7 @@ describe("a lost pointer capture with the button down is taken back, not an end"
   it("Escape with the button down ends the drag, and a capture lost in its wake is not taken back", async (): Promise<void> => {
     const { container } = render(<Host />);
     await liftA(container);
+    const takes: number = CAPTURE.takes;
     await act(async (): Promise<void> => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       // The settle's release races the input layer's teardown.
@@ -372,7 +373,6 @@ describe("a lost pointer capture with the button down is taken back, not an end"
       pointer(window, "lostpointercapture", 140, 60, { buttons: 1 });
       await wait(20);
     });
-    const takes: number = CAPTURE.takes;
     await idle(40);
     expect(held(container)).toBeNull();
     expect(CAPTURE.held.has(1)).toBe(false);
