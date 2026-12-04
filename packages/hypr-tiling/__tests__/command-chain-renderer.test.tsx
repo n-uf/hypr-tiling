@@ -204,10 +204,10 @@ interface HostOptions {
   /** Set mode: the workspace on screen at the start (default w1). */
   readonly start?: string;
   /**
-   * Set mode: the host applies `onWorkspacesChange` (default), ignores the first one, or answers each by committing
-   * at once (`flushSync`) its own set instead: the one it holds, renamed.
+   * Set mode: the host applies `onWorkspacesChange` (default), ignores the first one, answers each by committing at once
+   * (`flushSync`) its own set instead (the one it holds, renamed), or applies a copy of each set it gets.
    */
-  readonly applySet?: "now" | "ignore-first" | "flush-own";
+  readonly applySet?: "now" | "ignore-first" | "flush-own" | "rebuild";
 }
 
 interface Mounted {
@@ -292,6 +292,8 @@ function mount(options: HostOptions = {}): Mounted {
             );
           } else if (options.applySet === "ignore-first" && setsIgnored === 0) {
             setsIgnored += 1;
+          } else if (options.applySet === "rebuild") {
+            setSet({ ...next });
           } else {
             setSet(next);
           }
@@ -581,8 +583,10 @@ describe("a host that ignores a report", (): void => {
     expect(mounted.host().focus).toBe("A");
   });
 
-  it("known and unchanged: a reveal's switch the host ignores still leaves the revealed pane in the workspace's memory", async (): Promise<void> => {
-    // The host ignores the reveal's set (it stays on w1); the next switch to w2 comes back with H, not with F.
+  it("known: a reveal's switch the host ignores still leaves the revealed pane in the workspace's memory, and its arrival is reported", async (): Promise<void> => {
+    // The host ignores the reveal's set (it stays on w1); the next switch to w2 comes back with H, not with F. The
+    // memory is as before. The arrival's focus is reported at the switch, whatever the host does with the set, so a
+    // host that stays on w1 then gets the stale report for the focus it applied.
     const mounted = mount({ mode: "workspace-set", applySet: "ignore-first" });
     expect(
       await perCommit(mounted, [
@@ -600,6 +604,17 @@ describe("a host that ignores a report", (): void => {
       "focus H switch",
     ]);
     expect(mounted.host()).toMatchObject({ active: "w2", focus: "H" });
+  });
+
+  it("known: a host that applies a copy of the set gets a switch's arrival reported again by the commit", async (): Promise<void> => {
+    // The commit knows a command's set by identity: a copy is a set the host made, whose arrival the commit reports.
+    const mounted = mount({ mode: "workspace-set", applySet: "rebuild", applyFocus: false });
+    expect(short(await perCommit(mounted, [{ kind: "switch-workspace", workspaceId: "w2" }]))).toEqual([
+      "workspaces w2",
+      "switch w1->w2 command",
+      "focus F switch",
+      "focus F switch",
+    ]);
   });
 });
 
