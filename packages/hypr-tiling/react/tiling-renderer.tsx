@@ -4221,6 +4221,8 @@ const TilingRendererComponent = React.forwardRef<
       const collapsedChanges: ReadonlyArray<TilingPaneCollapsedChangeEvent> =
         collapsedHandler != null ? diffCollapsedLeaves(before, next) : [];
       requested.request({ layout: next });
+      // Before the report: a host that dispatches from inside it reports a newer layout, and that one stays.
+      requested.noteReportedLayout(next);
       onLayoutChangeRef.current(next);
       for (const changeEvent of collapsedChanges) {
         collapsedHandler?.(changeEvent);
@@ -6761,12 +6763,19 @@ const TilingRendererComponent = React.forwardRef<
           return;
         }
         // The layout the host holds, not one a handler asked for: a layout the
-        // host ignored is not sent again.
+        // host ignored is not sent again. And only once the host holds what was
+        // last reported: a host that has not applied it yet (it commits later
+        // than the idle time) holds an older layout, and a normalize of that
+        // would be reported over the newer edit.
+        const lastReported: TilingLayoutNode | null = requested.lastReportedLayout();
+        if (lastReported != null && !layoutsEqual(lastReported, committedLayoutRef.current)) {
+          return;
+        }
         commitNormalizedLayout(committedLayoutRef.current);
       },
       LAYOUT_RECONCILE_IDLE_MS,
     );
-  }, [cancelLayoutIdleSettle, commitNormalizedLayout, committedLayoutRef, resizeStateRef]);
+  }, [cancelLayoutIdleSettle, commitNormalizedLayout, committedLayoutRef, requested, resizeStateRef]);
 
   // Integrity settle: heal missing/duplicate host tiles and (in dev) fill-slack
   // voids so a poison controlled tree cannot stick after load or a missed commit.
@@ -11627,6 +11636,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         stepStaleRef.current = { ...stale, set: next };
       }
       requestedState.request(layoutOfNext != null ? { set: next, layout: layoutOfNext } : { set: next });
+      // A set reports its active layout too: the idle settle compares it with what the host holds.
+      if (layoutOfNext != null) {
+        requestedState.noteReportedLayout(layoutOfNext);
+      }
       onWorkspacesChangeRef.current(next);
     },
     [onWorkspacesChangeRef, readSet, requestedState],

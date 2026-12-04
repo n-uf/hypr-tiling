@@ -43,6 +43,17 @@ export interface TilingRequestedState {
   clear(): void;
   /** The requested values held now (empty when none). */
   patch(): TilingRequestedPatch;
+  /**
+   * Record `layout` as the layout the renderer last reported to the host. Only a report calls this: a request or an
+   * advance names a value the host was asked for, and a command that reports no layout leaves it alone.
+   */
+  noteReportedLayout(layout: TilingLayoutNode): void;
+  /**
+   * The layout the renderer last reported, or `null` before the first report. Unlike the requested values it
+   * outlives a clear and the end of the run: the idle settle compares it with the layout the host holds, long after
+   * the report.
+   */
+  lastReportedLayout(): TilingLayoutNode | null;
 }
 
 /** The requested values of a state: the fields a host answers, nothing read live. @internal */
@@ -68,6 +79,7 @@ export function createTilingRequestedState(
   let held: TilingRequestedPatch = EMPTY;
   let generation: number = 0;
   let scheduledFor: number = -1;
+  let reported: TilingLayoutNode | null = null;
   const clear = (): void => {
     held = EMPTY;
     generation += 1;
@@ -110,6 +122,10 @@ export function createTilingRequestedState(
     },
     clear,
     patch: (): TilingRequestedPatch => held,
+    noteReportedLayout(layout: TilingLayoutNode): void {
+      reported = layout;
+    },
+    lastReportedLayout: (): TilingLayoutNode | null => reported,
   };
   return holder;
 }

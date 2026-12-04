@@ -120,8 +120,14 @@ again; a pane held still with the button down stays held.
   - a host that refuses a change may see it again in a later report of the
     same handler; the next handler reads what the renderer committed. A
     controlled host that ignores a layout report is never sent it again when
-    motion settles: the settle after a move normalizes the layout the host
-    holds;
+    motion settles: the settle after a move (`LAYOUT_RECONCILE_IDLE_MS` later)
+    normalizes the layout the host holds, but only once the host holds the
+    layout last reported. A host that has not applied it yet, because it
+    commits later than the idle time, is no longer sent a normalize of its
+    older layout, which undid the edit. Two things follow: a host that ignores
+    a report is no longer sent a normalize of its own unreconciled layout (it
+    was), and a host that clamps or edits the report, or changes its layout
+    within the idle time, is left as it is until the next report;
   - not chained: a command after an `await` or in a later event; what a
     command reads from the drawn page (document focus, measured sizes), so
     after a switch in the handler a command that measures the new workspace
