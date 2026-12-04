@@ -128,10 +128,15 @@ import {
   rememberedFocusEntry,
   staleFocusReplacement,
   workspaceArrivalFor,
+  workspaceStepMemory,
+  workspaceSwitchArrival,
+  type TilingSwitchArrival,
   type TilingWorkspaceArrival,
   type TilingWorkspaceCommitRecord,
+  type TilingWorkspaceMemory,
   type TilingWorkspaceMemoryEntry,
 } from "../engine/workspace-memory";
+import { settleStaleFocusAndMaximize, type TilingStaleSettle } from "../engine/command-step";
 import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
 import {
   shouldArmIdleWatchdog,
@@ -6614,10 +6619,15 @@ const TilingRendererComponent = React.forwardRef<
     }
     const focusLive = (leafId: string | null): boolean =>
       leafId != null && paneTabLeafIds.includes(leafId);
+    // A command's switch reported its arrival when it ran: here the rule is
+    // applied, and reported only for a switch the host made.
+    const reportArrival: boolean = workspaceArrival?.reported !== true;
     if (focusedLeafId !== undefined && arriving && arrivalFocusedLeafId !== undefined) {
       if (arrivalFocusedLeafId !== null && arrivalFocusedLeafId !== focusedLeafId) {
         controller.setFocus(arrivalFocusedLeafId);
-        onFocusedLeafChange?.(arrivalFocusedLeafId, "switch");
+        if (reportArrival) {
+          onFocusedLeafChange?.(arrivalFocusedLeafId, "switch");
+        }
       }
       // A stale held id counts as reported: a host that ignores the report
       // keeps this replacement, and gets no second report for it.
@@ -6649,7 +6659,7 @@ const TilingRendererComponent = React.forwardRef<
       recordStaleFocus(null);
     }
     if (maximizedLeafId !== undefined && arriving && arrivalMaximizedLeafId !== undefined) {
-      if (arrivalMaximizedLeafId !== maximizedLeafId) {
+      if (arrivalMaximizedLeafId !== maximizedLeafId && reportArrival) {
         onMaximizedLeafChange?.(arrivalMaximizedLeafId, "switch");
       }
       reportedStaleMaximizeRef.current =
@@ -11380,6 +11390,12 @@ function warnWheelSwipeObject(interaction: TilingInteractionCapabilities | undef
  * (empty-workspace fallback applies them locally when no inner renderer is
  * mounted).
  */
+/** A switch a command made in set mode: the set it asked for, and the memory of each workspace it left. */
+interface RoutedWorkspaceSwitch {
+  readonly set: TilingWorkspaceSet;
+  readonly left: ReadonlyMap<string, TilingWorkspaceMemoryEntry>;
+}
+
 const TilingWorkspaceSetRendererComponent = React.forwardRef<
   TilingCommandHandle,
   TilingRendererWorkspaceSetProps & TilingRendererObservabilityProps
@@ -11484,19 +11500,41 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // (`memoryRef`, written by commits and the switch routes). Held as state,
   // the arrival would outlive its render, and following each focus and
   // maximize would cost a render per change.
-  const workspaceArrival: TilingWorkspaceArrival | undefined = workspaceArrivalFor(
+  const arrivalAtRender: TilingWorkspaceArrival | undefined = workspaceArrivalFor(
     // eslint-disable-next-line react-hooks/refs -- an arrival compares this render with the commit-time records above
     committedRef.current, memoryRef.current,
     activeId,
     effectiveFocusedLeafId,
     effectiveMaximizedLeafId,
   );
+  // The last switch a command made: the set it asked for, and what each
+  // workspace it left in that handler comes back with. A render of that very
+  // set (the host took the switch) arrives with its reports already made, and
+  // its commit keeps that memory. A host that rebuilds the set gets the
+  // arrival reported at the commit, and the memory its commits drew.
+  const routedSwitchRef = React.useRef<RoutedWorkspaceSwitch | null>(null);
+  const workspaceArrival: TilingWorkspaceArrival | undefined =
+    // eslint-disable-next-line react-hooks/refs -- the same commit-time record as above: the switch this render draws
+    arrivalAtRender != null && routedSwitchRef.current?.set === workspaces
+      ? { ...arrivalAtRender, reported: true }
+      : arrivalAtRender;
   React.useLayoutEffect((): void => {
     committedRef.current = {
       activeId,
       focus: effectiveFocusedLeafId,
       maximize: effectiveMaximizedLeafId,
     };
+    const routed: RoutedWorkspaceSwitch | null = routedSwitchRef.current;
+    if (routed != null && routed.set === workspaces) {
+      routedSwitchRef.current = null;
+      // The workspace on screen keeps what it draws (the inner renderer told
+      // the memory first: a child's effects run before its parent's).
+      for (const [workspaceId, entry] of routed.left) {
+        if (workspaceId !== activeId) {
+          memoryRef.current.set(workspaceId, entry);
+        }
+      }
+    }
   });
   // A removed workspace's memory goes with it.
   React.useLayoutEffect((): void => {
@@ -11539,15 +11577,47 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
   warnWheelSwipeObject(rest.interaction);
-  // The workspace gate, as the inner renderer's command gates have it.
-  const workspacesEnabled: boolean = resolveCommandGates(
-    interactionCapabilities,
-    "workspace-set",
-  ).workspacesEnabled;
+  // The workspace and maximize gates, as the inner renderer's command gates
+  // have them.
+  const wrapperGates: TilingCommandGates = resolveCommandGates(interactionCapabilities, "workspace-set");
+  const workspacesEnabled: boolean = wrapperGates.workspacesEnabled;
   const followMovedLeaf: boolean = interactionCapabilities.workspaces.followMovedLeaf;
   const workspacesEnabledRef = useLatestRef<boolean>(workspacesEnabled);
+  const maximizeEnabledRef = useLatestRef<boolean>(wrapperGates.maximizeEnabled);
   const followMovedLeafRef = useLatestRef<boolean>(followMovedLeaf);
-  const focusedLeafRef = useLatestRef<string | null>(effectiveFocusedLeafId ?? null);
+  const focusedLeafRef = useLatestRef<string | null | undefined>(effectiveFocusedLeafId);
+  const maximizedLeafRef = useLatestRef<string | null>(effectiveMaximizedLeafId);
+
+  // The set, the memory, the focus and the maximize as this handler asked for
+  // them, else as committed. Every reader that decides a set change reads the
+  // set here, and every set change is requested before it is reported
+  // (`emitSet`), so commands in one handler build on each other's sets.
+  const readSet = React.useCallback(
+    (): TilingWorkspaceSet => requestedState.patch().set ?? workspacesRef.current,
+    [requestedState, workspacesRef],
+  );
+  const emitSet = React.useCallback(
+    (next: TilingWorkspaceSet): void => {
+      // The layout the inner renderer reads is the set's active one.
+      const layoutOfNext: TilingLayoutNode | null = activeWorkspace(next)?.layout ?? null;
+      requestedState.request(layoutOfNext != null ? { set: next, layout: layoutOfNext } : { set: next });
+      onWorkspacesChangeRef.current(next);
+    },
+    [onWorkspacesChangeRef, requestedState],
+  );
+  const readMemory = React.useCallback(
+    (): TilingWorkspaceMemory => requestedState.patch().memory ?? memoryRef.current,
+    [requestedState],
+  );
+  /** `undefined`: no focus held yet (uncontrolled, nothing reported). */
+  const readFocus = React.useCallback((): string | null | undefined => {
+    const held: string | null | undefined = requestedState.patch().focusedLeafId;
+    return held !== undefined ? held : focusedLeafRef.current;
+  }, [focusedLeafRef, requestedState]);
+  const readMaximize = React.useCallback((): string | null => {
+    const held: string | null | undefined = requestedState.patch().maximizedLeafId;
+    return held !== undefined ? held : maximizedLeafRef.current;
+  }, [maximizedLeafRef, requestedState]);
 
   // H6 `orphanTiles: "seat-in-active"`: repair once per offending set
   // identity — the host applies the emitted set (issues → empty) or ignores
@@ -11568,9 +11638,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       mintLeafId: mintLeafIdRef.current ?? defaultWorkspaceMintLeafId,
     });
     if (repaired.set !== workspaces) {
-      onWorkspacesChangeRef.current(repaired.set);
+      emitSet(repaired.set);
     }
-  }, [mintLeafIdRef, onWorkspacesChangeRef, orphanTiles, issues, workspaces, poolTileIds]);
+  }, [emitSet, mintLeafIdRef, orphanTiles, issues, workspaces, poolTileIds]);
 
   // N2 — switch transition. The stage lives inside the inner renderer's
   // viewport; the wrapper owns WHEN it begins (before the tree swaps) and
@@ -11600,17 +11670,17 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const emitSwitch = swipeStage.emitSwitch;
   const handleLayoutChange = React.useCallback(
     (nextLayout: TilingLayoutNode): void => {
-      const current: TilingWorkspaceSet = workspacesRef.current;
+      const current: TilingWorkspaceSet = readSet(); // the layout edit's set
       const next: TilingWorkspaceSet = setWorkspaceLayout(
         current,
         current.activeId,
         nextLayout,
       );
       if (next !== current) {
-        onWorkspacesChangeRef.current(next);
+        emitSet(next);
       }
     },
-    [onWorkspacesChangeRef, workspacesRef],
+    [emitSet, readSet],
   );
 
   const handleFocusedLeafChange = React.useCallback(
@@ -11654,7 +11724,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           onExternalDrop(leafId, targetId, point, hover, subject) !== false
         );
       }
-      const current: TilingWorkspaceSet = workspacesRef.current;
+      const current: TilingWorkspaceSet = readSet(); // the tab drop's set
       const from: string = current.activeId;
       const moved: TilingWorkspaceSet =
         subject.kind === "group"
@@ -11687,7 +11757,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       if (next.activeId !== from) {
         emitSwitch(next.activeId, workspaceSwitchDirection(current, from, next.activeId));
       }
-      onWorkspacesChangeRef.current(next);
+      emitSet(next);
       // One report per leaf that moved (a group's members, in tab order).
       for (const member of subject.kind === "group" ? subject.members : [{ id: leafId }]) {
         onMoveLeafRef.current?.(member.id, from, hover.workspaceId);
@@ -11699,40 +11769,125 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       return true;
     },
     [
+      emitSet,
       emitSwitch,
       followMovedLeafRef,
       onExternalDrop,
       onMoveLeafRef,
       onWorkspaceSwitchRef,
-      onWorkspacesChangeRef,
+      readSet,
       rememberFocus,
-      workspacesRef,
     ],
   );
 
   // The workspace half of the router's state, read when the router asks.
   const readWorkspaceCommandState = React.useCallback(
     (): TilingWorkspaceCommandState => ({
-      set: workspacesRef.current,
+      set: readSet(), // the router's set
       defaults: workspaceDefaultsRef.current,
       followMovedLeaf: followMovedLeafRef.current,
+      memory: readMemory(),
+      focusHeld: readFocus() !== undefined,
     }),
-    [followMovedLeafRef, workspaceDefaultsRef, workspacesRef],
+    [followMovedLeafRef, readFocus, readMemory, readSet, workspaceDefaultsRef],
   );
 
   // The workspace effect step: what the router decided, applied against the
-  // host's set (the switch transition, the set, the switch report, the focus a
-  // workspace comes back with).
+  // set this handler asked for. Every value is requested before the first
+  // report (the set, the memory, the active layout, the arrival's focus and
+  // maximize), so a later command, or one the host dispatches from a report,
+  // builds on the whole step. Then the reports, in the order one per commit
+  // gives them: the set, the switch, the focus, the maximize. The arrival is
+  // the commit's own rule (`workspaceSwitchArrival`), applied here once; the
+  // commit of this set reports it no more.
   const applyWorkspaceStep = React.useCallback(
     (step: TilingWorkspaceStep, via: TilingWorkspaceCommandDispatchVia): void => {
       const current: TilingWorkspaceSet = step.current;
       const next: TilingWorkspaceSet = step.next;
       const from: string = current.activeId;
+      const switched: boolean = next.activeId !== from;
       const switchVia: TilingWorkspaceSwitchVia = step.reveal ? "reveal" : via;
+      const maximizeEnabled: boolean = maximizeEnabledRef.current;
+      const heldFocus: string | null | undefined = readFocus();
+      const focus: string | null = heldFocus ?? null;
+      const maximize: string | null = readMaximize();
+      const memory: TilingWorkspaceMemory = workspaceStepMemory({
+        memory: readMemory(),
+        from,
+        fromLayout: activeWorkspace(current)?.layout ?? null,
+        switched,
+        focus,
+        maximize,
+        maximizeEnabled,
+        rememberFocus: step.rememberFocus,
+        revealed: step.revealed,
+        workspaceIds: next.workspaces.map((workspace: TilingWorkspace): string => workspace.id),
+      });
+      const layoutOfNext: TilingLayoutNode | null = activeWorkspace(next)?.layout ?? null;
+      let nextFocus: string | null = focus;
+      let focusReason: TilingControlledChangeReason = "input";
+      let nextMaximize: string | null = maximize;
+      let maximizeReason: TilingControlledChangeReason = "input";
+      if (switched && layoutOfNext != null) {
+        const arrival: TilingSwitchArrival = workspaceSwitchArrival({
+          from,
+          remembered: memory.get(next.activeId),
+          layout: layoutOfNext,
+          focus,
+          focusHeld: heldFocus !== undefined,
+          maximize,
+          maximizeEnabled,
+        });
+        nextFocus = arrival.focus;
+        focusReason = arrival.focusReason ?? focusReason;
+        nextMaximize = arrival.maximize;
+        maximizeReason = arrival.maximizeReason ?? maximizeReason;
+      } else if (step.revealed != null) {
+        // A reveal in the workspace on screen: the focus moves (no history).
+        nextFocus = step.revealed.leafId;
+      }
+      if (layoutOfNext != null && next !== current) {
+        // The commit's stale rules: a pane the set moved away is not focused
+        // or maximized there.
+        const settled: TilingStaleSettle = settleStaleFocusAndMaximize(
+          layoutOfNext,
+          nextFocus,
+          nextMaximize,
+          maximizeEnabled,
+        );
+        if (settled.maximize !== nextMaximize) {
+          nextMaximize = settled.maximize;
+          maximizeReason = "stale";
+        }
+        if (settled.focus !== nextFocus) {
+          nextFocus = settled.focus;
+          focusReason = "stale";
+        }
+      }
+      const focusChanged: boolean = nextFocus != null && nextFocus !== heldFocus;
+      requestedState.request({
+        memory,
+        ...(focusChanged ? { focusedLeafId: nextFocus } : {}),
+        ...(nextMaximize !== maximize ? { maximizedLeafId: nextMaximize } : {}),
+      });
+      if (switched) {
+        // The memory of each workspace left in this handler, kept by the
+        // commit of this set.
+        const previous: RoutedWorkspaceSwitch | null = routedSwitchRef.current;
+        const left: Map<string, TilingWorkspaceMemoryEntry> = new Map<string, TilingWorkspaceMemoryEntry>(
+          previous != null && previous.set === current ? previous.left : [],
+        );
+        const leftEntry: TilingWorkspaceMemoryEntry | undefined = memory.get(from);
+        if (leftEntry != null) {
+          left.set(from, leftEntry);
+        }
+        routedSwitchRef.current = { set: next, left };
+      }
       if (step.rememberFocus != null) {
+        // Known: written at command time, kept if the host refuses the move.
         rememberFocus(step.rememberFocus.workspaceId, step.rememberFocus.leafId);
       }
-      if (next.activeId !== from) {
+      if (switched) {
         // N2: capture the outgoing tree BEFORE the host applies the switch.
         // A cycle carries its own direction (wrap-around safe); everything
         // else compares tab-order positions.
@@ -11746,26 +11901,35 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         );
       }
       if (next !== current) {
-        onWorkspacesChangeRef.current(next);
+        emitSet(next);
       }
-      if (next.activeId !== from) {
-        onWorkspaceSwitchRef.current?.({
-          from,
-          to: next.activeId,
-          via: switchVia,
-        });
+      if (switched) {
+        onWorkspaceSwitchRef.current?.({ from, to: next.activeId, via: switchVia });
       }
-      if (step.revealed != null) {
-        if (next.activeId !== from) {
-          // The workspace comes back with the revealed pane: the arrival
-          // reports it ("switch"), once.
-          rememberFocus(step.revealed.workspaceId, step.revealed.leafId);
-        } else {
-          handleFocusedLeafChange(step.revealed.leafId, "input");
-        }
+      if (focusChanged && nextFocus != null) {
+        handleFocusedLeafChange(nextFocus, focusReason);
+      }
+      if (nextMaximize !== maximize) {
+        handleMaximizedLeafChange(nextMaximize, maximizeReason);
+      }
+      if (step.revealed != null && switched) {
+        // Known: written at command time, as the move's focus is.
+        rememberFocus(step.revealed.workspaceId, step.revealed.leafId);
       }
     },
-    [emitSwitch, handleFocusedLeafChange, onWorkspaceSwitchRef, onWorkspacesChangeRef, rememberFocus],
+    [
+      emitSet,
+      emitSwitch,
+      handleFocusedLeafChange,
+      handleMaximizedLeafChange,
+      maximizeEnabledRef,
+      onWorkspaceSwitchRef,
+      readFocus,
+      readMaximize,
+      readMemory,
+      rememberFocus,
+      requestedState,
+    ],
   );
 
   // Without an inner renderer (an empty workspace) and for a swipe, the
@@ -11773,9 +11937,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const routeOwnWorkspaceCommand = React.useCallback(
     (command: TilingCommand): TilingWorkspaceStep | null =>
       isWorkspaceNavigationCommand(command) && workspacesEnabledRef.current
-        ? routeWorkspaceCommand(readWorkspaceCommandState(), focusedLeafRef.current, command)
+        ? routeWorkspaceCommand(readWorkspaceCommandState(), readFocus() ?? null, command, readMaximize())
         : null,
-    [focusedLeafRef, readWorkspaceCommandState, workspacesEnabledRef],
+    [readFocus, readMaximize, readWorkspaceCommandState, workspacesEnabledRef],
   );
   const runOwnWorkspaceCommand = React.useCallback(
     (command: TilingCommand, via: TilingWorkspaceCommandDispatchVia): void => {
@@ -11806,14 +11970,16 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     ref,
     (): TilingCommandHandle => ({
       dispatch: (command: TilingCommand): void => {
-        if (innerHandleRef.current != null) {
+        // After a switch to an empty workspace in this handler the inner
+        // renderer still draws the one left: the wrapper's own route answers.
+        if (innerHandleRef.current != null && activeWorkspace(readSet())?.layout != null) {
           innerHandleRef.current.dispatch(command);
           return;
         }
         runOwnWorkspaceCommand(command, "command");
       },
       canRun: (command: TilingCommand): boolean =>
-        innerHandleRef.current != null
+        innerHandleRef.current != null && activeWorkspace(readSet())?.layout != null
           ? innerHandleRef.current.canRun(command)
           : routeOwnWorkspaceCommand(command) != null,
       subscribe: (listener: () => void): (() => void) => {
@@ -11824,7 +11990,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       },
       version: (): number => commandVersionRef.current,
     }),
-    [routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
+    [readSet, routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
   );
 
   // N1 — swipe navigation. The FSM runs over the wheel / touch ports attached
@@ -11970,7 +12136,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const runSpringLoadCommit = (intent: TilingSpringLoadIntent): void => {
     const channel: TilingSpringLoadChannel | null = springLoadChannelRef.current;
     const identity: TilingDragIdentity = dragIdentityRef.current;
-    const current: TilingWorkspaceSet = workspacesRef.current;
+    const current: TilingWorkspaceSet = readSet(); // the spring load's set
     const from: string = current.activeId;
     const hover: TilingExternalDragHover | null =
       externalDragHoverPropRef.current ?? springLoadResolvedHoverRef.current;
@@ -12023,7 +12189,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     };
     // (b) move + switch through the same edges `applyWorkspaceStep` takes.
     emitSwitch(next.activeId, workspaceSwitchDirection(current, from, next.activeId));
-    onWorkspacesChangeRef.current(next);
+    emitSet(next);
     for (const member of dragGroup != null ? dragGroup.members : [{ id: intent.leafId }]) {
       onMoveLeafRef.current?.(member.id, from, intent.workspaceId);
     }
@@ -12048,10 +12214,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       type: "HOVER",
       hover: externalDragHoverPropRef.current ?? springLoadResolvedHoverRef.current,
       leafId: identity.phase === "dragging" ? identity.sourceLeafId : null,
-      activeWorkspaceId: workspacesRef.current.activeId,
+      activeWorkspaceId: readSet().activeId,
       ts: WINDOW_SCHEDULER_PORT.now(),
     });
-  }, [externalDragHoverPropRef, sendSpringLoad, workspacesRef]);
+  }, [externalDragHoverPropRef, readSet, sendSpringLoad]);
   const handleDragIdentityChange = React.useCallback(
     (identity: TilingDragIdentity): void => {
       const previous: TilingDragIdentity = dragIdentityRef.current;
