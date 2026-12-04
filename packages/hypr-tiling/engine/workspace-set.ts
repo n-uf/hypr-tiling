@@ -397,8 +397,11 @@ function leafPayloadEquals(a: TilingLeafNode, b: TilingLeafNode): boolean {
   );
 }
 
-/** Structural equality of two persisted layout trees (or both `null`). */
-function layoutsEqual(a: TilingLayoutNode | null, b: TilingLayoutNode | null): boolean {
+/**
+ * Structural equality of two persisted layout trees (or both `null`): every field of every node, children in order.
+ * @internal
+ */
+export function layoutsEqual(a: TilingLayoutNode | null, b: TilingLayoutNode | null): boolean {
   if (a === b) {
     return true;
   }
