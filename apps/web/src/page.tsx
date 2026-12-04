@@ -617,10 +617,7 @@ function HomeBottomBar({
   layout,
   workspaceSet,
   focusedLeafId,
-  maximizedLeafId,
   isCoarsePointer,
-  resetWorkspaceDisabled,
-  resetAllDisabled,
   onResetCommand,
 }: {
   skin: HomeSkin;
@@ -629,10 +626,7 @@ function HomeBottomBar({
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
   focusedLeafId: string | null;
-  maximizedLeafId: string | null;
   isCoarsePointer: boolean;
-  resetWorkspaceDisabled: boolean;
-  resetAllDisabled: boolean;
   onResetCommand: (scope: "workspace" | "all") => void;
 }): React.ReactElement {
   const tokens: SkinBottomBarTokens = SKIN_BOTTOM_BAR[skin];
@@ -646,11 +640,8 @@ function HomeBottomBar({
           layout={layout}
           workspaceSet={workspaceSet}
           focusedLeafId={focusedLeafId}
-          maximizedLeafId={maximizedLeafId}
           interaction={interaction}
           skin={skin}
-          resetWorkspaceDisabled={resetWorkspaceDisabled}
-          resetAllDisabled={resetAllDisabled}
           onResetCommand={onResetCommand}
         />
       )}
@@ -867,13 +858,11 @@ export function HomePage({
   // The renderer reports a focus or maximize that is stale in the workspace it
   // shows (the first pane, or none), and the page applies it. An empty
   // workspace mounts no renderer, so there the page's ids can be stale for a
-  // while: the shortcut strip reads only the ones in the active layout.
+  // while: the shortcut strip's labels read only the ones in the active layout.
   const activeLeafIds: ReadonlyArray<string> =
     activeLayout == null ? [] : queryTilingLayout(activeLayout).leafIds;
   const stripFocusedLeafId: string | null =
     focusedLeafId != null && activeLeafIds.includes(focusedLeafId) ? focusedLeafId : null;
-  const stripMaximizedLeafId: string | null =
-    maximizedLeafId != null && activeLeafIds.includes(maximizedLeafId) ? maximizedLeafId : null;
 
   // Phone home mode: Tiles (the default, and the mode the prerendered phone
   // home ships in) is the same workspace set and renderer as the desktop,
@@ -1161,10 +1150,7 @@ export function HomePage({
             layout={activeLayout}
             workspaceSet={workspaceController.set}
             focusedLeafId={stripFocusedLeafId}
-            maximizedLeafId={stripMaximizedLeafId}
             isCoarsePointer={isCoarsePointer}
-            resetWorkspaceDisabled={resetWorkspaceDisabled}
-            resetAllDisabled={resetAllDisabled}
             onResetCommand={applyReset}
           />
         )}
