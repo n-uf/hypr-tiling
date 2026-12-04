@@ -45,6 +45,7 @@ const COMMAND_STEP_TEST = "__tests__/command-step.test.ts";
 const COMMAND_CHAIN_TEST = "__tests__/command-chain.test.ts";
 const PREDICATE = "__tests__/command-predicate-renderer.test.tsx";
 const RESIZE_END = "__tests__/resize-end-report-renderer.test.tsx";
+const IDLE_LATE = "__tests__/idle-settle-late-host-renderer.test.tsx";
 const CHAIN_RENDERER = "__tests__/command-chain-renderer.test.tsx";
 const COMMAND_NOTICE = `${PKG}/engine/command-notice.ts`;
 const COMMAND_NOTICE_TEST = "__tests__/command-notice.test.ts";
@@ -1777,6 +1778,56 @@ export const MUTANTS = [
     find: "          reportedTree = frameTree;\n",
     replace: "",
     tests: [RESIZE_END],
+  },
+  // The idle settle against the last report (idle-settle-late-host-renderer: late, ignoring and editing hosts, a report
+  // from inside a report, the set-mode wrapper's report; command-chain: the holder's last report).
+  {
+    name: "idle settle: normalizes a layout older than the last report",
+    package: PKG,
+    file: RENDERER,
+    find: "        if (lastReported != null && !layoutsEqual(lastReported, committedLayoutRef.current)) {\n",
+    replace: "        if (false) {\n",
+    tests: [IDLE_LATE],
+  },
+  {
+    name: "idle settle: a layout edit reported is not noted as the last report",
+    package: PKG,
+    file: RENDERER,
+    find: "      requested.noteReportedLayout(next);\n",
+    replace: "",
+    tests: [IDLE_LATE],
+  },
+  {
+    name: "idle settle: the last report is noted after the host has heard it",
+    package: PKG,
+    file: RENDERER,
+    find: "      requested.noteReportedLayout(next);\n      onLayoutChangeRef.current(next);\n",
+    replace: "      onLayoutChangeRef.current(next);\n      requested.noteReportedLayout(next);\n",
+    tests: [IDLE_LATE],
+  },
+  {
+    name: "idle settle: a set's active layout is not noted as the last report",
+    package: PKG,
+    file: RENDERER,
+    find: "        requestedState.noteReportedLayout(layoutOfNext);\n",
+    replace: "",
+    tests: [IDLE_LATE],
+  },
+  {
+    name: "idle settle: a clear forgets the last report",
+    package: PKG,
+    file: COMMAND_CHAIN,
+    find: "    held = EMPTY;\n    generation += 1;\n",
+    replace: "    held = EMPTY;\n    reported = null;\n    generation += 1;\n",
+    tests: [COMMAND_CHAIN_TEST],
+  },
+  {
+    name: "idle settle: an advance is noted as a report",
+    package: PKG,
+    file: COMMAND_CHAIN,
+    find: "      holder.request(requestedPatchOf(next));\n",
+    replace: "      holder.request(requestedPatchOf(next));\n      reported = next.layout;\n",
+    tests: [COMMAND_CHAIN_TEST],
   },
   {
     name: "commands in one handler: the inner renderer owns a holder of its own in set mode",

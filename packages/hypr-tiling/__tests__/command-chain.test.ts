@@ -173,4 +173,27 @@ describe("the requested state", (): void => {
     expect(read.workspaces).toBeNull();
     expect(read.focusedLeafId).toBe("B");
   });
+
+  it("the last reported layout outlives a clear and the end of the run, and only a report sets it", (): void => {
+    const { holder, runQueued } = manual();
+    expect(holder.lastReportedLayout()).toBeNull();
+    // A request or an advance names a layout the host was asked for in a patch, not a report of one.
+    holder.request({ layout: leaf("A") });
+    holder.advance(committed({ layout: leaf("B") }));
+    expect(holder.lastReportedLayout()).toBeNull();
+    holder.noteReportedLayout(AB);
+    expect(holder.lastReportedLayout()).toBe(AB);
+    holder.clear();
+    runQueued();
+    expect(holder.lastReportedLayout()).toBe(AB);
+    // A later request or advance, and the end of its run, leave the last report as it was.
+    holder.advance(committed({ layout: leaf("C") }));
+    holder.request({ layout: leaf("D") });
+    runQueued();
+    expect(holder.patch()).toEqual({});
+    expect(holder.lastReportedLayout()).toBe(AB);
+    const later: TilingLayoutNode = leaf("E");
+    holder.noteReportedLayout(later);
+    expect(holder.lastReportedLayout()).toBe(later);
+  });
 });
