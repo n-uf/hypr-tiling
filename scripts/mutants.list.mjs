@@ -46,6 +46,16 @@ const LATEST_REF_TEST = "__tests__/latest-ref.test.tsx";
 const REF_WRITES_TEST = "__tests__/ref-writes.test.tsx";
 const MIRRORED_STATE = `${PKG}/react/use-mirrored-state.ts`;
 const MIRRORED_STATE_TEST = "__tests__/mirrored-state.test.tsx";
+const SET_CONTROLLER = `${PKG}/react/use-tiling-workspace-set-controller.ts`;
+const SET_CONTROLLER_TEST = "__tests__/workspace-set-controller.test.tsx";
+/** The set controller's newest set (base, local trees, local active id), as `switchTo` reads it. */
+const NEWEST_SET = [
+  "      const current: TilingWorkspaceSet = viewedWorkspaceSet(",
+  "        baseSetRef.current,",
+  "        localTreesRef.current,",
+  "        localActiveIdRef.current,",
+  "      );\n",
+].join("\n");
 
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
@@ -1284,6 +1294,24 @@ export const MUTANTS = [
     find: "    mirror.current = next;\n",
     replace: "",
     tests: [MIRRORED_STATE_TEST],
+  },
+  {
+    name: "set controller: switchTo reads the committed set",
+    package: PKG,
+    file: SET_CONTROLLER,
+    find: NEWEST_SET,
+    replace: "      const current: TilingWorkspaceSet = viewedRef.current;\n",
+    tests: [SET_CONTROLLER_TEST],
+    grep: "a switch reads the newest set asked for",
+  },
+  {
+    name: "set controller: a tree report reads the newest set",
+    package: PKG,
+    file: SET_CONTROLLER,
+    find: "      const current: TilingWorkspaceSet = viewedRef.current;\n",
+    replace: NEWEST_SET,
+    tests: [SET_CONTROLLER_TEST],
+    grep: "a report drawn on the committed set",
   },
   {
     name: "tab strip: panel props read the committed set",
