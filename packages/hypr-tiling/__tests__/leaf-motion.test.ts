@@ -509,6 +509,54 @@ describe("leaf motion — a held pane lands from its look (handover)", () => {
   });
 });
 
+describe("leaf motion — the frame the leaves are measured in moved (rebase)", () => {
+  it("moves the drawn rect, the goal and the layout into the new frame and writes them on the flush; nothing moves", () => {
+    const h: Harness = harness();
+    h.motion.target("a", A);
+    showOnAFrame(h);
+    h.writes.length = 0;
+    h.motion.rebase(0, 34);
+    expect(h.motion.drawn("a")).toEqual({ ...A, y: A.y - 34 });
+    expect(h.motion.active).toBe(false);
+    h.motion.flush();
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0]!.frames[0]!.target).toEqual({ ...A, y: A.y - 34 });
+    expect(h.writes[0]!.frames[0]!.reveal).toEqual({ dx: 0, dy: 0, width: 400, height: 300, clipRight: 0, clipBottom: 0 });
+    // The same rect, given in the new frame, is no change.
+    h.motion.target("a", { ...A, y: A.y - 34 });
+    expect(h.motion.active).toBe(false);
+  });
+
+  it("a leaf on screen glides on from where it is; a jump no frame showed stays a jump", () => {
+    const h: Harness = harness();
+    h.motion.target("a", A);
+    showOnAFrame(h);
+    h.motion.target("b", B);
+    h.motion.rebase(0, 34);
+    h.motion.target("a", C);
+    h.motion.target("b", C);
+    expect(h.motion.active).toBe(true);
+    expect(h.motion.drawn("a")).toEqual({ ...A, y: A.y - 34 });
+    expect(h.motion.drawn("b")).toEqual(C);
+    expect(h.motion.frame("b")!.moving).toBe(false);
+  });
+
+  it("leaves named in except, and a (0, 0) move, are left alone", () => {
+    const h: Harness = harness();
+    h.motion.target("a", A);
+    h.motion.target("b", B);
+    h.motion.flush();
+    const writes: number = h.writes.length;
+    h.motion.rebase(0, 0);
+    h.motion.rebase(Number.NaN, 0);
+    h.motion.flush();
+    expect(h.writes).toHaveLength(writes);
+    h.motion.rebase(10, 0, { except: ["b"] });
+    expect(h.motion.drawn("a")).toEqual({ ...A, x: A.x - 10 });
+    expect(h.motion.drawn("b")).toEqual(B);
+  });
+});
+
 describe("leaf motion — a divider drag", () => {
   it("never toggles active and never asks for a frame: every held move is drawn by its flush", () => {
     const h: Harness = harness();
