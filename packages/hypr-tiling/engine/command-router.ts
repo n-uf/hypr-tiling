@@ -86,6 +86,7 @@ import {
   type TilingWorkspaceSet,
   workspaceSetEquals,
 } from "./workspace-set";
+import type { TilingWorkspaceMemory } from "./workspace-memory";
 
 /** A width and a height in CSS px. @internal */
 export interface TilingCommandSize {
@@ -114,6 +115,8 @@ export interface TilingWorkspaceCommandState {
   readonly defaults: TilingWorkspaceSet | undefined;
   /** `interaction.workspaces.followMovedLeaf`. */
   readonly followMovedLeaf: boolean;
+  /** What each workspace comes back with (absent: nothing remembered). Read by the step a switch makes. */
+  readonly memory?: TilingWorkspaceMemory;
 }
 
 /** A snapshot of one renderer's command state: everything the router reads. @internal */
@@ -218,16 +221,39 @@ export function canRunTilingCommand(state: TilingCommandState, command: TilingCo
  * @internal
  */
 export function routeTilingCommand(state: TilingCommandState, command: TilingCommand): TilingCommandStep | null {
+  const verdict: TilingCommandVerdict = routeTilingCommandVerdict(state, command);
+  return "step" in verdict ? verdict.step : null;
+}
+
+/**
+ * Why the router refused a command: its capability gate is off (`gate`); a move command while the layout is folded
+ * (`folded`); a workspace command in single-layout mode (`no-workspaces`); the command's own state rules (`rule`: no
+ * neighbour, an id not in the layout, nothing maximized, a move the move rule refuses, a workspace command that
+ * changes nothing); or a proposal equal to the state (`no-change`).
+ * @internal
+ */
+export type TilingCommandRefusal = "gate" | "folded" | "no-workspaces" | "rule" | "no-change";
+
+/** The router's answer with its reason: the step a command makes, or why it makes none. @internal */
+export type TilingCommandVerdict =
+  | { readonly step: TilingCommandStep }
+  | { readonly refused: TilingCommandRefusal };
+
+/**
+ * {@link routeTilingCommand} with the reason of a refusal: the same step, or why there is none.
+ * @internal
+ */
+export function routeTilingCommandVerdict(state: TilingCommandState, command: TilingCommand): TilingCommandVerdict {
   if (!isCommandEnabled(command, state.gates)) {
-    return null;
+    return { refused: "gate" };
   }
   // A folded layout refuses every move command: the rule the drag applies too.
   if (state.folded && commandRequiredCapability(command) === "rearrangeEnabled") {
-    return null;
+    return { refused: "folded" };
   }
   if (isWorkspaceNavigationCommand(command)) {
     if (state.workspaces == null) {
-      return null;
+      return { refused: "no-workspaces" };
     }
     const workspaces: TilingWorkspaceStep | null = routeWorkspaceCommand(
       state.workspaces,
@@ -235,10 +261,14 @@ export function routeTilingCommand(state: TilingCommandState, command: TilingCom
       command,
       state.maximizedLeafId,
     );
-    return workspaces == null ? null : { workspaces };
+    return workspaces == null ? { refused: "rule" } : { step: { workspaces } };
   }
   const candidate: Candidate | null = planCommand(state, command);
-  return candidate == null ? null : keepChanges(state, candidate);
+  if (candidate == null) {
+    return { refused: "rule" };
+  }
+  const step: TilingCommandStep | null = keepChanges(state, candidate);
+  return step == null ? { refused: "no-change" } : { step };
 }
 
 /**
