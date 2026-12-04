@@ -29,6 +29,7 @@ import * as React from "react";
 import { flushSync } from "react-dom";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
+import { LAYOUT_RECONCILE_IDLE_MS } from "../engine/layout-normalize";
 import type {
   TilingCommand,
   TilingCommandHandle,
@@ -566,6 +567,36 @@ describe("a host that ignores a report", (): void => {
       ]),
     ).toEqual(["layout root=0.3 rest=0.5 col=0.5", "layout root=0.4 rest=0.5 col=0.3"]);
     expect(mounted.host().layout).toBe(START);
+  });
+
+  it("an ignored layout is reported exactly once, also after the move's idle settle", async (): Promise<void> => {
+    const mounted = mount({ applyLayout: false });
+    const start: number = mounted.log.length;
+    await act(async (): Promise<void> => {
+      // A move arms the idle settle; the host keeps its layout.
+      mounted.handle().dispatch({ kind: "swap-panes", sourceLeafId: "B", targetLeafId: "C" });
+      await new Promise<void>((resolve: () => void): void => {
+        setTimeout(resolve, LAYOUT_RECONCILE_IDLE_MS * 2);
+      });
+    });
+    expect(mounted.log.slice(start).filter((entry: string): boolean => entry.startsWith("layout "))).toEqual([
+      `layout ${START}`,
+    ]);
+    expect(mounted.host().layout).toBe(START);
+  });
+
+  it("the next handler's collapse reports start from the commit, not from the ignored layout", async (): Promise<void> => {
+    const mounted = mount({ applyLayout: false });
+    expect(
+      await perCommit(mounted, [
+        { kind: "set-collapsed", leafId: "B", collapsed: true },
+        { kind: "set-split-ratio", splitId: "root", ratio: 0.3 },
+      ]),
+    ).toEqual([
+      "layout root=0.4 rest=0.5 col=0.5 collapsed B",
+      "collapsed B true",
+      "layout root=0.3 rest=0.5 col=0.5",
+    ]);
   });
 
   it("the next handler builds on the commit, not on the ignored maximize", async (): Promise<void> => {
