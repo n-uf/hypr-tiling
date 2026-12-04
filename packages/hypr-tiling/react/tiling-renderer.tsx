@@ -1622,15 +1622,14 @@ function StablePaneHost({
   const [placed, setPlaced] = React.useState<boolean>(false);
   // Runs in the commit the children mounted in (this host's own commit; the
   // renderer does not render then). Reads the latest props through a ref.
-  const placedArgsRef = React.useRef({ tileId, leafId, onPlaced });
-  placedArgsRef.current = { tileId, leafId, onPlaced };
+  const placedArgsRef = useLatestRef({ tileId, leafId, onPlaced });
   React.useLayoutEffect((): void => {
     const wrapper: HTMLDivElement | null = wrapperRef.current;
     if (placed && wrapper != null) {
       const args = placedArgsRef.current;
       args.onPlaced(args.tileId, args.leafId, wrapper);
     }
-  }, [placed]);
+  }, [placed, placedArgsRef]);
 
   // Every commit: seat the wrapper in its slot (or park it). Runs AFTER the
   // slots' callback refs registered (the pool is a later sibling of the
@@ -4042,6 +4041,7 @@ const TilingRendererComponent = React.forwardRef<
   // chained commits in the same tick (rAF flush → normalize) diff against the
   // tree just reported, not a stale pre-setState snapshot.
   const layoutRef = React.useRef(layout);
+  // Render writes this ref on purpose (react-hooks/refs): a render after an emit resets it to the host's layout; only render order tells that from an update still pending.
   layoutRef.current = layout;
   const onLayoutChangeRef = useLatestRef(onLayoutChange);
   const onPaneCollapsedChangeRef = useLatestRef(onPaneCollapsedChange);
@@ -4614,8 +4614,8 @@ const TilingRendererComponent = React.forwardRef<
   // re-subscribes); its host seam (DOM target resolution, pointer capture, live
   // slot-commitment) is populated below once `resolvePointerTarget` exists, and
   // the driver reads it LAZILY through `controllerHostRef` so creation order is
-  // decoupled from the host wiring.
-  const controllerHostRef = React.useRef<TilingControllerHost | null>(null);
+  // decoupled from the host wiring (`controllerHostRef` is declared there; the
+  // driver calls these only during a drag, long after).
   const controllerRef = React.useRef<TilingController | null>(null);
   if (controllerRef.current == null) {
     controllerRef.current = createTilingController({
@@ -4676,8 +4676,8 @@ const TilingRendererComponent = React.forwardRef<
   // The pane being dragged, raised above every other pane (and the drop
   // indicator) from the lift until its drop settle ends. Keyed by TILE id.
   const [raisedTileId, setRaisedTileId] = React.useState<string | null>(null);
-  const raisedTileIdRef = React.useRef<string | null>(null);
-  raisedTileIdRef.current = raisedTileId;
+  // Written with every `setRaisedTileId`, so it holds the newest value asked for.
+  const raisedTileIdRef = React.useRef<string | null>(raisedTileId);
   // The pointerId the drag captured on the stable root element, for release on settle.
   const capturedPointerIdRef = React.useRef<number | null>(null);
   // N3 — the last window-client point the drag's input layer saw (press
@@ -4736,7 +4736,7 @@ const TilingRendererComponent = React.forwardRef<
     height: number;
   } | null>(null);
   // Read by the leaf motion on every new target (snap instead of glide).
-  const leafMotionSnapRef = React.useRef<boolean>(!dragAnimationEnabled);
+  const leafMotionSnapRef = useLatestRef<boolean>(!dragAnimationEnabled);
   // Selectors off the single FSM state — the renderer reads these exactly where
   // it used to read the old useState slots.
   const dragSourceLeafId: string | null = activeDragSourceLeafId(dragState);
@@ -4774,11 +4774,9 @@ const TilingRendererComponent = React.forwardRef<
   // is a no-op and the channel ref is never written.
   const dragIdentity: TilingDragIdentity = dragIdentityOf(dragState);
   // The pointer of the last drag (kept past its drop): a focus put back after
-  // a touch drag avoids opening the on-screen keyboard.
+  // a touch drag avoids opening the on-screen keyboard. Written by each
+  // commit (`commitFocus`), never by a render.
   const lastDragPointerTypeRef = React.useRef<DragPointerType | null>(null);
-  if (dragIdentity.pointerType != null) {
-    lastDragPointerTypeRef.current = dragIdentity.pointerType;
-  }
   // Set while the renderer puts focus back after a move, so the pane's
   // `onFocus` (which takes focus as the user's choice: it sets the focused
   // leaf and clears a multi-selection) leaves both alone.
@@ -5394,8 +5392,10 @@ const TilingRendererComponent = React.forwardRef<
   // included), the refused one, and the indicator's mark.
   const dragHitBasis: TilingBasis =
     liveDragModeEnabled && (isSnapPreview || dragPreviewMakesRoom) ? "base" : "lift";
-  const dragHitInputsRef = React.useRef<DragHitInputs | null>(null);
-  dragHitInputsRef.current = {
+  // This render's inputs: the render builds the hit from them, and a pointer
+  // event from the committed render's `ensureDragHit` (through
+  // `controllerHostRef`).
+  const dragHitInputs: DragHitInputs = {
     layout,
     config,
     width: viewportSize.width,
@@ -5409,10 +5409,7 @@ const TilingRendererComponent = React.forwardRef<
   };
   const dragHitRef = React.useRef<DragHitSession | null>(null);
   const ensureDragHit = (sourceLeafId: string, subject: DragSubject | undefined): DragHitSession | null => {
-    const inputs: DragHitInputs | null = dragHitInputsRef.current;
-    if (inputs == null) {
-      return null;
-    }
+    const inputs: DragHitInputs = dragHitInputs;
     dragHitRef.current = nextDragHitSession(dragHitRef.current, inputs, sourceLeafId, subject, (): TilingDragPartGeometry =>
       inputs.grouping ? measureDragPartGeometry(measurementPort, inputs, viewportClientFrame()) : {},
     );
@@ -6062,7 +6059,6 @@ const TilingRendererComponent = React.forwardRef<
     dragCursorEnabled && dragPointer != null;
   // Leaf motion lifecycle: one motion per renderer on the shared frame loop
   // (created in the browser only; a server render never gets here).
-  leafMotionSnapRef.current = !dragAnimationEnabled;
   React.useLayoutEffect((): (() => void) => {
     const readReducedMotion: () => boolean = readPrefersReducedMotion();
     const motion: LeafMotion = createLeafMotion({
@@ -7834,11 +7830,11 @@ const TilingRendererComponent = React.forwardRef<
   // are fixed for the drag, so nothing the frame draws can move a zone under
   // the cursor.
   //
-  // Populate the interaction controller's host seam. Assigned on every render
-  // (reads through live refs / the stable pointer-capture port) so the
-  // once-created driver always resolves through the live inputs without
+  // Populate the interaction controller's host seam. Published by every
+  // commit (reads through live refs / the stable pointer-capture port) so the
+  // once-created driver always resolves through the committed inputs without
   // re-creating the driver. The driver only INVOKES these during an active drag.
-  controllerHostRef.current = {
+  const controllerHostRef = useLatestRef<TilingControllerHost>({
     resolveTarget: (
       clientX: number,
       clientY: number,
@@ -7869,7 +7865,7 @@ const TilingRendererComponent = React.forwardRef<
         capturedPointerIdRef.current = pointerId;
       }
     },
-  };
+  });
   // The framework-free FSM input driver (owns the seat/latch cluster + the
   // lifted `processPointerSample` + release-latch pipeline), obtained from the
   // controller.
@@ -10473,6 +10469,9 @@ const TilingRendererComponent = React.forwardRef<
     new Map<string, TilingFoldSide>(),
   );
   const commitFocus = (focusedBefore: Element | null, moved: boolean): void => {
+    if (dragIdentity.pointerType != null) {
+      lastDragPointerTypeRef.current = dragIdentity.pointerType;
+    }
     // A focus owed to a tab that was never placed is not owed any longer.
     pendingFocusLeafIdRef.current = null;
     const previous: Map<string, TilingFoldSide> =
@@ -10603,6 +10602,7 @@ const TilingRendererComponent = React.forwardRef<
   // Tree pass FIRST (it collects the stable-mode pane entries), pool pass
   // second. The entries map is reset per render so a StrictMode double render
   // or a bailed-out render never leaks stale tiles into the pool.
+  // Render writes this ref on purpose (react-hooks/refs): `renderBranch` fills it in the tree pass and the pool pass reads it in the same render.
   stablePaneEntriesRef.current = new Map<string, StablePaneEntry>();
   // The fold flip slides the pane that folds out and the one that opens in
   // (`FoldFlipCapture`); it must wrap the tree to capture before the commit.
@@ -11734,7 +11734,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     },
     [clearSpringLoadTimer, springLoadConfigRef],
   );
-  runSpringLoadCommitRef.current = (intent: TilingSpringLoadIntent): void => {
+  const runSpringLoadCommit = (intent: TilingSpringLoadIntent): void => {
     const channel: TilingSpringLoadChannel | null = springLoadChannelRef.current;
     const identity: TilingDragIdentity = dragIdentityRef.current;
     const current: TilingWorkspaceSet = workspacesRef.current;
@@ -11803,6 +11803,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     // (d) the dwell is spent; a re-armed drag starts a fresh one over a tab.
     sendSpringLoad({ type: "RESET" });
   };
+  // Published by each commit (as `useLatestRef` does; `sendSpringLoad`, declared
+  // above, reads the ref).
+  React.useInsertionEffect((): void => {
+    runSpringLoadCommitRef.current = runSpringLoadCommit;
+  });
   /** Feed the current external hover (prop over resolved) as a `HOVER` event. */
   const feedSpringLoadHover = React.useCallback((): void => {
     const identity: TilingDragIdentity = dragIdentityRef.current;
