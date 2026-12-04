@@ -7,10 +7,11 @@
  *   lacks a pending update (a sync render while a transition waits) does not put an older one back.
  * - A read that runs in render, or before a commit's insertion effects (`getSnapshotBeforeUpdate`), takes the
  *   render's own values, not the last commit's.
+ * - A value kept across renders changes only with a render that commits: a render React discards leaves nothing.
  *
  * The roots run outside `act`, which would flush the transition at once.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,7 +20,13 @@ import {
   type TilingWorkspaceSetController,
 } from "../react/use-tiling-workspace-set-controller";
 import { useTilingWorkspaceTabs } from "../react/workspace-tabs";
-import { useWorkspaceSwipeStore } from "../react/use-workspace-swipe";
+import {
+  createWorkspaceSwipeStore,
+  useWorkspaceSwipeDriver,
+  useWorkspaceSwipeStore,
+} from "../react/use-workspace-swipe";
+import { resolveSwipeConfig, type TilingSwipeConfig } from "../engine/swipe-config";
+import type { SchedulerPort } from "../engine/scheduler-port";
 import { useWorkspaceSwipeStage, workspaceCardOf, WorkspaceSwitchSentinel } from "../react/workspace-swipe-stage";
 import type { UseWorkspaceTransitionResult } from "../react/workspace-transition";
 import type { TilingWorkspaceTransitionDirection } from "../engine/workspace-transition";
@@ -147,5 +154,78 @@ describe("a read in render takes the render's own values", (): void => {
       />,
     );
     expect(directions).toEqual(["prev"]);
+  });
+});
+
+describe("a value kept across renders changes only with a render that commits", (): void => {
+  it("a swipe config set in a discarded render does not rebuild the swipe's listeners", async (): Promise<void> => {
+    const scheduler: SchedulerPort = {
+      now: (): number => 0,
+      setTimer: (): number => 0,
+      clearTimer: (): void => {},
+      requestFrame: (): number => 0,
+      cancelFrame: (): void => {},
+    };
+    const store = createWorkspaceSwipeStore();
+    const element: HTMLElement = document.createElement("div");
+    document.body.appendChild(element);
+    const added = jest.spyOn(element, "addEventListener");
+    const removed = jest.spyOn(element, "removeEventListener");
+    const first: TilingSwipeConfig = resolveSwipeConfig({ thresholdPx: 30 });
+    const other: TilingSwipeConfig = resolveSwipeConfig({ thresholdPx: 60 });
+    const thresholdsRendered: number[] = [];
+    const never: Promise<never> = new Promise<never>((): void => undefined);
+    const setConfigRef: { current: ((next: TilingSwipeConfig) => void) | null } = { current: null };
+
+    function Driver({ config }: { readonly config: TilingSwipeConfig }): null {
+      thresholdsRendered.push(config.thresholdPx);
+      useWorkspaceSwipeDriver({
+        store,
+        element,
+        wheel: true,
+        touch: true,
+        config,
+        hasPrev: true,
+        hasNext: true,
+        dragActive: false,
+        dispatch: (): void => undefined,
+        scheduler,
+      });
+      return null;
+    }
+    // After the driver in the tree, so the driver's render with `other` runs before the throw.
+    function Gate({ config }: { readonly config: TilingSwipeConfig }): null {
+      if (config === other) React.use(never);
+      return null;
+    }
+    function Host(): React.ReactElement {
+      const [config, setConfig] = React.useState<TilingSwipeConfig>(first);
+      setConfigRef.current = setConfig;
+      return (
+        <React.Suspense fallback={null}>
+          <Driver config={config} />
+          <Gate config={config} />
+        </React.Suspense>
+      );
+    }
+    const render = syncRoot();
+    render(<Host />);
+    const addedAtRest: number = added.mock.calls.length;
+    const removedAtRest: number = removed.mock.calls.length;
+    expect(addedAtRest).toBeGreaterThan(0);
+
+    // The transition's render reaches the driver with `other`, then suspends for good: React discards it.
+    React.startTransition((): void => setConfigRef.current!(other));
+    for (let tick = 0; tick < 10 && !thresholdsRendered.includes(60); tick += 1) {
+      await new Promise<void>((resolve): void => void setTimeout(resolve, 0));
+    }
+    expect(thresholdsRendered).toContain(60);
+
+    // A sync render with the first numbers in a new object: the swipe keeps its machine and its listeners.
+    flushSync((): void => setConfigRef.current!({ ...first }));
+    expect(thresholdsRendered[thresholdsRendered.length - 1]).toBe(30);
+    expect(added.mock.calls.length - addedAtRest).toBe(0);
+    expect(removed.mock.calls.length - removedAtRest).toBe(0);
+    element.remove();
   });
 });

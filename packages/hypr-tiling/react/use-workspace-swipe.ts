@@ -197,14 +197,20 @@ interface UsePagedSwipeParams {
 /**
  * The same config object for as long as its numbers stay the same. A host's `interaction` is resolved anew on every
  * render; a swipe rebuilt for each would drop its listeners mid-gesture and lose its lockout.
+ *
+ * The held object is state, so it changes only with a render that commits: a render React discards (a transition
+ * interrupted or suspended) leaves the committed one in place, and the next render with the same numbers keeps it.
  */
 export function useConfigByValue(config: TilingSwipeConfig): TilingSwipeConfig {
-  const held = React.useRef<{ key: string; config: TilingSwipeConfig } | null>(null);
   const key: string = JSON.stringify(config);
-  if (held.current == null || held.current.key !== key) {
-    held.current = { key, config };
+  const [held, setHeld] = React.useState<{ key: string; config: TilingSwipeConfig }>(
+    (): { key: string; config: TilingSwipeConfig } => ({ key, config }),
+  );
+  if (held.key !== key) {
+    setHeld({ key, config });
+    return config;
   }
-  return held.current.config;
+  return held.config;
 }
 
 /** A paged swipe on `element`, its context, block and settle kept in step with React (internal). */
