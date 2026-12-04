@@ -83,6 +83,7 @@ import {
   switchWorkspace,
   type TilingRevealTileResult,
   type TilingWorkspaceSet,
+  workspaceSetEquals,
 } from "./workspace-set";
 
 /** A width and a height in CSS px. @internal */
@@ -280,7 +281,8 @@ export function routeWorkspaceCommand(
         return null;
       }
       const moved: TilingWorkspaceSet = moveLeafToWorkspace(current, leafId, targetId, command.placement);
-      if (moved === current) {
+      // A move into the workspace that already holds the pane changes nothing.
+      if (workspaceSetEquals(moved, current)) {
         return null;
       }
       const follow: boolean = command.follow ?? state.followMovedLeaf;
@@ -318,12 +320,14 @@ export function routeWorkspaceCommand(
   }
   const focusAlready: boolean =
     revealed != null && focusedLeafId === revealed.leafId && current.activeId === revealed.workspaceId;
-  if (next === current && (revealed == null || focusAlready)) {
+  // Compared by structure: a set equal to the current one is the current one (no `onWorkspacesChange`).
+  const setChanged: boolean = !workspaceSetEquals(next, current);
+  if (!setChanged && (revealed == null || focusAlready)) {
     return null;
   }
   return {
     current,
-    next,
+    next: setChanged ? next : current,
     cycleDirection: command.kind === "cycle-workspace" ? command.direction : null,
     reveal: command.kind === "reveal-tile",
     rememberFocus,
