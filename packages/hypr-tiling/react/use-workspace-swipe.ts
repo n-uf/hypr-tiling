@@ -34,6 +34,7 @@ import {
 } from "../engine/swipe-config";
 import type { TilingCommand } from "../engine/types";
 import { switchWorkspace, type TilingWorkspace } from "../engine/workspace-set";
+import { useLatestRef } from "./use-latest-ref";
 import type { TilingWorkspaceSetController } from "./use-tiling-workspace-set-controller";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 
@@ -353,8 +354,7 @@ export function createSwipeFacts(): (
 export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): void {
   const { store } = params;
   const snapshotRef = React.useRef<TilingWorkspaceSwipeSnapshot>(TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT);
-  const dispatchRef = React.useRef(params.dispatch);
-  dispatchRef.current = params.dispatch;
+  const dispatchRef = useLatestRef(params.dispatch);
   const latest = React.useRef(params);
   latest.current = params;
   const factsRef = React.useRef(createSwipeFacts());
@@ -378,7 +378,7 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
   );
   const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget): void => {
     dispatchRef.current(swipeCommitCommand(target));
-  }, []);
+  }, [dispatchRef]);
   usePagedSwipe({
     element: params.element,
     wheel: params.wheel,
