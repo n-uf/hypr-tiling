@@ -26,6 +26,7 @@ import {
 import { findLeafById, layoutWithMaximizedGroupMember, readLeafNodeIds } from "../engine/state";
 import type { TilingCommand, TilingLayoutNode } from "../engine/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
+import { workspaceSwitchArrival } from "../engine/workspace-memory";
 import { ALL_COMMANDS } from "./command-gates-fixture";
 import { seeded } from "./golden/cases";
 
@@ -631,6 +632,28 @@ describe("named cases: each command reads the state the one before asked for", (
       "switch w1->w2 command",
       "focus H switch",
     ]);
+  });
+
+  it("no focus held yet: the first pane on screen is read with the arrival's maximize", (): void => {
+    // A group of D (shown) and E first: the arrival maximizes the hidden member E, so E is the first pane on screen.
+    const layout: TilingLayoutNode = {
+      kind: "split",
+      id: "s",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: { kind: "group", id: "G", activeMemberId: "D", members: [leaf("D"), leaf("E")] } as TilingLayoutNode,
+      second: leaf("A"),
+    };
+    const arrival = workspaceSwitchArrival({
+      from: "w1",
+      remembered: { maximize: "E" },
+      layout,
+      focus: null,
+      focusHeld: false,
+      maximize: "Z",
+      maximizeEnabled: true,
+    });
+    expect(arrival).toEqual({ focus: "E", focusReason: "stale", maximize: "E", maximizeReason: "switch" });
   });
 
   it("a reveal in the workspace on screen moves the focus and pushes no history, as the renderer does", (): void => {
