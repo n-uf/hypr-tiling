@@ -69,88 +69,76 @@ export const META_DESCRIPTION: string =
 export const INSTALL_SNIPPET: string =
   "pnpm add @n-uf/hypr-tiling react react-dom";
 
-export type FeatureGroup = "core" | "recent" | "latest";
-
-/** The release the "recent" features shipped since. */
-export const FEATURE_RECENT_SINCE: string = "26.9.x";
-/** The release the "latest" features ship in. */
-export const FEATURE_LATEST_SINCE: string = "26.11.4";
-
 export interface FeatureFact {
   readonly term: string;
   readonly detail: string;
-  readonly group: FeatureGroup;
+  /** The release the feature first shipped in (the first tag that has it); null for core tiling. */
+  readonly since: string | null;
 }
 
+/** The facts that first shipped in one release, in the order the list gives them. */
+export interface FeatureBlock {
+  readonly since: string | null;
+  readonly facts: ReadonlyArray<FeatureFact>;
+}
+
+// Mirrors the Features list of the repository README, release by release.
 // Verified against the published export surface (packages/hypr-tiling/index.ts).
 // `detail` stays ≤ 12 words so the home features pane skims in one pass.
 export const FEATURE_FACTS: ReadonlyArray<FeatureFact> = [
-  {
-    term: "Split tree",
-    detail: "You own a leaf, split, and group layout.",
-    group: "core",
-  },
-  {
-    term: "Drag & drop",
-    detail: "The real pane, held; swap, insert, or group.",
-    group: "core",
-  },
-  {
-    term: "Resize",
-    detail: "Drag dividers, or pin a pane in pixels.",
-    group: "core",
-  },
-  {
-    term: "Tab groups",
-    detail: "Stack leaves; only the active tab paints.",
-    group: "core",
-  },
-  {
-    term: "Keyboard",
-    detail: "Focus, cycle, maximize; remappable commands.",
-    group: "core",
-  },
-  {
-    term: "Pane collapse",
-    detail: "Titlebar-only pin; chrome resize floor.",
-    group: "recent",
-  },
-  {
-    term: "Pane identity",
-    detail: "Same React instance through drag and drop.",
-    group: "recent",
-  },
-  {
-    term: "Persist layout",
-    detail: "Save and heal the tree on load.",
-    group: "recent",
-  },
-  {
-    term: "Workspaces",
-    detail: "Several layout trees over one tile pool.",
-    group: "recent",
-  },
-  {
-    term: "Drop preview",
-    detail: "Drop indicator, or snap the pane to its slot.",
-    group: "latest",
-  },
-  {
-    term: "Drag chrome",
-    detail: "Themeable lift shadow and drop indicator.",
-    group: "latest",
-  },
+  { term: "Split tree", detail: "You own a leaf, split, and group layout.", since: null },
+  { term: "Master/stack layout", detail: "A master area and a stack, from layoutMode: master.", since: null },
+  { term: "Drag & drop", detail: "Swap, insert, or group-merge.", since: null },
+  { term: "Resize", detail: "Drag dividers, or pin a pane in pixels.", since: null },
+  { term: "Tab groups", detail: "Stack leaves; only the active tab paints.", since: null },
+  { term: "Keyboard", detail: "Focus, cycle, maximize; remappable commands.", since: null },
+  { term: "Title-bar controls", detail: "Maximize, sizing mode, acquire-space arrows.", since: null },
+  { term: "Themes", detail: "Three built-in themes and eight accents, or your own.", since: null },
+  { term: "Command handle", detail: "A ref gives dispatch for typed commands.", since: null },
+  { term: "Drag recovery", detail: "A frame deadline, idle watchdog and visibility reconcile end a stuck drag.", since: null },
+  { term: "Persist layout", detail: "Save and heal the tree on load.", since: "26.7.2" },
+  { term: "Pane collapse", detail: "Titlebar-only pin; chrome resize floor; opt-in.", since: "26.9.x" },
+  { term: "External drop", detail: "A host target claims the dragged pane.", since: "26.9.x" },
+  { term: "Pane identity", detail: "Same React instance through drag and drop.", since: "26.9.x" },
+  { term: "Workspaces", detail: "Several layout trees over one tile pool; tabs with tab drop.", since: "26.9.x" },
+  { term: "Workspace swipe and keys", detail: "Swipe, slide or fade transition, default chords; all opt-in.", since: "26.11.0" },
+  { term: "Spring-loaded tabs", detail: "Hold a dragged pane over a workspace tab to move it there.", since: "26.11.0" },
+  { term: "Workspace set controller", detail: "Holds a saved set and debounces tree edits.", since: "26.11.0" },
+  { term: "Pool-aware workspaces", detail: "Report or seat orphan tiles; keep parked panes mounted.", since: "26.11.0" },
+  { term: "Held pane", detail: "A drag lifts the real pane and holds it under the pointer.", since: "26.11.4" },
+  { term: "Tab group drag", detail: "A group's title bar lifts the whole group.", since: "26.11.4" },
+  { term: "Drop preview", detail: "Drop indicator, or snap the pane to its slot.", since: "26.11.4" },
+  { term: "Drag chrome", detail: "Themeable lift shadow and drop indicator.", since: "26.11.4" },
+  { term: "Held look", detail: "The dragged pane folds, shrinks or fades to hide less.", since: "26.11.12" },
+  { term: "Folding", detail: "With config.fold, panes without room fold to strips; a tap opens one.", since: "26.11.13" },
+  { term: "Persisted workspace sets", detail: "Save and heal a whole set.", since: "26.12.0" },
+  { term: "Snap by default", detail: "dragPreview defaults to snap; indicator is an option.", since: "26.12.0" },
+  { term: "Page stage", detail: "Swipe a page of your own between workspaces.", since: "26.12.0" },
+  { term: "Typed CSS variables", detail: "tilingStyleVariables sets the swap mark and swipe-cue colours.", since: "26.12.0" },
+  { term: "Panes stay mounted", detail: "A hidden pane keeps its state, scroll offsets and iframes.", since: "26.12.1" },
+  { term: "Command bar", detail: "canRun asks whether a command would change anything.", since: "26.12.4" },
+  { term: "Dimmed controls", detail: "An acquire-space arrow that would do nothing is dimmed.", since: "26.12.4" },
+  { term: "Collapse beside a pin", detail: "A collapsed pane and a pinned neighbour keep both settings.", since: "26.12.4" },
+  { term: "Keyboard focus", detail: "Header controls draw a focus ring; forced colors get an outline.", since: "26.12.4" },
+  { term: "Scrollable fold rails", detail: "A rail with many panes can scroll.", since: "26.12.4" },
+  { term: "Drag in folded layouts", detail: "A mouse or a pen moves a pane drawn open.", since: "26.12.4" },
+  { term: "Pane numbers", detail: "A number counts slots and ignores size, fold or maximize.", since: "26.12.4" },
+  { term: "Phone overscroll", detail: "A pane's overscroll no longer bounces a page with nothing to scroll.", since: "26.12.4" },
 ];
 
-export const FEATURE_CORE: ReadonlyArray<FeatureFact> = FEATURE_FACTS.filter(
-  (fact: FeatureFact): boolean => fact.group === "core",
-);
-export const FEATURE_RECENT: ReadonlyArray<FeatureFact> = FEATURE_FACTS.filter(
-  (fact: FeatureFact): boolean => fact.group === "recent",
-);
-export const FEATURE_LATEST: ReadonlyArray<FeatureFact> = FEATURE_FACTS.filter(
-  (fact: FeatureFact): boolean => fact.group === "latest",
-);
+/** FEATURE_FACTS grouped by release, in list order (core tiling first, `since` null). */
+export const FEATURE_BLOCKS: ReadonlyArray<FeatureBlock> = ((): ReadonlyArray<FeatureBlock> => {
+  const blocks: Array<{ since: string | null; facts: FeatureFact[] }> = [];
+  for (const fact of FEATURE_FACTS) {
+    const last = blocks[blocks.length - 1];
+    if (last !== undefined && last.since === fact.since) {
+      last.facts.push(fact);
+    } else {
+      blocks.push({ since: fact.since, facts: [fact] });
+    }
+  }
+  return blocks;
+})();
 
 export interface SeoFaqItem {
   readonly question: string;
@@ -801,22 +789,18 @@ export const DOC_PANES: ReadonlyArray<DocPaneSpec> = [
     title: "features",
     accent: "amber",
     summary:
-      "Core: split tree, drag & drop, resize, tab groups, keyboard. Since 26.9.x: pane collapse, pane identity, persist layout, workspaces (TilingWorkspaceSet). Since 26.11.4: drop preview, drag chrome.",
+      "Core: split tree, master/stack layout, drag & drop, resize, tab groups, keyboard, title-bar controls, themes, command handle, drag recovery. Since 26.7.2: persist layout. Since 26.9.x: pane collapse, external drop, pane identity, workspaces (TilingWorkspaceSet). Since 26.11.0: workspace swipe and keys, spring-loaded tabs, set controller. Since 26.11.4: held pane, tab group drag, drop preview, drag chrome. Since 26.11.12: held look. Since 26.11.13: folding. Since 26.12.0: persisted workspace sets, snap by default, page stage. Since 26.12.1: panes stay mounted. Since 26.12.4: command bar, focus rings, scrollable fold rails, drag in folded layouts, pane numbers.",
     content: (
       <div className="flex flex-col gap-4">
         <SectionHeading>Ships today</SectionHeading>
-        <div className="flex flex-col gap-3">
-          <Eyebrow>core tiling</Eyebrow>
-          <MosaicFactList facts={FEATURE_CORE} sinceMark={null} />
-        </div>
-        <div className="flex flex-col gap-3">
-          <Eyebrow>since {FEATURE_RECENT_SINCE}</Eyebrow>
-          <MosaicFactList facts={FEATURE_RECENT} sinceMark={FEATURE_RECENT_SINCE} />
-        </div>
-        <div className="flex flex-col gap-3">
-          <Eyebrow>since {FEATURE_LATEST_SINCE}</Eyebrow>
-          <MosaicFactList facts={FEATURE_LATEST} sinceMark={FEATURE_LATEST_SINCE} />
-        </div>
+        {FEATURE_BLOCKS.map(
+          (block: FeatureBlock): React.ReactElement => (
+            <div key={block.since ?? "core"} className="flex flex-col gap-3">
+              <Eyebrow>{block.since === null ? "core tiling" : `since ${block.since}`}</Eyebrow>
+              <MosaicFactList facts={block.facts} sinceMark={block.since} />
+            </div>
+          ),
+        )}
       </div>
     ),
   },
