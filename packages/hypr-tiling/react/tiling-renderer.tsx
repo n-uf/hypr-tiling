@@ -85,7 +85,7 @@ import {
   resolvePaneCenterGeometry,
   toPaneLocalPoint,
 } from "../engine/drop-intent-resolver";
-import { createDragIntent, type DragIntent } from "@n-uf/motion/drag";
+import { createDragIntent, edgeScrollDepth, edgeScrollStep, type DragIntent } from "@n-uf/motion/drag";
 import {
   decideSplit,
   paneRegion,
@@ -101,6 +101,7 @@ import {
   type TilingHit,
   type TilingHitRead,
   type TilingHitTarget,
+  type TilingLaidOut,
 } from "@n-uf/placement/tiling";
 import { SETTLE_TEMPO } from "@n-uf/motion";
 import { prefersReducedMotion as readPrefersReducedMotion } from "@n-uf/motion/browser";
@@ -178,6 +179,17 @@ import {
 import type { TilingFold, TilingFoldPlan, TilingFoldSide, TilingKeptSplit } from "../engine/fold-plan";
 import { resolveFoldLayout, resolveFoldLayoutInOrder } from "../engine/fold-layout";
 import { carriedEndOrder, foldOrderOf, foldOrderToFront } from "../engine/fold-order";
+import {
+  parkEndOrder,
+  resolveFoldSpringLoad,
+  SPINE_DWELL_IDLE,
+  spineDwellFireAt,
+  spineDwellHover,
+  spineDwellTick,
+  spineOpenOrder,
+  spineParkKey,
+  type SpineDwellState,
+} from "../engine/spine-open";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
@@ -768,6 +780,16 @@ export interface DragHitInputs {
   readonly railOffset?: RailOffset<string>;
   /** For a pane carried in, the tiles it carries. */
   readonly carried?: ReadonlyArray<string> | null;
+  /** How many spines a park opened during this drag before this session (default 0). */
+  readonly opens?: number;
+  /** The lift before any open, kept across opens (default: this session's own lift). */
+  readonly arrival?: DragLiftOrder;
+}
+
+/** A lift's fold order and the panes it draws open. @internal */
+export interface DragLiftOrder {
+  readonly order: ReadonlyArray<string>;
+  readonly open: ReadonlySet<string>;
 }
 
 /** One drag's hit: built at the lift, with the intent the pointer goes through, and whether it holds home now. @internal */
@@ -795,6 +817,14 @@ export interface DragHitSession {
   atHome: boolean;
   /** The pane whose spine segment the last read found under the pointer (placement's `folded`), else null. */
   folded: string | null;
+  /** The frame the last read draws (`hit.drawn(read)`), else null before the first read. */
+  frame: TilingLaidOut<TilingDragTree, string> | null;
+  /** How many spines a park opened during this drag, this session's own open included. */
+  readonly opens: number;
+  /** The lift before any open: a cancelled carry ends on it. */
+  readonly arrival: DragLiftOrder;
+  /** Whether the drag ended by a release (not Escape or another cancel): set as the release is dispatched. */
+  released: boolean;
 }
 
 /**
@@ -899,19 +929,24 @@ export function measureDragPartGeometry(
 }
 
 /**
- * The fold order a carry ends with when it is cancelled: `null` unless `hold` is the drag of a pane carried in (its
- * lift is `carried`'s) under a fold; else the carried pane first, then the panes its lift drew open
- * ({@link carriedEndOrder}).
+ * The fold order a drag that commits no tree ends with, under a fold (`null`: none is stored, the order at pick-up
+ * stands):
+ * - a release that places nothing (home, a refused place, nothing held) after a park opened a spine, or of a pane
+ *   carried in: {@link parkEndOrder} on the lift after the last open, so what was drawn stays drawn;
+ * - any other cancel (Escape, a lost pointer) undoes every open: nothing for a pickup, and for a pane carried in its
+ *   end order on the lift it arrived with ({@link carriedEndOrder}), never a carry undone.
  */
-function carriedEndOrderOf(hold: DragHitHold | null): ReadonlyArray<string> | null {
-  if (hold == null || hold.session.carried == null || !hold.session.config.fold) {
+function cancelledEndOrderOf(hold: DragHitHold | null): ReadonlyArray<string> | null {
+  if (hold == null || !hold.session.config.fold) {
     return null;
   }
-  const { lift, subject } = hold.session.drag;
-  return carriedEndOrder(subject.kind === "pane" ? subject.pane : subject.stack.active, {
-    order: lift.order,
-    open: new Set<string>(lift.layout.keys()),
-  });
+  const { session } = hold;
+  const { lift, subject } = session.drag;
+  const own: string = subject.kind === "pane" ? subject.pane : subject.stack.active;
+  if (session.released && (session.opens > 0 || session.carried != null)) {
+    return parkEndOrder(own, { order: lift.order, open: new Set<string>(lift.layout.keys()) });
+  }
+  return session.carried == null ? null : carriedEndOrder(own, session.arrival);
 }
 
 /**
@@ -953,6 +988,52 @@ export function railScrollOffsetOf(element: HTMLElement, axis: SplitFoldGeometry
   }
   const rtl: boolean = typeof getComputedStyle === "function" && getComputedStyle(element).direction === "rtl";
   return rtl ? element.scrollWidth - element.clientWidth + element.scrollLeft : element.scrollLeft;
+}
+
+/** Writes `offset` (px from the rail box's top or left, as {@link railScrollOffsetOf} reads it) to a drawn rail. */
+function writeRailScrollOffset(element: HTMLElement, axis: SplitFoldGeometry<string>["axis"], offset: number): void {
+  if (axis === "x") {
+    element.scrollTop = offset;
+    return;
+  }
+  const rtl: boolean = typeof getComputedStyle === "function" && getComputedStyle(element).direction === "rtl";
+  element.scrollLeft = rtl ? offset - (element.scrollWidth - element.clientWidth) : offset;
+}
+
+/**
+ * A rail of the frame drawn whose content runs past its box, with the held pointer in it: its element, how deep the
+ * pointer is in an end zone (motion's `edgeScrollDepth`, signed), its offset and range, and whether that end still has
+ * room to move. Null off every such rail (under `spineSegments: "shrink"` no rail runs past its box).
+ * @internal
+ */
+export interface SpineEdgeZone {
+  readonly element: HTMLElement;
+  readonly fold: SplitFoldGeometry<string>;
+  /** The axis the rail's content moves along, as motion reads it. */
+  readonly along: "x" | "y";
+  readonly depth: number;
+  readonly offset: number;
+  readonly max: number;
+  readonly room: boolean;
+}
+
+function spineEdgeZoneAt(root: HTMLElement | null, frame: TilingLaidOut<TilingDragTree, string>, point: DragMachinePoint): SpineEdgeZone | null {
+  for (let i = 0; i < frame.folds.length; i++) {
+    const fold: SplitFoldGeometry<string> = frame.folds[i]!;
+    if (fold.railOf !== i || fold.id == null) continue;
+    const r = fold.rail;
+    if (point.x < r.x || point.x > r.x + r.width || point.y < r.y || point.y > r.y + r.height) continue;
+    // A sideways fold's rail runs top to bottom; a rail across runs left to right.
+    const along: "x" | "y" = fold.axis === "x" ? "y" : "x";
+    const max: number = fold.railContentLength - (along === "y" ? r.height : r.width);
+    const element: HTMLElement | null = max > 0 ? drawnRailElementOf(root, fold.id) : null;
+    if (element == null) return null;
+    const offset: number = railScrollOffsetOf(element, fold.axis);
+    const depth: number = edgeScrollDepth(r, along, point);
+    const room: boolean = depth < 0 ? offset > 0 : depth > 0 ? offset < max : false;
+    return { element, fold, along, depth, offset, max, room };
+  }
+  return null;
 }
 
 /**
@@ -1024,7 +1105,40 @@ function createDragHitSession(
     intent: createDragIntent<TilingHitTarget<string>>({ ...hit.intent }),
     atHome: false,
     folded: null,
+    frame: null,
+    opens: inputs.opens ?? 0,
+    arrival: inputs.arrival ?? { order: drag.lift.order, open: new Set<string>(drag.lift.layout.keys()) },
+    released: false,
   };
+}
+
+/**
+ * The drag rebuilt by a park on the spine of `pane`: the same tree, subject, basis, preview, parts and rail offsets,
+ * laid out with `pane` moved to the front of the lift's fold order, as a click on its segment would
+ * ({@link spineOpenOrder}). Its hold starts afresh. `inputs` gives what the hit reads besides (the zone geometry, the
+ * still panes). Null where placement builds no drag.
+ * @internal
+ */
+export function openSpineInDragHitSession(known: DragHitSession, inputs: DragHitInputs, pane: string): DragHitSession | null {
+  return createDragHitSession(
+    {
+      ...inputs,
+      layout: known.layout,
+      config: known.config,
+      width: known.width,
+      height: known.height,
+      basis: known.basis,
+      preview: known.preview,
+      foldOrder: spineOpenOrder(known.drag.lift.order, pane),
+      railOffset: known.railOffset,
+      carried: known.carried,
+      opens: known.opens + 1,
+      arrival: known.arrival,
+    },
+    known.sourceLeafId,
+    known.subject,
+    known.parts,
+  );
 }
 
 /**
@@ -1054,8 +1168,18 @@ export function nextDragHitSession(
   if (known.width === inputs.width && known.height === inputs.height && sameConfig && sameLayoutTree(known.layout, inputs.layout)) {
     return known;
   }
+  // The order the drag was laid out with is kept, a spine's open included; so are the opens and the lift before them.
   return createDragHitSession(
-    { ...inputs, basis: known.basis, preview: known.preview, foldOrder: known.foldOrder, railOffset: known.railOffset, carried: known.carried },
+    {
+      ...inputs,
+      basis: known.basis,
+      preview: known.preview,
+      foldOrder: known.foldOrder,
+      railOffset: known.railOffset,
+      carried: known.carried,
+      opens: known.opens,
+      ...(known.opens > 0 ? { arrival: known.arrival } : {}),
+    },
     sourceLeafId,
     subject,
     known.parts,
@@ -1068,6 +1192,7 @@ function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePix
   const read: TilingHitRead<string> = session.hit.read(frame, point);
   session.atHome = read.held?.kind === "home";
   session.folded = read.folded?.pane ?? null;
+  session.frame = session.hit.drawn(read);
   const lift: TilingLayoutNode = session.drag.lift.tree.layout ?? session.layout;
   if (read.held != null && read.held.kind !== "home") {
     return tilingDropStateOf(lift, read.held, read.mark, devicePixelRatio);
@@ -5977,13 +6102,14 @@ const TilingRendererComponent = React.forwardRef<
       // `dragStill` follows `layout` and the gated leaves.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dragState, layout, liveDragModeEnabled, viewportSize, config, rearrangeGatedLeafIds, dragHitNow]);
-  // How a carry that is cancelled ends (Escape, a release on its own place):
-  // the carried pane opens and the layout folds once around it, from the
-  // settling frame on (the settle step stores the same order).
+  // How a drag that commits no tree ends under a fold: a carry that is
+  // cancelled opens the carried pane, and a release that places nothing after
+  // a park opened a spine keeps what was drawn; Escape undoes every open. From
+  // the settling frame on (the settle step stores the same order).
   const settlingCarriedEndOrder: ReadonlyArray<string> | null = React.useMemo(
     (): ReadonlyArray<string> | null =>
       liveDragModeEnabled && dragState.phase === "settling" && dragState.outcome === "cancel"
-        ? carriedEndOrderOf(dragHit)
+        ? cancelledEndOrderOf(dragHit)
         : null,
     [dragHit, dragState, liveDragModeEnabled],
   );
@@ -8450,6 +8576,130 @@ const TilingRendererComponent = React.forwardRef<
   // are fixed for the drag, so nothing the frame draws can move a zone under
   // the cursor.
   //
+  // Parking a held pane on a spine opens it (`config.fold.springLoad`, on by
+  // default, `engine/spine-open.ts`). Each read names the pane painted under
+  // the pointer (placement's `read(state).folded`); motion's dwell keys on that
+  // pane, and one scheduler timer fires it. The open rebuilds the drag on the
+  // same tree with the pane at the front of the lift's fold order, as a click
+  // on its segment would, then reads the new hit at the pointer, so the open
+  // and its first hold are drawn in one commit. A scrolling rail moves while
+  // the held pointer is in one of its end zones with room (motion's
+  // `edgeScrollStep`, one step per frame), and the hit is read again after
+  // each step. Nothing here runs without a fold or with the switch off.
+  const spineDwellRef = React.useRef<SpineDwellState>(SPINE_DWELL_IDLE);
+  const spineDwellTimerRef = React.useRef<number | null>(null);
+  const spineScrollRef = React.useRef<{ readonly handle: number; readonly last: number } | null>(null);
+  const dragHitInputsRef = useLatestRef<DragHitInputs>(dragHitInputs);
+  const stopSpineScroll = (): void => {
+    const running = spineScrollRef.current;
+    if (running != null) {
+      WINDOW_SCHEDULER_PORT.cancelFrame(running.handle);
+      spineScrollRef.current = null;
+    }
+  };
+  const stopSpineDwell = (): void => {
+    spineDwellRef.current = SPINE_DWELL_IDLE;
+    if (spineDwellTimerRef.current != null) {
+      WINDOW_SCHEDULER_PORT.clearTimer(spineDwellTimerRef.current);
+      spineDwellTimerRef.current = null;
+    }
+    stopSpineScroll();
+  };
+  /** The running drag's session (its lift's own), else null. */
+  const liveSpineSession = (): DragHitHold | null => {
+    const live: DragMachineState = controller.getState().drag;
+    const hold: DragHitHold | null = dragHitRef.current;
+    return live.phase === "dragging" && hold != null && hold.lift.anchor === live.anchorFootprint ? hold : null;
+  };
+  /** One more read at the pointer where it is now (after an open or a rail step). */
+  const readSpineAgain = (): void => {
+    const client: DragMachinePoint | null = lastDragClientPointRef.current;
+    if (client != null) {
+      inputDriver.processPointerSample(client);
+    }
+  };
+  const openParkedSpine = (pane: string): void => {
+    const hold: DragHitHold | null = liveSpineSession();
+    if (hold == null) {
+      return;
+    }
+    const next: DragHitSession | null = openSpineInDragHitSession(hold.session, dragHitInputsRef.current, pane);
+    if (next == null) {
+      return;
+    }
+    setDragHit({ session: next, lift: hold.lift });
+    readSpineAgain();
+  };
+  const armSpineDwellTimer = (state: SpineDwellState): void => {
+    if (spineDwellTimerRef.current != null) {
+      WINDOW_SCHEDULER_PORT.clearTimer(spineDwellTimerRef.current);
+      spineDwellTimerRef.current = null;
+    }
+    const hold: DragHitHold | null = dragHitRef.current;
+    const config = hold == null ? null : resolveFoldSpringLoad(hold.session.config.fold);
+    const fireAt: number | null = config == null ? null : spineDwellFireAt(state, config);
+    if (config == null || fireAt == null) {
+      return;
+    }
+    spineDwellTimerRef.current = WINDOW_SCHEDULER_PORT.setTimer((): void => {
+      spineDwellTimerRef.current = null;
+      const fired: SpineDwellState = spineDwellTick(spineDwellRef.current, WINDOW_SCHEDULER_PORT.now(), config);
+      if (fired.phase !== "fired") {
+        spineDwellRef.current = fired;
+        armSpineDwellTimer(fired);
+        return;
+      }
+      // Fired once: the next segment needs its own full dwell.
+      spineDwellRef.current = SPINE_DWELL_IDLE;
+      openParkedSpine(fired.key);
+    }, Math.max(0, fireAt - WINDOW_SCHEDULER_PORT.now()));
+  };
+  const stepSpineScroll = (): void => {
+    const running = spineScrollRef.current;
+    spineScrollRef.current = null;
+    const hold: DragHitHold | null = liveSpineSession();
+    const client: DragMachinePoint | null = lastDragClientPointRef.current;
+    if (hold == null || client == null || running == null) {
+      return;
+    }
+    const point: DragMachinePoint = clientToViewportPoint(viewportClientFrame(), client);
+    const zone: SpineEdgeZone | null = spineEdgeZoneAt(viewportRef.current, hold.session.frame ?? hold.session.drag.lift, point);
+    if (zone == null || !zone.room) {
+      return;
+    }
+    const now: number = WINDOW_SCHEDULER_PORT.now();
+    const offset: number = edgeScrollStep(zone.fold.rail, zone.along, point, zone.offset, zone.max, now - running.last);
+    writeRailScrollOffset(zone.element, zone.fold.axis, offset);
+    // The next frame first: the read below may stop it (a zone with no room left).
+    spineScrollRef.current = { handle: WINDOW_SCHEDULER_PORT.requestFrame(stepSpineScroll), last: now };
+    readSpineAgain();
+  };
+  /** After each read: the dwell on the spine painted under the pointer, and the rail's end zones. */
+  const feedSpineDwell = (session: DragHitSession, point: DragMachinePoint): void => {
+    const config = resolveFoldSpringLoad(session.config.fold);
+    if (config == null) {
+      stopSpineDwell();
+      return;
+    }
+    const zone: SpineEdgeZone | null = spineEdgeZoneAt(viewportRef.current, session.frame ?? session.drag.lift, point);
+    const subject = session.drag.subject;
+    const held: ReadonlySet<string> = new Set<string>(subject.kind === "pane" ? [subject.pane] : subject.stack.members);
+    const key: string | null = spineParkKey(session.folded, held, zone?.room === true);
+    const before: SpineDwellState = spineDwellRef.current;
+    const next: SpineDwellState = spineDwellHover(before, key, WINDOW_SCHEDULER_PORT.now(), config);
+    spineDwellRef.current = next;
+    if (next !== before) {
+      armSpineDwellTimer(next);
+    }
+    if (zone?.room === true) {
+      if (spineScrollRef.current == null) {
+        spineScrollRef.current = { handle: WINDOW_SCHEDULER_PORT.requestFrame(stepSpineScroll), last: WINDOW_SCHEDULER_PORT.now() };
+      }
+    } else {
+      stopSpineScroll();
+    }
+  };
+
   // Populate the interaction controller's host seam. Published by every
   // commit (reads through live refs / the stable pointer-capture port) so the
   // once-created driver always resolves through the committed inputs without
@@ -8464,6 +8714,7 @@ const TilingRendererComponent = React.forwardRef<
       // the layout as drawn, rails included.
       if (!isRearrangeEnabled) {
         markDragSpine(viewportRef.current, null);
+        stopSpineDwell();
         return null;
       }
       const live: DragMachineState = controller.getState().drag;
@@ -8474,14 +8725,17 @@ const TilingRendererComponent = React.forwardRef<
       );
       if (session == null) {
         markDragSpine(viewportRef.current, null);
+        stopSpineDwell();
         return null;
       }
+      const point: DragMachinePoint = clientToViewportPoint(viewportClientFrame(), { x: clientX, y: clientY });
       const resolved: TilingDropState | null = readDragHit(
         session,
-        clientToViewportPoint(viewportClientFrame(), { x: clientX, y: clientY }),
+        point,
         currentGeometryConfig(interactionCapabilities.dropHitZoneGeometry).devicePixelRatio,
       );
       markDragSpine(viewportRef.current, session.folded);
+      feedSpineDwell(session, point);
       return resolved;
     },
     heldHome: (): boolean => {
@@ -8761,6 +9015,11 @@ const TilingRendererComponent = React.forwardRef<
           return;
         }
       }
+      // A release, not Escape: a release that places nothing keeps what a park opened.
+      const releasedHold: DragHitHold | null = dragHitRef.current;
+      if (releasedHold != null) {
+        releasedHold.session.released = true;
+      }
       dispatchDrag({ type: "POINTER_UP", pointerId: owningPointerId });
     };
     const handlePointerCancel = (event: PointerEvent): void => {
@@ -8981,12 +9240,16 @@ const TilingRendererComponent = React.forwardRef<
       }
     }
     // A carry that is cancelled ends with the carried pane open and the layout
-    // folded once around it (the order its settling frame drew with).
+    // folded once around it, and a release that places nothing after a park
+    // opened a spine keeps what was drawn (the order its settling frame drew
+    // with); Escape undoes every open.
     const carriedEnd: ReadonlyArray<string> | null =
-      dragState.outcome === "cancel" ? carriedEndOrderOf(dragHitRef.current) : null;
+      dragState.outcome === "cancel" ? cancelledEndOrderOf(dragHitRef.current) : null;
     if (carriedEnd != null) {
       controller.setFoldOrder(carriedEnd);
     }
+    // The drag is over: no dwell or rail step outlives it.
+    stopSpineDwell();
     // A cancel (Escape, pointercancel, a release over the pane's own place, a
     // refused candidate) commits nothing: the display falls back to the
     // untouched `layout`, the layout as it was at the lift, and every pane —

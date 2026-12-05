@@ -1988,6 +1988,19 @@ export interface TilingFoldConfig {
    * 44.
    */
   spineSegmentMinPx?: number;
+  /**
+   * Parking a held pane on a spine opens it. While a pane is dragged, holding
+   * it on a spine segment drawn on screen for `dwellMs` opens that segment's
+   * pane, as a click on the segment would; it stays open for the rest of the
+   * drag, and a drop lands with the held pane first and the opened pane
+   * second. A rail under `spineSegments: "scroll"` also scrolls while the
+   * held pointer is near either of its ends. The same shape as the tab
+   * gesture's `interaction.workspaces.springLoad`, but on by default:
+   * undefined → `{ dwellMs: 500 }`; an object overrides `dwellMs` (nullish
+   * keeps 500, a negative value reads 0); `false` or `null` → off. Off, a
+   * pane drawn folded is reached only through a frame that draws it open.
+   */
+  springLoad?: TilingSpringLoadCapability | null;
 }
 
 /** Default spine thickness (CSS px) when {@link TilingFoldConfig.spineSizePx} is undefined. */
