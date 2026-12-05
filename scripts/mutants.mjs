@@ -16,6 +16,8 @@
 //   node scripts/mutants.mjs --only <name>   one mutant (no control run)
 //   node scripts/mutants.mjs --list          print the list
 //   node scripts/mutants.mjs --list-file <path>   use another list (default: scripts/mutants.list.mjs)
+//   node scripts/mutants.mjs --jest-config <file> run jest with that config, read from each package's folder (e.g. a
+//                                                 local config that maps the libraries to their source)
 //
 // Run it alone: it edits source files in place while the tests run, so nothing else should run tests in the same
 // checkout meanwhile. A lock file (.mutants.lock) refuses a second run.
@@ -71,10 +73,12 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 // One jest for every package: the library's. Run from a package's folder, it reads that folder's jest config (the
 // site, apps/web, has no jest of its own).
 const jestBin = resolve(root, "packages/hypr-tiling/node_modules/jest/bin/jest.js");
+const jestConfig = value("--jest-config");
 
 /** Runs jest on `tests` in `pkg`; true when every test passes. */
 function jestPasses(pkg, tests, grep) {
   const jestArgs = [jestBin, ...tests, "--silent"];
+  if (jestConfig) jestArgs.push("--config", jestConfig);
   if (grep) jestArgs.push("-t", grep);
   const run = spawnSync(process.execPath, jestArgs, { cwd: resolve(root, pkg), stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   return run.status === 0;
