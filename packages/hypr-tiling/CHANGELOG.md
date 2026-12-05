@@ -57,10 +57,8 @@ pressed unpins the pane.
 
   The same holds for every other edit that puts the two side by side: a
   removal, a drop, a move to another workspace, and the repair of a saved
-  layout. Expanding a pane whose own pin along the split was set before it
-  collapsed, while its sibling was pinned in the meantime, brings it back
-  without that pin, since both cannot hold: the pane that expands yields.
-  `normalizeStaticAxisFill` now says it by what yields: a pin is dropped only
+  layout. Where both pins cannot hold, the expanding pane comes back without
+  its pin. `normalizeStaticAxisFill` now says it by what yields: a pin is dropped only
   where two pinned children share a split and neither is a collapsed leaf, and
   the second yields; two collapsed leaves are the only split that does not
   fill. A host that checks the old rule ("one child of every split flexes") on
@@ -69,7 +67,12 @@ pressed unpins the pane.
 - **Older versions and saved layouts.** An older version that loads a layout
   with a collapsed pane beside a pinned one drops one pin or expands one pane.
   So do two clients on different versions sharing one layout, each time the
-  older one writes it. Layouts saved before this version never hold such a
+  older one writes it. Between such clients, this version takes the older
+  one's layout as it is, since the older one never writes such a pair; the
+  older one, at the next layout it commits, writes this version's layout back
+  with the second child of each such pair demoted (a collapsed second child
+  expanded to the size it had before it collapsed, a pinned second child
+  unpinned along the split), and this version keeps what it gets. Layouts saved before this version never hold such a
   pair, so nothing is migrated, and a pin the old rule dropped is not brought
   back.
 - **BREAKING (behaviour): a press on the sizing mode shown pressed unpins the
@@ -186,48 +189,69 @@ pressed unpins the pane.
   the capability on to keep the control.
 - **The default tile dims an acquire-space arrow that would do nothing.** An
   arrow toward an edge the pane already reaches stays where it is, dimmed
-  (`filter: opacity(0.38)` and `cursor-not-allowed`, in place of any hover or
-  press response) and `aria-disabled="true"`, not `disabled`: it keeps its place in
-  the tab order, and a press on it is swallowed (no drag starts, the layout
-  does not change and `onLayoutChange` is not called). The answer is the
-  router's, the one `canRun` gives for `{ kind: "acquire-space", leafId,
-  direction }`, so the arrows follow the layout as panes move. The arrows draw
-  none of the theme's resting classes, only their own, so the dimmed look is
-  all a dimmed arrow gets. A collapse button on a pane outside a tab group
-  follows the same answer; the router runs every collapse of such a pane (see
-  Collapse beside a pinned pane), so it is drawn live. A collapse button drawn
-  dimmed (none is today) keeps the theme's resting classes: it drops every
-  one that carries a `hover` or `active` variant, reached directly or through
-  `group-`, `peer-`, `in-`, `has-` or `not-` (also named, `group-hover/item:`), or as `:hover` or
-  `:active` in a bracketed variant (`[&:hover]:`, `has-[:hover]:`), in any
-  letter case, also under `dark:` or a breakpoint (`dark:hover:x`). It keeps
-  plain classes, `focus:`, `focus-visible:` (the control stays in the tab
-  order, so keyboard focus stays drawn), `aria-pressed:`, `disabled:`,
-  device-capability variants (`supports-[hover:hover]:`,
-  `[@media(hover:hover)]:`) and the reveal of a theme that shows its controls
-  on the header's hover: a class that only shows or hides the control
-  (`opacity-*`, `visible`, `flex`, `pointer-events-auto`, ...) behind `group-`,
-  `peer-` or `in-` hover or press alone, as in
-  `opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto`.
-  A reveal made with `scale-*`, `w-*`, `sr-only` or a Tailwind 3 `prefix` is not
-  recognised, and its hover class is dropped. A live control is unchanged. With `paneTitleBarControls.acquireSpace` off the whole group is
-  still not drawn. A custom `renderTile` asks `handle.canRun(command)` for the
-  same answer.
-- **Added `TilingThemePaneHeaderTokens.controlDisabled`:** an optional theme
-  token with the rest of the look of a dimmed header control. The three built-in
-  themes set `cursor-not-allowed`, and a theme that omits it gets the same. The
-  renderer dims a dimmed control itself, with
-  `filter: opacity(var(--hpt-control-dim, 0.38))`. The dim composes with the
-  theme's own filter utilities (`drop-shadow-*`, `grayscale`, `brightness-*`,
-  `blur-*`, also behind `dark:`, a breakpoint or a state): it reads their
-  variables and is `!important`, so none of them is lost and none can undo it.
-  A token changes the amount with `[--hpt-control-dim:0.5]`. The dim leaves the
-  element's own `opacity` alone, so a dimmed control appears and disappears with
-  its live siblings. What still clashes: an `opacity-*` class in the token
-  replaces a theme's reveal; an arbitrary class of the theme that sets `filter`
-  directly is overridden by the dim; `backdrop-filter` is unaffected. A
-  `filter` makes the control the containing block of its `position: fixed` and
-  `position: absolute` descendants.
+  (`filter: opacity(0.38)` and `cursor-not-allowed`, and none of the hover or
+  press response a live arrow has) and `aria-disabled="true"`, not `disabled`:
+  it keeps its place in the tab order, and a press on it is swallowed (no drag
+  starts, the layout does not change and `onLayoutChange` is not called). The
+  answer is the router's, the one `canRun` gives for `{ kind: "acquire-space",
+  leafId, direction }`, so the arrows follow the layout as panes move. The
+  arrows draw none of the theme's resting classes, only their own, so the
+  dimmed look is all a dimmed arrow gets. A collapse button on a pane outside a
+  tab group follows the same answer; the router runs every collapse of such a
+  pane (see Collapse beside a pinned pane), so it is drawn live. With
+  `paneTitleBarControls.acquireSpace` off the whole group is still not drawn. A
+  custom `renderTile` asks `handle.canRun(command)` for the same answer.
+- **How a theme draws a refused header control: the renderer chooses between
+  the theme's looks and never edits one.** A header control the router refuses
+  gets its state's token (`controlIdle`, or `controlActive` when drawn
+  pressed), then `controlDisabled`, then the renderer's dim. A live one gets its
+  state's token, then that state's live-only token. Each token is applied
+  whole, as written.
+  - **Added (API) `TilingThemePaneHeaderTokens.controlIdleEnabled` and
+    `controlActiveEnabled`:** optional tokens for what only a live control
+    does, its hover and press classes and its pointer cursor, at rest and
+    drawn pressed. They are added after `controlIdle` or `controlActive` on a
+    live control and never on a refused one, so a refused control never
+    lights up or presses in. `controlIdle` and `controlActive` are now the
+    look a live and a refused control share. The three built-in themes move
+    their hover classes from `controlIdle` to `controlIdleEnabled`; every
+    live and refused control looks as before. Their `controlActive` had no
+    hover or press classes, so they set no `controlActiveEnabled`.
+  - **Added (API) `TilingThemePaneHeaderTokens.controlDisabled`:** an optional
+    token with the rest of the look of a refused control. The three built-in
+    themes set `cursor-not-allowed`, and a theme that omits it gets the same.
+  - **The dim:** `filter: opacity(var(--hpt-control-dim, 0.38))`, added by the
+    renderer after `controlDisabled`. A token sets the amount with
+    `[--hpt-control-dim:0.5]`; **the value 1 turns the dim off**, so a theme can
+    take over the whole look of a refused control with its token. The dim
+    composes with the theme's own filter utilities (`drop-shadow-*`,
+    `grayscale`, `brightness-*`, `blur-*`, also behind `dark:`, a breakpoint or
+    a state): it reads their variables and is `!important`, so none of them is
+    lost and none can undo it. It leaves the element's own `opacity` alone, so
+    a refused control appears and disappears with its live siblings when a
+    theme reveals its controls on the header's hover, the reveal written on the
+    control itself included (`opacity-0 group-hover:opacity-100`,
+    `scale-0 group-hover:scale-100`). While a refused control has keyboard
+    focus the dim moves to its content, so its focus ring, background and
+    border are drawn at full strength: a dimmed ring fell below 3:1 against
+    the header in every built-in theme.
+  - **The fact on the element:** a refused control carries
+    `aria-disabled="true"`, and a live one does not. A theme may style it
+    itself (`aria-disabled:` classes, or `[aria-disabled="true"]` in its own
+    CSS), for example to guard hover classes it keeps in `controlIdle`.
+  - **A host theme that changes nothing keeps reacting on a refused control,
+    as in 26.12.3:** its hover and press classes stay in `controlIdle` or
+    `controlActive`, which a refused control keeps. Move them to
+    `controlIdleEnabled` and `controlActiveEnabled` to have a refused control
+    stay still.
+  - **What still clashes:** an `opacity-*` class in `controlDisabled` replaces
+    a theme's reveal; a class of the theme that sets `filter` directly
+    (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter`
+    is unaffected. The dim's `filter` makes a refused control the containing
+    block of its `position: absolute` and `position: fixed` descendants, so
+    such a child of a refused control, a badge for example, is placed against
+    the control. The renderer joins the classes with tailwind-merge, so where
+    two of the applied classes set the same property, the later one wins.
 - **The default tile's header controls draw a focus ring on keyboard focus.** A
   control reached with Tab (maximize, collapse, the sizing keys, the arrows,
   Group; live or dimmed) showed no focus at all: the chrome stylesheet removes
@@ -237,10 +261,12 @@ pressed unpins the pane.
   divider's colour), and the renderer puts the `focus-visible:` classes of
   `controlIdle`, also under other variants (`dark:focus-visible:`), on every
   header control, the arrows, the sizing keys and a control drawn pressed
-  included; a group's or a sibling's focus (`group-focus-visible:`) is not
-  taken, nor a ring behind a hover or press (`hover:focus-visible:`). A theme
-  whose `controlIdle` has no `focus-visible:` class draws none. Resting and
-  hover looks are unchanged.
+  included, each class whole; a group's or a sibling's focus
+  (`group-focus-visible:`) is not taken. A refused control keeps
+  `controlIdle`, so its ring is there too; a ring only live controls should
+  draw goes in `controlIdleEnabled`, which this does not read. A theme whose
+  `controlIdle` has no `focus-visible:` class draws none. Resting and hover
+  looks are unchanged.
 - **Keyboard focus shows under forced colors.** Forced colors (Windows High
   Contrast and the like) drop every `box-shadow`, so a `focus-visible:ring-*`
   draws nothing there, a focus frame drawn as a border colour is flattened to

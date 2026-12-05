@@ -54,8 +54,12 @@ TilingTheme
 │   ├── base                       # resting header bar: border-b, bg, inset sheen
 │   ├── focused                    # additive classes when the pane is focused
 │   ├── titleText                  # pane title typography (accent color applied separately)
-│   ├── controlIdle                # resting header control button (maximize etc.)
-│   └── controlActive              # active/pressed header control button
+│   ├── controlIdle                # resting header control button (maximize etc.), live or refused
+│   ├── controlActive              # active/pressed header control button, live or refused
+│   ├── controlIdleEnabled?        # what only a live resting control does: hover, press, pointer cursor
+│   ├── controlActiveEnabled?      # what only a live pressed control does
+│   └── controlDisabled?           # the rest of a refused control's look; the renderer adds the dim
+│                                  # (--hpt-control-dim; 1 turns it off) and aria-disabled="true"
 ├── ghost                          TilingThemeGhostTokens
 │   ├── surface                    # lifted drag-ghost article shell
 │   ├── header                     # ghost header bar
@@ -157,7 +161,7 @@ through the `renderBranch` `useCallback` deps.
 | Default-tile drop-intent hint frame             | `resolveDragChrome(theme).dropIntentLayer` |
 | Cancel fly-back wrapper shadow                  | `resolveDragChrome(theme).cancelFlyBack` |
 | Pane focus frame (`border-2 ring-2` + glow)     | `theme.resolveFocusFrame(accent)`  |
-| Pane header (resting + focused) + controls      | `theme.paneHeader.{base,focused,controlIdle,controlActive}` |
+| Pane header (resting + focused) + controls      | `theme.paneHeader.{base,focused,controlIdle,controlActive,controlIdleEnabled,controlActiveEnabled,controlDisabled}` |
 | Pane title / subtitle / body text               | `resolveAccentText` / `paneShell.subtitleText` / `paneShell.bodyText` |
 | Drag ghost shell + header + text                | `theme.ghost.*`                    |
 | Split divider (visible/static/hidden)           | `theme.divider.*`                  |

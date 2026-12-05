@@ -190,8 +190,12 @@ theme's fields instead. CSS inside a strip, such as
 a `renderTabLabel` of yours, may read them.
 
 One more is read and never written: `--hpt-control-dim`, the amount of the
-dim on a dimmed title-bar control (`0.38` unless set). A theme sets it in its
-`paneHeader.controlDisabled` token, as `[--hpt-control-dim:0.5]`.
+dim on a refused title-bar control (`0.38` unless set). A theme sets it in its
+`paneHeader.controlDisabled` token, as `[--hpt-control-dim:0.5]`. The value 1
+turns the dim off, so the token alone draws a refused control. What only a
+live control does (hover, press, the pointer cursor) goes in
+`paneHeader.controlIdleEnabled` and `controlActiveEnabled`, which a refused
+control never gets; a refused control carries `aria-disabled="true"`.
 
 The compiled `custom-theme` example on the docs page uses all three
 channels together.
