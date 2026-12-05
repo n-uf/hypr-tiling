@@ -7,6 +7,8 @@ import { measureDragPartGeometry, nextDragHitSession, type DragHitInputs, type D
 import { TILING_INTERACTION_CAPABILITY_DEFAULTS } from "../engine/interaction-capabilities";
 import { tilingDragParts, type TilingDragPartGeometry } from "../engine/tiling-drag-tree";
 import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
+import { paintedSpines } from "@n-uf/placement/tiling";
+import { goldenTrees } from "./golden/cases";
 
 const L = (id: string, tileId: string): TilingLayoutNode => ({ kind: "leaf", id, tileId }) as TilingLayoutNode;
 const layout: TilingLayoutNode = { kind: "split", id: "root", axis: "horizontal", ratio: 0.5, first: L("la", "a"), second: { kind: "split", id: "right", axis: "vertical", ratio: 0.5, first: L("lb", "b"), second: L("lc", "c") } } as TilingLayoutNode;
@@ -102,6 +104,41 @@ describe("the drag's hit session", (): void => {
     const slots = parts.find((p) => p.key === "strip")!.slots!;
     expect(slots[0]!.width).toBe(300);
     expect(slots[1]!.width).toBe(300);
+  });
+
+  // A drag starts at home when there is one. Whatever point the first move lands on, the read is the hit's read from
+  // home at that point. Over a strip of the lift: the hold stays home, the frame stays the lift, the strip is named,
+  // and a park there opens it after the usual wait. A rebuilt session is not primed.
+  describe("where a session's hold starts", (): void => {
+    const PHONE: TilingLayoutConfig = { gapPx: 2, minPaneSizePx: 180, handleSizePx: 2, fold: { minPanePx: { width: 240, height: 180 }, spineSizePx: 14 } };
+    const RICH: TilingLayoutNode = goldenTrees().find((t) => t.name === "rich-117")!.tree;
+    /** rich-117 at 740 x 360 on the phone config, on the base basis (the snap preview). */
+    const rich = (more: Partial<DragHitInputs> = {}): DragHitInputs => inputsOf({ layout: RICH, config: PHONE, width: 740, height: 360, basis: "base", ...more });
+    /** A point on the first strip the lift paints, and that strip's pane. */
+    const onLiftStrip = (s: DragHitSession): { pane: string; at: { x: number; y: number } } => {
+      const [pane, r] = [...paintedSpines(s.drag.lift)][0]!;
+      return { pane, at: { x: r.x + 20, y: r.y + r.height / 2 } };
+    };
+
+    it("a pickup's first move onto a strip of the lift (rich-117, 740 x 360, phone, L-A) holds home and names the strip", (): void => {
+      const s = nextDragHitSession(null, rich(), "L-A", undefined, counted().measure)!;
+      const { pane, at } = onLiftStrip(s);
+      // From nothing held the base is drawn there, and the hold is not home.
+      expect(s.hit.hold(null, at)?.place).not.toBe("home");
+      const read = s.hit.read({ shown: null }, at);
+      expect([read.held, read.folded?.pane]).toEqual([{ kind: "home" }, pane]);
+    });
+
+    it("a rebuilt session (a new stage size) is not primed: the same kind of point is read from nothing held", (): void => {
+      const m = counted();
+      const first = nextDragHitSession(null, rich(), "L-A", undefined, m.measure)!;
+      const rebuilt = nextDragHitSession(first, rich({ width: 741 }), "L-A", undefined, m.measure)!;
+      expect(rebuilt).not.toBe(first);
+      const { at } = onLiftStrip(rebuilt);
+      const fromNothing = rebuilt.hit.hold(null, at);
+      expect(fromNothing?.place).not.toBe("home");
+      expect(rebuilt.hit.read({ shown: null }, at).held).not.toEqual({ kind: "home" });
+    });
   });
 
   it("a new drag (another pane) measures its parts anew", (): void => {

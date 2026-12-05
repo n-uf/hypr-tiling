@@ -29,6 +29,7 @@ const FOLD_DRAG = "__tests__/fold-drag-renderer.test.tsx";
 const SPINE_OPEN = `${PKG}/engine/spine-open.ts`;
 const SPINE_OPEN_TEST = "__tests__/spine-open.test.ts";
 const PARKED = "a held pane parked on a spine";
+const HIT_SESSION = "__tests__/drag-hit-session.test.ts";
 const KEPT_ORDER = `${PKG}/react/use-kept-order-keys.ts`;
 const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
 const UNDRAWN = "__tests__/stable-pane-undrawn.test.tsx";
@@ -693,6 +694,35 @@ export const MUTANTS = [
     file: RENDERER,
     find: "    // The drag is over: no dwell or rail step outlives it.\n    stopSpineDwell();\n",
     replace: "    // The drag is over: no dwell or rail step outlives it.\n",
+    tests: [FOLD_DRAG],
+    grep: PARKED,
+  },
+  // A session's first paint is the frame of its first read: a pickup starts at home, a session made in mid-drag
+  // is not primed and reads at once.
+  {
+    name: "a drag's first read passes nothing held when a home exists",
+    package: PKG,
+    file: RENDERER,
+    find: 'return createDragHitSession(inputs.carried == null ? { ...inputs, start: "home" } : inputs, sourceLeafId, subject, measure());',
+    replace: "return createDragHitSession(inputs, sourceLeafId, subject, measure());",
+    tests: [FOLD_DRAG],
+    grep: PARKED,
+  },
+  {
+    name: "a rebuilt session is primed with home",
+    package: PKG,
+    file: RENDERER,
+    find: "      carried: known.carried,\n      opens: known.opens,\n",
+    replace: '      carried: known.carried,\n      start: "home",\n      opens: known.opens,\n',
+    tests: [HIT_SESSION],
+    grep: "where a session's hold starts",
+  },
+  {
+    name: "a rebuild waits for the next sample",
+    package: PKG,
+    file: RENDERER,
+    find: "      setDragHit(dragHitShown);\n      readSpineAgain();\n",
+    replace: "      setDragHit(dragHitShown);\n",
     tests: [FOLD_DRAG],
     grep: PARKED,
   },
