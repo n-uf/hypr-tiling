@@ -57,24 +57,21 @@ pressed unpins the pane.
 
   The same holds for every other edit that puts the two side by side: a
   removal, a drop, a move to another workspace, and the repair of a saved
-  layout. Where both pins cannot hold, the expanding pane comes back without
-  its pin. `normalizeStaticAxisFill` now says it by what yields: a pin is dropped only
-  where two pinned children share a split and neither is a collapsed leaf, and
-  the second yields; two collapsed leaves are the only split that does not
-  fill. A host that checks the old rule ("one child of every split flexes") on
-  the trees it receives must allow one collapsed child in place of the
-  flexible one.
+  layout. Where two pins along a split cannot both hold, one pane yields its
+  pin along the split and keeps its pin across: on an expand, the expanding
+  pane; after any other edit, the second child. `normalizeStaticAxisFill` now
+  says it by what yields: a pin is dropped only where two pinned children
+  share a split and neither is a collapsed leaf; two collapsed leaves are the
+  only split that does not fill. A host that checks the old rule ("one child
+  of every split flexes") on the trees it receives must allow one collapsed
+  child in place of the flexible one.
 - **Older versions and saved layouts.** An older version that loads a layout
   with a collapsed pane beside a pinned one drops one pin or expands one pane.
-  So do two clients on different versions sharing one layout, each time the
-  older one writes it. Between such clients, this version takes the older
-  one's layout as it is, since the older one never writes such a pair; the
-  older one, at the next layout it commits, writes this version's layout back
-  with the second child of each such pair demoted (a collapsed second child
-  expanded to the size it had before it collapsed, a pinned second child
-  unpinned along the split), and this version keeps what it gets. Layouts saved before this version never hold such a
-  pair, so nothing is migrated, and a pin the old rule dropped is not brought
-  back.
+  Two clients on different versions sharing one layout: each time the older
+  one commits, it drops one setting of every such pair (the second child's
+  collapse or its pin), and this version keeps the result. Layouts saved
+  before this version never hold such a pair, so nothing is migrated, and a
+  pin the old rule dropped is not brought back.
 - **BREAKING (behaviour): a press on the sizing mode shown pressed unpins the
   pane** (the default tile's FLEX / H / W / BOTH group). Before, it pinned the
   pane again at the size it was drawn at, which beside a collapsed pane is
