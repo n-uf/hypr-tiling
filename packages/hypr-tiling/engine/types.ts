@@ -1961,6 +1961,28 @@ export interface TilingFoldConfig {
    * axis. Undefined → {@link TILING_DEFAULT_FOLD_SPINE_PX}.
    */
   spineSizePx?: number;
+  /**
+   * How a rail shares its length when it holds many spines:
+   * - `"shrink"` (default): the segments share the rail equally, however short
+   *   each gets; the rail never scrolls, so every segment is drawn and hit
+   *   where it is.
+   * - `"scroll"`: no segment is shorter than {@link spineSegmentMinPx} (nor
+   *   than the rail): where they would be, every segment of that rail is that
+   *   long and the rail scrolls natively along its length. A drag over the
+   *   rail reads the pane drawn under the pointer at the rail's scroll
+   *   offset.
+   *
+   * Either way a label longer than its segment ends in an ellipsis; the full
+   * title is the segment's tooltip and accessible name. Only segments change:
+   * no open pane, fold or order does.
+   */
+  spineSegments?: "shrink" | "scroll";
+  /**
+   * The least length (CSS px) of a spine segment along its rail under
+   * `spineSegments: "scroll"` (a touch target); read only there. Undefined →
+   * 44.
+   */
+  spineSegmentMinPx?: number;
 }
 
 /** Default spine thickness (CSS px) when {@link TilingFoldConfig.spineSizePx} is undefined. */
@@ -2348,6 +2370,11 @@ export interface TilingDefaultTileProps extends TilingRenderTileProps {
    * arrows, collapse). A custom `renderTile` is not given this: it asks `handle.canRun`.
    */
   paneControls: TilingPaneControlsAvailability;
+  /**
+   * Whether a touch press on the title bar picks the pane up: `isRearrangeEnabled`, and the layout does not fold. The
+   * title bar's `touch-action: none` follows it, so a touch there pans natively while the layout folds.
+   */
+  isTouchRearrangeEnabled: boolean;
   /** Human-readable drop-intent resolution path (debug overlay), or `null`. */
   dropIntentDebugPath: string | null;
   /** The resolved drop action for the debug overlay, or `null`. */

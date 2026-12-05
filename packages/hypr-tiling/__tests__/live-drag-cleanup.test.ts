@@ -66,7 +66,7 @@ describe("live-drag cleanup — the base is drawn ONLY while drag state is held"
     const drag = layoutDrag(layout, SOURCE_LEAF_ID, STAGE, CONFIG)!;
     const run = hitRun(drag, "base");
     // Nothing held: a frame draws the base, the subject taken out and its gap closed.
-    const drawn = run.hit.drawn({ held: null, refused: null, mark: null });
+    const drawn = run.hit.drawn({ held: null, refused: null, mark: null, folded: null });
     expect(drawn.tree).toBe(drag.base.tree);
     expect(drawn.tree.layout).not.toBe(layout);
     expect(drawn.tree.layout).toEqual(removeLeafTile(layout, SOURCE_LEAF_ID));

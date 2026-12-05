@@ -22,6 +22,7 @@ const inputsOf = (more: Partial<DragHitInputs> = {}): DragHitInputs => ({
   gated: new Set<string>(),
   grouping: true,
   footprints: new Map(),
+  foldOrder: [],
   ...more,
 });
 

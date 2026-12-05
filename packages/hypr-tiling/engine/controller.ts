@@ -6,6 +6,7 @@ import {
   dragMachineReducer,
 } from "./drag-machine";
 import { EMPTY_FOCUS_HISTORY, type FocusHistory } from "./focus-history";
+import { EMPTY_FOLD_ORDER } from "./fold-order";
 import { type DragInputDriver, createDragInputDriver } from "./input-driver";
 import type { TilingMoveModeState, TilingPaneSwitcherState } from "./types";
 
@@ -73,6 +74,10 @@ export interface TilingControllerHost {
  *   closed).
  * - `moveMode` — the in-flight keyboard move-mode pickup (`null` when idle).
  * - `multiSelect` — the Alt/Opt+click multi-selection set (empty when none).
+ * - `foldOrder` — the panes a folding layout keeps open first, by tile id
+ *   (`engine/fold-order.ts`): moved to the front by every focus, set by a
+ *   drop to the order its preview was laid out with. Notified, so a drop or a
+ *   carry's end that changes only the order still draws its layout.
  *
  * The MRU focus history is owned by the controller too but kept OUT of this
  * snapshot (see `getFocusHistory` / `updateFocusHistory`): pushing on every
@@ -89,6 +94,7 @@ export interface TilingControllerState {
   readonly switcher: TilingPaneSwitcherState | null;
   readonly moveMode: TilingMoveModeState | null;
   readonly multiSelect: ReadonlySet<string>;
+  readonly foldOrder: ReadonlyArray<string>;
 }
 
 /**
@@ -136,6 +142,10 @@ export interface TilingController {
   setMultiSelect(
     update: TilingControllerSliceUpdate<ReadonlySet<string>>,
   ): void;
+  /** Set the fold order (tile ids, keep-open first). Value or updater; no-op-safe (a reference-equal result does not notify). */
+  setFoldOrder(
+    update: TilingControllerSliceUpdate<ReadonlyArray<string>>,
+  ): void;
   /**
    * Read the current MRU focus history synchronously. NOT part of the notified
    * snapshot — reading it never subscribes the caller to re-renders.
@@ -164,6 +174,7 @@ export function createTilingController(
   let switcher: TilingPaneSwitcherState | null = null;
   let moveMode: TilingMoveModeState | null = null;
   let multiSelect: ReadonlySet<string> = new Set<string>();
+  let foldOrder: ReadonlyArray<string> = EMPTY_FOLD_ORDER;
   // MRU focus history — controller-owned but deliberately OUTSIDE the notified
   // snapshot so a push does NOT trigger a re-render (the ref semantics the
   // renderer relied on). Read synchronously via `getFocusHistory`.
@@ -179,6 +190,7 @@ export function createTilingController(
     switcher,
     moveMode,
     multiSelect,
+    foldOrder,
   };
   const listeners: Set<() => void> = new Set<() => void>();
 
@@ -196,6 +208,7 @@ export function createTilingController(
       switcher,
       moveMode,
       multiSelect,
+      foldOrder,
     };
   };
 
@@ -278,6 +291,18 @@ export function createTilingController(
     notify();
   };
 
+  const setFoldOrder = (
+    update: TilingControllerSliceUpdate<ReadonlyArray<string>>,
+  ): void => {
+    const next: ReadonlyArray<string> = resolveSliceUpdate(update, foldOrder);
+    if (Object.is(next, foldOrder)) {
+      return;
+    }
+    foldOrder = next;
+    rebuildSnapshot();
+    notify();
+  };
+
   const getFocusHistory = (): FocusHistory => focusHistory;
 
   const updateFocusHistory = (
@@ -330,6 +355,7 @@ export function createTilingController(
     setSwitcher,
     setMoveMode,
     setMultiSelect,
+    setFoldOrder,
     getFocusHistory,
     updateFocusHistory,
     onViewportResize,

@@ -106,6 +106,19 @@ function spinePxOf(fold: TilingFoldConfig): number {
   return positivePx(fold.spineSizePx) ?? TILING_DEFAULT_FOLD_SPINE_PX;
 }
 
+/** A spine segment's least length under `spineSegments: "scroll"` when `spineSegmentMinPx` is not set. */
+const DEFAULT_SPINE_SEGMENT_MIN_PX: number = 44;
+
+/**
+ * The segment floor the fold config asks placement for (`SplitFold.segmentFloor`): under `spineSegments: "scroll"`
+ * its `spineSegmentMinPx` (default 44), else 0 (shrink: equal shares, the rail never scrolls).
+ * @internal
+ */
+export function foldSegmentFloorPx(fold: TilingFoldConfig): number {
+  if (fold.spineSegments !== "scroll") return 0;
+  return positivePx(fold.spineSegmentMinPx) ?? DEFAULT_SPINE_SEGMENT_MIN_PX;
+}
+
 // ---------------------------------------------------------------- the mapping
 
 /**
@@ -170,14 +183,38 @@ interface FoldHost {
   readonly options: SplitOptions<string>;
   readonly floor: SplitFold<string>["floor"];
   readonly spine: number;
+  readonly segmentFloor: number;
+}
+
+/** The split node a mapped split stands for (undefined for a pane, or a split no layout node stands for). */
+function splitNodeOf(split: Split<string>): TilingSplitNode | undefined {
+  const node: TilingLayoutNode | undefined = "pane" in split ? undefined : NODE_OF_SPLIT.get(split);
+  return node?.kind === "split" ? node : undefined;
+}
+
+/** One set of layout options per config (see {@link foldLayoutSplitOptions}). */
+const OPTIONS: WeakMap<TilingLayoutConfig, SplitOptions<string>> = new WeakMap<TilingLayoutConfig, SplitOptions<string>>();
+
+/**
+ * The layout options of every tree mapped by {@link foldSplitOf} under `config`: the gap and handle, and each mapped
+ * child's fixed lengths and floors, read off the node it stands for (`sizingSplitOptions`). One object per config, so
+ * the renderer's layout, each flip preview and a drag over the same config share placement's step memo.
+ * @internal
+ */
+export function foldLayoutSplitOptions(config: TilingLayoutConfig): SplitOptions<string> {
+  const known: SplitOptions<string> | undefined = OPTIONS.get(config);
+  if (known != null) return known;
+  const options: SplitOptions<string> = sizingSplitOptions<string>(config, (child: Split<string>): TilingLayoutNode | undefined => NODE_OF_SPLIT.get(child), splitNodeOf);
+  OPTIONS.set(config, options);
+  return options;
 }
 
 /**
  * One host per config, so placement's step memo (keyed by the floor and pin callbacks) holds across every tree laid
- * out under it: the drawn layout, each flip preview, any container size. The callbacks read the node a mapped node
- * stands for, never the tree. A config and its `fold` are taken as immutable, as the renderer's dependencies already
- * assume: a host that changes either passes a new object, which gets a new host; one changed in place keeps its old
- * floors and gap.
+ * out under it: the drawn layout, each flip preview, a drag's layouts, any container size. The callbacks read the node
+ * a mapped node stands for, never the tree. A config and its `fold` are taken as immutable, as the renderer's
+ * dependencies already assume: a host that changes either passes a new object, which gets a new host; one changed in
+ * place keeps its old floors and gap.
  */
 const HOSTS: WeakMap<TilingLayoutConfig, WeakMap<TilingFoldConfig, FoldHost>> = new WeakMap();
 
@@ -189,18 +226,15 @@ function hostOf(config: TilingLayoutConfig, fold: TilingFoldConfig): FoldHost {
   }
   const known: FoldHost | undefined = byFold.get(fold);
   if (known != null) return known;
-  const splitNodeOf = (split: Split<string>): TilingSplitNode | undefined => {
-    const node: TilingLayoutNode | undefined = "pane" in split ? undefined : NODE_OF_SPLIT.get(split);
-    return node?.kind === "split" ? node : undefined;
-  };
   const host: FoldHost = {
-    options: sizingSplitOptions<string>(config, (child: Split<string>): TilingLayoutNode | undefined => NODE_OF_SPLIT.get(child), splitNodeOf),
+    options: foldLayoutSplitOptions(config),
     floor: (node: Split<string>, axis: "x" | "y", split: Split<string> | null): number => {
       const pane: TilingLayoutNode | undefined = NODE_OF_SPLIT.get(node);
       if (pane == null) return 1;
       return foldPaneFloorPx(pane, axis === "x" ? "width" : "height", split == null ? null : (splitNodeOf(split) ?? null), config, fold);
     },
     spine: spinePxOf(fold),
+    segmentFloor: foldSegmentFloorPx(fold),
   };
   byFold.set(fold, host);
   return host;
@@ -212,6 +246,10 @@ interface TreeFacts {
   readonly usable: boolean;
   /** Each leaf's key: a leaf its tile, a group member its group's key. */
   readonly keyOfLeaf: ReadonlyMap<string, string>;
+  /** Each tile's key, as {@link keyOfLeaf} has its leaf's. */
+  readonly keyOfTile: ReadonlyMap<string, string>;
+  /** The tiles shown: a leaf's, a group's active member's. */
+  readonly shownTiles: ReadonlySet<string>;
   /** The leaf each key shows, null for a group with no active member. */
   readonly shownOfKey: ReadonlyMap<string, string | null>;
   /** Every shown leaf. */
@@ -227,6 +265,8 @@ function factsOf(layout: TilingLayoutNode): TreeFacts {
   const known: TreeFacts | undefined = FACTS.get(layout);
   if (known != null) return known;
   const keyOfLeaf: Map<string, string> = new Map<string, string>();
+  const keyOfTile: Map<string, string> = new Map<string, string>();
+  const shownTiles: Set<string> = new Set<string>();
   const shownOfKey: Map<string, string | null> = new Map<string, string | null>();
   const shown: Set<string> = new Set<string>();
   const splitById: Map<string, TilingSplitNode> = new Map<string, TilingSplitNode>();
@@ -246,13 +286,24 @@ function factsOf(layout: TilingLayoutNode): TreeFacts {
     shownOfKey.set(key, leaf);
     if (leaf != null) shown.add(leaf);
     else empty.add(key);
-    if (node.kind === "leaf") keyOfLeaf.set(node.id, key);
-    else for (const member of node.members) keyOfLeaf.set(member.id, key);
+    if (node.kind === "leaf") {
+      keyOfLeaf.set(node.id, key);
+      keyOfTile.set(node.tileId, key);
+      shownTiles.add(node.tileId);
+    } else {
+      for (const member of node.members) {
+        keyOfLeaf.set(member.id, key);
+        keyOfTile.set(member.tileId, key);
+        if (member.id === leaf) shownTiles.add(member.tileId);
+      }
+    }
   };
   walk(layout);
   const facts: TreeFacts = {
     usable,
     keyOfLeaf,
+    keyOfTile,
+    shownTiles,
     shownOfKey,
     shown,
     splitById,
@@ -311,6 +362,49 @@ function masterSlots(node: TilingLayoutNode, out: Array<TilingLeafNode | TilingG
 
 const toEdge = (side: SplitFoldGeometry<string>["edge"]): TilingFoldEdge => side;
 
+/** Placement's fold for a tree under `fold`: the host's floor and spine, the order, and the segment floor. */
+function foldOf(
+  config: TilingLayoutConfig,
+  fold: TilingFoldConfig,
+  facts: TreeFacts,
+  order: ReadonlyArray<string>,
+  targetOrder: ReadonlyArray<string>,
+): SplitFold<string> {
+  const host: FoldHost = hostOf(config, fold);
+  return {
+    floor: host.floor,
+    spine: host.spine,
+    order,
+    targetOrder,
+    ...(facts.weight != null ? { weight: facts.weight } : {}),
+    ...(host.segmentFloor > 0 ? { segmentFloor: host.segmentFloor } : {}),
+  };
+}
+
+/**
+ * `tiles` (tile ids, keep-open first) as `layout`'s pane keys, each once: a group member's tile names its group's key.
+ * Tiles not in `layout` are left out. With the keys whose tile shows (`targetOrder`: a hidden member opens no spine).
+ */
+function keysOfTiles(facts: TreeFacts, tiles: ReadonlyArray<string>): { readonly order: string[]; readonly targetOrder: string[] } {
+  const order: string[] = [];
+  const targetOrder: string[] = [];
+  const seen: Set<string> = new Set<string>();
+  const shownSeen: Set<string> = new Set<string>();
+  for (const tile of tiles) {
+    const key: string | undefined = facts.keyOfTile.get(tile);
+    if (key == null) continue;
+    if (!seen.has(key)) {
+      seen.add(key);
+      order.push(key);
+    }
+    if (facts.shownTiles.has(tile) && !shownSeen.has(key)) {
+      shownSeen.add(key);
+      targetOrder.push(key);
+    }
+  }
+  return { order, targetOrder };
+}
+
 /** `layout` laid out by placement with the fold and `order`, as a fold plan. */
 function layOutFolded(
   layout: TilingLayoutNode,
@@ -321,16 +415,9 @@ function layOutFolded(
   order: ReadonlyArray<string>,
   targetOrder: ReadonlyArray<string>,
 ): TilingFoldPlan {
-  const host: FoldHost = hostOf(config, fold);
   const laid: SplitLayout<string> = layoutSplitTree(foldSplitOf(layout), copy(container), {
-    ...host.options,
-    fold: {
-      floor: host.floor,
-      spine: host.spine,
-      order,
-      targetOrder,
-      ...(facts.weight != null ? { weight: facts.weight } : {}),
-    },
+    ...hostOf(config, fold).options,
+    fold: foldOf(config, fold, facts, order, targetOrder),
   });
   const shownOf = (key: string): string | null => facts.shownOfKey.get(key) ?? null;
   const idOf = (index: number): string => laid.folds[index]?.id ?? "";
@@ -430,6 +517,64 @@ export function resolveFoldLayout(
     if (facts.shown.has(leafId)) targetOrder.push(key);
   }
   return layOutFolded(layout, container, config, fold, facts, order, targetOrder);
+}
+
+/**
+ * The fold plan of `layout` in `container` with the panes to keep open first named by tile (`tiles`, keep-open first;
+ * a group member's tile names its group): the order a drag lays its layouts out with (`TilingLaidOut.order`, keyed by
+ * the tile each pane shows), and the order hypr keeps between drags. A spine opens the first of them it shows. As
+ * {@link resolveFoldLayout} with `config.fold` off or a tree it can't key.
+ * @internal
+ */
+export function resolveFoldLayoutInOrder(
+  layout: TilingLayoutNode,
+  container: TilingRect,
+  config: TilingLayoutConfig,
+  tiles: ReadonlyArray<string>,
+): TilingFoldPlan {
+  const fold: false | TilingFoldConfig | undefined = config.fold;
+  const facts: TreeFacts = factsOf(layout);
+  if (!fold || !facts.usable) return unfolded(resolveLayoutGeometry(layout, container, config));
+  const { order, targetOrder } = keysOfTiles(facts, tiles);
+  return layOutFolded(layout, container, config, fold, facts, order, targetOrder);
+}
+
+/**
+ * What a drag over `layout` under `config` lays its layouts out with, so they are the layouts the renderer draws: the
+ * same mapped tree ({@link foldSplitOf}), the same options ({@link foldLayoutSplitOptions}) and, with `config.fold`
+ * on, the same fold with `tiles` (keep-open first, by tile) as the lift's order. `fold` is absent with folding off or
+ * a tree the fold can't key (placement then lays it out unfolded, as the renderer draws it).
+ * @internal
+ */
+export function foldDragLayoutOf(
+  layout: TilingLayoutNode,
+  config: TilingLayoutConfig,
+  tiles: ReadonlyArray<string>,
+): { readonly options: SplitOptions<string>; readonly fold?: SplitFold<string> } {
+  const options: SplitOptions<string> = foldLayoutSplitOptions(config);
+  const fold: false | TilingFoldConfig | undefined = config.fold;
+  const facts: TreeFacts = factsOf(layout);
+  if (!fold || !facts.usable) return { options };
+  const { order, targetOrder } = keysOfTiles(facts, tiles);
+  return { options, fold: foldOf(config, fold, facts, order, targetOrder) };
+}
+
+/**
+ * The keys a folded `plan` was laid out with, keep-open first (a pane's key is the tile it shows); `null` where the
+ * plan is not a folded layout.
+ * @internal
+ */
+export function foldLayoutOrderOf(plan: TilingFoldPlan): ReadonlyArray<string> | null {
+  return INPUTS.get(plan)?.order ?? null;
+}
+
+/**
+ * Placement's layout a folded `plan` was drawn from (keyed by tile: `spines` are content positions, `folds` with each
+ * rail's content length), for placement's `paintedSpines` and the rails; `null` where the plan is not a folded layout.
+ * @internal
+ */
+export function foldLayoutOf(plan: TilingFoldPlan): SplitLayout<string> | null {
+  return INPUTS.get(plan)?.laid ?? null;
 }
 
 /**

@@ -778,6 +778,8 @@ export interface TilingFold {
 // @public
 export interface TilingFoldConfig {
     minPanePx?: number | TilingFoldMinPanePx;
+    spineSegmentMinPx?: number;
+    spineSegments?: "shrink" | "scroll";
     spineSizePx?: number;
 }
 
