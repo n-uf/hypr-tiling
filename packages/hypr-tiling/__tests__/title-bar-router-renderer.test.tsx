@@ -14,7 +14,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { TilingRenderer } from "../react/tiling-renderer";
+import { TilingRenderer, deadControlClasses } from "../react/tiling-renderer";
 import * as paneControls from "../engine/pane-controls";
 import {
   annexDirection,
@@ -1073,5 +1073,245 @@ describe("a collapse the router refuses is drawn dimmed, like a dead arrow", () 
     expect(collapse.className).toContain("own-dead-collapse");
     expect(collapse.className).not.toContain("cursor-not-allowed");
     expect(collapse.className).not.toContain("hover:");
+  });
+});
+
+describe("a dead control drops every hover and press variant of its resting classes, and keeps the rest", () => {
+  /** A theme with no `controlDisabled`, so the fallback look really is what the dead control gets. */
+  const NEUTRAL: TilingTheme = ((): TilingTheme => {
+    const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
+    const header: Record<string, string> = { ...base.paneHeader } as Record<string, string>;
+    delete header.controlDisabled;
+    return { ...base, id: "own-theme", paneHeader: header as unknown as TilingTheme["paneHeader"] };
+  })();
+  const DEAD_LOOK = "cursor-not-allowed opacity-[0.38]";
+  const own: TilingTheme = {
+    ...NEUTRAL,
+    paneHeader: { ...NEUTRAL.paneHeader, controlDisabled: "own-dead-look" },
+  };
+
+  // The class tokens and whether the dead control keeps each, written out literally.
+  const CASES: ReadonlyArray<readonly [token: string, kept: boolean]> = [
+    // Plain classes.
+    ["border-white/20", true],
+    ["bg-slate-900", true],
+    ["text-[11px]", true],
+    ["bg-[color:red]", true],
+    ["w-[calc(100%_-_2px)]", true],
+    ["hover-lift", true],
+    ["inactive", true],
+    // Hover.
+    ["hover:bg-red-500", false],
+    ["group-hover:bg-red-500", false],
+    ["peer-hover:bg-red-500", false],
+    ["group-hover/item:bg-red-500", false],
+    ["peer-hover/x:bg-red-500", false],
+    ["in-hover:bg-red-500", false],
+    ["has-hover:bg-red-500", false],
+    ["not-hover:bg-red-500", false],
+    ["group-has-hover/x:bg-red-500", false],
+    // Arbitrary hover variants.
+    ["[&:hover]:bg-red-500", false],
+    ["[&:hover_*]:bg-red-500", false],
+    ["[&:not(:hover)]:bg-red-500", false],
+    ["has-[:hover]:bg-red-500", false],
+    ["not-[:hover]:bg-red-500", false],
+    ["group-[:hover]:bg-red-500", false],
+    // Press.
+    ["active:bg-red-500", false],
+    ["group-active:bg-red-500", false],
+    ["peer-active:bg-red-500", false],
+    ["group-active/x:bg-red-500", false],
+    ["peer-active/x:bg-red-500", false],
+    ["in-active:bg-red-500", false],
+    ["has-active:bg-red-500", false],
+    ["not-active:bg-red-500", false],
+    ["[&:active]:bg-red-500", false],
+    // Wrapped in a prefix that is itself kept.
+    ["dark:hover:bg-red-500", false],
+    ["md:active:bg-red-500", false],
+    ["dark:md:group-hover/item:bg-red-500", false],
+    ["sm:[&:hover]:bg-red-500", false],
+    ["dark:bg-red-500", true],
+    ["md:bg-red-500", true],
+    ["dark:md:bg-red-500", true],
+    // Focus and state variants stay: a dead control is aria-disabled, in the tab order.
+    ["focus-visible:ring-2", true],
+    ["focus:ring-2", true],
+    ["focus-within:ring-2", true],
+    ["group-focus-visible:ring-2", true],
+    ["dark:focus-visible:ring-2", true],
+    ["md:focus:ring-2", true],
+    ["aria-pressed:bg-red-500", true],
+    ["disabled:opacity-50", true],
+    ["[&[aria-pressed=true]]:bg-red-500", true],
+    ["[&:focus-visible]:ring-2", true],
+    // What the device can do is part of the resting look, not a pointer state.
+    ["supports-[hover:hover]:bg-red-500", true],
+    ["[@media(hover:hover)]:bg-red-500", true],
+    ["[@media(any-hover:none)]:bg-red-500", true],
+    ["min-[400px]:bg-red-500", true],
+    ["max-[400px]:bg-red-500", true],
+    ["supports-[hover:hover]:hover:bg-red-500", false],
+    // A pseudo-class counts as a whole word.
+    ["[&:hovered]:bg-red-500", true],
+    ["[&:active-ish]:bg-red-500", true],
+    ["data-[state=active]:bg-red-500", true],
+  ];
+
+  it.each(CASES)("%s is kept: %s", (token: string, kept: boolean): void => {
+    const classes: string[] = deadControlClasses(own, `a-before ${token} z-after`).split(/\s+/);
+    expect(classes.includes(token)).toBe(kept);
+    // The plain classes around it and the theme's disabled look always stand.
+    expect(classes).toEqual(expect.arrayContaining(["a-before", "z-after", "own-dead-look"]));
+  });
+
+  it("drops several tokens at once and keeps the order of the rest; an empty base is the disabled look alone", () => {
+    expect(deadControlClasses(NEUTRAL, "  p-1   hover:x focus-visible:ring-2  active:y  rounded ")).toBe(
+      `p-1 focus-visible:ring-2 rounded ${DEAD_LOOK}`,
+    );
+    expect(deadControlClasses(NEUTRAL, "")).toBe(DEAD_LOOK);
+  });
+
+  describe("by rule: chains built from state words, prefix families, names and wrappers", () => {
+    // Written out here, not read from the renderer.
+    const POINTER_STATES: ReadonlyArray<string> = ["hover", "active"];
+    const FAMILIES: ReadonlyArray<string> = ["group", "peer", "in", "has", "not"];
+    const NAMES: ReadonlyArray<string> = ["", "/item"];
+    // An outer wrapper that is not itself a pointer state (a device query is part of the resting look).
+    const WRAPPERS: ReadonlyArray<string> = ["", "dark:", "md:", "dark:md:", "supports-[hover:hover]:", "[@media(hover:hover)]:"];
+
+    /** Every run of prefix families from 0 up to `max` long: "", "group-", ..., "not-not-not-". */
+    const prefixRuns = (max: number): string[] => {
+      const runs: string[] = [""];
+      let layer: string[] = [""];
+      for (let depth = 1; depth <= max; depth += 1) {
+        layer = layer.flatMap((run: string): string[] => FAMILIES.map((family: string): string => `${run}${family}-`));
+        runs.push(...layer);
+      }
+      return runs;
+    };
+
+    let serial = 0;
+    /** One class from a variant chain: a unique utility so nothing merges, with the `!` important marker in each place it can sit. */
+    const classOf = (chain: string): string => {
+      serial += 1;
+      const utility = `u${serial}`;
+      const forms: ReadonlyArray<string> = [utility, `!${utility}`, `${utility}!`];
+      return `${chain}${forms[serial % forms.length]!}`;
+    };
+
+    const dropped: string[] = [];
+    for (const wrapper of WRAPPERS) {
+      for (const run of prefixRuns(3)) {
+        for (const state of POINTER_STATES) {
+          for (const name of NAMES) {
+            dropped.push(classOf(`${wrapper}${run}${state}${name}:`));
+          }
+        }
+      }
+      for (const selector of ["[&:hover]", "[&:active]", "[&:hover_*]", "[&_:active]"]) {
+        dropped.push(classOf(`${wrapper}${selector}:`));
+      }
+      for (const family of FAMILIES) {
+        for (const state of POINTER_STATES) {
+          dropped.push(classOf(`${wrapper}${family}-[:${state}]:`));
+        }
+      }
+    }
+
+    const focusVisible: string[] = [];
+    for (const wrapper of WRAPPERS) {
+      for (const run of prefixRuns(3)) {
+        for (const name of NAMES) {
+          focusVisible.push(classOf(`${wrapper}${run}focus-visible${name}:`));
+        }
+      }
+    }
+
+    const kept: string[] = [...focusVisible];
+    for (const wrapper of WRAPPERS) {
+      kept.push(classOf(wrapper));
+      for (const run of prefixRuns(2)) {
+        for (const state of ["focus", "focus-within", "aria-pressed", "disabled", "data-[state=active]", "[&:hovered]", "[&[aria-pressed=true]]"]) {
+          kept.push(classOf(`${wrapper}${run}${state}:`));
+        }
+      }
+    }
+
+    const carried = (classes: string): string[] => classes.split(/\s+/).filter((token: string): boolean => token !== "");
+
+    it("covers a few thousand chains", () => {
+      expect([dropped.length > 3000, kept.length > 1000]).toEqual([true, true]);
+    });
+
+    it("no chain with a pointer state survives on a dimmed control", () => {
+      const survivors: string[] = carried(deadControlClasses(NEUTRAL, dropped.join(" "))).filter((token: string): boolean => dropped.includes(token));
+      expect(survivors).toEqual([]);
+      expect(deadControlClasses(NEUTRAL, dropped.join(" "))).toBe(DEAD_LOOK);
+    });
+
+    it("every chain without a pointer state survives, `focus-visible:` at any depth, under a wrapper and with `!` included", () => {
+      const left: Set<string> = new Set(carried(deadControlClasses(NEUTRAL, kept.join(" "))));
+      expect(kept.filter((token: string): boolean => !left.has(token))).toEqual([]);
+      expect(focusVisible.filter((token: string): boolean => !left.has(token))).toEqual([]);
+    });
+
+    it("a live control keeps every class, and the dead one beside it keeps exactly the chains without a pointer state", () => {
+      const themed: TilingTheme = {
+        ...own,
+        paneHeader: { ...own.paneHeader, controlIdle: [...dropped, ...kept].join(" ") },
+      };
+      const host: Host = mount({ ...propertyCase(4, "plain", null)!, theme: themed });
+      const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
+      const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
+      expect(live.getAttribute("aria-disabled")).toBeNull();
+      expect(dead.getAttribute("aria-disabled")).toBe("true");
+      const liveHas: Set<string> = new Set(live.className.split(/\s+/));
+      const deadHas: Set<string> = new Set(dead.className.split(/\s+/));
+      expect([...dropped, ...kept].filter((token: string): boolean => !liveHas.has(token))).toEqual([]);
+      expect(dropped.filter((token: string): boolean => deadHas.has(token))).toEqual([]);
+      expect(kept.filter((token: string): boolean => !deadHas.has(token))).toEqual([]);
+    });
+  });
+
+  describe("a theme whose resting classes carry the variants, drawn", () => {
+    const RESTING = "group-hover/x:bg-red-500 [&:hover]:bg-red-500 active:bg-red-500 focus-visible:ring-2";
+    const themed: TilingTheme = {
+      ...own,
+      paneHeader: { ...own.paneHeader, controlIdle: `${own.paneHeader.controlIdle} ${RESTING}`, controlActive: RESTING },
+    };
+    const seedFour = (): MountOptions => ({ ...propertyCase(4, "plain", null)!, theme: themed });
+
+    it("a dead collapse loses the three and keeps the focus ring; a live collapse keeps all four", () => {
+      const host: Host = mount(seedFour());
+      const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
+      expect(dead.getAttribute("aria-disabled")).toBe("true");
+      expect(dead.classList.contains("own-dead-look")).toBe(true);
+      for (const token of ["group-hover/x:bg-red-500", "[&:hover]:bg-red-500", "active:bg-red-500"]) {
+        expect([token, dead.classList.contains(token)]).toEqual([token, false]);
+      }
+      expect(dead.classList.contains("focus-visible:ring-2")).toBe(true);
+      const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
+      expect(live.getAttribute("aria-disabled")).toBeNull();
+      for (const token of ["group-hover/x:bg-red-500", "[&:hover]:bg-red-500", "active:bg-red-500", "focus-visible:ring-2"]) {
+        expect([token, live.classList.contains(token)]).toEqual([token, true]);
+      }
+    });
+
+    it("a dead arrow carries none of the three (the arrows draw no resting classes of the theme); a live arrow is not dimmed", () => {
+      const host: Host = mount({ custom: false, theme: themed });
+      const dead: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
+      expect(dead.getAttribute("aria-disabled")).toBe("true");
+      expect(dead.classList.contains("own-dead-look")).toBe(true);
+      for (const token of ["group-hover/x:bg-red-500", "[&:hover]:bg-red-500", "active:bg-red-500"]) {
+        expect([token, dead.classList.contains(token)]).toEqual([token, false]);
+      }
+      expect(dead.className).not.toMatch(/hover:|active:/);
+      const live: HTMLButtonElement = headerButton(host.container, "A", ARROWS[3]!.label)!;
+      expect(live.getAttribute("aria-disabled")).toBeNull();
+      expect(live.classList.contains("own-dead-look")).toBe(false);
+      expect(live.className).toContain("hover:");
+    });
   });
 });
