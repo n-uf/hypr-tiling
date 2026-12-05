@@ -124,6 +124,9 @@ export const FEATURE_FACTS: ReadonlyArray<FeatureFact> = [
   { term: "Drag in folded layouts", detail: "A mouse or a pen moves a pane drawn open.", since: "26.12.4" },
   { term: "Pane numbers", detail: "A number counts slots and ignores size, fold or maximize.", since: "26.12.4" },
   { term: "Phone overscroll", detail: "A pane's overscroll no longer bounces a page with nothing to scroll.", since: "26.12.4" },
+  { term: "Open a fold mid-drag", detail: "Hold a dragged pane on a strip to open that pane.", since: "26.12.5" },
+  { term: "Rail scrolls near its ends", detail: "A held pane near a rail's end scrolls a scrolling rail.", since: "26.12.5" },
+  { term: "Folded panes take no drop", detail: "A pane drawn folded takes no drop until it is drawn open.", since: "26.12.5" },
 ];
 
 /** FEATURE_FACTS grouped by release, in list order (core tiling first, `since` null). */
@@ -781,7 +784,7 @@ export const DOC_PANES: ReadonlyArray<DocPaneSpec> = [
     title: "features",
     accent: "amber",
     summary:
-      "Core: split tree, master/stack layout, drag & drop, resize, tab groups, keyboard, title-bar controls, themes, command handle, drag recovery. Since 26.7.2: persist layout. Since 26.9.x: pane collapse, external drop, pane identity, workspaces (TilingWorkspaceSet), workspace swipe and keys, spring-loaded tabs, set controller. Since 26.11.4: held pane, tab group drag, drop preview, drag chrome. Since 26.11.12: held look. Since 26.11.13: folding. Since 26.12.0: persisted workspace sets, snap by default, page stage. Since 26.12.1: panes stay mounted. Since 26.12.4: command bar, focus rings, scrollable fold rails, drag in folded layouts, pane numbers.",
+      "Core: split tree, master/stack layout, drag & drop, resize, tab groups, keyboard, title-bar controls, themes, command handle, drag recovery. Since 26.7.2: persist layout. Since 26.9.x: pane collapse, external drop, pane identity, workspaces (TilingWorkspaceSet), workspace swipe and keys, spring-loaded tabs, set controller. Since 26.11.4: held pane, tab group drag, drop preview, drag chrome. Since 26.11.12: held look. Since 26.11.13: folding. Since 26.12.0: persisted workspace sets, snap by default, page stage. Since 26.12.1: panes stay mounted. Since 26.12.4: command bar, focus rings, scrollable fold rails, drag in folded layouts, pane numbers. Since 26.12.5: open a fold mid-drag, rail scrolls near its ends, folded panes take no drop.",
     content: (
       <div className="flex flex-col gap-4">
         <SectionHeading>Ships today</SectionHeading>
