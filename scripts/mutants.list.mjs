@@ -519,6 +519,32 @@ export const MUTANTS = [
     replace: "? { width: 1, height: railLengthPx }",
     tests: [FOLD_DRAG],
   },
+  // A drag over a fold keeps its hold over a strip painted in the frame on screen, and reads that strip from the hold.
+  // (The rule itself is placement's hit; its seam in this repo is how the renderer reads and uses the answer.)
+  {
+    name: "folded drag: the strip under the pointer read with foldedAt while a pane is held",
+    package: PKG,
+    file: RENDERER,
+    find: "  session.folded = read.folded?.pane ?? null;\n",
+    replace: "  session.folded = session.hit.foldedAt(point)?.pane ?? null;\n",
+    tests: [FOLD_DRAG],
+  },
+  {
+    name: "folded drag: a held pane at home over a painted strip is no longer at home",
+    package: PKG,
+    file: RENDERER,
+    find: '  session.atHome = read.held?.kind === "home";\n',
+    replace: '  session.atHome = read.held?.kind === "home" && read.folded == null;\n',
+    tests: [FOLD_DRAG],
+  },
+  {
+    name: "folded drag: a held place over a painted strip drops to nothing",
+    package: PKG,
+    file: RENDERER,
+    find: '  if (read.held != null && read.held.kind !== "home") {\n    return tilingDropStateOf(',
+    replace: '  if (read.held != null && read.held.kind !== "home" && read.folded == null) {\n    return tilingDropStateOf(',
+    tests: [FOLD_DRAG],
+  },
   // The folded layout's adapter: placement's layout mapped back to the fold plan the renderer draws.
   {
     name: "adapter: a spine's target chosen among panes a group hides",
