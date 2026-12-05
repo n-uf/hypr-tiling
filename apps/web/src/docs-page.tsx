@@ -1813,8 +1813,9 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
               title="Choose which interactions are allowed"
               goal={
                 <>
-                  Turn interactions on or off — everything is enabled by default,
-                  so you subtract what you don&rsquo;t want through one prop.
+                  Turn interactions on or off — nearly everything is enabled by
+                  default, so you subtract what you don&rsquo;t want through one
+                  prop.
                 </>
               }
               exampleId="capabilities"
@@ -1826,10 +1827,13 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>TILING_DASHBOARD_PRESET</Code> and override.{" "}
                   <Code>resolveInteractionCapabilities</Code> returns the
                   fully-defaulted shape when you need to read effective values.
-                  Every interaction is on by default; the lone opt-in is the tab
-                  strip&rsquo;s dev-only content toggle
-                  (<Code>paneSwitching.showContentToggle</Code>), off unless you ask
-                  for it.
+                  Every interaction is on by default except{" "}
+                  <Code>paneTitleBarControls.collapse</Code>, the workspace
+                  swipes and transition (<Code>workspaces.switch</Code>),{" "}
+                  <Code>workspaces.springLoad</Code> and the tab strip&rsquo;s
+                  dev-only content toggle
+                  (<Code>paneSwitching.showContentToggle</Code>); those are off
+                  unless you ask for them.
                 </>
               }
               symbols={[
@@ -2309,8 +2313,10 @@ function ConceptsBody(): React.ReactElement {
                 <Code>interaction</Code> prop (
                 <Code>TilingInteractionCapabilities</Code>) subtracts or reshapes
                 behavior; presets are just pre-filled partials. You configure by
-                turning things off, not wiring things on — the one opt-in is the
-                dev-only pane-content toggle, off by default.
+                turning things off, not wiring things on — the few opt-ins
+                (<Code>paneTitleBarControls.collapse</Code>, the workspace
+                swipes and transition, <Code>workspaces.springLoad</Code>, the
+                dev-only pane-content toggle) are off by default.
               </ConceptCard>
             </div>
     </>
