@@ -852,7 +852,10 @@ export function activeDragSourceLeafId(state: DragMachineState): string | null {
 /**
  * Whether the drag owns the frame: while a pane is held, and while a commit or a claim settles. Then no pane is drawn
  * maximized, so the frame draws the tree the drag targets with every pane of it shown. A cancel's settle does not own
- * it: a cancel gives back what the lift took, a maximize included.
+ * it: a cancel may give back what the lift took (`liftGiveBack`: only where the drag leaves no pane it placed).
+ *
+ * The model: a lift belongs to the drag, a maximize to its workspace. While a pane is held over a workspace, that
+ * workspace's whole tree is drawn. A drag changes a maximize only where it leaves a pane.
  */
 export function dragOwnsFrame(state: DragMachineState): boolean {
   return state.phase === "dragging" || (state.phase === "settling" && state.outcome !== "cancel");
@@ -860,8 +863,8 @@ export function dragOwnsFrame(state: DragMachineState): boolean {
 
 /**
  * Whether a held drag lifted the maximized pane: its source is that pane or a tab of its group (the panes a press
- * reaches while it is maximized). A drag that only arrives over a maximize (a spring-loaded drag carried into a
- * maximized workspace) lifts nothing there, and keeps it.
+ * reaches while it is maximized). A pane carried into a maximized workspace by a spring-loaded tab is lifted by the
+ * workspace step that carries it (`workspaceSwitchArrival` with `carried`), not here.
  */
 export function dragLiftsMaximized(layout: TilingLayoutNode, state: DragMachineState, maximizedLeafId: string | null): boolean {
   if (state.phase !== "dragging" || maximizedLeafId == null) {

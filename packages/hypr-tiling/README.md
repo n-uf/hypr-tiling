@@ -1475,6 +1475,25 @@ reports `onMaximizedLeafChange(null, "input")`; after a drop the tree stays
 restored. A cancel (Escape, a release over the pane's own place) changes
 nothing: the same pane is maximized again, reported with `"input"`.
 
+The rule behind it: a lift belongs to the drag, a maximize to its workspace.
+While a pane is held over a workspace, that workspace's whole layout is drawn,
+so a pane carried into a maximized workspace by a spring-loaded tab shows it
+open from the first frame (nothing is reported as it arrives). A drag changes
+a maximize only where it leaves a pane: a workspace in which the pane is
+dropped on a tile, or which a spring-loaded tab carries it into and where it is
+left, has no maximize afterwards. A drop on a workspace's tab (no spring load)
+moves the pane there and keeps that workspace's maximize, as before. Every
+other workspace keeps the maximize it had, where that pane is still there and
+no newer maximize replaced it: a workspace the pane only passed through, the
+one the drag began in while its maximized pane stays there, the destination of
+a carry the host puts back, and one whose held pane the host claims. No pane is
+drawn maximized while a pane is held; a maximize made meanwhile is drawn once
+the drag ends. One case is left as it is: a maximize made while the pane is
+held, and then a drop onto that maximized pane where the drag began, places
+the dropped pane under that maximize, hidden until it is restored. A workspace
+that folds at the current size still offers a held pane no places to drop;
+that is for a later change.
+
 **Controlled focus and maximize.** Pass `focusedLeafId` / `maximizedLeafId`
 with their change callbacks to hold them yourself; `null` is a value ("nothing
 focused", "nothing maximized"). When a value can no longer be drawn, because

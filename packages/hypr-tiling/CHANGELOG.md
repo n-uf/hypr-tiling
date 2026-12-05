@@ -17,7 +17,9 @@ the workspace set controller keeps an action run in a transition and honours a
 switch made right after a create; a swipe keeps its listeners, and a pane kept
 mounted out of sight its last drawn props, through a render React throws away;
 a maximize that shows or hides the tab strip glides
-again; a pane held still with the button down stays held.
+again; a pane held still with the button down stays held;
+**BREAKING (behaviour):** a pane carried into a maximized workspace by a
+spring-loaded tab shows that workspace's whole layout while it is held.
 
 ### Commands
 
@@ -227,6 +229,34 @@ again; a pane held still with the button down stays held.
   give-back now happens only for a pane still in the layout, so the host sees
   the lift's report alone. This holds whether the host passes
   `maximizedLeafId` or leaves the renderer to hold it.
+
+### Maximize
+
+- **BREAKING (behaviour): a pane carried into a maximized workspace by a
+  spring-loaded tab shows that workspace's whole layout while the pane is
+  held.** This reverses the 26.12.3 line "A drag carried into a maximized
+  workspace by a spring-loaded tab keeps that workspace's maximize, as
+  before." The places the drag offers there can be seen from the first frame
+  of the arrival. The arrival and the lift are one step, so nothing is
+  reported for the maximize as the pane arrives. A drag changes a maximize
+  only where it leaves a pane: a workspace in which the pane is dropped on a
+  tile, or which a spring-loaded tab carries it into and where it is left, has
+  no maximize afterwards, Escape there included. A drop on a workspace's tab
+  (no spring load) keeps that workspace's maximize, as before, and with
+  `followMovedLeaf` it is drawn from the first frame there. Where the drag
+  leaves no pane (a release over the pane's own place, a declined claim, a
+  host's claim of the held pane, a carry the host puts back), the maximize is
+  drawn again from the first frame of the settle and reported
+  `(id, "input")`, unless its pane is gone or a newer maximize replaced it. A
+  workspace the pane only passed through keeps its maximize, and so does the
+  workspace the drag began in while its maximized pane stays there; a pane
+  carried back there and left clears it. While a pane is held no pane is
+  drawn maximized, including a maximize a command or the host makes
+  meanwhile: that one is drawn once the drag ends. One case is left as it is:
+  a maximize made while the pane is held, and then a drop onto that maximized
+  pane where the drag began, places the dropped pane under that maximize. A
+  workspace that folds at the current size still offers a held pane no places
+  to drop; that is for a later change.
 
 ### Motion
 
