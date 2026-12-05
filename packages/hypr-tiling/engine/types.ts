@@ -2153,8 +2153,19 @@ export interface TilingRenderTileProps {
   isInvalidDrop: boolean;
   /** Whether this pane currently holds focus. */
   isFocused: boolean;
-  /** Whether drag-to-rearrange is enabled (drives handle affordance). */
+  /**
+   * Whether drag-to-rearrange is enabled for this pane (drives handle affordance). It stays `true` while the layout
+   * folds, where a mouse or a pen still picks the pane up; a touch does not then (see
+   * {@link TilingRenderTileProps.isTouchRearrangeEnabled}).
+   */
   isRearrangeEnabled: boolean;
+  /**
+   * Whether a touch press on this pane's drag handle picks it up: `isRearrangeEnabled`, and the layout does not
+   * fold. While the layout folds a touch there is left to the browser and the fold swipe, so a custom handle should
+   * set `touch-action: none` only while this is `true`; with it set while folded, a touch on the handle neither pans
+   * nor drags. Always set by the renderer; absent (a props object built by hand) counts as `isRearrangeEnabled`.
+   */
+  isTouchRearrangeEnabled?: boolean;
   /**
    * Whether this pane is the SOURCE of an in-flight keyboard move (the keyboard
    * analog of a drag source). Drives the "MOVING" affordance.

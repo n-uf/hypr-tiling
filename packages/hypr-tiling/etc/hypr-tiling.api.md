@@ -1317,6 +1317,7 @@ export interface TilingRenderTileProps {
     isRearrangeEnabled: boolean;
     isTitleBarAcquireSpaceEnabled: boolean;
     isTitleBarSizingEnabled: boolean;
+    isTouchRearrangeEnabled?: boolean;
     leafId: string;
     moveTargetPlacement: TilingMovePlacement | null;
     readonly multiSelectionCount: number;

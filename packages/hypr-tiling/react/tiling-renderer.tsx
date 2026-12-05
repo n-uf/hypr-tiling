@@ -792,6 +792,8 @@ export interface DragHitSession {
   readonly hit: TilingHit<TilingDragTree, string>;
   readonly intent: DragIntent<TilingHitTarget<string>>;
   atHome: boolean;
+  /** The pane whose spine segment the last read found under the pointer (placement's `folded`), else null. */
+  folded: string | null;
 }
 
 /**
@@ -911,6 +913,19 @@ function carriedEndOrderOf(hold: DragHitHold | null): ReadonlyArray<string> | nu
   });
 }
 
+/**
+ * The attribute on the viewport naming the pane whose spine segment a held pointer is over (as the drag's hit reads
+ * the rail, at its scroll offset); absent elsewhere and once the drag ends. The frame draws nothing for it (a spine
+ * takes no drop): it is for checks and devtools, beside `data-hpt-drag-held`.
+ */
+export const DRAG_SPINE_ATTRIBUTE: string = "data-hpt-drag-spine";
+
+function markDragSpine(root: HTMLElement | null, pane: string | null): void {
+  if (root == null) return;
+  if (pane == null) root.removeAttribute(DRAG_SPINE_ATTRIBUTE);
+  else if (root.getAttribute(DRAG_SPINE_ATTRIBUTE) !== pane) root.setAttribute(DRAG_SPINE_ATTRIBUTE, pane);
+}
+
 /** The rail headed by the fold of `splitId` as drawn in `root` (not one inside a hidden folded side), or null. */
 function drawnRailElementOf(root: HTMLElement | null, splitId: string): HTMLElement | null {
   if (root == null) {
@@ -1007,6 +1022,7 @@ function createDragHitSession(
     hit,
     intent: createDragIntent<TilingHitTarget<string>>({ ...hit.intent }),
     atHome: false,
+    folded: null,
   };
 }
 
@@ -1050,6 +1066,7 @@ function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePix
   const frame = session.intent.update(point, performance.now(), session.hit.targets);
   const read: TilingHitRead<string> = session.hit.read(frame, point);
   session.atHome = read.held?.kind === "home";
+  session.folded = read.folded?.pane ?? null;
   const lift: TilingLayoutNode = session.drag.lift.tree.layout ?? session.layout;
   if (read.held != null && read.held.kind !== "home") {
     return tilingDropStateOf(lift, read.held, read.mark, devicePixelRatio);
@@ -5405,11 +5422,16 @@ const TilingRendererComponent = React.forwardRef<
       foldFocusTileId == null ? foldOrder : foldOrderToFront(foldOrder, foldFocusTileId),
     [foldFocusTileId, foldOrder],
   );
+  // The focus moved to the list's front is stored as the very array this render
+  // drew with, so the next render draws the same order object and lays nothing
+  // out again. (Where the list moved meanwhile, the focus goes to its front.)
   React.useEffect((): void => {
     if (foldFocusTileId != null) {
-      controller.setFoldOrder((order: ReadonlyArray<string>): ReadonlyArray<string> => foldOrderToFront(order, foldFocusTileId));
+      controller.setFoldOrder((order: ReadonlyArray<string>): ReadonlyArray<string> =>
+        order === foldOrder ? drawnFoldOrder : foldOrderToFront(order, foldFocusTileId),
+      );
     }
-  }, [controller, foldFocusTileId]);
+  }, [controller, drawnFoldOrder, foldFocusTileId, foldOrder]);
   // Folding (`config.fold`): where a split can't fit both floors it folds into
   // a spine. Derived from the measured viewport and the fold order every
   // render, never written into the layout. Off while a pane is maximized and
@@ -8404,11 +8426,13 @@ const TilingRendererComponent = React.forwardRef<
       if (session == null) {
         return null;
       }
-      return readDragHit(
+      const resolved: TilingDropState | null = readDragHit(
         session,
         clientToViewportPoint(viewportClientFrame(), { x: clientX, y: clientY }),
         currentGeometryConfig(interactionCapabilities.dropHitZoneGeometry).devicePixelRatio,
       );
+      markDragSpine(viewportRef.current, session.folded);
+      return resolved;
     },
     heldHome: (): boolean => {
       // Only the running lift's own session: where the sample resolved no
@@ -8925,6 +8949,7 @@ const TilingRendererComponent = React.forwardRef<
     // fallback, latched release commit) so the next drag starts clean.
     inputDriver.reset();
     onLiveHitLogChange?.(null);
+    markDragSpine(viewportRef.current, null);
     if (resolvedExternalDragHoverRef.current != null) {
       resolvedExternalDragHoverRef.current = null;
       onExternalDragHoverChangeRef.current?.(null);
@@ -9706,6 +9731,9 @@ const TilingRendererComponent = React.forwardRef<
                       data-hpt-fold-spine={member.splitId}
                       data-hpt-fold-spine-leaf={leafId}
                       data-hpt-spine-edge={member.spineEdge}
+                      // A scrolling rail across runs left to right: its label
+                      // takes its direction from its own text, not the rail's.
+                      {...(railScrolls && !isHorizontal ? { dir: "auto" } : {})}
                       aria-label={`Show ${titles[index]}`}
                       title={titles[index]}
                       // A segment opens by focusing its pane: with focus
@@ -9890,6 +9918,7 @@ const TilingRendererComponent = React.forwardRef<
           isInvalidDrop: false,
           isFocused: isFocusSelectionEnabled && activeFocusedLeafId === node.id,
           isRearrangeEnabled: isLeafRearrangeEligible(node.id),
+          isTouchRearrangeEnabled: isLeafRearrangeEligible(node.id) && isTouchRearrangeEnabled,
           isMoveSource,
           moveTargetPlacement,
           isMaximized: isMaximizedLeaf,
@@ -10117,7 +10146,7 @@ const TilingRendererComponent = React.forwardRef<
               right: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
             },
           },
-          isTouchRearrangeEnabled: tileArgs.isRearrangeEnabled && isTouchRearrangeEnabled,
+          isTouchRearrangeEnabled: tileArgs.isTouchRearrangeEnabled === true,
           dropIntentDebugPath:
             dropState?.leafId === node.id
               ? dropIntentAxisPathLabel(dropState.axisPath)
