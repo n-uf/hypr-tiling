@@ -808,7 +808,9 @@ export interface DragSettle {
 
 /**
  * Whether `point` is still in the settle's box: the box grown by the margin a held place lets go at (the hit's edge
- * measure, at most its share of the box's extent on each axis, as placement's hold has it).
+ * measure, at most its share of the box's extent on each axis, as placement's hold has it). The share is
+ * `TILING_HIT_DEFAULTS.cap`, the default the hold uses, since this renderer passes the hit no `cap` of its own; if it
+ * ever does, the settle must read the session's value instead.
  */
 function settleKeeps(settle: DragSettle, point: DragMachinePoint, edge: number): boolean {
   const { box } = settle;

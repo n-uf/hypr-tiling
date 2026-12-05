@@ -1361,6 +1361,11 @@ describe("a held pane parked on a spine", (): void => {
         const inside = { x: box.x - edge + 0.5, y: box.y + box.height / 2 };
         sample(inside);
         expect(reading()[0]).toBe("none");
+        // Past the capped margin, still inside the uncapped one (6 px): left the box.
+        const past = { x: box.x - edge - 1, y: box.y + box.height / 2 };
+        sample(past);
+        expect(reading()[0]).toBe(ordinaryAt(past));
+        expect(reading()[0]).not.toBe("none");
         const out = { x: box.x - edge - 40, y: box.y + box.height / 2 };
         sample(out);
         expect(reading()[0]).toBe(ordinaryAt(out));

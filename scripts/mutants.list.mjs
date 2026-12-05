@@ -661,6 +661,15 @@ export const MUTANTS = [
   },
   // After an open, the person sees it: the settle, until the pointer leaves the segment it parked on.
   {
+    name: "after an open: the margin is not capped",
+    package: PKG,
+    file: RENDERER,
+    find: "  const mx: number = Math.min(edge, box.width * TILING_HIT_DEFAULTS.cap);\n  const my: number = Math.min(edge, box.height * TILING_HIT_DEFAULTS.cap);",
+    replace: "  const mx: number = edge;\n  const my: number = edge;",
+    tests: [FOLD_DRAG],
+    grep: PARKED,
+  },
+  {
     name: "after an open: the first read at the fire",
     package: PKG,
     file: RENDERER,
