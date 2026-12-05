@@ -23,7 +23,7 @@ faq:
   - q: "Does docking work with the keyboard?"
     a: "Partly. Alt+M starts keyboard move mode: the arrow keys pick a destination, Enter moves the pane beside it and Escape cancels. Alt+G groups the focused pane with its neighbour, and Alt+J and Alt+K step through a group's tabs. To drop a pane into a chosen group as a tab, use your own button and the add-to-group command."
   - q: "Does it work on touch screens?"
-    a: "Partly. On a touch screen a pane drag starts with a long press (interaction.touchDrag, on by default, 220 ms). Since 26.11.13, config.fold folds a split that doesn't fit into a spine you open with a tap or the arrow keys, or a sideways swipe for a side spine. Docking is off while the layout folds, for now."
+    a: "Partly. On a touch screen a pane drag starts with a long press (interaction.touchDrag, on by default, 220 ms). Since 26.11.13, config.fold folds a split that doesn't fit into a spine you open with a tap or the arrow keys, or a sideways swipe for a side spine. While the layout folds, a mouse or a pen can dock a pane drawn open; a touch there turns the fold instead."
 sources:
   - title: "hypr-tiling README (repository root, origin/main)"
     url: "https://github.com/n-uf/hypr-tiling/blob/main/README.md"
@@ -112,7 +112,7 @@ To undock, the strip has two controls at its right end. Eject moves the active t
 
 A loose pane has no strip to drop on. Users start a group by Alt/Opt+clicking two or more pane headers and pressing the Group button that appears on them. Alt+G groups the focused pane with its reading-order neighbour, or ungroups it if it's already in a group. The [group, split and maximize guide](/docs/group-split-maximize) drives the same moves from your own code.
 
-Other gestures work on the same tree. Alt+Enter maximizes the focused pane without rewriting the layout, and Escape restores it; a maximized group member keeps its tab strip unless you set `maximize.keepGroupTabStrip` to `false`. Alt+M starts keyboard move mode: arrow keys pick a destination pane, Enter commits and Escape cancels. Move mode follows the drag's rules, so it never picks a destination a drag would refuse. On a touch screen a pane drag starts with a long press (`interaction.touchDrag`, on by default). A split that doesn't fit a small screen folds when you set `config.fold` (26.11.13); moving panes, move mode included, is off while the layout folds, for now.
+Other gestures work on the same tree. Alt+Enter maximizes the focused pane without rewriting the layout, and Escape restores it; a maximized group member keeps its tab strip unless you set `maximize.keepGroupTabStrip` to `false`. Alt+M starts keyboard move mode: arrow keys pick a destination pane, Enter commits and Escape cancels. Move mode follows the drag's rules, so it never picks a destination a drag would refuse. On a touch screen a pane drag starts with a long press (`interaction.touchDrag`, on by default). A split that doesn't fit a small screen folds when you set `config.fold` (26.11.13). While it folds, a mouse or a pen can move a pane drawn open and a touch turns the fold instead; keyboard move mode is off.
 
 A free grid of widgets with empty cells is a different model; the [alternatives to react-grid-layout](/blog/react-grid-layout-alternatives) article covers those libraries.
 

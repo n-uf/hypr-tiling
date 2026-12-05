@@ -22,7 +22,7 @@ faq:
   - q: "Can users resize panes but not move them?"
     a: "Yes. Every interaction is on by default and narrowed through the interaction prop: rearrange: false stops drags that move panes, while resize still works. resize also takes horizontal, vertical or none to limit which dividers move. TILING_DASHBOARD_PRESET goes further and also turns off focus, maximize and pane switching."
   - q: "Does it work on touch screens?"
-    a: "Partly. On a touch screen a pane drag starts with a long press (interaction.touchDrag, on by default). Since 26.11.13, config.fold (off by default) folds a split that doesn't fit into a spine you open by tap, arrow keys or a sideways swipe, and moving panes is off while it folds. Test on your own devices."
+    a: "Partly. On a touch screen a pane drag starts with a long press (interaction.touchDrag, on by default). Since 26.11.13, config.fold (off by default) folds a split that doesn't fit into a spine you open by tap, arrow keys or a sideways swipe. While it folds, a mouse or a pen can move a pane drawn open and a touch turns the fold instead. Test on your own devices."
   - q: "Do I need Tailwind and React 19?"
     a: "Yes to both. The peer range is React ^19, and the package ships no stylesheet: the renderer emits Tailwind utility classes, so Tailwind has to scan the package's dist folder (a content glob in v3, an @source line in v4). Without that the panes render unstyled."
 sources:
