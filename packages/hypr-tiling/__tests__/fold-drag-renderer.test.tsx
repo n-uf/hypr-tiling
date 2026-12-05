@@ -48,6 +48,7 @@ import { foldLayoutOf, resolveFoldLayoutInOrder } from "../engine/fold-layout";
 import { foldOrderToFront } from "../engine/fold-order";
 import { createLayoutTilingDrag } from "../engine/tiling-drag-tree";
 import { findLeafById, readLeafNodeIds } from "../engine/state";
+import { goldenTrees } from "./golden/cases";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import type {
   TilingClientPoint,
@@ -1090,6 +1091,19 @@ describe("a held pane parked on a spine", (): void => {
     });
   });
 
+  it("snap: parking opens the pane at 500 ms, not before; b is drawn open and nothing is held while the pointer stays", (): void => {
+    upright((): void => {
+      const run = mount({ two: true });
+      layOutDrawn(activeLayout(run));
+      expect(lift(run, "a")).toBe(true);
+      const onB = centre(stripAt(activeLayout(run), "a", ["a", "b"], "b"));
+      park(onB, FIRE - 1);
+      expect([reading(), spines()]).toEqual([["home", "b"], ["b"]]);
+      advance(1);
+      expect([reading()[0], open(), spines()]).toEqual(["none", ["b"], []]);
+    });
+  });
+
   for (const preview of ["snap", "indicator"] as const) {
     it(`the strip painted under the pointer, at home (${preview}): the hold stays, a second read gives the first, and parking opens it`, (): void => {
       const { onQ } = rowWithR({ preview });
@@ -1252,6 +1266,163 @@ describe("a held pane parked on a spine", (): void => {
     } finally {
       timers.mockRestore();
     }
+  });
+
+  describe("after an open, the person sees it", (): void => {
+    // A tree of the golden set on a phone held upright: six panes, A and B open, the rest on strips. Picking up A and
+    // parking on E's strip opens E; F's strip then lies under the pointer.
+    const TREE: TilingLayoutNode = goldenTrees().find((t) => t.name === "plain-1")!.tree;
+    const tileOf = (id: string): string => findLeafById(TREE, id)!.tileId;
+    /** Mounted (snap), A picked up and parked on E's strip until it opens: the strip's box and the point parked at. */
+    function openE(): { box: Box; at: TilingClientPoint; pickedUp: [string[], string[]] } {
+      render(
+        <TilingRenderer
+          layout={TREE}
+          tiles={readLeafNodeIds(TREE).map((id) => ({ id: tileOf(id), title: id }))}
+          config={PHONE}
+          dragPreview="snap"
+          onLayoutChange={(): void => undefined}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+        />,
+      );
+      advance(40);
+      const pickedUp: [string[], string[]] = [open(), spines()];
+      const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
+      for (const [id, rect] of resolveFoldLayoutInOrder(TREE, { x: 0, y: 0, ...CONTAINER }, PHONE, drag.lift.order).leaves) GEOMETRY.set(tileOf(id), { ...rect });
+      const a = GEOMETRY.get("A")!;
+      const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="A"] article header')!;
+      act((): void => pointer(header, "pointerdown", { x: a.x + a.width / 2, y: a.y + 10 }));
+      advance(20);
+      moveTo({ x: a.x + a.width / 2 + 15, y: a.y + 40 });
+      moveTo({ x: a.x + a.width / 2 + 20, y: a.y + 55 });
+      const box: Box = paintedSpines(drag.lift).get("E")!;
+      const at = centre(box);
+      park(at, FIRE);
+      return { box, at, pickedUp };
+    }
+    /** The held label of the hit's own read at `p` from nothing held, on the drag laid out with E first. */
+    function ordinaryAt(p: TilingClientPoint): string {
+      const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
+      const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
+      const hit = opened.hit("base");
+      hit.read({ shown: null }, { x: -1e5, y: -1e5 });
+      const held = hit.read({ shown: hit.targets.find((t) => hit.placeOf(t, p) !== null) ?? null }, p).held;
+      if (held == null) return "none";
+      if (held.kind === "home") return "home";
+      return held.kind === "beside" ? `beside:${held.at}:${held.side}` : `${held.kind}:${held.at}`;
+    }
+    function upright(body: () => void): void {
+      CONTAINER.width = 390;
+      CONTAINER.height = 844;
+      try {
+        body();
+      } finally {
+        CONTAINER.width = 844;
+        CONTAINER.height = 390;
+      }
+    }
+
+    it("held still, and jittering inside the box, for 2 s: nothing held, E drawn open in every frame, no second open", (): void => {
+      upright((): void => {
+        const { box, at } = openE();
+        const shown: string[] = [];
+        for (let t = 0; t < 2000; t += 100) {
+          shown.push(`${reading()[0]} ${open().includes("E")} ${spines().includes("E")}`);
+          // A hand's jitter inside the segment.
+          sample({ x: at.x + (t % 200 === 0 ? 0.5 : -0.5), y: Math.min(box.y + box.height, at.y + (t % 300 === 0 ? 1 : 0)) });
+          advance(100 - 16);
+        }
+        expect(new Set(shown)).toEqual(new Set(["none true false"]));
+      });
+    });
+
+    it("a release during the settle places nothing and keeps E open; Escape gives back the pick-up", (): void => {
+      upright((): void => {
+        const { at } = openE();
+        release(at);
+        expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+        expect([open().includes("E"), spines().includes("E")]).toEqual([true, false]);
+        cleanup();
+        const second = openE();
+        escape();
+        expect([open(), spines()]).toEqual(second.pickedUp);
+      });
+    });
+
+    it("the first read after leaving the box is the hit's own read from nothing held there; inside the margin it still settles", (): void => {
+      upright((): void => {
+        const { box } = openE();
+        // The margin across the 14 px segment: the hit's edge measure, at most a quarter of the extent.
+        const edge = Math.min(6, box.width / 4);
+        const inside = { x: box.x - edge + 0.5, y: box.y + box.height / 2 };
+        sample(inside);
+        expect(reading()[0]).toBe("none");
+        const out = { x: box.x - edge - 40, y: box.y + box.height / 2 };
+        sample(out);
+        expect(reading()[0]).toBe(ordinaryAt(out));
+        expect(reading()[0]).not.toBe("none");
+      });
+    });
+
+    it("the box is the segment, not the rail: along the rail onto another strip, that strip's own dwell opens it", (): void => {
+      upright((): void => {
+        const { box } = openE();
+        const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
+        const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
+        // The rebuilt base draws F's strip along the whole rail E's box lay on: a point of it far from the box.
+        const [pane, rect] = [...paintedSpines(opened.base)].find(([, r]) => r.x <= box.x && r.x + r.width >= box.x + box.width && r.height > box.height + 200)!;
+        expect(pane).toBe("F");
+        sample({ x: rect.x + rect.width / 2, y: box.y > rect.y + 200 ? rect.y + 100 : rect.y + rect.height - 100 });
+        expect(reading()[1]).toBe(pane);
+        advance(FIRE);
+        expect(open()).toContain(pane);
+      });
+    });
+
+    it("a rebuild for a new stage ends the settle: the next read is the hit's own", (): void => {
+      const { onQ } = rowWithR();
+      park(onQ, FIRE);
+      sample({ x: onQ.x, y: onQ.y + 1 });
+      expect(reading()[0]).toBe("none");
+      CONTAINER.width = 860;
+      try {
+        act((): void => {
+          window.dispatchEvent(new Event("resize"));
+        });
+        advance(400);
+        sample(onQ);
+        expect(reading()[0]).not.toBe("none");
+      } finally {
+        CONTAINER.width = 844;
+      }
+    });
+
+    it("the settle ends with its drag: the next drag reads the old box as any point", (): void => {
+      const { run, onQ } = rowWithR();
+      park(onQ, FIRE);
+      expect(reading()[0]).toBe("none");
+      release(onQ);
+      expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+      expect(lift(run, "r")).toBe(true);
+      sample(onQ);
+      sample({ x: onQ.x, y: onQ.y + 1 });
+      expect(reading()[0]).not.toBe("none");
+    });
+
+    it("after an open that folds the held pane, parking on the held pane's own strip opens nothing", (): void => {
+      upright((): void => {
+        // The indicator draws the lift, where the open folds the held pane onto a strip of its own.
+        const run = mount({ two: true, preview: "indicator" });
+        layOutDrawn(activeLayout(run));
+        expect(lift(run, "a")).toBe(true);
+        const before = activeLayout(run);
+        park(centre(stripAt(before, "a", ["a", "b"], "b")), FIRE);
+        expect([open(), spines()]).toEqual([["b"], ["a"]]);
+        // a's own strip in the lift after the open (b first): leave the box for it and wait.
+        park(centre(stripAt(before, "a", ["b", "a"], "a")), 2 * FIRE);
+        expect([reading()[1], open(), spines()]).toEqual(["a", ["b"], ["a"]]);
+      });
+    });
   });
 
   it("the open survives a rebuild: a new stage size mid-drag keeps the opened order", (): void => {
