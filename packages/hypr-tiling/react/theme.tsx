@@ -99,16 +99,17 @@ export interface TilingThemePaneHeaderTokens {
    * The dim is `filter: opacity(var(--hpt-control-dim, 0.38))`. It composes with the theme's own filter utilities
    * (`drop-shadow-*`, `grayscale`, `brightness-*`, `blur-*`, also under a variant such as `dark:` or
    * `focus-visible:`): it reads their variables and is `!important`, so no variant undoes it. Change the amount with
-   * `[--hpt-control-dim:0.5]` in this token. It leaves the element's own `opacity` alone, so a dead control appears
-   * and disappears with its live siblings: a class that only reveals the control behind a `group-`, `peer-` or `in-`
+   * `[--hpt-control-dim:0.5]` in this token. It needs Tailwind's base layer (v3) for the filter variables' reset:
+   * without it, an ancestor's `blur-*` is inherited by the dim's `var()` reads. It leaves the element's own
+   * `opacity` alone, so a dead control appears and disappears with its live siblings: a class that only reveals the control behind a `group-`, `peer-` or `in-`
    * hover or press (`opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto`) stays.
    * A reveal is `opacity-*`, `visible`, `invisible`, `hidden`, a display utility (`block`, `flex`, `grid`, ...) or
    * `pointer-events-auto` or `pointer-events-none`; one made with `scale-*`, `w-*`, `sr-only` or a Tailwind 3
    * `prefix` is not recognised, so its hover class is dropped.
    *
    * What still clashes: an `opacity-*` class in this token replaces a reveal; a class of its own that sets
-   * `filter` directly (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter` is unaffected. A `filter` makes
-   * the control the containing block of its `position: fixed` and `absolute` descendants.
+   * `filter` directly (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter` is unaffected. A
+   * `filter` makes the control the containing block of its `position: fixed` and `absolute` descendants.
    */
   readonly controlDisabled?: string;
   /**
