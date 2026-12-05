@@ -12,6 +12,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { runInThisContext } from "node:vm";
 import * as React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from "typescript";
@@ -35,7 +36,12 @@ const CANVAS_THEME: TilingTheme = ((): TilingTheme => {
   });
   const module = { exports: {} as { CANVAS_THEME?: TilingTheme } };
   const load = (name: string): unknown => (name === "@n-uf/hypr-tiling" ? libraryIndex : jest.requireActual(name));
-  new Function("require", "module", "exports", outputText)(load, module, module.exports);
+  const run = runInThisContext(`(function (require, module, exports) {\n${outputText}\n})`) as (
+    require: (name: string) => unknown,
+    module: { exports: object },
+    exports: object,
+  ) => void;
+  run(load, module, module.exports);
   return module.exports.CANVAS_THEME!;
 })();
 
@@ -201,7 +207,7 @@ describe("every header control of the built-in themes and the site's theme looks
     drawn[name] = looksOf(theme);
     expect(Object.values(drawn[name]!).filter((look: Look): boolean => look.refused)).toHaveLength(3);
     if (process.env.RECORD_HEADER_LOOKS !== "1") {
-      const recorded: Record<string, Record<string, Look>> = JSON.parse(readFileSync(FIXTURE, "utf8"));
+      const recorded = JSON.parse(readFileSync(FIXTURE, "utf8")) as Record<string, Record<string, Look>>;
       expect(drawn[name]).toEqual(recorded[name]);
     }
   });
