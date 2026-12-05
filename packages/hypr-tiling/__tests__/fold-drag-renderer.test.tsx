@@ -246,12 +246,14 @@ function Host({
   two,
   config,
   preview,
+  hover,
 }: {
   record: Run["host"];
   handle: Run["handle"];
   two: boolean;
   config: TilingLayoutConfig;
   preview?: "snap" | "indicator";
+  hover?: (point: TilingClientPoint) => TilingExternalDragHover | null;
 }): React.ReactElement {
   const [set, setSet] = React.useState<TilingWorkspaceSet>(record.set);
   const [maximized, setMaximized] = React.useState<string | null>(record.maximized);
@@ -272,7 +274,7 @@ function Host({
       onWorkspacesChange={setSet}
       maximizedLeafId={maximized}
       onMaximizedLeafChange={(leafId: string | null): void => setMaximized(leafId)}
-      resolveExternalDragHover={two ? hoverAt : undefined}
+      resolveExternalDragHover={two ? (hover ?? hoverAt) : undefined}
       interaction={{
         dragRecovery: { enable: false },
         customCursor: false,
@@ -309,9 +311,20 @@ function moveTo(point: TilingClientPoint, pointerType: string = "mouse"): void {
   advance(40);
 }
 
-function mount(props: { two?: boolean; strict?: boolean; maximized?: string | null; config?: TilingLayoutConfig; preview?: "snap" | "indicator" } = {}): Run {
+function mount(
+  props: {
+    two?: boolean;
+    strict?: boolean;
+    maximized?: string | null;
+    config?: TilingLayoutConfig;
+    preview?: "snap" | "indicator";
+    hover?: (point: TilingClientPoint) => TilingExternalDragHover | null;
+  } = {},
+): Run {
   const run: Run = { handle: React.createRef<TilingCommandHandle | null>(), host: { set: setOf(props.two === true), maximized: props.maximized ?? null } };
-  const host: React.ReactElement = <Host record={run.host} handle={run.handle} two={props.two === true} config={props.config ?? PHONE} preview={props.preview} />;
+  const host: React.ReactElement = (
+    <Host record={run.host} handle={run.handle} two={props.two === true} config={props.config ?? PHONE} preview={props.preview} hover={props.hover} />
+  );
   render(props.strict === true ? <React.StrictMode>{host}</React.StrictMode> : host);
   advance(40);
   return run;
@@ -777,6 +790,43 @@ describe("a pane carried into a folded workspace", (): void => {
       for (const id of settling[0]!) expect(laid.indexOf(id)).toBeLessThan(firstSpine);
     });
   }
+});
+
+// A pane carried in arrives in mid-drag: its rearm reads at once, at the carry's pointer point, from nothing held. It
+// is not primed with home (that is a pickup's start), and it does not wait for the next pointer sample.
+describe("a pane carried in on a spring-loaded tab reads at once", (): void => {
+  /** The carry's point, over the stage: a tab drawn there takes the held pane to w1 (a | b, then the pane at 488). */
+  const AT: TilingClientPoint = { x: 485, y: 200 };
+  const tabOverStage = (point: TilingClientPoint): TilingExternalDragHover | null =>
+    Math.abs(point.x - AT.x) <= 4 && Math.abs(point.y - AT.y) <= 4
+      ? { kind: "workspace-tab", targetId: "tab:w1", workspaceId: "w1", point }
+      : hoverAt(point);
+  const heldLabel = (): string | null => document.querySelector<HTMLElement>("[data-hpt-viewport]")!.getAttribute("data-hpt-drag-held");
+
+  it("right after the rearm, with no new sample, the read is the hit's own read from nothing held at the carry's point", (): void => {
+    const run = mount({ two: true, hover: tabOverStage });
+    act((): void => run.handle.current!.dispatch({ kind: "switch-workspace", workspaceId: "w2" }));
+    advance(400);
+    const pane: string = open()[0]!;
+    expect(lift(run, pane)).toBe(true);
+    moveTo(AT);
+    advance(DWELL_MS + 60);
+    advance(60);
+    expect(run.host.set.activeId).toBe("w1");
+    expect(document.querySelector(`[data-hpt-lifted] [data-hpt-leaf="${pane}"]`)).not.toBeNull();
+    // No pointer sample since the carry. The destination folds nothing, so the hit is the plain one on its tree.
+    const layout: TilingLayoutNode = activeLayout(run);
+    expect(spines()).toEqual([]);
+    // The first read at the carry's point: from nothing held, and from home (a pickup's start), on that tree.
+    const firstRead = (start?: "home"): unknown => {
+      const drag = createLayoutTilingDrag({ layout, sourceLeafId: pane, container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx })!;
+      const hit = drag.hit("base", start == null ? {} : { start });
+      return hit.read({ shown: hit.targets.find((t) => hit.placeOf(t, AT) !== null) ?? null }, AT).held;
+    };
+    // Just left of home, inside its edge: the two starts read apart there.
+    expect([firstRead(), firstRead("home")]).toEqual([{ kind: "swap", at: "b" }, { kind: "home" }]);
+    expect(heldLabel()).toBe("swap:b");
+  });
 });
 
 describe("the strip: spineSegments scroll", (): void => {
