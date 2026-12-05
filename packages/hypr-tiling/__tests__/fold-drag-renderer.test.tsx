@@ -1445,6 +1445,30 @@ describe("a held pane parked on a spine", (): void => {
       expect(spines()).not.toContain("q");
     });
 
+    it("a drag that ends 400 ms into a dwell, and a new drag whose first move lands on that strip: no open before the new drag's own full wait", (): void => {
+      // The indicator: its first read over a strip of the lift names the strip, so the new drag dwells there at once.
+      const { run, onQ } = rowWithR({ preview: "indicator" });
+      park(onQ, 400);
+      act((): void => pointer(window, "pointerup", onQ));
+      advance(20);
+      expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+      // r, focused by the first pick-up, now leads the order: q's strip where this lift paints it.
+      const onQAgain: TilingClientPoint = centre(stripAt(activeLayout(run), "r", lastOrder(run), "q"));
+      layOutDrawn(activeLayout(run));
+      const r: Box = GEOMETRY.get("r")!;
+      const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="r"] article header')!;
+      act((): void => pointer(header, "pointerdown", { x: r.x + r.width / 2, y: r.y + 10 }));
+      advance(20);
+      sample(onQAgain);
+      expect(document.querySelector('[data-hpt-lifted] [data-hpt-leaf="r"]')).not.toBeNull();
+      expect(reading()[1]).toBe("q");
+      // The old dwell would have fired 100 ms after its drag ended; the new one waits its own 500 ms.
+      advance(FIRE - 20);
+      expect(spines()).toContain("q");
+      advance(40);
+      expect(spines()).not.toContain("q");
+    });
+
     it("after an open that folds the held pane, parking on the held pane's own strip opens nothing", (): void => {
       upright((): void => {
         // The indicator draws the lift, where the open folds the held pane onto a strip of its own.
