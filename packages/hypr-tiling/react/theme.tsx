@@ -91,8 +91,9 @@ export interface TilingThemePaneHeaderTokens {
   readonly controlActive: string;
   /**
    * A header control the command router refuses (an acquire-space arrow toward an edge the pane already reaches):
-   * drawn in place with `aria-disabled="true"`, and these classes in place of its hover and press classes (every hover or press variant, also under `dark:` or a breakpoint; focus,
-   * `aria-pressed:`, `disabled:` and device-capability variants stay), so a dead control never lights up. The
+   * drawn in place with `aria-disabled="true"`, and these classes in place of its hover and press classes (every
+   * hover or press variant, also under `dark:` or a breakpoint; focus, `aria-pressed:`, `disabled:` and
+   * device-capability variants stay), so a dead control never lights up. The
    * renderer dims a dead control itself, so this token is the rest of its look. Optional: a theme that omits it
    * gets `cursor-not-allowed`.
    *
