@@ -8,7 +8,6 @@ const PKG = "packages/hypr-tiling";
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 const DRAWN = "__tests__/split-drawn.test.tsx";
 const REPAIR = "__tests__/layout-repair-properties.test.ts";
-const FOLD_PIN = "__tests__/fold-pin-floor.test.ts";
 const UNIT_SQUARE = "__tests__/unit-square.test.ts";
 const SCROLL = "__tests__/stable-pane-scroll.test.tsx";
 const ARRIVAL = "__tests__/workspace-arrival-motion.test.tsx";
@@ -20,12 +19,8 @@ const LEAF_FRAME = `${PKG}/react/leaf-motion-dom.ts`;
 const MAX_GLIDE = "__tests__/maximize-glide.test.tsx";
 const HELD_LOOK = "__tests__/held-look-renderer.test.tsx";
 const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
-const FOLD_FLOOR = "__tests__/fold-floor.test.ts";
-const FOLD_LEAST = "__tests__/fold-least.test.ts";
-const SPLIT_FIT = `${PKG}/engine/split-fit.ts`;
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
 const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
-const FOLD_PLAN = `${PKG}/engine/fold-plan.ts`;
 const FOLD_LAYOUT = `${PKG}/engine/fold-layout.ts`;
 const FOLD_LAYOUT_TEST = "__tests__/fold-layout.test.ts";
 const FOLD_RENDERER = "__tests__/fold-renderer.test.tsx";
@@ -291,7 +286,7 @@ export const MUTANTS = [
     tests: [REPAIR],
   },
 
-  // The fold plan: one floor per pane (fold-floor), pins (fold-pin-floor), rails as drawn, the plan's decisions.
+  // The folded layout: one floor per pane and the pin rules, against the recorded plans (fold-layout).
   {
     name: "one floor: the fold chain's asked floor alone",
     package: PKG,
@@ -314,7 +309,7 @@ export const MUTANTS = [
     file: PANE_SIZING,
     find: '  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;\n',
     replace: "",
-    tests: [FOLD_PIN, FOLD_LAYOUT_TEST],
+    tests: [FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: a collapsed pane's pin is exact in its other dimension too",
@@ -322,7 +317,7 @@ export const MUTANTS = [
     file: PANE_SIZING,
     find: '  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;\n',
     replace: '  if (node.kind === "leaf" && node.collapsed === true) return pin;\n',
-    tests: [FOLD_PIN, FOLD_LAYOUT_TEST],
+    tests: [FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: a pin is counted in full",
@@ -330,7 +325,7 @@ export const MUTANTS = [
     file: PANE_SIZING,
     find: "return Math.min(pin, floorPx);",
     replace: "return pin;",
-    tests: [FOLD_PIN, FOLD_FLOOR, FOLD_LAYOUT_TEST],
+    tests: [FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: a pin under 1 px sets a floor",
@@ -346,7 +341,7 @@ export const MUTANTS = [
     file: LEAF_GEOMETRY,
     find: "return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor), net: !resolved.isChromeFloor };",
     replace: "return { min: floor, net: !resolved.isChromeFloor };",
-    tests: [FOLD_PIN, REPAIR],
+    tests: [REPAIR],
   },
   // The folded layout's adapter: placement's layout mapped back to the fold plan the renderer draws.
   {
@@ -412,158 +407,6 @@ export const MUTANTS = [
     find: '"block overflow-hidden text-ellipsis whitespace-nowrap",',
     replace: '"block !overflow-visible whitespace-nowrap",',
     tests: [FOLD_RENDERER],
-  },
-  {
-    name: "fold chain: a pinned split shorter than its least step is counted at its pin",
-    package: PKG,
-    file: SPLIT_FIT,
-    find: "return fitting.length > 0 ? fitting : within.slice(0, 1);",
-    replace: "return fitting.length > 0 ? fitting : [{ lengthPx: pin, panes: within[0]?.panes ?? 0 }];",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "rails: a node pinned short across still reaches the rail",
-    package: PKG,
-    file: SPLIT_FIT,
-    find: "const reach: ReadonlySet<FoldRailEdge> = acrossPin != null && acrossPin < crossPx - FIT_EPSILON_PX ? NO_RAILS : rails;",
-    replace: "const reach: ReadonlySet<FoldRailEdge> = rails;",
-    tests: [FOLD_FLOOR],
-  },
-  {
-    name: "rails: the shared steps keyed without the bound across where no rail reaches",
-    package: PKG,
-    file: SPLIT_FIT,
-    find: "|${form}|${bound}|${counted}`;",
-    replace: "|${form}|${reach.size > 0 ? bound : \"\"}|${counted}`;",
-    tests: [FOLD_FLOOR],
-  },
-  {
-    name: "across: a split across counted kept at any length across",
-    package: PKG,
-    file: SPLIT_FIT,
-    find: "  if (!Number.isFinite(lengthPx)) {\n    return besideSteps(",
-    replace: "  if (lengthPx === lengthPx) {\n    return besideSteps(",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "across: the steps keyed without the length across",
-    package: PKG,
-    file: SPLIT_FIT,
-    find: "|${bound}|${counted}`;",
-    replace: "|${bound}`;",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "rails: a pin across judged against the box alone",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "const crossMaxPx: number = Math.max(rect[across], room.most[across]);",
-    replace: "const crossMaxPx: number = rect[across];",
-    tests: [FOLD_FLOOR],
-  },
-  {
-    name: "judge: the tie broken at the stored ratio, not the middle",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "const middlePx: number = extentPx / 2 - gutterPx / 2;",
-    replace: "const middlePx: number = storedRatio(split.ratio) * (extentPx - gutterPx);",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "judge: a split judged at its drawn box, not its counted length",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "const judgedLengths: Lengths = { width: Math.max(0, room.counted.width), height: Math.max(0, room.counted.height) };",
-    replace: "const judgedLengths: Lengths = { width: rect.width, height: rect.height };",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: a kept split drawn on the judge's pair, not its sides' chosen needs",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "const pair: FoldKeptPair = { firstPx: chosenNeedPx(decided.first, dimension, node), secondPx: chosenNeedPx(decided.second, dimension, node) };",
-    replace: "const pair: FoldKeptPair = decided.pair;",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: the first side counted at its stored-ratio box",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "sideRoom(node.first, Math.max(0, roomPx - secondLeastPx), secondLeastPx)",
-    replace: "sideRoom(node.first, laid.first[along], secondLeastPx)",
-    tests: [FOLD_FLOOR],
-  },
-  {
-    name: "plan: a fold's chosen need from its open side only",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: 'for (const side of ["first", "second"] as const) {\n        const { layout, decided: open } = decided.sides[side];',
-    replace: "for (const side of [decided.openSide]) {\n        const { layout, decided: open } = decided.sides[side];",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: no second pass, each side at its pair step",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "sideRoom(node.first, Math.max(0, roomPx - secondLeastPx), secondLeastPx), rails);\n    const firstNeedPx: number = chosenNeedPx(first, dimension, node);\n    // The second side's box with the first at its chosen need: no divider draws it longer than what the first leaves.\n    const secondRect: TilingRect = layOutKept(node, rect, { firstPx: firstNeedPx, secondPx: secondLeastPx }, config).second;\n    const second: Decided = decide(node.second, secondRect, sideRoom(node.second, Math.max(0, roomPx - firstNeedPx), firstNeedPx), rails);",
-    replace: "sideRoom(node.first, judged.firstPx, judged.secondPx), rails);\n    const firstNeedPx: number = chosenNeedPx(first, dimension, node);\n    const secondRect: TilingRect = laid.second;\n    const second: Decided = decide(node.second, secondRect, sideRoom(node.second, judged.secondPx, judged.firstPx), rails);",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: the second side's box laid on the judge's pair, not after the first's chosen need",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "const secondRect: TilingRect = layOutKept(node, rect, { firstPx: firstNeedPx, secondPx: secondLeastPx }, config).second;",
-    replace: "const secondRect: TilingRect = laid.second;",
-    tests: [FOLD_FLOOR],
-  },
-  {
-    name: "plan: the second side counted at the judge's share, not at what the first took",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "sideRoom(node.second, Math.max(0, roomPx - firstNeedPx), firstNeedPx)",
-    replace: "sideRoom(node.second, Math.max(0, roomPx - judged.firstPx), judged.firstPx)",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: a side pinned short across counted at the whole length across",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "[across]: pinAcross == null ? judgedLengths[across] : Math.min(pinAcross, judgedLengths[across]) },",
-    replace: "[across]: judgedLengths[across] },",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: the second side's estimate is its least step, whatever it keeps",
-    package: PKG,
-    file: SPLIT_FIT,
-    find: "for (const step of steps) if (step.panes >= panes) least = Math.min(least, step.lengthPx);",
-    replace: "for (const step of steps) least = Math.min(least, step.lengthPx);",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: the second side decided once more to estimate it (pass one recursing)",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "const secondLeastPx: number = leastKeepingPx(secondSteps, judged.secondPx);",
-    replace: "const secondLeastPx: number = chosenNeedPx(decide(node.second, laid.second, sideRoom(node.second, judged.secondPx, judged.firstPx), rails), dimension, node);",
-    tests: [FOLD_LEAST],
-  },
-  {
-    name: "plan: a kept split without its entry",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "    parts.kept.set(node.id, laid.kept);\n",
-    replace: "",
-    tests: [FOLD_FLOOR],
-  },
-  {
-    name: "plan: a kept split drawn from the middle, not the stored ratio",
-    package: PKG,
-    file: FOLD_PLAN,
-    find: "ratio: storedRatio(node.ratio),",
-    replace: "ratio: 0.5,",
-    tests: [FOLD_FLOOR],
   },
   {
     name: "renderer: a split drawn with the resize sides, not the plan's",
@@ -2421,7 +2264,5 @@ export const MUTANTS = [
 
   // Stand-ins inside the property tests.
   ...Object.entries(REPAIR_ARM).map(([name, owner]) => arm(`repair suite: ${name}`, REPAIR, `the stand-in "${name}" fails ${owner}`)),
-  arm("fold floor: a pin kept in full", FOLD_PIN, "the mutant fold chain keeps a pin in full fails"),
-  arm("fold floor: pins dropped", FOLD_PIN, "the mutant fold chain drops pins fails"),
   arm("unit square: laid out with the floors", UNIT_SQUARE, "the mutant that lays the unit square out with the floors"),
 ];
