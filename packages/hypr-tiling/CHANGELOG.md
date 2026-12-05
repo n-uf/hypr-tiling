@@ -22,7 +22,8 @@ a folded layout drops on the panes drawn open, where the preview showed, and a
 rail with many panes can scroll (`spineSegments: "scroll"`); dragging over a
 pane's strip drawn on screen no longer drops onto a pane hidden under it: the
 dragged pane stays where it was held, and a release there puts it back or
-commits the preview shown (requires `@n-uf/placement` 26.12.9);
+commits the preview shown (requires `@n-uf/placement` 26.12.9); the default
+tile's header controls draw a focus ring on keyboard focus;
 **BREAKING (behaviour):** a mouse or a pen picks up a pane while the layout
 folds (a phone cannot yet), and a carried pane may be held as a strip;
 **BREAKING (behaviour):** a pane carried into a maximized workspace by a
