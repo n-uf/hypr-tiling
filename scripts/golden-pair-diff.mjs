@@ -4,6 +4,8 @@
 // every tree the cases print (`shape` in packages/hypr-tiling/__tests__/golden/cases.ts), and passes a moved case
 // when its old or new answer holds such a split. It prints, per fixture, the cases left unchanged, the moved cases
 // with the pair and the moved cases without it, and exits non-zero when any moved case lacks the pair.
+// The fold-layout fixture (`fold-layout.json.gz`, folded-layout plans, not trees) is not read here: it is checked
+// separately, by `__tests__/fold-layout.test.ts`.
 //
 // The pair: a split with one leaf collapsed along it (`collapsed: true`, `collapsedDimension` the split's own
 // dimension) and a sibling pinned along it (its own `sizing` static there with a usable length) that is not itself
