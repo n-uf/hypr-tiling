@@ -154,7 +154,7 @@ Core tiling:
 - **Tab groups** — stack leaves; only the active tab paints.
 - **Keyboard** — focus, cycle, maximize; remappable commands.
 - **Title-bar controls** — maximize, sizing mode, acquire-space arrows
-  (`paneTitleBarControls`).
+  (`paneTitleBarControls.sizing`, `.acquireSpace`).
 
 Since 26.9.x:
 
@@ -167,8 +167,8 @@ Since 26.9.x:
 - **Workspaces** — several layout trees over one tile pool
   (`TilingWorkspaceSet`); tab drop, swipe, keymap. See the
   [package README Workspaces section](packages/hypr-tiling/README.md#workspaces).
-- **Spring-loaded tabs** — hold a dragged pane over a workspace tab to switch
-  to it (`workspaces.springLoad`).
+- **Spring-loaded tabs** — hold a dragged pane over a workspace tab to move it
+  there and switch to it (`interaction.workspaces.springLoad`).
 
 Since 26.11.4:
 
@@ -179,8 +179,9 @@ Since 26.11.4:
 
 Since 26.11.12:
 
-- **Held look** — the dragged pane folds to its title bar, shrinks to a
-  thumbnail or fades, so it never hides the drop (`heldLook`).
+- **Held look** — the dragged pane folds to its title bar or shrinks to a
+  thumbnail (or fades, under the indicator preview), so it hides less of the
+  drop (`heldLook`).
 
 Since 26.11.13:
 
