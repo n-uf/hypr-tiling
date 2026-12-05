@@ -8649,6 +8649,21 @@ const TilingRendererComponent = React.forwardRef<
     }
     stopSpineScroll();
   };
+  // On unmount no dwell timer or rail step outlives the renderer (as the tab spring-load's timer).
+  React.useEffect((): (() => void) => {
+    const timer = spineDwellTimerRef;
+    const scroll = spineScrollRef;
+    return (): void => {
+      if (timer.current != null) {
+        WINDOW_SCHEDULER_PORT.clearTimer(timer.current);
+        timer.current = null;
+      }
+      if (scroll.current != null) {
+        WINDOW_SCHEDULER_PORT.cancelFrame(scroll.current.handle);
+        scroll.current = null;
+      }
+    };
+  }, []);
   /** The running drag's session (its lift's own), else null. */
   const liveSpineSession = (): DragHitHold | null => {
     const live: DragMachineState = controller.getState().drag;
