@@ -127,6 +127,13 @@ const NEWEST_SET = [
   "      );\n",
 ].join("\n");
 
+// The site (its tests run from apps/web on the site's jest config).
+const WEB = "apps/web";
+const STRIP = `${WEB}/src/shortcuts.tsx`;
+const STRIP_TEST = "src/shortcuts-can-run.test.ts";
+const WATCHED_REF = `${WEB}/src/watched-ref.ts`;
+const WATCHED_REF_TEST = "src/watched-ref.test.tsx";
+
 /** A stand-in inside a property test: `grep` selects the test that asserts it fails. */
 const arm = (name, test, grep) => ({ name, package: PKG, tests: [test], grep, arm: true });
 
@@ -2260,6 +2267,72 @@ export const MUTANTS = [
     find: 'dispatchDrag({ type: "POINTER_CANCEL", pointerId: owningPointerId }); // pointer gone',
     replace: "void 0; // pointer gone",
     tests: [HELD_ENDS],
+  },
+
+  // The site's shortcut strip: every chip listed from the static HTML on, and the handle the ref holds now.
+  {
+    name: "site strip: a chip whose command would do nothing is taken away",
+    package: WEB,
+    file: STRIP,
+    find: "{section.entries.map(",
+    replace: "{section.entries.filter((shown) => shown.runnable).map(",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site strip: chips can be pressed before the handle answers",
+    package: WEB,
+    file: STRIP,
+    find: "disabled={!entry.runnable}",
+    replace: "disabled={false}",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site strip: a disabled chip draws a smaller box",
+    package: WEB,
+    file: STRIP,
+    find: "rounded border border-white/[0.04] bg-transparent px-1.5 py-1",
+    replace: "rounded border border-white/[0.04] bg-transparent px-1 py-1",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site strip: keys for workspaces the page lacks are listed",
+    package: WEB,
+    file: STRIP,
+    find: "binding.command.index <= workspaces.length,",
+    replace: "binding.command.index <= 9,",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site strip: binds the handle once",
+    package: WEB,
+    file: STRIP,
+    find: "const unwatch: () => void = handleRef.watch(bind);",
+    replace: "const unwatch: () => void = (): void => undefined;",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site strip: keeps listening to the old handle",
+    package: WEB,
+    file: STRIP,
+    find: "        unbind();\n        bound = handle;",
+    replace: "        bound = handle;",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site strip: a new handle reading the same version is not re-read",
+    package: WEB,
+    file: STRIP,
+    find: "return `${number}:${handle.version()}`;",
+    replace: "return `${handle.version()}`;",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site watched ref: writing the value held tells the listeners",
+    package: WEB,
+    file: WATCHED_REF,
+    find: "      if (Object.is(next, value)) {\n        return;\n      }\n",
+    replace: "",
+    tests: [WATCHED_REF_TEST],
   },
 
   // Stand-ins inside the property tests.
