@@ -1,9 +1,11 @@
 /**
  * The drag's hit half on hypr-tiling's own adapter: `@n-uf/placement/tiling`'s seven hit properties
  * (`tilingHitConformance`), on both bases, over layouts with splits, a tab group and pane parts (a group's tab strip
- * with a slot per member, a title bar band on every pane), as the renderer declares them at the lift.
+ * with a slot per member, a title bar band on every pane), as the renderer declares them at the lift; and under
+ * hypr's fold, with the fold's own properties (a rail takes no drop, the named case is refused).
  */
-import { tilingHitConformance, type TilingDragOptions } from "@n-uf/placement/tiling";
+import { tilingHitConformance, type TilingDragOptions, type TilingHitProperty } from "@n-uf/placement/tiling";
+import { foldDragLayoutOf } from "../engine/fold-layout";
 import {
   createTilingDragOps,
   tilingDragParts,
@@ -43,11 +45,37 @@ const options: TilingDragOptions<TilingDragTree, string> = {
   min: config.minPaneSizePx,
 };
 
+/** The properties checked only under a fold. */
+const FOLD_ONLY: ReadonlySet<TilingHitProperty> = new Set<TilingHitProperty>(["spine-no-place", "named-case-refused"]);
+
 describe("the drag's hit on hypr-tiling's adapter: the seven properties", () => {
   it("hold on splits, a tab group and the home column, both bases", () => {
     const run = tilingHitConformance<TilingDragTree, string>([three, grouped, column, four].map((layout) => ({ layout })), options);
     expect(run.failures).toEqual([]);
-    for (const c of Object.values(run.counts)) expect(c.checked).toBeGreaterThan(0);
+    for (const [name, c] of Object.entries(run.counts)) {
+      if (!FOLD_ONLY.has(name as TilingHitProperty)) expect(c.checked).toBeGreaterThan(0);
+    }
     expect(run.ok).toBe(true);
+  });
+
+  it("hold under hypr's fold, where the home column folds: a rail takes no drop", () => {
+    const folding: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: { width: 220, height: 200 } } };
+    for (const area of [
+      { x: 0, y: 0, width: 390, height: 844 },
+      { x: 0, y: 0, width: 844, height: 390 },
+    ]) {
+      const laid = foldDragLayoutOf(column, folding, []);
+      expect(laid.fold).toBeDefined();
+      const run = tilingHitConformance<TilingDragTree, string>([{ layout: column }], {
+        ...laid.options,
+        fold: laid.fold!,
+        ops: createTilingDragOps({ parts }),
+        area,
+        min: 0,
+      });
+      expect(run.failures).toEqual([]);
+      expect(run.counts["spine-no-place"].checked).toBeGreaterThan(0);
+      expect(run.ok).toBe(true);
+    }
   });
 });

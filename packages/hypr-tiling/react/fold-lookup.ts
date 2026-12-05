@@ -1,4 +1,5 @@
-import { foldLayoutKeptSplitsOf, foldLayoutSpinesOf, previewFoldLayoutFlip } from "../engine/fold-layout";
+import type { SplitFoldGeometry, SplitLayout } from "@n-uf/placement/tiling";
+import { foldLayoutKeptSplitsOf, foldLayoutOf, foldLayoutSpinesOf, previewFoldLayoutFlip } from "../engine/fold-layout";
 import type { TilingFold, TilingFoldPlan, TilingKeptSplit } from "../engine/fold-plan";
 import type { TilingRect } from "../engine/leaf-geometry";
 
@@ -12,8 +13,16 @@ import type { TilingRect } from "../engine/leaf-geometry";
 export interface FoldLookup {
   readonly foldBySplitId: ReadonlyMap<string, TilingFold> | null;
   readonly railMembersBySplitId: ReadonlyMap<string, ReadonlyArray<TilingFold>> | null;
-  /** Each folded leaf's segment of its spine, by leaf id: the layout's own rect, drawn as laid out. */
+  /**
+   * Each folded leaf's segment of its spine, by leaf id: the layout's own rect, a content position on its rail (from
+   * the rail box's top or left, as if the rail were not scrolled).
+   */
   readonly spineByLeafId: ReadonlyMap<string, TilingRect> | null;
+  /**
+   * Each rail's content length along its edge, by the split id heading it: its box's length, unless a segment floor
+   * (`spineSegments: "scroll"`) made it longer, and then the rail scrolls.
+   */
+  readonly railContentBySplitId: ReadonlyMap<string, number> | null;
   /**
    * Each kept split's sides, by split id: the renderer and the divider decide the split with these, so it is drawn
    * as the plan counted it. `null` only where no plan applies (folding off, a maximized pane, no measured box); where
@@ -30,7 +39,25 @@ export interface FoldPreview {
   readonly turned: TilingFold;
 }
 
-export const EMPTY_FOLD_LOOKUP: FoldLookup = { foldBySplitId: null, railMembersBySplitId: null, spineByLeafId: null, keptBySplitId: null, previews: null };
+export const EMPTY_FOLD_LOOKUP: FoldLookup = {
+  foldBySplitId: null,
+  railMembersBySplitId: null,
+  spineByLeafId: null,
+  railContentBySplitId: null,
+  keptBySplitId: null,
+  previews: null,
+};
+
+/** Each rail's content length by the id of the split heading it (see {@link FoldLookup.railContentBySplitId}). */
+function railContentOf(plan: TilingFoldPlan): ReadonlyMap<string, number> | null {
+  const laid: SplitLayout<string> | null = foldLayoutOf(plan);
+  if (laid == null) return null;
+  const out: Map<string, number> = new Map<string, number>();
+  laid.folds.forEach((fold: SplitFoldGeometry<string>, index: number): void => {
+    if (fold.railOf === index && fold.id != null) out.set(fold.id, fold.railContentLength);
+  });
+  return out;
+}
 
 /** A plan's lookup, without previews. */
 export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<string, FoldPreview> | null = null): FoldLookup {
@@ -46,6 +73,7 @@ export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<
     foldBySplitId: folds.length === 0 ? null : new Map(folds.map((fold: TilingFold): [string, TilingFold] => [fold.splitId, fold])),
     railMembersBySplitId: folds.length === 0 ? null : members,
     spineByLeafId: folds.length === 0 ? null : foldLayoutSpinesOf(plan),
+    railContentBySplitId: folds.length === 0 ? null : railContentOf(plan),
     keptBySplitId: foldLayoutKeptSplitsOf(plan),
     previews,
   };

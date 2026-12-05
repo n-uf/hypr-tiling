@@ -843,6 +843,8 @@ export type TilingFocusDirection = "left" | "right" | "up" | "down";
 // @public
 export interface TilingFoldConfig {
     minPanePx?: number | TilingFoldMinPanePx;
+    spineSegmentMinPx?: number;
+    spineSegments?: "shrink" | "scroll";
     spineSizePx?: number;
 }
 

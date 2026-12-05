@@ -90,7 +90,9 @@ import {
   decideSplit,
   paneRegion,
   type PaneRegionOptions,
+  type RailOffset,
   type SplitDecision,
+  type SplitFoldGeometry,
   type SplitSide,
   type TilingAfter,
   type TilingBasis,
@@ -174,7 +176,8 @@ import {
   type TilingRect,
 } from "../engine/leaf-geometry";
 import type { TilingFold, TilingFoldPlan, TilingFoldSide, TilingKeptSplit } from "../engine/fold-plan";
-import { resolveFoldLayout } from "../engine/fold-layout";
+import { resolveFoldLayout, resolveFoldLayoutInOrder } from "../engine/fold-layout";
+import { carriedEndOrder, foldOrderOf, foldOrderToFront } from "../engine/fold-order";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
@@ -226,7 +229,7 @@ import type { SchedulerPort } from "../engine/scheduler-port";
 import {
   collectStaticGatedLeafIds,
   createLayoutTilingDrag,
-  deriveDropCommitTree,
+  deriveDropCommit,
   deriveDropPreviewTree,
   resolveTilingSwapPreview,
   sameLayoutTree,
@@ -755,6 +758,15 @@ export interface DragHitInputs {
   readonly grouping: boolean;
   /** Every pane's slot at the lift (viewport layout px), by leaf id. */
   readonly footprints: ReadonlyMap<string, TilingPaneFootprint>;
+  /**
+   * With `config.fold`, the order the lift is laid out with (tile ids, keep-open first): the order `layout` is drawn
+   * with for a pickup, Open first for a pane carried in. Like the basis, the drag keeps the one it was lifted with.
+   */
+  readonly foldOrder: ReadonlyArray<string>;
+  /** Each rail's scroll offset as drawn, read at every hit read (`TilingDragOptions.railOffset`). */
+  readonly railOffset?: RailOffset<string>;
+  /** For a pane carried in, the tiles it carries. */
+  readonly carried?: ReadonlyArray<string> | null;
 }
 
 /** One drag's hit: built at the lift, with the intent the pointer goes through, and whether it holds home now. @internal */
@@ -764,6 +776,12 @@ export interface DragHitSession {
   readonly sourceLeafId: string;
   readonly subject: DragSubject | undefined;
   readonly basis: TilingBasis;
+  /** The lift's fold order (see {@link DragHitInputs.foldOrder}), kept for the drag. */
+  readonly foldOrder: ReadonlyArray<string>;
+  /** The rail offsets the hit reads, kept for the drag. */
+  readonly railOffset: RailOffset<string> | undefined;
+  /** For a pane carried in, the tiles it carries (its lift is laid out Open first); else null. */
+  readonly carried: ReadonlyArray<string> | null;
   /** The drop preview at the lift: what the frame draws (the pane settled in a slot, the indicator's mark, the wash). */
   readonly preview: TilingDragPreview;
   readonly width: number;
@@ -877,7 +895,73 @@ export function measureDragPartGeometry(
   return { ...(strip != null ? { strip } : {}), strips, bands };
 }
 
-/** The drag of `sourceLeafId` with its hit on the inputs' basis, and the drag intent the pointer goes through. */
+/**
+ * The fold order a carry ends with when it is cancelled: `null` unless `hold` is the drag of a pane carried in (its
+ * lift is `carried`'s) under a fold; else the carried pane first, then the panes its lift drew open
+ * ({@link carriedEndOrder}).
+ */
+function carriedEndOrderOf(hold: DragHitHold | null): ReadonlyArray<string> | null {
+  if (hold == null || hold.session.carried == null || !hold.session.config.fold) {
+    return null;
+  }
+  const { lift, subject } = hold.session.drag;
+  return carriedEndOrder(subject.kind === "pane" ? subject.pane : subject.stack.active, {
+    order: lift.order,
+    open: new Set<string>(lift.layout.keys()),
+  });
+}
+
+/** The rail headed by the fold of `splitId` as drawn in `root` (not one inside a hidden folded side), or null. */
+function drawnRailElementOf(root: HTMLElement | null, splitId: string): HTMLElement | null {
+  if (root == null) {
+    return null;
+  }
+  for (const element of root.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]")) {
+    if (element.getAttribute("data-hpt-fold-rail") === splitId && element.closest('[data-hpt-fold-side="folded"]') == null) {
+      return element;
+    }
+  }
+  return null;
+}
+
+/**
+ * How far a rail's content is scrolled along its edge, px from the rail box's top or left (placement's `RailOffset`):
+ * a sideways fold's rail runs top to bottom (`scrollTop`); a rail across runs left to right. hypr draws a scrolling
+ * rail across with `direction: ltr`; where its direction is right-to-left after all (a host's style), its `scrollLeft`
+ * counts from the right (0 there, negative to the left), so it is converted.
+ * @internal
+ */
+export function railScrollOffsetOf(element: HTMLElement, axis: SplitFoldGeometry<string>["axis"]): number {
+  if (axis === "x") {
+    return element.scrollTop;
+  }
+  const rtl: boolean = typeof getComputedStyle === "function" && getComputedStyle(element).direction === "rtl";
+  return rtl ? element.scrollWidth - element.clientWidth + element.scrollLeft : element.scrollLeft;
+}
+
+/**
+ * The lift order of a pane carried in (Open first): the panes the workspace drew open before the arrival, in the order
+ * it drew them with, then that order, then the carried tiles. So every fold keeps the side it showed before the
+ * pane came, and the carried pane may be held on a spine; at the end it opens (a drop's `after.order`, or
+ * {@link carriedEndOrder} when the carry is cancelled).
+ */
+function carriedArrivalFoldOrder(
+  inputs: DragHitInputs,
+  sourceLeafId: string,
+  subject: DragSubject | undefined,
+  carried: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const drawn: ReadonlyArray<string> = inputs.foldOrder.filter((tile: string): boolean => !carried.includes(tile));
+  const before: TilingLayoutNode = detachDragSubject(inputs.layout, sourceLeafId, subject);
+  const plan: TilingFoldPlan = resolveFoldLayoutInOrder(before, { x: 0, y: 0, width: inputs.width, height: inputs.height }, inputs.config, drawn);
+  const open: string[] = [];
+  for (const leafId of plan.leaves.keys()) {
+    const tile: string | undefined = findLeafById(before, leafId)?.tileId;
+    if (tile != null) open.push(tile);
+  }
+  return foldOrderOf([...drawn.filter((tile: string): boolean => open.includes(tile)), ...open, ...drawn, ...carried]);
+}
+
 /** The hit's region options from the drop hit-zone geometry capability. */
 function dragHitOptions(geometry: ResolvedTilingDropHitZoneGeometryCapability): { regions: PaneRegionOptions } {
   const g = currentGeometryConfig(geometry);
@@ -899,6 +983,8 @@ function createDragHitSession(
     min: inputs.config.minPaneSizePx,
     still: tilingStillTiles(inputs.layout, inputs.gated),
     parts: tilingDragParts(parts),
+    foldOrder: inputs.foldOrder,
+    ...(inputs.railOffset != null ? { railOffset: inputs.railOffset } : {}),
   });
   if (drag == null) {
     return null;
@@ -910,6 +996,9 @@ function createDragHitSession(
     sourceLeafId,
     subject,
     basis: inputs.basis,
+    foldOrder: inputs.foldOrder,
+    railOffset: inputs.railOffset,
+    carried: inputs.carried ?? null,
     preview: inputs.preview ?? "snap",
     width: inputs.width,
     height: inputs.height,
@@ -948,7 +1037,12 @@ export function nextDragHitSession(
   if (known.width === inputs.width && known.height === inputs.height && sameConfig && sameLayoutTree(known.layout, inputs.layout)) {
     return known;
   }
-  return createDragHitSession({ ...inputs, basis: known.basis, preview: known.preview }, sourceLeafId, subject, known.parts);
+  return createDragHitSession(
+    { ...inputs, basis: known.basis, preview: known.preview, foldOrder: known.foldOrder, railOffset: known.railOffset, carried: known.carried },
+    sourceLeafId,
+    subject,
+    known.parts,
+  );
 }
 
 /** One pointer sample (viewport layout px) through the session's intent, read by its hit, as the drop state the drag machine keeps. */
@@ -2628,6 +2722,7 @@ function DefaultTilingTile({
   isDropTarget,
   isFocused,
   isRearrangeEnabled,
+  isTouchRearrangeEnabled,
   isMaximized,
   isMaximizeEnabled,
   onToggleMaximize,
@@ -2891,7 +2986,7 @@ function DefaultTilingTile({
             onToggleMultiSelect();
           }
         }}
-        style={isRearrangeEnabled ? { touchAction: "none" } : undefined}
+        style={isTouchRearrangeEnabled ? { touchAction: "none" } : undefined}
         className={cn(
           theme.paneHeader.base,
           "gap-2",
@@ -4512,8 +4607,8 @@ const TilingRendererComponent = React.forwardRef<
     ],
   );
   // PER-PANE static drag gate. `isRearrangeEnabled`
-  // is the capability master switch, off only while the layout folds (see
-  // `isLayoutFolded` below) — it is no longer ANDed with a
+  // is the capability master switch (touch also waits for the layout to
+  // unfold: `isTouchRearrangeEnabled` below) — it is no longer ANDed with a
   // whole-tree static flag. The static geometry is handled per-leaf instead:
   // `collectLeafFootprints` is static-aware (a pinned static pane gets its exact
   // extent, the flexible sibling fills), and `rearrangeGatedLeafIds` marks the
@@ -4531,9 +4626,12 @@ const TilingRendererComponent = React.forwardRef<
   const isViewportMeasured: boolean =
     viewportSize.width > 1 && viewportSize.height > 1;
   // Whether the layout folds at this size (`config.fold`). Which splits fold
-  // first doesn't depend on focus, so this asks with none. Drag hit-testing
-  // and landing still read the unfolded layout, so a pane drag is off while
-  // anything is folded (the map shown on lift is the fold model's next step).
+  // doesn't depend on focus, so this asks with none. A drag reads the folded
+  // layout as drawn (placement's `tilingDrag` with the same fold), so a pane
+  // drawn open is picked up with a mouse or a pen while anything is folded;
+  // touch is not (a sideways touch travel on a title bar would be a pickup,
+  // and it is the fold swipe's own gesture), nor are the keyboard moves (the
+  // command router refuses them while folded).
   const isLayoutFolded: boolean = React.useMemo(
     (): boolean =>
       Boolean(config.fold) &&
@@ -4547,10 +4645,13 @@ const TilingRendererComponent = React.forwardRef<
       ).folds.length > 0,
     [config, layout, viewportSize.height, viewportSize.width],
   );
-  // The rearrange gate, off while the layout folds. The command router
-  // applies the same fold rule to the move commands.
-  const isRearrangeEnabled: boolean =
-    commandGates.rearrangeEnabled && !isLayoutFolded;
+  // The rearrange gate for a pointer drag, folded or not; a drag that is live
+  // keeps its targets and its look whatever folds meanwhile.
+  const isRearrangeEnabled: boolean = commandGates.rearrangeEnabled;
+  // A touch press picks a pane up only where nothing folds; the title bar's
+  // `touch-action: none` follows it, so a touch there pans natively while
+  // folded.
+  const isTouchRearrangeEnabled: boolean = isRearrangeEnabled && !isLayoutFolded;
   const rearrangeGatedLeafIds: ReadonlySet<string> = React.useMemo(
     (): ReadonlySet<string> => collectStaticGatedLeafIds(layout),
     [layout],
@@ -5290,12 +5391,33 @@ const TilingRendererComponent = React.forwardRef<
     : focusedLeafId === null
       ? null
       : focusReplacementLeafId;
+  // The fold order (`engine/fold-order.ts`): the panes a folding layout keeps
+  // open first, by tile, apart from the focus history. The layout is drawn
+  // with the focus first, then the controller's list; every focus moves its
+  // pane to the list's front (never resetting it, so the panes open behind it
+  // stay open), and a drop sets the list to the order its preview was laid
+  // out with, in the step that commits the tree.
+  const foldFocusTileId: string | null =
+    foldFocusLeafId == null ? null : (findLeafById(layout, foldFocusLeafId)?.tileId ?? null);
+  const foldOrder: ReadonlyArray<string> = controllerState.foldOrder;
+  const drawnFoldOrder: ReadonlyArray<string> = React.useMemo(
+    (): ReadonlyArray<string> =>
+      foldFocusTileId == null ? foldOrder : foldOrderToFront(foldOrder, foldFocusTileId),
+    [foldFocusTileId, foldOrder],
+  );
+  React.useEffect((): void => {
+    if (foldFocusTileId != null) {
+      controller.setFoldOrder((order: ReadonlyArray<string>): ReadonlyArray<string> => foldOrderToFront(order, foldFocusTileId));
+    }
+  }, [controller, foldFocusTileId]);
   // Folding (`config.fold`): where a split can't fit both floors it folds into
-  // a spine. Derived from the measured viewport and focus every render, never
-  // written into the layout. Off while a pane is maximized and before the
-  // viewport is measured (a server render lays out unfolded, as before).
+  // a spine. Derived from the measured viewport and the fold order every
+  // render, never written into the layout. Off while a pane is maximized and
+  // before the viewport is measured (a server render lays out unfolded, as
+  // before). A live drag draws each of its layouts with the order placement
+  // laid it out with (`order`).
   const resolveFoldPlanFor = React.useCallback(
-    (tree: TilingLayoutNode): TilingFoldPlan | null => {
+    (tree: TilingLayoutNode, order: ReadonlyArray<string> = drawnFoldOrder): TilingFoldPlan | null => {
       if (
         !config.fold ||
         activeMaximizedLeafId != null ||
@@ -5304,24 +5426,17 @@ const TilingRendererComponent = React.forwardRef<
       ) {
         return null;
       }
-      const recentLeafIds: ReadonlyArray<string> = [
-        ...controller.getFocusHistory().entries,
-      ].reverse();
-      return resolveFoldLayout(
+      return resolveFoldLayoutInOrder(
         tree,
         { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height },
         config,
-        foldFocusLeafId,
-        recentLeafIds,
+        order,
       );
     },
-    // `foldFocusLeafId` also refreshes the focus history read above (a focus
-    // change pushes it).
     [
-      foldFocusLeafId,
+      drawnFoldOrder,
       activeMaximizedLeafId,
       config,
-      controller,
       viewportSize.height,
       viewportSize.width,
     ],
@@ -5528,6 +5643,16 @@ const TilingRendererComponent = React.forwardRef<
   // included), the refused one, and the indicator's mark.
   const dragHitBasis: TilingBasis =
     liveDragModeEnabled && (isSnapPreview || dragPreviewMakesRoom) ? "base" : "lift";
+  // Each rail's scroll offset as drawn now (0 where it does not scroll): the
+  // drag's hit reads it at every read on the lift basis, so a point over a
+  // scrolled rail names the pane drawn there.
+  const readRailOffset = React.useCallback(
+    (rail: SplitFoldGeometry<string>): number => {
+      const element: HTMLElement | null = rail.id == null ? null : drawnRailElementOf(viewportRef.current, rail.id);
+      return element == null ? 0 : railScrollOffsetOf(element, rail.axis);
+    },
+    [],
+  );
   // This render's inputs: the render checks the hit against them, and a pointer
   // event's `ensureDragHit` (the committed render's, through
   // `controllerHostRef`) builds it from them.
@@ -5543,6 +5668,7 @@ const TilingRendererComponent = React.forwardRef<
       gated: rearrangeGatedLeafIds,
       grouping: isGroupingEnabled,
       footprints: leafFootprintsById,
+      foldOrder: drawnFoldOrder,
     }),
     [
       layout,
@@ -5555,8 +5681,12 @@ const TilingRendererComponent = React.forwardRef<
       rearrangeGatedLeafIds,
       isGroupingEnabled,
       leafFootprintsById,
+      drawnFoldOrder,
     ],
   );
+  // A pane carried in on a spring-loaded tab: the lift its rearm started (its
+  // anchor) and the tiles it carries. That lift is laid out Open first.
+  const carriedArrivalRef = React.useRef<{ readonly anchor: TilingPaneFootprint; readonly tiles: ReadonlyArray<string> } | null>(null);
   // The drag's hit session with its lift: state the render draws from, and a
   // mirror the pointer handlers build on. A handler sets it only when another
   // session comes (a lift, a rearm, a rebuild on a new tree, size or config),
@@ -5571,7 +5701,20 @@ const TilingRendererComponent = React.forwardRef<
     subject: DragSubject | undefined,
     anchor: TilingPaneFootprint | null,
   ): DragHitSession | null => {
-    const inputs: DragHitInputs = dragHitInputs;
+    // A pickup lifts the layout as drawn; a pane carried in lifts Open first.
+    // The hit reads each rail's offset as drawn, at every read.
+    const carried = carriedArrivalRef.current;
+    const arrival: boolean = carried != null && anchor != null && carried.anchor === anchor;
+    const inputs: DragHitInputs = {
+      ...dragHitInputs,
+      railOffset: readRailOffset,
+      ...(arrival && carried != null
+        ? {
+            carried: carried.tiles,
+            ...(config.fold ? { foldOrder: carriedArrivalFoldOrder(dragHitInputs, sourceLeafId, subject, carried.tiles) } : {}),
+          }
+        : {}),
+    };
     const mirrored: DragHitHold | null = dragHitRef.current;
     const known: DragHitHold | null = anchor == null || mirrored?.lift.anchor === anchor ? mirrored : null;
     let lift: DragLift | null = known?.lift ?? null;
@@ -5699,17 +5842,23 @@ const TilingRendererComponent = React.forwardRef<
   );
   // What a frame draws: the indicator, the lift for the whole drag; snap to
   // slot (and `dragPreviewMakesRoom`), `after(held)` from the first frame a
-  // place is held, the lift at home, the base with nothing held.
-  const liveDragDisplayLayout: TilingLayoutNode = React.useMemo(
-    (): TilingLayoutNode => {
-      if (liveTilingDrag == null || shownBasis === "lift" || heldPlace?.kind === "home") {
-        return layout;
+  // place is held, the lift at home, the base with nothing held. Each with the
+  // fold order placement laid it out with, so what is drawn is what is hit.
+  const liveDragDisplay: { readonly layout: TilingLayoutNode; readonly order: ReadonlyArray<string> | null } = React.useMemo(
+    (): { readonly layout: TilingLayoutNode; readonly order: ReadonlyArray<string> | null } => {
+      if (liveTilingDrag == null) {
+        return { layout, order: null };
+      }
+      if (shownBasis === "lift" || heldPlace?.kind === "home") {
+        return { layout, order: liveTilingDrag.lift.order };
       }
       const after: TilingAfter<TilingDragTree, string> | null = heldPlace == null ? null : liveTilingDrag.after(heldPlace);
       if (after != null && after.refusal == null && after.tree.layout != null) {
-        return after.tree.layout;
+        return { layout: after.tree.layout, order: after.order };
       }
-      return liveTilingDrag.base.tree.layout ?? layout;
+      return liveTilingDrag.base.tree.layout == null
+        ? { layout, order: liveTilingDrag.lift.order }
+        : { layout: liveTilingDrag.base.tree.layout, order: liveTilingDrag.base.order };
     },
     // `heldPlace` identity changes on every pointer move, so key on what
     // decides the tree instead — identical resolves are free.
@@ -5733,8 +5882,8 @@ const TilingRendererComponent = React.forwardRef<
   // opened). A CANCEL settle deliberately does NOT take this branch, so the
   // display falls back to the original `layout` and the survivors glide back to
   // re-accommodate the restored source.
-  const settlingCommitCandidate: TilingLayoutNode | null =
-    React.useMemo((): TilingLayoutNode | null => {
+  const settlingCommitCandidate: TilingAfter<TilingDragTree, string> | null =
+    React.useMemo((): TilingAfter<TilingDragTree, string> | null => {
       if (
         !liveDragModeEnabled ||
         dragState.phase !== "settling" ||
@@ -5743,7 +5892,7 @@ const TilingRendererComponent = React.forwardRef<
       ) {
         return null;
       }
-      return deriveDropCommitTree({
+      return deriveDropCommit({
         layout,
         sourceLeafId: dragState.sourceLeafId,
         target: dragState.resolvedTarget,
@@ -5753,10 +5902,21 @@ const TilingRendererComponent = React.forwardRef<
         // The drag the frame drew the held place with (kept until idle).
         drag: dragHitNow?.drag ?? null,
         still: dragStill,
+        foldOrder: drawnFoldOrder,
       });
       // `dragStill` follows `layout` and the gated leaves.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dragState, layout, liveDragModeEnabled, viewportSize, config, rearrangeGatedLeafIds, dragHitNow]);
+  // How a carry that is cancelled ends (Escape, a release on its own place):
+  // the carried pane opens and the layout folds once around it, from the
+  // settling frame on (the settle step stores the same order).
+  const settlingCarriedEndOrder: ReadonlyArray<string> | null = React.useMemo(
+    (): ReadonlyArray<string> | null =>
+      liveDragModeEnabled && dragState.phase === "settling" && dragState.outcome === "cancel"
+        ? carriedEndOrderOf(dragHit)
+        : null,
+    [dragHit, dragState, liveDragModeEnabled],
+  );
   // Claimed settle: hold the gap-closed tree (source already detached) so the
   // leaf does not flash back while the host's synchronous `onExternalDrop`
   // layout update lands. A no-op if the host already removed it in the same
@@ -5770,8 +5930,19 @@ const TilingRendererComponent = React.forwardRef<
       : null;
   const displayLayout: TilingLayoutNode =
     isLiveDragging && dragSourceLeafId != null
-      ? liveDragDisplayLayout
-      : (settlingCommitCandidate ?? settlingClaimedHold ?? layout);
+      ? liveDragDisplay.layout
+      : (settlingCommitCandidate?.tree.layout ?? settlingClaimedHold ?? layout);
+  // The fold order the drawn layout is laid out with: the live drag's layout's
+  // own, a committing settle's `after.order`, a cancelled carry's end order;
+  // else (null) the fold order the layout is drawn with at rest.
+  const displayFoldOrder: ReadonlyArray<string> | null =
+    isLiveDragging && dragSourceLeafId != null
+      ? liveDragDisplay.order
+      : settlingCommitCandidate != null
+        ? settlingCommitCandidate.order
+        : settlingClaimedHold == null
+          ? settlingCarriedEndOrder
+          : null;
   // The splits, master-stacks and group on the way to the maximized pane in
   // the tree as drawn: each draws it over its whole box, in place.
   const maximizePathIds: ReadonlySet<string> = React.useMemo(
@@ -5788,10 +5959,10 @@ const TilingRendererComponent = React.forwardRef<
   // runs), by split id.
   const displayFoldPlan: TilingFoldPlan | null = React.useMemo(
     (): TilingFoldPlan | null =>
-      displayLayout === layout
+      displayLayout === layout && displayFoldOrder == null
         ? layoutFoldPlan
-        : resolveFoldPlanFor(displayLayout),
-    [displayLayout, layout, layoutFoldPlan, resolveFoldPlanFor],
+        : resolveFoldPlanFor(displayLayout, displayFoldOrder ?? undefined),
+    [displayFoldOrder, displayLayout, layout, layoutFoldPlan, resolveFoldPlanFor],
   );
   // What the tree reads from the plan as it draws (folds, rails, fitted
   // ratios), and each sideways fold's preview: its folded side is drawn from
@@ -5817,17 +5988,10 @@ const TilingRendererComponent = React.forwardRef<
         return null;
       }
       const viewport: TilingRect = { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height };
-      const plan: TilingFoldPlan = resolveFoldLayout(
-        displayLayout,
-        viewport,
-        config,
-        foldFocusLeafId,
-        [...controller.getFocusHistory().entries].reverse(),
-      );
+      const plan: TilingFoldPlan = resolveFoldLayoutInOrder(displayLayout, viewport, config, drawnFoldOrder);
       return foldLookupOf(plan, foldPreviewsOf(plan));
     },
-    // The focus history is read, not tracked: a focus change gives a new plan.
-    [activeMaximizedLeafId, config, controller, displayLayout, foldFocusLeafId, viewportSize.height, viewportSize.width],
+    [activeMaximizedLeafId, config, displayLayout, drawnFoldOrder, viewportSize.height, viewportSize.width],
   );
   const foldBySplitId: ReadonlyMap<string, TilingFold> | null = displayFoldLookup.foldBySplitId;
   // While the pane is held, a leaf of the display tree that carries it (the
@@ -8159,13 +8323,16 @@ const TilingRendererComponent = React.forwardRef<
     if (moveModeState == null) {
       return;
     }
+    // A layout that folds refuses every move command (the router's rule), so a
+    // move mode running when it folds closes.
     if (
       !isLeafRearrangeEligible(moveModeState.sourceLeafId) ||
+      isLayoutFolded ||
       !leafIds.includes(moveModeState.sourceLeafId)
     ) {
       controller.setMoveMode(null);
     }
-  }, [controller, isLeafRearrangeEligible, leafIds, moveModeState]);
+  }, [controller, isLayoutFolded, isLeafRearrangeEligible, leafIds, moveModeState]);
 
   // Move DOM focus into the maximized pane when a maximize begins, and back to
   // the tiling root on restore — so Escape (and every shortcut) keeps reaching
@@ -8223,6 +8390,8 @@ const TilingRendererComponent = React.forwardRef<
       clientY: number,
       sourceLeafId: string,
     ): TilingDropState | null => {
+      // A drag that is live keeps its targets, folded or not: the hit reads
+      // the layout as drawn, rails included.
       if (!isRearrangeEnabled) {
         return null;
       }
@@ -8675,9 +8844,9 @@ const TilingRendererComponent = React.forwardRef<
     // carries on from where each leaf is drawn into whatever layout the settle
     // commits (or back into the untouched layout on a cancel).
     // A swap commits `tilingDrag`'s `after(swap).tree`, the tree its frame drew.
-    const committedTree: TilingLayoutNode | null =
+    const committed: TilingAfter<TilingDragTree, string> | null =
       dragState.outcome === "commit" && dragState.resolvedTarget != null
-        ? deriveDropCommitTree({
+        ? deriveDropCommit({
             layout,
             sourceLeafId: dragState.sourceLeafId,
             target: dragState.resolvedTarget,
@@ -8686,8 +8855,10 @@ const TilingRendererComponent = React.forwardRef<
             config: configRef.current,
             drag: dragHitRef.current?.session.drag ?? null,
             still: dragStill,
+            foldOrder: drawnFoldOrder,
           })
         : null;
+    const committedTree: TilingLayoutNode | null = committed?.tree.layout ?? null;
     // Commit-time tree verification: a corrupt candidate (duplicated/orphaned
     // leaf, NaN ratio, missing split child) is REFUSED — the drag falls back to
     // the untouched layout instead of persisting a broken one. Structurally
@@ -8729,6 +8900,18 @@ const TilingRendererComponent = React.forwardRef<
       if (committedFocusLeafId != null) {
         setFocusedLeaf(committedFocusLeafId);
       }
+      // The fold order the preview was laid out with, stored with the tree in
+      // this same step: the frame after the drop draws what the preview showed.
+      if (configRef.current.fold && committed != null) {
+        controller.setFoldOrder(foldOrderOf(committed.order));
+      }
+    }
+    // A carry that is cancelled ends with the carried pane open and the layout
+    // folded once around it (the order its settling frame drew with).
+    const carriedEnd: ReadonlyArray<string> | null =
+      dragState.outcome === "cancel" ? carriedEndOrderOf(dragHitRef.current) : null;
+    if (carriedEnd != null) {
+      controller.setFoldOrder(carriedEnd);
     }
     // A cancel (Escape, pointercancel, a release over the pane's own place, a
     // refused candidate) commits nothing: the display falls back to the
@@ -8864,6 +9047,17 @@ const TilingRendererComponent = React.forwardRef<
     // look is decided from the pane held now; a handle that is gone (the pane
     // was mounted afresh) leaves no title bar to go by.
     pressHandleRef.current = resolveRearmHandle(pressHandleRef.current, seatElement);
+    const rearmAnchor: TilingPaneFootprint = {
+      left: rearmFrame.left,
+      top: rearmFrame.top,
+      width: rearmFrame.width,
+      height: rearmFrame.height,
+    };
+    // This lift is a pane carried in: laid out Open first while held.
+    carriedArrivalRef.current = {
+      anchor: rearmAnchor,
+      tiles: rearmGroup != null ? rearmGroup.members.map((member: TilingLeafNode): string => member.tileId) : [leaf.tileId],
+    };
     dispatchDrag({
       type: "REARM",
       pointerId: request.pointerId,
@@ -8871,12 +9065,7 @@ const TilingRendererComponent = React.forwardRef<
       sourceLeafId: request.leafId,
       ...(rearmGroup != null ? { subject: "group" as const } : {}),
       tileId: leaf.tileId,
-      anchorFootprint: {
-        left: rearmFrame.left,
-        top: rearmFrame.top,
-        width: rearmFrame.width,
-        height: rearmFrame.height,
-      },
+      anchorFootprint: rearmAnchor,
       client: request.client,
     });
     // The continued drag is a new lift (the REARM's anchor): its first sample
@@ -9246,6 +9435,10 @@ const TilingRendererComponent = React.forwardRef<
       if (event.pointerType === "touch" && !interactionCapabilities.touchDrag.enable) {
         return false;
       }
+      // While the layout folds a touch press on a strip picks nothing up (as on a title bar).
+      if (event.pointerType === "touch" && !isTouchRearrangeEnabled) {
+        return false;
+      }
       const phase: DragMachineState["phase"] = dragStateRef.current.phase;
       if (phase === "armed" || phase === "dragging") {
         return false;
@@ -9304,6 +9497,7 @@ const TilingRendererComponent = React.forwardRef<
       groupFrameClientRect,
       interactionCapabilities.touchDrag.enable,
       isLeafRearrangeEligible,
+      isTouchRearrangeEnabled,
       onLiveHitLogChange,
       setFocusedLeaf,
     ],
@@ -9354,6 +9548,12 @@ const TilingRendererComponent = React.forwardRef<
           ? (railMembersBySplitId?.get(fold.splitId) ?? [fold])
           : null;
       const railThicknessPx: number = isHorizontal ? fold.railRect.width : fold.railRect.height;
+      // A rail whose content runs past its box (a segment floor,
+      // `spineSegments: "scroll"`) is a native scroll container along its
+      // edge: its scroll offset is what the drag's hit reads (`railOffset`).
+      const railLengthPx: number = isHorizontal ? fold.railRect.height : fold.railRect.width;
+      const railContentPx: number = lookup.railContentBySplitId?.get(node.id) ?? railLengthPx;
+      const railScrolls: boolean = railContentPx > railLengthPx + 0.5;
       const spineByLeafId: FoldLookup["spineByLeafId"] = lookup.spineByLeafId;
       const overflowClass: string = overflowVisible
         ? "overflow-visible"
@@ -9440,8 +9640,17 @@ const TilingRendererComponent = React.forwardRef<
               data-hpt-fold-rail={node.id}
               data-hpt-spine-edge={fold.spineEdge}
               // The rail is the layout's rail rect; each segment sits at its
-              // spine rect inside it (below).
-              className="relative shrink-0 overflow-hidden"
+              // spine rect inside it (below), a content position: where the
+              // rail scrolls, the browser moves it by the scroll offset.
+              {...(railScrolls ? { "data-hpt-fold-rail-scroll": "" } : {})}
+              className={cn(
+                "relative shrink-0",
+                railScrolls
+                  ? isHorizontal
+                    ? "overflow-y-auto overflow-x-hidden overscroll-contain"
+                    : "overflow-x-auto overflow-y-hidden overscroll-contain"
+                  : "overflow-hidden",
+              )}
               style={{
                 order: spineFirst ? 0 : 2,
                 ...(isHorizontal
@@ -9454,17 +9663,40 @@ const TilingRendererComponent = React.forwardRef<
                       height: fold.railRect.height,
                       width: "100%",
                       [spineFirst ? "marginBottom" : "marginTop"]: gapPx,
+                      // Segments sit at content positions from the left: a
+                      // right-to-left scroll container only scrolls leftward,
+                      // so a scrolling rail across runs left to right.
+                      ...(railScrolls ? { direction: "ltr" as const } : {}),
                     }),
               }}
             >
+              {railScrolls ? (
+                // The rail's content length: what the container scrolls over,
+                // so its extent is the layout's, not the last segment's end.
+                <div
+                  key="content"
+                  aria-hidden="true"
+                  data-hpt-fold-rail-content=""
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    pointerEvents: "none",
+                    ...(isHorizontal
+                      ? { width: 1, height: railContentPx }
+                      : { height: 1, width: railContentPx }),
+                  }}
+                />
+              ) : null}
               {railMembers.flatMap((member: TilingFold): React.ReactElement[] => {
                 const titles: ReadonlyArray<string> = titlesOf(member);
                 // One segment per pane: a fold's spine is as many segments as
                 // the panes it hides, each opening its own pane.
                 return member.leafIds.flatMap((leafId: string, index: number): React.ReactElement[] => {
-                  // The tap target is the layout's own segment, even where it
-                  // falls under 44 px (many panes on one phone rail): what is
-                  // painted is what is hit, and the rail never scrolls.
+                  // The tap target is the layout's own segment: what is painted
+                  // is what is hit. Under `spineSegments: "shrink"` it may fall
+                  // under 44 px (many panes on one phone rail) and the rail
+                  // never scrolls; under "scroll" it is at least the floor.
                   const segment: TilingRect | undefined = spineByLeafId?.get(leafId);
                   if (segment == null) return [];
                   return [
@@ -9775,6 +10007,11 @@ const TilingRendererComponent = React.forwardRef<
             ) {
               return;
             }
+            // While the layout folds a touch press picks nothing up: a sideways
+            // touch travel would be a pickup, and it is the fold swipe's gesture.
+            if (event.pointerType === "touch" && !isTouchRearrangeEnabled) {
+              return;
+            }
             const currentPhase: DragMachineState["phase"] =
               dragStateRef.current.phase;
             if (currentPhase === "armed" || currentPhase === "dragging") {
@@ -9880,6 +10117,7 @@ const TilingRendererComponent = React.forwardRef<
               right: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
             },
           },
+          isTouchRearrangeEnabled: tileArgs.isRearrangeEnabled && isTouchRearrangeEnabled,
           dropIntentDebugPath:
             dropState?.leafId === node.id
               ? dropIntentAxisPathLabel(dropState.axisPath)
@@ -10867,6 +11105,7 @@ const TilingRendererComponent = React.forwardRef<
       isTitleBarAcquireSpaceEnabled,
       dispatchCommandRef,
       isLeafRearrangeEligible,
+      isTouchRearrangeEnabled,
       renderTile,
       resolveLiveHitLogState,
       setFocusedLeaf,

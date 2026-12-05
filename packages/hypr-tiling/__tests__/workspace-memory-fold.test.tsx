@@ -45,15 +45,11 @@ jest.mock("../engine/fold-layout", () => {
   const actual: typeof FoldLayoutModule = jest.requireActual<typeof FoldLayoutModule>("../engine/fold-layout");
   return {
     ...actual,
-    resolveFoldLayout: (...args: Parameters<typeof actual.resolveFoldLayout>): TilingFoldPlan => {
+    resolveFoldLayoutInOrder: (...args: Parameters<typeof actual.resolveFoldLayoutInOrder>): TilingFoldPlan => {
       const mock: FoldMock = foldMock();
-      const [layout, container, config, focus, recent] = args;
-      const plan: TilingFoldPlan = mock.standIn
-        ? actual.resolveFoldLayout(layout, container, config, null, [])
-        : actual.resolveFoldLayout(layout, container, config, focus, recent);
-      if (recent !== undefined) {
-        mock.calls.push({ layout, focus, shape: shapeOf(plan) });
-      }
+      const [layout, container, config, tiles] = args;
+      const plan: TilingFoldPlan = actual.resolveFoldLayoutInOrder(layout, container, config, mock.standIn ? [] : tiles);
+      mock.calls.push({ layout, focus: tiles[0] ?? null, shape: shapeOf(plan) });
       return plan;
     },
   };

@@ -1,5 +1,6 @@
 import {
   tilingDrag,
+  type RailOffset,
   type Rect,
   type Split,
   type SplitOptions,
@@ -16,7 +17,7 @@ import {
 } from "@n-uf/placement/tiling";
 import type { DragResolvedTarget, DragSubject } from "./drag-machine";
 import type { TilingDropIntentState, TilingEdgeZone } from "./drop-intent-resolver";
-import { mapLayoutToSplit, sizingSplitOptions } from "./leaf-geometry";
+import { foldDragLayoutOf, foldLayoutSplitOptions, foldSplitOf } from "./fold-layout";
 import { crossAxisDimension, isStaticInDimension } from "./pane-sizing";
 import {
   extractLeafNode,
@@ -38,7 +39,6 @@ import type {
   TilingLeafNode,
   TilingMovePlacement,
   TilingSplitAxis,
-  TilingSplitNode,
 } from "./types";
 
 /**
@@ -52,9 +52,10 @@ import type {
  * - **The tree carries what a release took out.** `release` takes the subject's node out of the layout and keeps it
  *   as `loose`, so `beside` and `join` can place that same node (its leaf ids, sizing, the group whole) with the
  *   existing reducers. A lift tree has nothing loose. A subject that is the whole layout leaves `layout: null`.
- * - **Geometry is the renderer's.** `split` is the same mapping the renderer lays out (`mapLayoutToSplit`), and
- *   {@link tilingDragSplitOptions} the same sizing and floors (`sizingSplitOptions`), read off the node each mapped
- *   child stands for.
+ * - **Geometry is the renderer's.** `split` is the mapping the renderer lays out (`foldSplitOf`, one per layout node,
+ *   shared with the renderer's), {@link tilingDragSplitOptions} the same sizing and floors, read off the node each
+ *   mapped child stands for, and with `config.fold` on the drag lays every layout out with the renderer's fold
+ *   ({@link createLayoutTilingDrag}): what the drag hits and judges is what is drawn, folded or not.
  *
  * @internal
  */
@@ -65,35 +66,12 @@ export interface TilingDragTree {
   readonly loose?: TilingLeafNode | TilingGroupNode;
 }
 
-/** The layout node each mapped `Split` node stands for, so the per-child sizing callbacks can read it. */
-const NODE_OF_SPLIT: WeakMap<object, TilingLayoutNode> = new WeakMap<object, TilingLayoutNode>();
-/** A layout's mapping, kept per layout node (layouts are immutable: every reducer returns a new tree). */
-const SPLIT_OF_LAYOUT: WeakMap<TilingLayoutNode, Split<string>> = new WeakMap<TilingLayoutNode, Split<string>>();
-
 /** The tile a slot shows: a leaf's, or its group's active member's (the first member's, when none is active). */
 function shownTileOf(slot: TilingLeafNode | TilingGroupNode): string {
   if (slot.kind === "leaf") {
     return slot.tileId;
   }
   return (slot.members.find((member: TilingLeafNode): boolean => member.id === slot.activeMemberId) ?? slot.members[0])?.tileId ?? "";
-}
-
-/** `layout` as placement's split tree keyed by tile id (see {@link TilingDragTree}). */
-function splitOfLayout(layout: TilingLayoutNode): Split<string> {
-  const known: Split<string> | undefined = SPLIT_OF_LAYOUT.get(layout);
-  if (known) {
-    return known;
-  }
-  const split: Split<string> = mapLayoutToSplit<string>(
-    layout,
-    shownTileOf,
-    (node: TilingSplitNode): string => node.id,
-    (mapped: Split<string>, node: TilingLayoutNode): void => {
-      NODE_OF_SPLIT.set(mapped, node);
-    },
-  );
-  SPLIT_OF_LAYOUT.set(layout, split);
-  return split;
 }
 
 /** The leaf carrying `tileId` in `node` (a loose leaf or a group member), or null. */
@@ -193,7 +171,7 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
             tree.layout == null ? [] : parts(tree.layout, pane, rect),
         }
       : {}),
-    split: (tree: TilingDragTree): Split<string> | null => (tree.layout == null ? null : splitOfLayout(tree.layout)),
+    split: (tree: TilingDragTree): Split<string> | null => (tree.layout == null ? null : foldSplitOf(tree.layout)),
     stackOf: (tree: TilingDragTree, pane: string): TilingStack<string> | null => {
       const group: TilingGroupNode | null = groupOfTile(tree.layout, pane);
       return group == null ? null : stackOfGroup(group);
@@ -311,14 +289,7 @@ function collapseGroupsOfOne(layout: TilingLayoutNode): TilingLayoutNode {
  * @internal
  */
 export function tilingDragSplitOptions(config: TilingLayoutConfig): SplitOptions<string> {
-  return sizingSplitOptions<string>(
-    config,
-    (child: Split<string>): TilingLayoutNode | undefined => NODE_OF_SPLIT.get(child),
-    (split: Split<string>): TilingSplitNode | undefined => {
-      const node: TilingLayoutNode | undefined = NODE_OF_SPLIT.get(split);
-      return node?.kind === "split" ? node : undefined;
-    },
-  );
+  return foldLayoutSplitOptions(config);
 }
 
 /**
@@ -367,12 +338,22 @@ export interface LayoutTilingDragParams {
   readonly still?: (tile: string) => boolean;
   /** The panes' parts, as {@link TilingDragOpsOptions.parts}. */
   readonly parts?: TilingDragOpsOptions["parts"];
+  /**
+   * With `config.fold` on, the panes the lift keeps open first, by tile id (`fold.order` of the lift): the order the
+   * renderer draws `layout` with, so the lift is the drawn layout. Default none.
+   */
+  readonly foldOrder?: ReadonlyArray<string>;
+  /** With `config.fold` on, each rail's scroll offset on the lift (`TilingDragOptions.railOffset`). Default 0. */
+  readonly railOffset?: RailOffset<string>;
 }
 
 /**
  * The tiling drag of `sourceLeafId` in `layout` through `@n-uf/placement/tiling`'s `tilingDrag`, over hypr-tiling's
  * adapter: `after(held).tree.layout` is the layout tree a release on `held` commits, and `after(held).layout` its
- * panes' rects by tile id. Null when the source is not in the layout.
+ * panes' rects by tile id. With `config.fold` on, every layout of the drag is laid out with the fold the renderer
+ * draws with (the lift with `foldOrder`), folded or not, so its rects are the drawn ones; `after(held).order` is the
+ * order its layout was made with, which the renderer keeps when it commits that tree. Null when the source is not in
+ * the layout.
  * @internal
  */
 export function createLayoutTilingDrag(params: LayoutTilingDragParams): TilingDrag<TilingDragTree, string> | null {
@@ -381,12 +362,15 @@ export function createLayoutTilingDrag(params: LayoutTilingDragParams): TilingDr
     return null;
   }
   const area: Rect = { x: 0, y: 0, width: Math.max(0, params.container.width), height: Math.max(0, params.container.height) };
+  const laid = foldDragLayoutOf(params.layout, params.config, params.foldOrder ?? []);
   const options: TilingDragOptions<TilingDragTree, string> = {
-    ...tilingDragSplitOptions(params.config),
+    ...laid.options,
+    ...(laid.fold != null ? { fold: laid.fold } : {}),
     ops: createTilingDragOps(params.parts != null ? { parts: params.parts } : {}),
     area,
     min: params.min ?? 0,
     ...(params.still != null ? { still: params.still } : {}),
+    ...(params.railOffset != null ? { railOffset: params.railOffset } : {}),
   };
   return tilingDrag<TilingDragTree, string>({ layout: params.layout }, subject, options);
 }
@@ -633,7 +617,12 @@ export function resolveTilingSwapPreview(
  * place, home, the pane's own place, or a place `after(place)` refuses.
  * @internal
  */
-export function deriveDropCommitTree(params: {
+export function deriveDropCommitTree(params: DropCommitParams): TilingLayoutNode | null {
+  return deriveDropCommit(params)?.tree.layout ?? null;
+}
+
+/** What {@link deriveDropCommit} reads. @internal */
+export interface DropCommitParams {
   readonly layout: TilingLayoutNode;
   readonly sourceLeafId: string;
   readonly target: DragResolvedTarget | null;
@@ -643,7 +632,17 @@ export function deriveDropCommitTree(params: {
   /** The drag the frame drew the held place with: used when it lifted `layout` itself. */
   readonly drag?: TilingDrag<TilingDragTree, string> | null;
   readonly still?: (tile: string) => boolean;
-}): TilingLayoutNode | null {
+  /** The lift's fold order for a drag made here (see {@link LayoutTilingDragParams.foldOrder}). */
+  readonly foldOrder?: ReadonlyArray<string>;
+}
+
+/**
+ * What a release on `target` commits, as {@link deriveDropCommitTree} finds it: the held place's `after(place)`, with
+ * its tree (`tree.layout`) and the order its layout was made with (`order`, by tile: under a fold, the order the
+ * renderer keeps with the committed tree). Null when the release commits nothing.
+ * @internal
+ */
+export function deriveDropCommit(params: DropCommitParams): TilingAfter<TilingDragTree, string> | null {
   const { layout, sourceLeafId, target, subject } = params;
   const place: TilingHeld<string> | undefined = target?.place;
   if (target == null || place == null || place.kind === "home" || target.leafId === sourceLeafId) {
@@ -660,9 +659,10 @@ export function deriveDropCommitTree(params: {
           config: params.config,
           min: params.config.minPaneSizePx,
           ...(params.still != null ? { still: params.still } : {}),
+          ...(params.foldOrder != null ? { foldOrder: params.foldOrder } : {}),
         });
   const after: TilingAfter<TilingDragTree, string> | null = drag?.after(place) ?? null;
-  return after != null && after.refusal == null ? after.tree.layout : null;
+  return after != null && after.refusal == null && after.tree.layout != null ? after : null;
 }
 
 /**
