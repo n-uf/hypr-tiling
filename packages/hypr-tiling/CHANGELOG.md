@@ -9,9 +9,9 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-Holding a dragged pane on a strip for half a second opens that pane, and a
-scrolling rail scrolls near its ends while a pane is held (`fold.springLoad`,
-on by default); **BREAKING (behaviour):** a pane drawn folded takes no drop
+Holding a dragged pane on a strip for half a second opens that pane (shown,
+nothing held, until the pointer leaves the strip), and a scrolling rail
+scrolls near its ends while a pane is held (`fold.springLoad`, on by default); **BREAKING (behaviour):** a pane drawn folded takes no drop
 until it is drawn open.
 
 ### Folds
@@ -22,7 +22,9 @@ until it is drawn open.
   `fold.springLoad.dwellMs` opens that pane, as a click on the segment would:
   the drag is laid out again with the pane first in the fold order, and it
   stays open for the rest of the drag (another segment may fold it again).
-  Another segment restarts the wait; a gap, the rail's end, leaving the rail
+  After the open nothing is held, and no wait runs, until the pointer leaves
+  the segment it parked on; a release there places nothing, Escape puts the
+  pane back. Another segment restarts the wait; a gap, the rail's end, leaving the rail
   and the held pane's own segment stop it. A drop lands with the held pane
   first and the opened pane second. A release that places nothing (on its own
   place, a refused place, or nothing held) keeps what was drawn; Escape undoes
