@@ -1107,6 +1107,23 @@ describe("a collapse beside a pinned pane is live", () => {
     expect(leafOf(host.layout(), "L-B").sizing).toEqual(pin);
     expect(host.layoutReports()).toBe(2);
   });
+
+  it("a collapse the availability refuses is drawn dimmed like a dead arrow, and its neighbour's live collapse is not", () => {
+    // The router never refuses a loose pane's collapse; the stub makes the verdict `disabled` for L-C alone.
+    refuseCollapseOf("L-C");
+    const host: Host = mount(seedFour());
+    const dimmed: HTMLButtonElement = collapseOf(host, "L-C");
+    expect(dimmed.getAttribute("aria-disabled")).toBe("true");
+    expect(dimmed.disabled).toBe(false);
+    expect(dimmed.className).toContain(`cursor-not-allowed ${DEAD_CONTROL_DIM}`);
+    expect(dimmed.className).not.toContain("hover:");
+    // L-C is drawn collapsed, so its resting classes are the theme's active ones.
+    expect(dimmed.className).toContain("border-cyan-100/60");
+    const live: HTMLButtonElement = collapseOf(host, "L-B");
+    expect(live.getAttribute("aria-disabled")).toBeNull();
+    expect(live.className).toContain("hover:");
+    expect(live.className).not.toContain(DEAD_CONTROL_DIM);
+  });
 });
 
 describe("a dead control drops every hover and press variant of its resting classes, and keeps the rest", () => {
