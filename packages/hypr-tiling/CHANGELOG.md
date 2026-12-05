@@ -225,6 +225,16 @@ pressed unpins the pane.
   directly is overridden by the dim; `backdrop-filter` is unaffected. A
   `filter` makes the control the containing block of its `position: fixed` and
   `position: absolute` descendants.
+- **The default tile's header controls draw a focus ring on keyboard focus.** A
+  control reached with Tab (maximize, collapse, the sizing keys, the arrows,
+  Group; live or dimmed) showed no focus at all: the chrome stylesheet removes
+  the browser's outline and the built-in themes' control classes had no
+  `focus-visible:` class. Each built-in theme's `paneHeader.controlIdle` now
+  carries the ring its own divider draws (`focus-visible:ring-2` and the
+  divider's colour), and the renderer puts the `focus-visible:` classes of
+  `controlIdle` on every header control, the arrows, the sizing keys and a
+  control drawn pressed included. A theme whose `controlIdle` has no
+  `focus-visible:` class draws none. Resting and hover looks are unchanged.
 - **BREAKING (behaviour): the default tile draws no collapse button on a pane
   inside a tab group.** A group member cannot collapse, so the button never did
   anything there; this holds for each tab of the group, a hidden tab shown
