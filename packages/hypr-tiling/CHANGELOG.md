@@ -15,6 +15,12 @@ rail scrolls near its ends while a pane is held (`fold.springLoad`, on by
 default); **BREAKING (behaviour):** away from its strip too, no place of a
 pane drawn folded is taken until it is drawn open.
 
+A drag starts at the pane's own place. A first move that lands on a folded
+pane's strip no longer takes that pane's place, and waiting there opens it. A
+strip that is not drawn no longer makes a held pane let go. When the layout
+changes while a pane is held, the preview is read again at once, so a release
+gives what is shown (requires `@n-uf/placement` 26.12.11).
+
 ### Folds
 
 - **Added: holding a dragged pane on a strip opens that pane
@@ -40,11 +46,11 @@ pane drawn folded is taken until it is drawn open.
   under the pointer opens after the usual wait. Under `"shrink"` no rail
   scrolls. Off with
   `fold.springLoad: false`. Uses `edgeScrollStep` from `@n-uf/motion/drag`
-  (requires the `@n-uf/motion` release that adds it).
+  (requires `@n-uf/motion` 26.12.10 or later).
 - **BREAKING (behaviour): away from its strip too, no place of a pane drawn
-  folded is taken until it is drawn open** (requires the `@n-uf/placement`
-  release that adds the rule; with 26.12.9 only a drop over the strip itself
-  was stopped). Near a pane's strip no place of that pane is taken while the
+  folded is taken until it is drawn open** (requires `@n-uf/placement`
+  26.12.10 or later; with 26.12.9 only a drop over the strip itself was
+  stopped). Near a pane's strip no place of that pane is taken while the
   frame on screen draws it folded: the hold stays where it was. The drop below such a pane is no
   longer reachable from the pane's own place: a release in the gap above its
   strip puts the pane back, where it used to commit that drop. With
