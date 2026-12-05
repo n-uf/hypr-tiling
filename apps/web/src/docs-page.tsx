@@ -2340,7 +2340,7 @@ function ExamplesBody(): React.ReactElement {
                 Metrics dashboard
               </h2>
               <SectionLead>
-                A master-stack of accented metric panes on the{" "}
+                A 2 x 2 grid of accented metric panes on the{" "}
                 <Code>clean-flat</Code> theme.
               </SectionLead>
               <DemoFrame height={340}>

@@ -323,7 +323,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
       "Two whole React tiling layout apps to copy and edit, a metrics dashboard and a terminal grid, each type-checked and live, plus this site's own source.",
     h1: "Examples",
     summary:
-      "Whole runnable apps to copy wholesale: a metrics dashboard (master-stack of accented metric panes) and a terminal grid (monospace shell / logs / htop panes) — each a complete, controlled TilingRenderer.",
+      "Whole runnable apps to copy wholesale: a metrics dashboard (2 x 2 grid of accented metric panes) and a terminal grid (monospace shell / logs / htop panes) — each a complete, controlled TilingRenderer.",
     oldIds: ["examples"],
     related: [DASHBOARD_USE_CASE],
   },
