@@ -136,8 +136,17 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   the capability on to keep the control.
 - **The default tile dims an acquire-space arrow that would do nothing.** An
   arrow toward an edge the pane already reaches stays where it is, dimmed
-  (`cursor-not-allowed opacity-[0.38]`, in place of its hover classes) and
-  `aria-disabled="true"`, not `disabled`: it keeps its place in the tab order,
+  (`cursor-not-allowed opacity-[0.38]`, in place of its hover and press classes)
+  and `aria-disabled="true"`, not `disabled`. A dimmed control drops every class
+  of its theme's resting classes that carries a `hover` or `active` variant,
+  reached directly or through `group-`, `peer-`, `in-`, `has-` or `not-` (also
+  named, `group-hover/item:`), or as `:hover` or `:active` in a bracketed
+  variant (`[&:hover]:`, `has-[:hover]:`), also under `dark:` or a breakpoint
+  (`dark:hover:x`). It keeps plain classes, `focus:`, `focus-visible:` (the
+  control stays in the tab order, so keyboard focus stays drawn),
+  `aria-pressed:`, `disabled:` and device-capability variants
+  (`supports-[hover:hover]:`, `[@media(hover:hover)]:`). A live control is
+  unchanged. The control keeps its place in the tab order,
   and a press on it is swallowed (no drag starts, the layout does not change
   and `onLayoutChange` is not called). The answer is the router's, the one
   `canRun` gives for `{ kind: "acquire-space", leafId, direction }`, so the

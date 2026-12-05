@@ -2596,15 +2596,83 @@ function disabledControlProps(
 }
 
 /**
- * The classes of a control the router refuses: its base classes with every hover variant removed, then the theme's
- * disabled look, so a dead control never lights up whatever the theme's resting classes carry. Used by the arrows
- * (no base classes of their own to strip) and by collapse (the theme's idle or active classes).
+ * The variant segments of one class token: it is split on `:`, leaving alone every `:` inside `[...]` (an arbitrary
+ * variant or value), and all segments but the last (the utility itself) are returned.
  */
-function deadControlClasses(theme: TilingTheme, base: string): string {
+function classVariantSegments(token: string): string[] {
+  const segments: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < token.length; index += 1) {
+    const char: string = token.charAt(index);
+    if (char === "[") {
+      depth += 1;
+    } else if (char === "]") {
+      depth = Math.max(0, depth - 1);
+    } else if (char === ":" && depth === 0) {
+      segments.push(token.slice(start, index));
+      start = index + 1;
+    }
+  }
+  return segments;
+}
+
+/** The states only a pointer drives: the one place to add a word. `focus-visible` is not one, it is keyboard focus. */
+const POINTER_STATE_WORDS: ReadonlyArray<string> = ["hover", "active"];
+/** The prefix families that wrap a state (`group-hover`, `has-active`, `not-hover`), alone or stacked. */
+const POINTER_PREFIX_FAMILIES: ReadonlyArray<string> = ["group", "peer", "in", "has", "not"];
+/** A variant that asks what the device can do, not what the pointer is doing. */
+const DEVICE_QUERY_VARIANT: RegExp = /^(?:supports-|\[@|min-\[|max-\[)/;
+/** A state word reached through any run of prefix families, with an optional `/name`. */
+const POINTER_STATE_CHAIN: RegExp = new RegExp(
+  `^(?:(?:${POINTER_PREFIX_FAMILIES.join("|")})-)*(?:${POINTER_STATE_WORDS.join("|")})(?:/.+)?$`,
+);
+/**
+ * A state word as a whole pseudo-class inside a bracketed selector (`:hover`, not `:hovered`). An underscore ends it:
+ * in a bracketed variant it stands for a space (`[&:hover_*]`).
+ */
+const POINTER_STATE_PSEUDO: RegExp = new RegExp(`:(?:${POINTER_STATE_WORDS.join("|")})(?![A-Za-z0-9-])`);
+
+/**
+ * A variant segment that lights a control up under the pointer or presses it in: a state word (`hover`, `active`)
+ * reached directly or through any run of the prefix families `group-`, `peer-`, `in-`, `has-` and `not-`, with an
+ * optional name (`group-hover/item`, `in-hover`, `has-active`, `not-hover`), or a bracketed variant whose selector
+ * holds one of them as a whole pseudo-class (`[&:hover]`, `[&:hover_*]`, `has-[:hover]`, `not-[:hover]`). A variant
+ * that asks what the device can do (`supports-[hover:hover]`, `[@media(hover:hover)]`, `min-[...]`, `max-[...]`) is
+ * part of the resting look and is not one.
+ */
+function isPointerStateVariant(segment: string): boolean {
+  if (POINTER_STATE_CHAIN.test(segment)) {
+    return true;
+  }
+  if (DEVICE_QUERY_VARIANT.test(segment)) {
+    return false;
+  }
+  const open: number = segment.indexOf("[");
+  return open !== -1 && POINTER_STATE_PSEUDO.test(segment.slice(open));
+}
+
+/**
+ * The classes of a control the router refuses: its base classes without any token that carries a hover or press
+ * variant, then the theme's disabled look, so a dead control never lights up or presses in whatever the theme's
+ * resting classes carry. Each variant of a token is tested alone (the token is split on `:` outside brackets), so
+ * `dark:hover:x` and `md:active:x` go, and a class that merely contains the word does not.
+ *
+ * Dropped: `hover:`, `active:`, their `group-`, `peer-`, `in-`, `has-` and `not-` forms (`group-hover/item:`,
+ * `in-hover:`, `has-active:`, `not-hover:`: a dead control looks the same under the pointer or away from it), and a
+ * bracketed variant that selects `:hover` or `:active` (`[&:hover]:`, `[&:hover_*]:`, `has-[:hover]:`).
+ * Kept: plain classes; `focus:` and `focus-visible:` (a dead control stays in the tab order, being aria-disabled and
+ * not disabled, so keyboard focus must stay drawn); `aria-pressed:`, `disabled:`; device-capability variants
+ * (`supports-[hover:hover]:`, `[@media(hover:hover)]:`, `min-[...]:`, `max-[...]:`), which are part of the resting
+ * look; and `dark:` or a responsive prefix that wraps neither a hover nor a press variant.
+ *
+ * Used by the arrows (no base classes of their own to strip) and by collapse (the theme's idle or active classes).
+ */
+export function deadControlClasses(theme: TilingTheme, base: string): string {
   return cn(
     base
       .split(/\s+/)
-      .filter((token: string): boolean => token !== "" && !token.includes("hover:"))
+      .filter((token: string): boolean => token !== "" && !classVariantSegments(token).some(isPointerStateVariant))
       .join(" "),
     resolveControlDisabled(theme),
   );
