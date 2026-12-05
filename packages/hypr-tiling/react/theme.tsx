@@ -106,8 +106,8 @@ export interface TilingThemePaneHeaderTokens {
    * `pointer-events-auto` or `pointer-events-none`; one made with `scale-*`, `w-*`, `sr-only` or a Tailwind 3
    * `prefix` is not recognised, so its hover class is dropped.
    *
-   * What still clashes: an `opacity-*` class in this token replaces a reveal; a theme's own arbitrary class that
-   * sets the `filter` property directly is overridden by the dim; `backdrop-filter` is unaffected. A `filter` makes
+   * What still clashes: an `opacity-*` class in this token replaces a reveal; a class of its own that sets
+   * `filter` directly (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter` is unaffected. A `filter` makes
    * the control the containing block of its `position: fixed` and `absolute` descendants.
    */
   readonly controlDisabled?: string;
