@@ -2510,6 +2510,14 @@ export const MUTANTS = [
     tests: [TITLE_BAR],
   },
   {
+    name: "title bar: an arrow draws its glyph as bare text",
+    package: PKG,
+    file: RENDERER,
+    find: "                <span aria-hidden>{button.glyph}</span>\n",
+    replace: "                {button.glyph}\n",
+    tests: [TITLE_BAR],
+  },
+  {
     name: "title bar: a pressed maximize draws no keyboard ring",
     package: PKG,
     file: RENDERER,
