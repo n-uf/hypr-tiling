@@ -1649,18 +1649,22 @@ keeps the scroll offset where the new content still reaches it and clamps it
 to the new end where it does not; content that fits again resets it to 0, and
 it is not restored when the content grows again.
 
-**Opening a fold during a drag.** Hold a dragged pane on another pane's strip
+**Opening a fold during a drag.** Hold a dragged pane on another pane's spine
 for `fold.springLoad.dwellMs` (500 ms by default) and that pane opens, as a
-click on the strip would, for the rest of the drag. Until the pointer leaves
-that strip, no drop is offered: a release there places nothing, and Escape
-puts the pane back. A drop then lands with the held pane first and the opened
-pane second. Under `spineSegments: "scroll"`, a held pane within 24 px of a
-rail's end (a quarter of the rail at most) scrolls the rail, faster the nearer
-the end, up to 800 px a second. `fold.springLoad` is on by default; `{ dwellMs }`
-sets the wait, and `false` or `null` turns both off. A drag takes no place of a
-pane drawn folded, near its strip or away from it, until that pane is drawn
-open; with the option off, it is reached only where the layout as drawn shows
-it open. A drag starts at the pane's own place.
+click on the spine would, for the rest of the drag unless a later open folds
+it again. Until the pointer leaves that spine, no drop is offered: a release
+there places nothing, and Escape puts the pane back. A drop then lands with
+the held pane first and the opened pane second. Under
+`spineSegments: "scroll"`, while a pane is held with the pointer within 24 px
+of either end of a rail (a quarter of the rail at most), the rail scrolls,
+faster the nearer the end, up to 800 px a second. `fold.springLoad` is on by
+default; `{ dwellMs }` sets the wait, and `false` or `null` turns both off.
+
+A pane drawn folded is not a drop target: a drag cannot be dropped on it or
+beside it until that pane is drawn open; with the option off, such a pane is
+reached only where the layout as drawn shows it open. A drag starts with the
+pane held at its original position, so a release before the pointer reaches
+another place puts the pane back; a fold opened on the way stays open.
 
 **Overscroll.** A pane's vertical overscroll never reaches a page that has
 nothing to scroll. Scrolling past the end of a pane's body chains to the next
@@ -1770,11 +1774,12 @@ interaction={{
 - **Folding** — with `config.fold`, panes that can't get their floor
   (`fold.minPanePx`) fold to strips beside the open ones; a tap, the arrows
   or a swipe opens one. See Phones above.
-- **Open a fold mid-drag** — holding a dragged pane on a pane's strip for
+- **Open a fold mid-drag** — holding a dragged pane on a pane's spine for
   half a second opens that pane (`fold.springLoad`, on by default; `false`
-  turns it off); under `fold.spineSegments: "scroll"` a rail scrolls while a
-  held pane is near either end. A drag takes no place of a pane drawn folded
-  until that pane is drawn open.
+  turns it off); under `fold.spineSegments: "scroll"` a rail scrolls while the
+  pointer of a held pane is near either end. A pane drawn folded is not a drop
+  target: a drag cannot be dropped on it or beside it until that pane is drawn
+  open.
 - **Keyboard-driven focus** — directional focus, a pane switcher
   (cycle / jump / overlay), keyboard move-mode, and master/group commands behind
   a remappable keymap.
