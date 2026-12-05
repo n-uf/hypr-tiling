@@ -6011,6 +6011,13 @@ const TilingRendererComponent = React.forwardRef<
     }
     return session === dragHit.session ? dragHit : { session, lift: dragHit.lift };
   }, [dragAnchor, dragHit, dragHitInputs, dragSourceLeafId, dragState.phase, dragSubject]);
+  /** One more read at the pointer where it is now (after an open, a rebuild or a rail step). */
+  const readSpineAgain = (): void => {
+    const client: DragMachinePoint | null = lastDragClientPointRef.current;
+    if (client != null) {
+      controller.input.processPointerSample(client);
+    }
+  };
   // What the render drew becomes the drag's: a session it rebuilt is set once
   // (the next sample builds on it, not again on the old one) and read at once
   // at the last pointer point, as an open is, so the frame painted is the one
@@ -8681,13 +8688,6 @@ const TilingRendererComponent = React.forwardRef<
     const live: DragMachineState = controller.getState().drag;
     const hold: DragHitHold | null = dragHitRef.current;
     return live.phase === "dragging" && hold != null && hold.lift.anchor === live.anchorFootprint ? hold : null;
-  };
-  /** One more read at the pointer where it is now (after an open, a rebuild or a rail step). */
-  const readSpineAgain = (): void => {
-    const client: DragMachinePoint | null = lastDragClientPointRef.current;
-    if (client != null) {
-      inputDriver.processPointerSample(client);
-    }
   };
   /** Opens `pane` in the running drag; false when no drag runs or placement builds none. */
   const openParkedSpine = (pane: string): boolean => {
