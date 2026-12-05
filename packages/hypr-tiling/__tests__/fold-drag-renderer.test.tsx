@@ -1417,6 +1417,31 @@ describe("a held pane parked on a spine", (): void => {
       }
     });
 
+    it("a rebuild reads at once at the last pointer point, from nothing held: no new sample, and not primed with home", (): void => {
+      const { onQ } = rowWithR();
+      park(onQ, FIRE);
+      const last: TilingClientPoint = { x: onQ.x, y: onQ.y + 1 };
+      sample(last);
+      expect(reading()[0]).toBe("none");
+      CONTAINER.width = 860;
+      try {
+        act((): void => {
+          window.dispatchEvent(new Event("resize"));
+        });
+        act((): void => {
+          jest.advanceTimersToNextFrame();
+        });
+        // No pointer sample since the resize. The settle's "none" is the old session's; the rebuilt session read at
+        // `last` from nothing held, where the base draws q open: a place on q, not home (home is the pickup's start).
+        const [held] = reading();
+        expect(held).not.toBe("none");
+        expect(held).not.toBe("home");
+        expect(held).toMatch(/q/);
+      } finally {
+        CONTAINER.width = 844;
+      }
+    });
+
     it("the settle ends with its drag: the next drag reads the old box as any point", (): void => {
       const { run, onQ } = rowWithR();
       park(onQ, FIRE);
@@ -1465,6 +1490,30 @@ describe("a held pane parked on a spine", (): void => {
       // The old dwell would have fired 100 ms after its drag ended; the new one waits its own 500 ms.
       advance(FIRE - 20);
       expect(spines()).toContain("q");
+      advance(40);
+      expect(spines()).not.toContain("q");
+    });
+
+    it("snap: a drag starts at home; a first move straight onto a strip of the lift holds home, names the strip and opens it after the wait", (): void => {
+      const run = mount({ preview: "snap" });
+      focusInOrder(run);
+      const before = activeLayout(run);
+      const onQ: TilingClientPoint = centre(stripAt(before, "r", ["p", "q", "r", "s"], "q"));
+      // From nothing held that point is a place on q: the base draws q open there.
+      const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["p", "q", "r", "s"] })!;
+      expect(drag.hit("base").placeAt(onQ)).toMatch(/q$/);
+      layOutDrawn(before);
+      const r: Box = GEOMETRY.get("r")!;
+      const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="r"] article header')!;
+      act((): void => pointer(header, "pointerdown", { x: r.x + r.width / 2, y: r.y + 10 }));
+      advance(20);
+      // The first move lands on q's strip: the read from home there keeps home, the frame stays the lift.
+      sample(onQ);
+      expect(document.querySelector('[data-hpt-lifted] [data-hpt-leaf="r"]')).not.toBeNull();
+      expect(reading()).toEqual(["home", "q"]);
+      expect(spines()).toContain("q");
+      advance(FIRE - 20);
+      expect([reading(), spines().includes("q")]).toEqual([["home", "q"], true]);
       advance(40);
       expect(spines()).not.toContain("q");
     });
