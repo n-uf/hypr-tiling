@@ -11,12 +11,24 @@
  *
  * jsdom has no layout: the viewport reports 1000×800 and every pane 300×300 (its offset size and its rect).
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import { annexDirection, findLeafById, setLeafSizing } from "../engine/state";
+import * as paneControls from "../engine/pane-controls";
+import {
+  annexDirection,
+  collectGroups,
+  findGroupContainingLeaf,
+  findLeafById,
+  readLeafNodeIds,
+  setLeafCollapsed,
+  setLeafSizing,
+} from "../engine/state";
 import { layoutsEqual } from "../engine/workspace-set";
+import { TILING_THEME_REGISTRY } from "../react/theme";
+import type { TilingTheme } from "../react/theme";
+import { CONFIGS, randomTree, seeded, tilesOf } from "./golden/cases";
 import type {
   TilingCommand,
   TilingCommandHandle,
@@ -75,7 +87,19 @@ beforeAll((): void => {
     addEventListener: (): void => undefined,
     removeEventListener: (): void => undefined,
   })) as unknown as typeof window.matchMedia;
-  const globalScope = globalThis as unknown as { ResizeObserver?: unknown };
+  const globalScope = globalThis as unknown as { ResizeObserver?: unknown; PointerEvent?: typeof PointerEvent };
+  if (typeof globalScope.PointerEvent === "undefined") {
+    class StubPointerEvent extends MouseEvent {
+      readonly pointerId: number;
+      readonly pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+        this.pointerType = init.pointerType ?? "mouse";
+      }
+    }
+    globalScope.PointerEvent = StubPointerEvent as unknown as typeof PointerEvent;
+  }
   if (typeof globalScope.ResizeObserver === "undefined") {
     globalScope.ResizeObserver = class {
       observe(): void {}
@@ -135,6 +159,10 @@ interface Host {
   readonly maximized: () => string | null;
   readonly layoutReports: () => number;
   readonly maximizeReports: () => ReadonlyArray<string | null>;
+  /** Each pane the host was told took focus. */
+  readonly focusReports: () => ReadonlyArray<string | null>;
+  /** Re-render the mounted host with other capabilities. */
+  readonly setInteraction: (next: TilingInteractionCapabilities) => void;
   readonly container: HTMLElement;
 }
 
@@ -143,14 +171,25 @@ interface MountOptions {
   /** `false`: the default tile draws the panes. */
   readonly custom?: boolean;
   readonly maximized?: string | null;
+  readonly layout?: TilingLayoutNode;
+  readonly tiles?: ReadonlyArray<TilingTile>;
+  readonly config?: TilingLayoutConfig;
+  /** The theme the panes are drawn with (a full theme, as a host injects it). */
+  readonly theme?: TilingTheme;
 }
 
 function mount(options: MountOptions = {}): Host {
   const ref = React.createRef<TilingCommandHandle>();
   const args: Record<string, TilingRenderTileProps> = {};
   const firstArgs: Record<string, TilingRenderTileProps> = {};
-  const state = { layout: LAYOUT, maximized: options.maximized ?? null, layoutReports: 0 };
+  const state = {
+    layout: options.layout ?? LAYOUT,
+    maximized: options.maximized ?? null,
+    layoutReports: 0,
+    setInteraction: (_next: TilingInteractionCapabilities): void => undefined,
+  };
   const maximizeReports: Array<string | null> = [];
+  const focusReports: Array<string | null> = [];
   const renderTile = (tileArgs: TilingRenderTileProps): React.ReactNode => {
     args[tileArgs.leafId] = tileArgs;
     firstArgs[tileArgs.leafId] ??= tileArgs;
@@ -161,16 +200,22 @@ function mount(options: MountOptions = {}): Host {
     );
   };
   function HostComponent(): React.ReactElement {
-    const [layout, setLayout] = React.useState<TilingLayoutNode>(LAYOUT);
+    const [layout, setLayout] = React.useState<TilingLayoutNode>(options.layout ?? LAYOUT);
     const [maximized, setMaximized] = React.useState<string | null>(options.maximized ?? null);
+    const [interaction, setInteraction] = React.useState<TilingInteractionCapabilities>(options.interaction ?? ALL_ON);
     state.layout = layout;
     state.maximized = maximized;
+    state.setInteraction = setInteraction;
     return (
       <TilingRenderer
         ref={ref}
-        tiles={TILES}
-        config={CONFIG}
-        interaction={options.interaction ?? ALL_ON}
+        tiles={options.tiles ?? TILES}
+        config={options.config ?? CONFIG}
+        interaction={interaction}
+        {...(options.theme == null ? {} : { theme: options.theme })}
+        onFocusedLeafChange={(id: string | null): void => {
+          focusReports.push(id);
+        }}
         layout={layout}
         onLayoutChange={(next: TilingLayoutNode): void => {
           state.layoutReports += 1;
@@ -194,6 +239,10 @@ function mount(options: MountOptions = {}): Host {
     maximized: (): string | null => state.maximized,
     layoutReports: (): number => state.layoutReports,
     maximizeReports: (): ReadonlyArray<string | null> => maximizeReports,
+    focusReports: (): ReadonlyArray<string | null> => focusReports,
+    setInteraction: (next: TilingInteractionCapabilities): void => {
+      act((): void => state.setInteraction(next));
+    },
     container,
   };
 }
@@ -500,5 +549,529 @@ describe("a callback held across renders acts on the layout of now", () => {
     expect(host.maximized()).toBe("A");
     act((): void => held.onToggleMaximize());
     expect(host.maximized()).toBe(null);
+  });
+});
+
+// ---------------------------------------------------------------- the default tile draws what the router says
+
+const ARROWS: ReadonlyArray<{ readonly direction: TilingFocusDirection; readonly label: RegExp }> = [
+  { direction: "left", label: /^Acquire space to the left/ },
+  { direction: "up", label: /^Acquire space upward/ },
+  { direction: "down", label: /^Acquire space downward/ },
+  { direction: "right", label: /^Acquire space to the right/ },
+];
+
+type Switch = "sizing" | "acquireSpace" | "collapse";
+
+/** All three title-bar switches on, except `off`. */
+function interactionWithout(off: Switch | null): TilingInteractionCapabilities {
+  return {
+    ...ALL_ON,
+    paneTitleBarControls: { sizing: off !== "sizing", acquireSpace: off !== "acquireSpace", collapse: off !== "collapse" },
+  };
+}
+
+/** A header button of the default tile, by its accessible name. */
+function headerButton(container: HTMLElement, leafId: string, label: RegExp): HTMLButtonElement | null {
+  return (
+    [...container.querySelectorAll<HTMLButtonElement>(`[data-leaf-id="${leafId}"] header button`)].find(
+      (button: HTMLButtonElement): boolean => label.test(button.getAttribute("aria-label") ?? ""),
+    ) ?? null
+  );
+}
+
+const collapseLabel = (leafId: string): RegExp => new RegExp(`^(collapse pane ${leafId} to titlebar|expand pane ${leafId})$`);
+
+/** One control the default tile can draw for a pane: its command, and how to find its button. */
+interface DrawnControl {
+  readonly name: string;
+  readonly leafId: string;
+  readonly command: TilingCommand;
+  readonly label: RegExp;
+}
+
+function controlsOf(leafId: string): ReadonlyArray<DrawnControl> {
+  return [
+    ...ARROWS.map(
+      (arrow): DrawnControl => ({
+        name: `${leafId} ${arrow.direction}`,
+        leafId,
+        command: { kind: "acquire-space", leafId, direction: arrow.direction },
+        label: arrow.label,
+      }),
+    ),
+    { name: `${leafId} collapse`, leafId, command: { kind: "toggle-collapse", leafId }, label: collapseLabel(leafId) },
+  ];
+}
+
+const isGateOff = (control: DrawnControl, off: Switch | null): boolean =>
+  control.command.kind === "toggle-collapse" ? off === "collapse" : off === "acquireSpace";
+
+/** The tile of every leaf, a group's hidden tabs included. */
+function tileIdsOf(node: TilingLayoutNode): ReadonlyArray<string> {
+  if (node.kind === "leaf") {
+    return [node.tileId];
+  }
+  if (node.kind === "group") {
+    return node.members.map((member: TilingLeafNode): string => member.tileId);
+  }
+  return [...tileIdsOf(node.first), ...tileIdsOf(node.second)];
+}
+
+const tilesOfLayout = (layout: TilingLayoutNode): ReadonlyArray<TilingTile> =>
+  tileIdsOf(layout).map((id: string): TilingTile => ({ id, title: id }));
+
+const PROPERTY_CONFIGS: ReadonlyArray<TilingLayoutConfig> = [CONFIGS.default!, CONFIGS.body!, CONFIGS.wide!];
+
+/** Seeds of the generated layouts: the first six hold a tab group, the rest do not. */
+const PROPERTY_SEEDS: ReadonlyArray<number> = [1, 9, 14, 16, 17, 33, 2, 3, 4, 7];
+
+/** How a generated case differs from the plain one: a pane maximized, a pane collapsed, a configured fold. */
+type Variant = "plain" | "max-member" | "max-loose" | "collapsed" | "fold";
+
+const FOLDING: TilingLayoutConfig = { ...CONFIGS.default!, fold: { minPanePx: { width: 400, height: 300 } } };
+
+/** The case of a seed under a variant, or `null` when the layout has no pane to vary (no group for a hidden tab). */
+function propertyCase(seed: number, variant: Variant, off: Switch | null): MountOptions | null {
+  const layout0: TilingLayoutNode = randomTree(seeded(seed * 7919), tilesOf(2 + (seed % 5)), true);
+  const loose: string | undefined = readLeafNodeIds(layout0).find((id: string): boolean => findGroupContainingLeaf(layout0, id) == null);
+  const group = collectGroups(layout0)[0];
+  const hiddenTab: string | undefined = group?.members.find((member: TilingLeafNode): boolean => member.id !== group.activeMemberId)?.id;
+  if ((variant === "max-member" && hiddenTab == null) || (variant !== "plain" && variant !== "max-member" && variant !== "fold" && loose == null)) {
+    return null;
+  }
+  const layout: TilingLayoutNode = variant === "collapsed" ? setLeafCollapsed(layout0, loose!, true, 40) : layout0;
+  return {
+    custom: false,
+    layout,
+    tiles: tilesOfLayout(layout),
+    config: variant === "fold" ? FOLDING : PROPERTY_CONFIGS[seed % PROPERTY_CONFIGS.length]!,
+    interaction: interactionWithout(off),
+    ...(variant === "max-member" ? { maximized: hiddenTab! } : variant === "max-loose" ? { maximized: loose! } : {}),
+  };
+}
+
+describe("the default tile draws each control as the router answers for its command", () => {
+  const tally = { live: 0, disabled: 0, hidden: 0, groupMember: 0, pressedLive: 0, pressedDisabled: 0, hiddenTabDrawn: 0, expand: 0, collapseDisabled: 0 };
+  const VARIANTS: ReadonlyArray<Variant> = ["plain", "max-member", "max-loose", "collapsed", "fold"];
+
+  for (const seed of PROPERTY_SEEDS) {
+    for (const variant of VARIANTS) {
+      for (const off of [null, "sizing", "acquireSpace", "collapse"] as const) {
+        const options: MountOptions | null = propertyCase(seed, variant, off);
+        if (options == null) {
+          continue;
+        }
+        it(`seed ${seed}, ${variant}, switch off: ${off ?? "none"}`, () => {
+        const layout: TilingLayoutNode = options.layout!;
+        const host: Host = mount(options);
+        const before: string = hostView(host);
+        const drawn: Array<{ control: DrawnControl; button: HTMLButtonElement | null }> = [];
+        // The panes are the ones the DOM draws, not the ones the code under test walks.
+        const drawnIds: ReadonlyArray<string> = [
+          ...new Set(
+            [...host.container.querySelectorAll("[data-leaf-id]")].map((element: Element): string => element.getAttribute("data-leaf-id")!),
+          ),
+        ];
+        expect(drawnIds.length).toBeGreaterThan(0);
+        if (options.maximized != null) {
+          expect(drawnIds).toContain(options.maximized);
+        }
+        for (const leafId of drawnIds) {
+          const member: boolean = findGroupContainingLeaf(layout, leafId) != null;
+          if (member && options.maximized === leafId) {
+            tally.hiddenTabDrawn += 1;
+          }
+          for (const control of controlsOf(leafId)) {
+            const button: HTMLButtonElement | null = headerButton(host.container, leafId, control.label);
+            const runs: boolean = host.handle().canRun(control.command);
+            const hiddenExpected: boolean = isGateOff(control, off) || (control.command.kind === "toggle-collapse" && member);
+            // Hidden is exactly a gate refusal, or collapse on a group member.
+            expect([control.name, button == null]).toEqual([control.name, hiddenExpected]);
+            if (member) {
+              tally.groupMember += 1;
+            }
+            if (button == null) {
+              tally.hidden += 1;
+              continue;
+            }
+            // A drawn control is enabled exactly when the router would run its command.
+            expect([control.name, button.getAttribute("aria-disabled")]).toEqual([control.name, runs ? null : "true"]);
+            expect(button.disabled).toBe(false);
+            tally[runs ? "live" : "disabled"] += 1;
+            if (!runs) {
+              // A dead control never lights up: no hover class, and the dimmed look instead.
+              expect([control.name, button.className.includes("hover:")]).toEqual([control.name, false]);
+              expect([control.name, button.className.includes("opacity-[0.38]")]).toEqual([control.name, true]);
+              if (control.command.kind === "toggle-collapse") {
+                tally.collapseDisabled += 1;
+              }
+            }
+            if (control.command.kind === "toggle-collapse" && /^expand /.test(button.getAttribute("aria-label") ?? "")) {
+              tally.expand += 1;
+            }
+            drawn.push({ control, button });
+          }
+        }
+        // The acquire-space group is not drawn when its switch is off, and the sizing group not when its switch is.
+        for (const leafId of drawnIds) {
+          const sizingGroup = host.container.querySelector(`[data-leaf-id="${leafId}"] [role="group"][aria-label="pane ${leafId} sizing"]`);
+          expect([leafId, sizingGroup == null]).toEqual([leafId, off === "sizing"]);
+        }
+        // A press: an enabled control changes the layout as `dispatch` of its command does; a disabled one changes
+        // nothing and reports nothing.
+        const enabled = drawn.filter(({ button }): boolean => button!.getAttribute("aria-disabled") == null);
+        const dead = drawn.filter(({ button }): boolean => button!.getAttribute("aria-disabled") === "true");
+        const picks = [enabled[0], enabled[enabled.length - 1], dead[0], dead[dead.length - 1]].filter(
+          (pick, index, all): boolean => pick != null && all.indexOf(pick) === index,
+        );
+        for (const pick of picks) {
+          const press: Host = mount(options);
+          const button: HTMLButtonElement = headerButton(press.container, pick!.control.leafId, pick!.control.label)!;
+          act((): void => {
+            fireEvent.click(button);
+          });
+          if (pick!.button!.getAttribute("aria-disabled") === "true") {
+            tally.pressedDisabled += 1;
+            expect([pick!.control.name, hostView(press)]).toEqual([pick!.control.name, before]);
+            expect(press.layoutReports()).toBe(0);
+          } else {
+            tally.pressedLive += 1;
+            const twin: Host = mount(options);
+            act((): void => {
+              twin.handle().dispatch(pick!.control.command);
+            });
+            expect([pick!.control.name, hostView(press)]).toEqual([pick!.control.name, hostView(twin)]);
+            expect(press.layoutReports()).toBeGreaterThan(0);
+          }
+        }
+        });
+      }
+    }
+  }
+
+  it("the cases above drew live, disabled and hidden controls, group members, a maximized hidden tab and an expand button", () => {
+    expect(tally.live).toBeGreaterThan(20);
+    expect(tally.disabled).toBeGreaterThan(5);
+    expect(tally.hidden).toBeGreaterThan(20);
+    expect(tally.groupMember).toBeGreaterThan(0);
+    expect(tally.hiddenTabDrawn).toBeGreaterThan(0);
+    expect(tally.expand).toBeGreaterThan(0);
+    expect(tally.collapseDisabled).toBeGreaterThan(0);
+    expect(tally.pressedLive).toBeGreaterThan(10);
+    expect(tally.pressedDisabled).toBeGreaterThan(5);
+  });
+});
+
+describe("the three approved cases of the default tile", () => {
+  const sizingGroup = (host: Host, leafId: string): Element | null =>
+    host.container.querySelector(`[data-leaf-id="${leafId}"] [role="group"][aria-label="pane ${leafId} sizing"]`);
+  const acquireGroup = (host: Host, leafId: string): Element | null =>
+    host.container.querySelector(`[data-leaf-id="${leafId}"] [role="group"][aria-label="pane ${leafId} acquire space"]`);
+
+  it("sizing off: the FLEX / H / W / BOTH group is not drawn; the arrows and collapse are", () => {
+    const on: Host = mount({ custom: false });
+    expect(sizingGroup(on, "A")?.querySelectorAll("button").length).toBe(4);
+    cleanup();
+    const off: Host = mount({ custom: false, interaction: interactionWithout("sizing") });
+    expect(sizingGroup(off, "A")).toBeNull();
+    expect(sizingGroup(off, "B")).toBeNull();
+    expect(acquireGroup(off, "A")?.querySelectorAll("button").length).toBe(4);
+    expect(headerButton(off.container, "A", collapseLabel("A"))).not.toBeNull();
+  });
+
+  it("an arrow the router refuses stays in place, dimmed, `aria-disabled` and not `disabled`; the others stay live", () => {
+    const host: Host = mount({ custom: false });
+    const buttons: ReadonlyArray<HTMLButtonElement> = [
+      ...acquireGroup(host, "A")!.querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    // In place: the same four arrows in the same order as with every arrow live.
+    expect(buttons.map((button: HTMLButtonElement): string => button.textContent ?? "")).toEqual(["←", "↑", "↓", "→"]);
+    // A is the whole left column: it already reaches the left, top and bottom edges.
+    for (const [index, direction] of ["left", "up", "down", "right"].entries()) {
+      const button: HTMLButtonElement = buttons[index]!;
+      const dead: boolean = direction !== "right";
+      expect(host.handle().canRun({ kind: "acquire-space", leafId: "A", direction: direction as TilingFocusDirection })).toBe(!dead);
+      expect(button.getAttribute("aria-disabled")).toBe(dead ? "true" : null);
+      expect(button.disabled).toBe(false);
+      expect(button.className.includes("cursor-not-allowed")).toBe(dead);
+      expect(button.className.includes("opacity-[0.38]")).toBe(dead);
+      // The dimmed look stands in for the hover classes: a dead arrow never lights up.
+      expect(button.className.includes("hover:")).toBe(!dead);
+    }
+  });
+
+  it("a dead arrow swallows the press: its click changes nothing and reports nothing", () => {
+    const host: Host = mount({ custom: false });
+    const before: string = hostView(host);
+    const left: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
+    expect(left.getAttribute("aria-disabled")).toBe("true");
+    act((): void => {
+      fireEvent.click(left);
+    });
+    expect(hostView(host)).toBe(before);
+    expect(host.layoutReports()).toBe(0);
+    // The same press on a live arrow changes the layout.
+    act((): void => {
+      fireEvent.click(headerButton(host.container, "A", ARROWS[3]!.label)!);
+    });
+    expect(host.layoutReports()).toBe(1);
+  });
+
+  it("after a press the arrows follow the new layout: the edge A has just reached is dimmed", () => {
+    const host: Host = mount({ custom: false });
+    const right = (): HTMLButtonElement => headerButton(host.container, "A", ARROWS[3]!.label)!;
+    expect(right().getAttribute("aria-disabled")).toBeNull();
+    act((): void => {
+      fireEvent.click(right());
+    });
+    expect(host.handle().canRun({ kind: "acquire-space", leafId: "A", direction: "right" })).toBe(false);
+    expect(right().getAttribute("aria-disabled")).toBe("true");
+    expect(right().className).toContain("cursor-not-allowed");
+  });
+
+  it("acquire-space off: all four arrows and their group are gone, none left dimmed", () => {
+    const host: Host = mount({ custom: false, interaction: interactionWithout("acquireSpace") });
+    expect(acquireGroup(host, "A")).toBeNull();
+    expect(host.container.querySelectorAll('[aria-disabled="true"]').length).toBe(0);
+    expect(sizingGroup(host, "A")).not.toBeNull();
+  });
+
+  it("collapse is not drawn for a pane in a tab group, and is for a loose pane", () => {
+    const host: Host = mount({ custom: false });
+    // D is the shown tab of group G (E is its hidden one).
+    expect(host.container.querySelector('[data-leaf-id="D"]')).not.toBeNull();
+    expect(headerButton(host.container, "D", collapseLabel("D"))).toBeNull();
+    expect(headerButton(host.container, "D", ARROWS[0]!.label)).not.toBeNull();
+    for (const leafId of ["A", "B"]) {
+      const collapse: HTMLButtonElement | null = headerButton(host.container, leafId, collapseLabel(leafId));
+      expect(collapse).not.toBeNull();
+      expect(collapse!.getAttribute("aria-disabled")).toBeNull();
+    }
+  });
+
+  it("a hidden tab of a group, maximized, is drawn with its own answer: no collapse, arrows as canRun says", () => {
+    const host: Host = mount({ custom: false, maximized: "E" });
+    expect(host.container.querySelector('[data-leaf-id="E"]')).not.toBeNull();
+    expect(headerButton(host.container, "E", collapseLabel("E"))).toBeNull();
+    for (const control of controlsOf("E").filter((candidate: DrawnControl): boolean => candidate.command.kind === "acquire-space")) {
+      const button: HTMLButtonElement | null = headerButton(host.container, "E", control.label);
+      expect(button).not.toBeNull();
+      expect([control.name, button!.getAttribute("aria-disabled")]).toEqual([
+        control.name,
+        host.handle().canRun(control.command) ? null : "true",
+      ]);
+    }
+    // The group's drawn tab answers the same way once E is no longer the maximized one.
+    expect(host.handle().canRun({ kind: "acquire-space", leafId: "E", direction: "down" })).toBe(false);
+    expect(headerButton(host.container, "E", ARROWS[2]!.label)!.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("the capability switches reach the controls of a mounted host, off and back on", () => {
+    const host: Host = mount({ custom: false });
+    const drawnAfter = (): { arrows: number; collapse: number } => ({
+      arrows: ARROWS.filter((arrow): boolean => headerButton(host.container, "A", arrow.label) != null).length,
+      collapse: headerButton(host.container, "A", collapseLabel("A")) == null ? 0 : 1,
+    });
+    expect(drawnAfter()).toEqual({ arrows: 4, collapse: 1 });
+    host.setInteraction(interactionWithout("acquireSpace"));
+    expect(drawnAfter()).toEqual({ arrows: 0, collapse: 1 });
+    host.setInteraction(interactionWithout(null));
+    expect(drawnAfter()).toEqual({ arrows: 4, collapse: 1 });
+    host.setInteraction(interactionWithout("collapse"));
+    expect(drawnAfter()).toEqual({ arrows: 4, collapse: 0 });
+    host.setInteraction(interactionWithout(null));
+    expect(drawnAfter()).toEqual({ arrows: 4, collapse: 1 });
+  });
+
+  it("the static sizing modes stay live, the active one included", () => {
+    const host: Host = mount({ custom: false });
+    const buttons: ReadonlyArray<HTMLButtonElement> = [...sizingGroup(host, "A")!.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons.length).toBe(4);
+    for (const button of buttons) {
+      expect([button.getAttribute("aria-label"), button.getAttribute("aria-disabled")]).toEqual([button.getAttribute("aria-label"), null]);
+    }
+    expect(buttons[0]!.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+function pointer(target: EventTarget, type: string, x: number, y: number): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      buttons: type === "pointerup" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+    }),
+  );
+}
+
+const wait = (ms: number): Promise<void> =>
+  new Promise<void>((resolve): void => {
+    setTimeout(resolve, ms);
+  });
+
+const dragHeld = (host: Host): string | null =>
+  host.container.querySelector("[data-hpt-viewport]")?.getAttribute("data-hpt-drag-held") ?? null;
+
+describe("a press on a title-bar control never arms a drag", () => {
+  /** Press `target`, move the pointer past the pickup threshold, and say what the viewport holds meanwhile. */
+  async function pressAndMove(host: Host, target: Element): Promise<{ held: string | null }> {
+    await act(async (): Promise<void> => {
+      pointer(target, "pointerdown", 100, 20);
+      await wait(10);
+    });
+    await act(async (): Promise<void> => {
+      pointer(window, "pointermove", 140, 70);
+      await wait(30);
+    });
+    const held: string | null = dragHeld(host);
+    await act(async (): Promise<void> => {
+      pointer(window, "pointerup", 140, 70);
+      await wait(10);
+    });
+    return { held };
+  }
+
+  it("a press on the title bar itself picks the pane up (the control for the rest)", async () => {
+    const host: Host = mount({ custom: false });
+    const header: Element = host.container.querySelector('[data-leaf-id="A"] header')!;
+    const result = await pressAndMove(host, header);
+    expect(result.held).not.toBeNull();
+  });
+
+  it("a press on a dead arrow arms no drag", async () => {
+    const host: Host = mount({ custom: false });
+    const dead: HTMLButtonElement = headerButton(host.container, "A", ARROWS[1]!.label)!;
+    expect(dead.getAttribute("aria-disabled")).toBe("true");
+    const result = await pressAndMove(host, dead);
+    expect(result.held).toBeNull();
+    expect(host.layoutReports()).toBe(0);
+  });
+
+  it("nor does a press on a live arrow, or on collapse", async () => {
+    for (const label of [ARROWS[3]!.label, collapseLabel("A")]) {
+      const host: Host = mount({ custom: false });
+      const button: HTMLButtonElement = headerButton(host.container, "A", label)!;
+      expect(button.getAttribute("aria-disabled")).toBeNull();
+      const result = await pressAndMove(host, button);
+      expect(result.held).toBeNull();
+      cleanup();
+    }
+  });
+});
+
+describe("the availability is asked when the layout or its inputs change, never per drag frame or focus move", () => {
+  it("no verdict is asked across 30 drag frames, a focus move and a maximize; a layout commit asks once", async () => {
+    const host: Host = mount({ custom: false });
+    const asked = jest.spyOn(paneControls, "paneControlsAvailability");
+    try {
+      const header: Element = host.container.querySelector('[data-leaf-id="A"] header')!;
+      await act(async (): Promise<void> => {
+        pointer(header, "pointerdown", 100, 20);
+        await wait(10);
+      });
+      for (let frame = 0; frame < 30; frame++) {
+        await act(async (): Promise<void> => {
+          pointer(window, "pointermove", 110 + frame * 4, 30 + frame * 3);
+          await wait(2);
+        });
+      }
+      expect(dragHeld(host)).not.toBeNull();
+      await act(async (): Promise<void> => {
+        pointer(window, "pointerup", 230, 120);
+        await wait(10);
+      });
+      expect(asked).toHaveBeenCalledTimes(0);
+      act((): void => {
+        host.handle().dispatch({ kind: "focus-pane", leafId: "B" });
+      });
+      act((): void => {
+        host.handle().dispatch({ kind: "maximize", leafId: "B" });
+      });
+      act((): void => {
+        host.handle().dispatch({ kind: "restore" });
+      });
+      expect(asked).toHaveBeenCalledTimes(0);
+      const reportsBefore: number = host.layoutReports();
+      act((): void => {
+        fireEvent.click(headerButton(host.container, "A", ARROWS[3]!.label)!);
+      });
+      expect(host.layoutReports()).toBe(reportsBefore + 1);
+      expect(asked).toHaveBeenCalledTimes(1);
+    } finally {
+      asked.mockRestore();
+    }
+  });
+});
+
+describe("the disabled look is the theme's token, with a fallback", () => {
+  const withToken = (controlDisabled: string | undefined): TilingTheme => {
+    const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
+    const header: Record<string, string> = { ...base.paneHeader } as Record<string, string>;
+    delete header.controlDisabled;
+    return {
+      ...base,
+      id: "own-theme",
+      paneHeader: { ...(header as unknown as TilingTheme["paneHeader"]), ...(controlDisabled == null ? {} : { controlDisabled }) },
+    };
+  };
+
+  it("a theme's own token is applied to a dead arrow, in place of the fallback and of the hover classes", () => {
+    const host: Host = mount({ custom: false, theme: withToken("own-dead-arrow") });
+    const dead: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
+    expect(dead.getAttribute("aria-disabled")).toBe("true");
+    expect(dead.className).toContain("own-dead-arrow");
+    expect(dead.className).not.toContain("cursor-not-allowed");
+    expect(dead.className).not.toContain("hover:");
+    expect(headerButton(host.container, "A", ARROWS[3]!.label)!.className).not.toContain("own-dead-arrow");
+  });
+
+  it("a theme without the token gets cursor-not-allowed opacity-[0.38]", () => {
+    const host: Host = mount({ custom: false, theme: withToken(undefined) });
+    const dead: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
+    expect(dead.className).toContain("cursor-not-allowed opacity-[0.38]");
+  });
+});
+
+describe("a collapse the router refuses is drawn dimmed, like a dead arrow", () => {
+  // Seed 4: the loose pane L-C sits beside L-B, pinned to a static width, so collapsing L-C would change nothing.
+  const seedFour = (theme?: TilingTheme): MountOptions => ({ ...propertyCase(4, "plain", null)!, ...(theme == null ? {} : { theme }) });
+  const collapseOf = (host: Host): HTMLButtonElement => headerButton(host.container, "L-C", collapseLabel("L-C"))!;
+
+  it("is `aria-disabled`, carries the theme's token and no hover class, and a press reports nothing", () => {
+    const host: Host = mount(seedFour());
+    const collapse: HTMLButtonElement = collapseOf(host);
+    expect(host.handle().canRun({ kind: "toggle-collapse", leafId: "L-C" })).toBe(false);
+    expect(collapse.getAttribute("aria-disabled")).toBe("true");
+    expect(collapse.disabled).toBe(false);
+    expect(collapse.className).toContain("cursor-not-allowed opacity-[0.38]");
+    expect(collapse.className).not.toContain("hover:");
+    // The resting classes of the theme stay, minus their hover variants.
+    expect(collapse.className).toContain("border-white/20");
+    const before: string = hostView(host);
+    act((): void => {
+      fireEvent.click(collapse);
+    });
+    expect(hostView(host)).toBe(before);
+    expect(host.layoutReports()).toBe(0);
+    // A neighbour's collapse the router runs keeps its hover classes and is not dimmed.
+    const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
+    expect(live.getAttribute("aria-disabled")).toBeNull();
+    expect(live.className).toContain("hover:");
+    expect(live.className).not.toContain("opacity-[0.38]");
+  });
+
+  it("takes a theme's own token in place of the fallback", () => {
+    const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
+    const own: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlDisabled: "own-dead-collapse" } };
+    const collapse: HTMLButtonElement = collapseOf(mount(seedFour(own)));
+    expect(collapse.className).toContain("own-dead-collapse");
+    expect(collapse.className).not.toContain("cursor-not-allowed");
+    expect(collapse.className).not.toContain("hover:");
   });
 });

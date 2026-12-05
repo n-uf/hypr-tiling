@@ -9,6 +9,7 @@ import type {
   TilingWorkspaceSet,
   TilingWorkspaceSetIssue,
 } from "./workspace-set";
+import type { TilingPaneControlsAvailability } from "./pane-controls";
 import type { TilingSwipeConfig } from "./swipe-config";
 import type { ResolvedTilingSwipeCues, TilingSwipeCues, TilingSwipeEndLabels } from "./swipe-cues";
 import type {
@@ -2342,6 +2343,11 @@ export interface TilingRenderTileProps {
  * @internal
  */
 export interface TilingDefaultTileProps extends TilingRenderTileProps {
+  /**
+   * How the default tile draws the controls that follow the command router's verdict for this pane (the acquire-space
+   * arrows, collapse). A custom `renderTile` is not given this: it asks `handle.canRun`.
+   */
+  paneControls: TilingPaneControlsAvailability;
   /** Human-readable drop-intent resolution path (debug overlay), or `null`. */
   dropIntentDebugPath: string | null;
   /** The resolved drop action for the debug overlay, or `null`. */
