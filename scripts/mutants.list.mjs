@@ -56,6 +56,10 @@ const PANE_CONTROLS = `${PKG}/engine/pane-controls.ts`;
 const TITLE_BAR = "__tests__/title-bar-router-renderer.test.tsx";
 const PANE_CONTROLS_TEST = "__tests__/pane-controls.test.ts";
 const THEME = `${PKG}/react/theme.tsx`;
+// The dim of a dead control as theme.tsx writes it: the filter chain inside the class, and the declaration around it.
+const DEAD_DIM_CHAIN =
+  "var(--tw-blur,)_var(--tw-brightness,)_var(--tw-contrast,)_var(--tw-grayscale,)_var(--tw-hue-rotate,)_var(--tw-invert,)_var(--tw-saturate,)_var(--tw-sepia,)_var(--tw-drop-shadow,)_opacity(var(--hpt-control-dim,0.38))";
+const deadDimDeclaration = (literal) => `export const DEAD_CONTROL_DIM =\n  "${literal}";\n`;
 const DRAG_RECOVERY = `${PKG}/engine/drag-recovery.ts`;
 const DRAG_RECOVERY_TEST = "__tests__/drag-recovery.test.ts";
 const HELD_ENDS = "__tests__/drag-held-ends.test.tsx";
@@ -2433,8 +2437,48 @@ export const MUTANTS = [
     name: "title bar: a dimmed control dims through its own opacity again",
     package: PKG,
     file: THEME,
-    find: 'const DEFAULT_CONTROL_DISABLED = "cursor-not-allowed [filter:opacity(0.38)]";\n',
-    replace: 'const DEFAULT_CONTROL_DISABLED = "cursor-not-allowed opacity-[0.38]";\n',
+    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
+    replace: deadDimDeclaration("opacity-[0.38]"),
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a dimmed control loses the filter utilities of its theme",
+    package: PKG,
+    file: THEME,
+    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
+    replace: deadDimDeclaration("[filter:opacity(0.38)]"),
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a variant filter class of the theme can undo the dim",
+    package: PKG,
+    file: THEME,
+    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
+    replace: deadDimDeclaration(`[filter:${DEAD_DIM_CHAIN}]`),
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a dimmed control does not read the drop-shadow of its theme",
+    package: PKG,
+    file: THEME,
+    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
+    replace: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN.replace("_var(--tw-drop-shadow,)", "")}]`),
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a dead control is not dimmed by the renderer",
+    package: PKG,
+    file: RENDERER,
+    find: "    resolveControlDisabled(theme),\n    DEAD_CONTROL_DIM,\n",
+    replace: "    resolveControlDisabled(theme),\n",
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a dead control drops the pointer-events of a hover reveal",
+    package: PKG,
+    file: RENDERER,
+    find: '  "contents",\n  "pointer-events-auto",\n  "pointer-events-none",\n];\n',
+    replace: '  "contents",\n];\n',
     tests: [TITLE_BAR],
   },
   {
