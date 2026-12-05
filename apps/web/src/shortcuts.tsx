@@ -24,10 +24,13 @@ import {
 // Clickable, context-dependent keyboard-shortcut affordances for the homepage,
 // hosted in the page-level bottom bar (`HomeShortcuts`). Each entry dispatches a
 // REAL tiling command through the renderer's command handle (the same router the
-// keyboard layer uses), and shows its key combo. An entry is shown exactly when
-// the handle's `canRun` says its command would change something now: the
-// renderer's own answer (capabilities, fold, neighbors, groups, workspaces), so
-// this site keeps no reading of its own. The strip re-reads on the handle's
+// keyboard layer uses), and shows its key combo. Every entry is listed, from the
+// prerendered HTML on, and is enabled exactly when the handle's `canRun` says its
+// command would change something now: the renderer's own answer (capabilities,
+// fold, neighbors, groups, workspaces), so this site keeps no reading of its own.
+// Until the renderer has mounted its handle (and on the server) every entry is
+// disabled. Nothing is added or taken away when an answer changes, so the strip
+// never moves (no layout shift at hydration). The strip re-reads on the handle's
 // `subscribe`/`version`. Dogfoods the command API directly on the docs homepage.
 
 interface ShortcutEntry {
@@ -35,6 +38,8 @@ interface ShortcutEntry {
   readonly label: string;
   readonly combo: string;
   readonly command: TilingCommand;
+  /** `canRun`'s answer for `command`: the chip is enabled exactly when it is true. */
+  readonly runnable: boolean;
 }
 
 interface ShortcutSection {
@@ -125,7 +130,7 @@ function workspaceBindingLabel(
   return null;
 }
 
-/** The strip's sections, each entry kept only where `canRun` says its command would change something now. */
+/** The strip's sections, every entry listed and marked runnable where `canRun` says its command would change something now. */
 export function buildSections(args: {
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
@@ -135,7 +140,7 @@ export function buildSections(args: {
 }): ReadonlyArray<ShortcutSection> {
   const { layout, workspaceSet, focusedLeafId, keymap, canRun } = args;
   // Labels only: the layout says which way a toggle reads ("Group" or
-  // "Ungroup", "Master" or "Dwindle"). Whether an entry shows is `canRun`'s.
+  // "Ungroup", "Master" or "Dwindle"). Whether an entry is enabled is `canRun`'s.
   const query: TilingLayoutQuery | null =
     layout == null ? null : queryTilingLayout(layout);
   const groups: ReadonlyArray<TilingGroupNode> = query?.groups ?? [];
@@ -154,7 +159,13 @@ export function buildSections(args: {
     label: string,
     chord: ResolvedTilingKeyChord,
     command: TilingCommand,
-  ): ShortcutEntry => ({ id, label, combo: formatChord(chord), command });
+  ): ShortcutEntry => ({
+    id,
+    label,
+    combo: formatChord(chord),
+    command,
+    runnable: canRun(command),
+  });
   const directionEntry = (
     direction: TilingFocusDirection,
     chord: ResolvedTilingKeyChord,
@@ -277,14 +288,7 @@ export function buildSections(args: {
     windowSection,
     layoutSection,
     groupSection,
-  ].map(
-    (section: ShortcutSection): ShortcutSection => ({
-      ...section,
-      entries: section.entries.filter((shown: ShortcutEntry): boolean =>
-        canRun(shown.command),
-      ),
-    }),
-  );
+  ];
 }
 
 // Which homepage skin the shortcut strip presents in. Kept generic (a small
@@ -385,7 +389,8 @@ const TOOLTIP_REVEAL_MS: number = 60;
 // Hover AND keyboard-focus both reveal it (a11y); the label also stays on the
 // button's `aria-label` so the chip is never label-less to a screenreader. The
 // tooltip only exists post-hydration (hover/focus state starts null), so it
-// carries no prerendered markup.
+// carries no prerendered markup. A chip whose command would change nothing now
+// is disabled, in the same box (its tokens differ in colour only).
 function ShortcutChip({
   entry,
   tokens,
@@ -447,12 +452,13 @@ function ShortcutChip({
       ref={buttonRef}
       type="button"
       aria-label={`${entry.label} (${entry.combo})`}
+      disabled={!entry.runnable}
       onClick={(): void => onActivate(entry.command)}
       onMouseEnter={reveal}
       onMouseLeave={hide}
       onFocus={reveal}
       onBlur={hide}
-      className={tokens.button}
+      className={entry.runnable ? tokens.button : tokens.buttonDisabled}
     >
       <kbd className={tokens.kbd}>{entry.combo}</kbd>
       {anchor != null
@@ -483,10 +489,9 @@ const RESET_ALL: TilingCommand = { kind: "reset-workspaces" };
 
 // The keyboard-shortcut strip hosted in the page-level bottom bar. It dogfoods
 // the same context-dependent command affordances the old standalone controls
-// pane carried — only shortcuts that are actionable right now are shown, each
-// dispatching a REAL typed tiling command — but laid out as a dense, horizontally
-// scrollable single row of keycap chips grouped by section. Returns `null` when
-// nothing is actionable so the bottom bar lays out cleanly without an empty gap.
+// pane carried — every shortcut is listed, enabled only when it is actionable
+// right now, each dispatching a REAL typed tiling command — laid out as a dense,
+// horizontally scrollable single row of keycap chips grouped by section.
 function ResetCommandChip({
   tokens,
   label,
@@ -552,7 +557,7 @@ export function HomeShortcuts({
   interaction?: TilingInteractionCapabilities;
   skin: ShortcutSkin;
   onResetCommand: (scope: "workspace" | "all") => void;
-}): React.ReactElement | null {
+}): React.ReactElement {
   const tokens: ShortcutBarTokens = SHORTCUT_BAR_SKIN[skin];
   const capabilities: ResolvedTilingInteractionCapabilities = React.useMemo(
     (): ResolvedTilingInteractionCapabilities =>
@@ -593,10 +598,6 @@ export function HomeShortcuts({
     [commandHandleRef, onResetCommand],
   );
 
-  const visibleSections: ReadonlyArray<ShortcutSection> = sections.filter(
-    (section: ShortcutSection): boolean => section.entries.length > 0,
-  );
-
   return (
     <div
       role="group"
@@ -619,15 +620,10 @@ export function HomeShortcuts({
         disabled={!canRun(RESET_ALL)}
         onDispatch={dispatch}
       />
-      {visibleSections.length > 0 ? (
-        <span aria-hidden className={tokens.divider} />
-      ) : null}
-      {visibleSections.map(
-        (section: ShortcutSection, sectionIndex: number): React.ReactElement => (
+      {sections.map(
+        (section: ShortcutSection): React.ReactElement => (
           <React.Fragment key={section.id}>
-            {sectionIndex > 0 ? (
-              <span aria-hidden className={tokens.divider} />
-            ) : null}
+            <span aria-hidden className={tokens.divider} />
             <span className={tokens.sectionLabel}>{section.heading}</span>
             {section.entries.map(
               (entry: ShortcutEntry): React.ReactElement => (

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@jest/globals";
 import * as React from "react";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import {
   resolveInteractionCapabilities,
   type TilingCommand,
@@ -16,9 +17,10 @@ import {
 } from "@n-uf/hypr-tiling";
 import { buildSections, HomeShortcuts } from "./shortcuts";
 
-// The shortcut strip shows an entry exactly when the renderer's handle says its command would change something
-// (`canRun`), and re-reads when the handle tells it to (`subscribe` / `version`). It keeps no reading of its own:
-// a source scan below holds the helpers it used to have out.
+// The shortcut strip lists every entry, from the prerendered HTML on, and enables one exactly when the renderer's
+// handle says its command would change something (`canRun`); it re-reads when the handle tells it to (`subscribe` /
+// `version`). Nothing is added or taken away once the page hydrates, so nothing moves. It keeps no reading of its
+// own: a source scan below holds the helpers it used to have out.
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -117,13 +119,40 @@ function buttons(): HTMLButtonElement[] {
   return [...host!.querySelectorAll("button")];
 }
 
-/** The command chips the strip shows, by label (the reset chips aside). */
+/** The command chips the strip lists, by label in their order (the reset chips aside). */
+function listedChips(): ReadonlyArray<string> {
+  return buttons()
+    .map((button: HTMLButtonElement): string => button.getAttribute("aria-label") ?? "")
+    .filter((label: string): boolean => !RESET_LABELS.has(label));
+}
+
+/** The command chips that can be pressed, by label (the reset chips aside). */
 function commandChips(): ReadonlyArray<string> {
   return buttons()
+    .filter((button: HTMLButtonElement): boolean => !button.disabled)
     .map((button: HTMLButtonElement): string => button.getAttribute("aria-label") ?? "")
     .filter((label: string): boolean => !RESET_LABELS.has(label))
     .sort();
 }
+
+/** The classes that size a chip's box (not its colours). */
+function boxClasses(className: string): string {
+  return className
+    .split(/\s+/)
+    .filter((token: string): boolean =>
+      /^(relative|inline-flex|shrink-0|items-center|rounded(-\[[^\]]+\])?|border|px-.+|py-.+|text-\[\d+px\]|leading-.+|font-mono)$/.test(token),
+    )
+    .sort()
+    .join(" ");
+}
+
+const STRIP_PROPS = {
+  layout: LAYOUT,
+  workspaceSet: SET,
+  focusedLeafId: "a",
+  interaction: { keyBindings: { bindings: [] } },
+  onResetCommand: (): void => undefined,
+};
 
 function resetsDisabled(): ReadonlyArray<boolean> {
   return buttons()
@@ -135,26 +164,73 @@ function chipLabel(entry: { label: string; combo: string }): string {
   return `${entry.label} (${entry.combo})`;
 }
 
-describe("the shortcut strip shows what canRun allows", (): void => {
-  it("nothing runs: no command chip, and both resets are disabled", (): void => {
+/** Every chip label in the order the strip lists them. */
+const LISTED: ReadonlyArray<string> = ALL_ENTRIES.map(chipLabel);
+
+describe("the shortcut strip lists every command and enables what canRun allows", (): void => {
+  it("nothing runs: every chip is listed and disabled, and both resets are disabled", (): void => {
     mountStrip(handleDouble((): boolean => false));
+    expect(listedChips()).toEqual(LISTED);
     expect(commandChips()).toEqual([]);
     expect(resetsDisabled()).toEqual([true, true]);
   });
 
-  it("before the renderer has mounted its handle, nothing shows", (): void => {
+  it("before the renderer has mounted its handle, every chip is listed and disabled", (): void => {
     mountStrip(null);
+    expect(listedChips()).toEqual(LISTED);
     expect(commandChips()).toEqual([]);
     expect(resetsDisabled()).toEqual([true, true]);
   });
 
-  it("everything runs: every entry shows, and both resets are enabled", (): void => {
+  it("the prerendered HTML lists every command, each chip disabled until the page hydrates", (): void => {
+    host = document.createElement("div");
+    host.innerHTML = renderToString(
+      React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin: "mosaic", commandHandleRef: { current: null } }),
+    );
+    expect(listedChips()).toEqual(LISTED);
+    expect(buttons().every((button: HTMLButtonElement): boolean => button.disabled)).toBe(true);
+  });
+
+  for (const skin of ["mosaic", "editorial", "canvas"] as const) {
+    it(`${skin}: hydrating the prerendered strip moves nothing (the same chips and dividers, in the same order and boxes)`, (): void => {
+      host = document.createElement("div");
+      document.body.appendChild(host);
+      host.innerHTML = renderToString(
+        React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin, commandHandleRef: { current: null } }),
+      );
+      const drawn = (): ReadonlyArray<string> =>
+        [...host!.querySelector('[role="group"]')!.children].map(
+          (element: Element): string =>
+            `${element.tagName} ${element.getAttribute("aria-label") ?? element.textContent} ${boxClasses(element.className)}`,
+        );
+      const prerendered: ReadonlyArray<string> = drawn();
+      const double: HandleDouble = handleDouble((command: TilingCommand): boolean => command.kind !== "restore");
+      const recoverable: unknown[] = [];
+      act((): void => {
+        root = hydrateRoot(
+          host!,
+          React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin, commandHandleRef: { current: double } }),
+          {
+            onRecoverableError: (error: unknown): void => {
+              recoverable.push(error);
+            },
+          },
+        );
+      });
+      expect(recoverable).toEqual([]);
+      expect(commandChips()).toEqual(LISTED.filter((label: string): boolean => !label.startsWith("Restore")).sort());
+      expect(drawn()).toEqual(prerendered);
+    });
+  }
+
+  it("everything runs: every chip is enabled, and both resets are enabled", (): void => {
     mountStrip(handleDouble((): boolean => true));
+    expect(listedChips()).toEqual(LISTED);
     expect(commandChips()).toEqual(ALL_ENTRIES.map(chipLabel).sort());
     expect(resetsDisabled()).toEqual([false, false]);
   });
 
-  it("for any answer, the chips are exactly the entries whose command it allows", (): void => {
+  it("for any answer, every chip stays listed in its place and the enabled ones are exactly those it allows", (): void => {
     let seed = 7;
     const random = (): number => {
       seed = (seed * 16807) % 2147483647;
@@ -168,6 +244,7 @@ describe("the shortcut strip shows what canRun allows", (): void => {
       const expected: ReadonlyArray<string> = ALL_ENTRIES.filter((entry) => allowed.has(JSON.stringify(entry.command)))
         .map(chipLabel)
         .sort();
+      expect(listedChips()).toEqual(LISTED);
       expect(commandChips()).toEqual(expected);
       act((): void => root?.unmount());
       host?.remove();
