@@ -13,7 +13,7 @@
  *   stays home, the strip is read, and a release commits nothing.
  * - A second read, at a point 0.5 px further along the strip, after the frame for the first read's hold is drawn,
  *   gives the first read again: the hold does not change from one sample to the next.
- * - The same over the golden trees: from home and from each held place, over the centre of every strip painted in the
+ * - The same over the golden trees: from home and from each place the candidate grid takes, over the centre of every strip painted in the
  *   frame drawn for that state.
  */
 import { describe, expect, it } from "@jest/globals";
@@ -183,6 +183,7 @@ describe("Home on the desktop config in its 820 × 274 stage: the intro lifted, 
         const release = hit.release(read);
         expect(release.refusal).toBeNull();
         expect(release.tree).toBe(drag.after({ kind: "home" }).tree);
+        expect(release.tree).toBe(drag.lift.tree);
         expect(release.layout).toEqual(drag.lift.layout);
       }
     });
@@ -194,7 +195,7 @@ describe("Home on the desktop config in its 820 × 274 stage: the intro lifted, 
       const starts = startsOf(drag, hit);
       expect(starts.length).toBeGreaterThan(1);
       for (const start of starts) {
-        // From home, and from each held place whose frame paints the strip somewhere.
+        // From home, and from each place the candidate grid takes whose frame paints the strip somewhere.
         for (const [pane, painted] of paintedSpines(frameOf(drag, hit, start.state))) {
           const result = twoStep(drag, hit, start, pane, painted);
           expect([start.state.place, pane, result.kept]).toEqual([start.state.place, pane, true]);
@@ -235,7 +236,7 @@ describe("Home on the desktop config in its 820 × 274 stage: the intro lifted, 
 });
 
 describe("the golden trees: over a painted strip the hold stays, read twice", () => {
-  it("from home and from each held place, over the centre of each strip painted in its frame, the second read gives the first", () => {
+  it("from home and from each place the candidate grid takes, over the centre of each strip painted in its frame, the second read gives the first", () => {
     const sizes: readonly { width: number; height: number }[] = [
       { width: 390, height: 844 },
       { width: 360, height: 740 },
