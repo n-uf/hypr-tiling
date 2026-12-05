@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.4 — 2026-12-05
 
 A command bar asks the renderer whether a command would do anything
 (`canRun`); a pane's render args and the hover diagnostics follow the props at
