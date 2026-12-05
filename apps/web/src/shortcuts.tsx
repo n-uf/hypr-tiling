@@ -20,6 +20,7 @@ import {
   type TilingCommandHandle,
   type TilingInteractionCapabilities,
 } from "@n-uf/hypr-tiling";
+import type { WatchedRef } from "./watched-ref";
 
 // Clickable, context-dependent keyboard-shortcut affordances for the homepage,
 // hosted in the page-level bottom bar (`HomeShortcuts`). Each entry dispatches a
@@ -31,7 +32,8 @@ import {
 // Until the renderer has mounted its handle (and on the server) every entry is
 // disabled. Nothing is added or taken away when an answer changes, so the strip
 // never moves (no layout shift at hydration). The strip re-reads on the handle's
-// `subscribe`/`version`. Dogfoods the command API directly on the docs homepage.
+// `subscribe`/`version`, and follows the ref to whichever handle it holds now (a
+// remounted renderer's, or none). Dogfoods the command API on the homepage.
 
 interface ShortcutEntry {
   readonly id: string;
@@ -528,25 +530,66 @@ function ResetCommandChip({
   );
 }
 
+/** The reading while no handle is mounted (and on the server): every `canRun` reads `false`. */
+export const NO_COMMAND_HANDLE: string = "none";
+
+// A number per handle object, so two handles that read the same `version`
+// still give two readings.
+const handleNumbers: WeakMap<TilingCommandHandle, number> = new WeakMap();
+let nextHandleNumber: number = 0;
+
+function readingOf(handle: TilingCommandHandle | null): string {
+  if (handle == null) {
+    return NO_COMMAND_HANDLE;
+  }
+  let number: number | undefined = handleNumbers.get(handle);
+  if (number === undefined) {
+    nextHandleNumber += 1;
+    number = nextHandleNumber;
+    handleNumbers.set(handle, number);
+  }
+  return `${number}:${handle.version()}`;
+}
+
 /**
- * The handle's `version`, re-read whenever its `subscribe` listeners are told:
- * a component that asks `canRun` while rendering re-renders exactly when an
- * answer may have changed. `-1` until the renderer has mounted its handle (and
- * on the server), when every `canRun` reads `false`.
+ * Which handle the ref holds and its `version`, re-read whenever the handle's
+ * `subscribe` listeners are told and whenever the ref gets another handle (or
+ * none): a component that asks `canRun` while rendering re-renders exactly when
+ * an answer may have changed. It listens to the handle the ref holds now, never
+ * to one it held before. `NO_COMMAND_HANDLE` until the renderer has mounted its
+ * handle (and on the server).
  */
-export function useCommandVersion(
-  handleRef: React.RefObject<TilingCommandHandle | null>,
-): number {
+export function useCommandReading(
+  handleRef: WatchedRef<TilingCommandHandle | null>,
+): string {
   const subscribe = React.useCallback(
-    (onChange: () => void): (() => void) =>
-      handleRef.current?.subscribe(onChange) ?? ((): void => undefined),
+    (onChange: () => void): (() => void) => {
+      let bound: TilingCommandHandle | null = null;
+      let unbind: () => void = (): void => undefined;
+      const bind = (): void => {
+        const handle: TilingCommandHandle | null = handleRef.current;
+        if (handle === bound) {
+          return;
+        }
+        unbind();
+        bound = handle;
+        unbind = handle?.subscribe(onChange) ?? ((): void => undefined);
+        onChange();
+      };
+      bind();
+      const unwatch: () => void = handleRef.watch(bind);
+      return (): void => {
+        unwatch();
+        unbind();
+      };
+    },
     [handleRef],
   );
   const read = React.useCallback(
-    (): number => handleRef.current?.version() ?? -1,
+    (): string => readingOf(handleRef.current),
     [handleRef],
   );
-  return React.useSyncExternalStore(subscribe, read, (): number => -1);
+  return React.useSyncExternalStore(subscribe, read, (): string => NO_COMMAND_HANDLE);
 }
 
 export function HomeShortcuts({
@@ -558,7 +601,7 @@ export function HomeShortcuts({
   skin,
   onResetCommand,
 }: {
-  commandHandleRef: React.RefObject<TilingCommandHandle | null>;
+  commandHandleRef: WatchedRef<TilingCommandHandle | null>;
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
   focusedLeafId: string | null;
@@ -572,18 +615,19 @@ export function HomeShortcuts({
       resolveInteractionCapabilities(interaction),
     [interaction],
   );
-  const commandVersion: number = useCommandVersion(commandHandleRef);
+  const commandReading: string = useCommandReading(commandHandleRef);
   const canRun = React.useCallback(
     (command: TilingCommand): boolean =>
-      commandVersion >= 0 && (commandHandleRef.current?.canRun(command) ?? false),
-    // `commandVersion` is the read: a new version is a new answer.
-    [commandHandleRef, commandVersion],
+      commandReading !== NO_COMMAND_HANDLE &&
+      (commandHandleRef.current?.canRun(command) ?? false),
+    // `commandReading` is the read: a new reading is a new answer.
+    [commandHandleRef, commandReading],
   );
   const sections: ReadonlyArray<ShortcutSection> = React.useMemo(
     (): ReadonlyArray<ShortcutSection> =>
-      // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandVersion` re-runs this when an answer changes
+      // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandReading` re-runs this when an answer changes
       buildSections({
-        // Labels only; which entries show is `canRun`'s.
+        // Labels only; which entries are enabled is `canRun`'s.
         layout,
         workspaceSet,
         focusedLeafId,
@@ -616,7 +660,7 @@ export function HomeShortcuts({
         tokens={tokens}
         label="Reset workspace"
         command={RESET_WORKSPACE}
-        // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandVersion` re-renders when an answer changes
+        // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandReading` re-renders when an answer changes
         disabled={!canRun(RESET_WORKSPACE)}
         onDispatch={dispatch}
       />
@@ -624,7 +668,7 @@ export function HomeShortcuts({
         tokens={tokens}
         label="Reset all"
         command={RESET_ALL}
-        // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandVersion` re-renders when an answer changes
+        // eslint-disable-next-line react-hooks/refs -- canRun asks the command handle, an external store; `commandReading` re-renders when an answer changes
         disabled={!canRun(RESET_ALL)}
         onDispatch={dispatch}
       />
