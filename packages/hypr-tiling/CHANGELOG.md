@@ -254,8 +254,13 @@ pressed unpins the pane.
     is unaffected. The dim's `filter` makes a refused control the containing
     block of its `position: absolute` and `position: fixed` descendants, so
     such a child of a refused control, a badge for example, is placed against
-    the control. The renderer joins the classes with tailwind-merge, so where
-    two of the applied classes set the same property, the later one wins.
+    the control; `[--hpt-control-dim:1]` turns the dim's effect off but not its
+    `filter`, so this holds with it too. While a refused control has keyboard
+    focus the dim moves to its child elements, so bare text inside a control
+    has no element to dim and would be drawn at full strength while focused:
+    the default tile draws the glyph of every control it can refuse in a
+    `<span>`. The renderer joins the classes with tailwind-merge, so where two
+    of the applied classes set the same property, the later one wins.
 - **The default tile's header controls draw a focus ring on keyboard focus.** A
   control reached with Tab (maximize, collapse, the sizing keys, the arrows,
   Group; live or dimmed) showed no focus at all: the chrome stylesheet removes
