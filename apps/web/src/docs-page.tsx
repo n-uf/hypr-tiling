@@ -1715,6 +1715,7 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                 "TilingDragHandle",
                 "TilingPaneAction",
                 "TilingPaneBody",
+                "TilingPaneTitleBarContent",
                 "useTilingTheme",
                 "TilingTheme",
                 "isMultiSelectModifierActive",
@@ -1790,7 +1791,11 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   the group strip (<Code>interaction.grouping.groupTabStrip</Code>)
                   and the pane strip (<Code>interaction.paneSwitching.tabStrip</Code>).{" "}
                   <Code>tilingStyleVariables</Code> sets the CSS custom
-                  properties listed in the next guide. The theme
+                  properties listed in{" "}
+                  <Link href="/docs/styling-contract">
+                    Colour what the library draws
+                  </Link>
+                  . The theme
                   styles the default pane chrome; a <Code>renderTile</Code> of
                   your own draws its pane itself and reads the theme with{" "}
                   <Code>useTilingTheme</Code>.
@@ -1866,7 +1871,9 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
               <Code>externalDragHover</Code> and take the pane in{" "}
               <Code>onExternalDrop</Code>; return <Code>false</Code> to refuse
               it. The home page sets <Code>dragPreview</Code> and{" "}
-              <Code>heldLook</Code> from its drag switches.
+              <Code>heldLook</Code> from its drag switches. For both options in
+              full, see{" "}
+              <Link href="/docs/drag-look">Choose how a drag looks</Link>.
             </SectionLead>
             <ReferenceLinks symbols={["TilingDragPreview", "TilingHeldLook", "TilingRendererProps"]} />
     </>
@@ -1995,8 +2002,11 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>&quot;band&quot;</Code>, the rubber band alone. The
                   band, the pill and the card that stands in for the workspace
                   ahead take their colours from{" "}
-                  <Code>tilingStyleVariables</Code> (see &ldquo;Colour what the
-                  library draws on its own&rdquo;).{" "}
+                  <Code>tilingStyleVariables</Code> (see{" "}
+                  <Link href="/docs/styling-contract">
+                    Colour what the library draws
+                  </Link>
+                  ).{" "}
                   <Code>followMovedLeaf: true</Code> moves and switches in one{" "}
                   <Code>onWorkspacesChange</Code> (
                   <Code>onWorkspaceSwitch</Code>{" "}
@@ -2004,8 +2014,14 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   from <Code>onMoveLeaf</Code>. For a persisted document use{" "}
                   <Code>useTilingWorkspaceSetController</Code> (
                   <Code>value</Code> / <Code>onCommit</Code>, debounced tree
-                  edits). Set-wide orphan handling:{" "}
-                  <Code>orphanTiles</Code> + <Code>onIntegrityIssues</Code>.
+                  edits); to save a whole set across reloads see{" "}
+                  <Link href="/docs/save-restore-workspaces">
+                    Save &amp; restore a workspace set
+                  </Link>
+                  . For a page of your own that swipes between workspaces see{" "}
+                  <Link href="/docs/page-swipe">Swipe a page of your own</Link>.
+                  Set-wide orphan handling: <Code>orphanTiles</Code> +{" "}
+                  <Code>onIntegrityIssues</Code>.
                 </>
               }
               symbols={[
@@ -2041,7 +2057,12 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>TilingCommand</Code> (<Code>set-split-ratio</Code>,{" "}
                   <Code>toggle-split-axis</Code>, <Code>group-leaves</Code>, …). A
                   command targeting a disabled capability is a safe no-op, so you
-                  never have to guard the happy path.
+                  never have to guard the happy path. To show a control only when
+                  it would do something, see{" "}
+                  <Link href="/docs/command-bar-shortcuts">
+                    Build a command bar / shortcuts
+                  </Link>
+                  .
                 </>
               }
               symbols={["TilingCommandHandle", "TilingCommand"]}
@@ -2074,7 +2095,12 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>useSyncExternalStore(handle.subscribe, handle.version)</Code>{" "}
                   to disable dead controls, and keep a key binding
                   browser-graceful: <Code>preventDefault</Code> only when{" "}
-                  <Code>canRun</Code> says so.
+                  <Code>canRun</Code> says so. To dispatch commands from your own
+                  buttons, see{" "}
+                  <Link href="/docs/commands">
+                    Trigger actions from your own buttons
+                  </Link>
+                  .
                 </>
               }
               symbols={["TilingCommandHandle", "TilingCommand"]}
@@ -2190,7 +2216,9 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   starts, and a long page still scrolls; your own value on the
                   root, the document&apos;s own{" "}
                   <Code>overscroll-behavior</Code> and the sideways back
-                  gesture stay yours.
+                  gesture stay yours. For the first paint of a server render on
+                  a phone, see{" "}
+                  <Link href="/docs/server-rendering">Render on the server</Link>.
                 </>
               }
               symbols={["TilingLayoutConfig", "TilingFoldConfig", "TilingFoldMinPanePx"]}
@@ -2230,7 +2258,9 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   fold applies after the first measure. One such layout is the
                   focused pane maximized (<Code>maximizedLeafId</Code> set to
                   it while a &quot;hydrating&quot; flag is on), which is what
-                  this site does on a phone.
+                  this site does on a phone. For the fold itself and sizing to
+                  the screen, see{" "}
+                  <Link href="/docs/phone-screens">Fit a phone screen</Link>.
                 </>
               }
               symbols={["TilingPaneIdentityMode", "TilingRendererProps"]}
