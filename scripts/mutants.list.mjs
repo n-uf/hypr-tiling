@@ -2494,6 +2494,22 @@ export const MUTANTS = [
     tests: [TITLE_BAR],
   },
   {
+    name: "title bar: controlFocus is not applied to a refused arrow",
+    package: PKG,
+    file: RENDERER,
+    find: [
+      "                  theme.paneHeader.controlFocus,",
+      '                  acquireSpace[button.direction] === "disabled"',
+      "",
+    ].join("\n"),
+    replace: [
+      '                  acquireSpace[button.direction] === "disabled" ? undefined : theme.paneHeader.controlFocus,',
+      '                  acquireSpace[button.direction] === "disabled"',
+      "",
+    ].join("\n"),
+    tests: [TITLE_BAR],
+  },
+  {
     name: "title bar: a pressed maximize draws no keyboard ring",
     package: PKG,
     file: RENDERER,
