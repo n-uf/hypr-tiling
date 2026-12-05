@@ -259,8 +259,11 @@ pressed unpins the pane.
     focus the dim moves to its child elements, so bare text inside a control
     has no element to dim and would be drawn at full strength while focused:
     the default tile draws the glyph of every control it can refuse in a
-    `<span>`. The renderer joins the classes with tailwind-merge, so where two
-    of the applied classes set the same property, the later one wins.
+    `<span>`. A theme that sets `controlFocus` and also keeps a
+    `focus-visible:` class in `controlActive` gives a control drawn pressed
+    both. The renderer joins the classes with tailwind-merge, so where two of
+    the applied classes set the same property, the later one wins: there,
+    `controlActive`'s.
 - **The default tile's header controls draw a focus ring on keyboard focus.** A
   control reached with Tab (maximize, collapse, the sizing keys, the arrows,
   Group; live or dimmed) showed no focus at all: the chrome stylesheet removes
@@ -282,6 +285,9 @@ pressed unpins the pane.
     `focus-visible:` class kept there still shows. The arrows and the sizing
     keys, which take neither, show the theme's focus only once the theme sets
     `controlFocus`.
+  - **Known gap:** in clean-flat the ring on a focused sizing key measures
+    2.88:1 against the sizing group's panel, under 3:1. It is fixed in the next
+    release.
 - **Keyboard focus shows under forced colors.** Forced colors (Windows High
   Contrast and the like) drop every `box-shadow`, so a `focus-visible:ring-*`
   draws nothing there, a focus frame drawn as a border colour is flattened to
