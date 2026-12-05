@@ -1418,6 +1418,22 @@ describe("a held pane parked on a spine", (): void => {
       expect(reading()[0]).not.toBe("none");
     });
 
+    it("a drag that ends while dwelling leaves no dwell behind: a new drag soon after waits its own full dwell", (): void => {
+      const { run, onQ } = rowWithR();
+      park(onQ, 200);
+      act((): void => pointer(window, "pointerup", onQ));
+      advance(20);
+      expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+      // Picked up again within the old dwell's last 300 ms: its timer must not open q in this drag.
+      expect(lift(run, "r")).toBe(true);
+      advance(300);
+      expect(spines()).toContain("q");
+      park(onQ, FIRE - 1);
+      expect(spines()).toContain("q");
+      advance(1);
+      expect(spines()).not.toContain("q");
+    });
+
     it("after an open that folds the held pane, parking on the held pane's own strip opens nothing", (): void => {
       upright((): void => {
         // The indicator draws the lift, where the open folds the held pane onto a strip of its own.

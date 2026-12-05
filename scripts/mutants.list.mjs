@@ -670,6 +670,15 @@ export const MUTANTS = [
     grep: PARKED,
   },
   {
+    name: "parking on a spine: the dwell not stopped when its drag ends",
+    package: PKG,
+    file: RENDERER,
+    find: "    // The drag is over: no dwell or rail step outlives it.\n    stopSpineDwell();\n",
+    replace: "    // The drag is over: no dwell or rail step outlives it.\n",
+    tests: [FOLD_DRAG],
+    grep: PARKED,
+  },
+  {
     name: "after an open: the first read at the fire",
     package: PKG,
     file: RENDERER,
