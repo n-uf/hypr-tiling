@@ -787,6 +787,12 @@ export interface DragHitInputs {
   readonly arrival?: DragLiftOrder;
   /** After an open: the segment the pointer parked on, until it leaves it (default: none). */
   readonly settle?: DragSettle | null;
+  /**
+   * Where the hit's hold starts: `"home"` for a pickup (the lift is on screen; placement starts from nothing held when
+   * the drag has no home). Left out for a session made in mid-drag (an open, a rebuild, an arrival), which starts from
+   * nothing held and reads at once.
+   */
+  readonly start?: "home";
 }
 
 /** A lift's fold order and the panes it draws open. @internal */
@@ -1112,7 +1118,10 @@ function createDragHitSession(
   if (drag == null) {
     return null;
   }
-  const hit: TilingHit<TilingDragTree, string> = drag.hit(inputs.basis, dragHitOptions(inputs.geometry));
+  const hit: TilingHit<TilingDragTree, string> = drag.hit(inputs.basis, {
+    ...dragHitOptions(inputs.geometry),
+    ...(inputs.start != null ? { start: inputs.start } : {}),
+  });
   return {
     layout: inputs.layout,
     config: inputs.config,
@@ -1190,7 +1199,9 @@ export function nextDragHitSession(
   // One key for "the pane": the machine leaves it out, the render names it.
   const subject: DragSubject | undefined = given === "group" ? "group" : undefined;
   if (known == null || known.sourceLeafId !== sourceLeafId || known.subject !== subject) {
-    return createDragHitSession(inputs, sourceLeafId, subject, measure());
+    // A new lift. A pickup starts at home (the lift is on screen); a pane carried in arrives in mid-drag and starts
+    // from nothing held.
+    return createDragHitSession(inputs.carried == null ? { ...inputs, start: "home" } : inputs, sourceLeafId, subject, measure());
   }
   const sameConfig: boolean = known.config === inputs.config || JSON.stringify(known.config) === JSON.stringify(inputs.config);
   // The same tree handed back as a new object is the same layout: the drag keeps its hit, and its hold.
