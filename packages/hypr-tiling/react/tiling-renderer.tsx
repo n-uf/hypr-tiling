@@ -381,6 +381,7 @@ import {
 } from "./leaf-motion-dom";
 import { TILING_TILE_ACCENT_SWATCHES } from "../engine/accent-hues";
 import {
+  DEAD_CONTROL_DIM,
   TILING_THEMES,
   TilingThemeProvider,
   resolveControlDisabled,
@@ -2623,7 +2624,10 @@ const POINTER_STATE_WORDS: ReadonlyArray<string> = ["hover", "active"];
 const POINTER_PREFIX_FAMILIES: ReadonlyArray<string> = ["group", "peer", "in", "has", "not"];
 /** The families that follow another element's pointer state: an ancestor's (`group`, `in`) or a sibling's (`peer`). */
 const FOLLOWING_PREFIX_FAMILIES: ReadonlyArray<string> = ["group", "peer", "in"];
-/** The utilities that only show or hide a control, besides every `opacity-*`. */
+/**
+ * The utilities that only show, hide or arm a control, besides every `opacity-*`: the list is short on purpose
+ * (a reveal made with `scale-*`, `w-*` or `sr-only`, or under a Tailwind 3 `prefix`, is not recognised).
+ */
 const REVEAL_UTILITIES: ReadonlyArray<string> = [
   "visible",
   "invisible",
@@ -2636,6 +2640,8 @@ const REVEAL_UTILITIES: ReadonlyArray<string> = [
   "grid",
   "inline-grid",
   "contents",
+  "pointer-events-auto",
+  "pointer-events-none",
 ];
 /** A variant that asks what the device can do, not what the pointer is doing. */
 const DEVICE_QUERY_VARIANT: RegExp = /^(?:supports-|\[@|min-\[|max-\[)/i;
@@ -2717,8 +2723,15 @@ function isDroppedFromDeadControl(token: string): boolean {
  * (`opacity-0 group-hover:opacity-100`); `focus:` and `focus-visible:` (a dead control stays in the tab order, being
  * aria-disabled and not disabled, so keyboard focus must stay drawn); `aria-pressed:`, `disabled:`; device-capability
  * variants (`supports-[hover:hover]:`, `[@media(hover:hover)]:`, `min-[...]:`, `max-[...]:`); and `dark:` or a
- * responsive prefix that wraps none of the dropped. The theme's disabled look dims through `filter: opacity()`, not
- * the element's own `opacity`, so it composes with the reveal instead of replacing it.
+ * responsive prefix that wraps none of the dropped. A reveal is `opacity-*`, `visible`, `invisible`, `hidden`, a
+ * display utility or `pointer-events-auto` or `pointer-events-none`; one made with `scale-*`, `w-*`, `sr-only` or a
+ * Tailwind 3 `prefix` is not recognised, and its hover class is dropped.
+ *
+ * The control is then dimmed by `DEAD_CONTROL_DIM`, always, after the theme's disabled token: a `filter` that reads
+ * the theme's own filter utilities, is `!important` and leaves the element's own `opacity` alone, so a dimmed control
+ * keeps the theme's `drop-shadow-*` or `grayscale`, is not un-dimmed by a `dark:` filter class, and appears and
+ * disappears with its live siblings. A token can neither drop the dim nor clash with it, short of an `opacity-*`
+ * class (which replaces a reveal) or an arbitrary class of its own that sets `filter` (which the dim overrides).
  *
  * Used by the arrows (no base classes of their own to strip) and by collapse (the theme's idle or active classes).
  */
@@ -2729,6 +2742,7 @@ export function deadControlClasses(theme: TilingTheme, base: string): string {
       .filter((token: string): boolean => token !== "" && !isDroppedFromDeadControl(token))
       .join(" "),
     resolveControlDisabled(theme),
+    DEAD_CONTROL_DIM,
   );
 }
 
