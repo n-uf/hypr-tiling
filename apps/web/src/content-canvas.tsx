@@ -2,11 +2,7 @@ import * as React from "react";
 import {
   DISCOVERABILITY_PARAGRAPHS,
   SEO_FAQ_ITEMS,
-  FEATURE_CORE,
-  FEATURE_LATEST,
-  FEATURE_LATEST_SINCE,
-  FEATURE_RECENT,
-  FEATURE_RECENT_SINCE,
+  FEATURE_BLOCKS,
   INSTALL_CONTROLLED_PARAGRAPH,
   INSTALL_INTRO_PARAGRAPH,
   INSTALL_NPM_PARAGRAPH,
@@ -375,12 +371,14 @@ function FeaturesContent(): React.ReactElement {
   return (
     <div className="flex flex-col gap-5">
       <CanvasHeading>Ships today</CanvasHeading>
-      <CanvasKicker>core tiling</CanvasKicker>
-      <CanvasIndex items={FEATURE_CORE} />
-      <CanvasKicker>since {FEATURE_RECENT_SINCE}</CanvasKicker>
-      <CanvasIndex items={FEATURE_RECENT} />
-      <CanvasKicker>since {FEATURE_LATEST_SINCE}</CanvasKicker>
-      <CanvasIndex items={FEATURE_LATEST} />
+      {FEATURE_BLOCKS.map(
+        (block): React.ReactElement => (
+          <React.Fragment key={block.since ?? "core"}>
+            <CanvasKicker>{block.since === null ? "core tiling" : `since ${block.since}`}</CanvasKicker>
+            <CanvasIndex items={block.facts} />
+          </React.Fragment>
+        ),
+      )}
     </div>
   );
 }
