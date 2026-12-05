@@ -136,8 +136,8 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   the capability on to keep the control.
 - **The default tile dims an acquire-space arrow that would do nothing.** An
   arrow toward an edge the pane already reaches stays where it is, dimmed
-  (`cursor-not-allowed [filter:opacity(0.38)]`, in place of any hover or press
-  response) and `aria-disabled="true"`, not `disabled`: it keeps its place in
+  (`filter: opacity(0.38)` and `cursor-not-allowed`, in place of any hover or
+  press response) and `aria-disabled="true"`, not `disabled`: it keeps its place in
   the tab order, and a press on it is swallowed (no drag starts, the layout
   does not change and `onLayoutChange` is not called). The answer is the
   router's, the one `canRun` gives for `{ kind: "acquire-space", leafId,
@@ -155,19 +155,28 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   device-capability variants (`supports-[hover:hover]:`,
   `[@media(hover:hover)]:`) and the reveal of a theme that shows its controls
   on the header's hover: a class that only shows or hides the control
-  (`opacity-*`, `visible`, `flex`, ...) behind `group-`, `peer-` or `in-` hover
-  or press alone, as in `opacity-0 group-hover:opacity-100`. A live control is
-  unchanged. With `paneTitleBarControls.acquireSpace` off the whole group is
+  (`opacity-*`, `visible`, `flex`, `pointer-events-auto`, ...) behind `group-`,
+  `peer-` or `in-` hover or press alone, as in
+  `opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto`.
+  A reveal made with `scale-*`, `w-*`, `sr-only` or a Tailwind 3 `prefix` is not
+  recognised, and its hover class is dropped. A live control is unchanged. With `paneTitleBarControls.acquireSpace` off the whole group is
   still not drawn. A custom `renderTile` asks `handle.canRun(command)` for the
   same answer.
 - **Added `TilingThemePaneHeaderTokens.controlDisabled`:** an optional theme
-  token with the classes of a dimmed header control. The three built-in themes
-  set it; a theme that omits it gets
-  `cursor-not-allowed [filter:opacity(0.38)]`. A dimmed control appears and
-  disappears with its live siblings because the look dims through
-  `filter: opacity()`, not the element's own `opacity`, so it composes with a
-  theme's reveal instead of replacing it: a custom token should dim the same
-  way, and an `opacity-*` class in it would replace the reveal.
+  token with the rest of the look of a dimmed header control. The three built-in
+  themes set `cursor-not-allowed`, and a theme that omits it gets the same. The
+  renderer dims a dimmed control itself, with
+  `filter: opacity(var(--hpt-control-dim, 0.38))`. The dim composes with the
+  theme's own filter utilities (`drop-shadow-*`, `grayscale`, `brightness-*`,
+  `blur-*`, also behind `dark:`, a breakpoint or a state): it reads their
+  variables and is `!important`, so none of them is lost and none can undo it.
+  A token changes the amount with `[--hpt-control-dim:0.5]`. The dim leaves the
+  element's own `opacity` alone, so a dimmed control appears and disappears with
+  its live siblings. What still clashes: an `opacity-*` class in the token
+  replaces a theme's reveal; an arbitrary class of the theme that sets `filter`
+  directly is overridden by the dim; `backdrop-filter` is unaffected. A
+  `filter` makes the control the containing block of its `position: fixed` and
+  `position: absolute` descendants.
 - **BREAKING (behaviour): the default tile draws no collapse button on a pane
   inside a tab group.** A group member cannot collapse, so the button never did
   anything there; this holds for each tab of the group, a hidden tab shown

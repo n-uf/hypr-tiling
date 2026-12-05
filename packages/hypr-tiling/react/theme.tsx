@@ -93,11 +93,23 @@ export interface TilingThemePaneHeaderTokens {
    * A header control the command router refuses (an acquire-space arrow toward an edge the pane already reaches, or
    * a collapse that would change nothing): drawn in place with `aria-disabled="true"`, and these classes in place
    * of its hover and press classes (every hover or press variant, also under `dark:` or a breakpoint; focus,
-   * `aria-pressed:`, `disabled:` and device-capability variants stay), so a dead control never lights up. It
-   * appears and disappears with its live siblings: a class that only reveals the control behind a `group-`,
-   * `peer-` or `in-` hover (`opacity-0 group-hover:opacity-100`) stays, so dim with `filter: opacity()`, as the
-   * fallback does, and not with `opacity-*`, which would replace the reveal. Optional: a theme that omits it gets
-   * `cursor-not-allowed [filter:opacity(0.38)]`.
+   * `aria-pressed:`, `disabled:` and device-capability variants stay), so a dead control never lights up. The
+   * renderer dims a dead control itself, so this token is the rest of its look. Optional: a theme that omits it
+   * gets `cursor-not-allowed`.
+   *
+   * The dim is `filter: opacity(var(--hpt-control-dim, 0.38))`. It composes with the theme's own filter utilities
+   * (`drop-shadow-*`, `grayscale`, `brightness-*`, `blur-*`, also under a variant such as `dark:` or
+   * `focus-visible:`): it reads their variables and is `!important`, so no variant undoes it. Change the amount with
+   * `[--hpt-control-dim:0.5]` in this token. It leaves the element's own `opacity` alone, so a dead control appears
+   * and disappears with its live siblings: a class that only reveals the control behind a `group-`, `peer-` or `in-`
+   * hover or press (`opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto`) stays.
+   * A reveal is `opacity-*`, `visible`, `invisible`, `hidden`, a display utility (`block`, `flex`, `grid`, ...) or
+   * `pointer-events-auto` or `pointer-events-none`; one made with `scale-*`, `w-*`, `sr-only` or a Tailwind 3
+   * `prefix` is not recognised, so its hover class is dropped.
+   *
+   * What still clashes: an `opacity-*` class in this token replaces a reveal; a theme's own arbitrary class that
+   * sets the `filter` property directly is overridden by the dim; `backdrop-filter` is unaffected. A `filter` makes
+   * the control the containing block of its `position: fixed` and `absolute` descendants.
    */
   readonly controlDisabled?: string;
   /**
@@ -359,7 +371,7 @@ const NEON_TERMINAL_THEME: TilingTheme = {
       "border-white/20 bg-slate-950/70 text-slate-300 hover:border-cyan-200/35 hover:bg-cyan-400/10 hover:text-cyan-50",
     controlActive:
       "border-cyan-100/60 bg-cyan-400/15 text-cyan-50 shadow-[0_0_8px_rgba(34,211,238,0.20)]",
-    controlDisabled: "cursor-not-allowed [filter:opacity(0.38)]",
+    controlDisabled: "cursor-not-allowed",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-slate-300/50",
     selectedBadge: "border border-slate-300/40 bg-slate-200/10 text-slate-200",
   },
@@ -458,7 +470,7 @@ const CLEAN_FLAT_THEME: TilingTheme = {
     controlIdle:
       "border-slate-700 bg-slate-800/60 text-slate-400 hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100",
     controlActive: "border-slate-400/60 bg-slate-600/40 text-slate-100",
-    controlDisabled: "cursor-not-allowed [filter:opacity(0.38)]",
+    controlDisabled: "cursor-not-allowed",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-slate-400/60",
     selectedBadge: "border border-slate-400/50 bg-slate-600/40 text-slate-100",
   },
@@ -535,7 +547,7 @@ const MOSAIC_THEME: TilingTheme = {
     controlIdle:
       "border-white/[0.12] bg-white/[0.03] text-stone-400 hover:border-amber-300/40 hover:bg-amber-300/10 hover:text-amber-100",
     controlActive: "border-amber-200/55 bg-amber-300/15 text-amber-50",
-    controlDisabled: "cursor-not-allowed [filter:opacity(0.38)]",
+    controlDisabled: "cursor-not-allowed",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-stone-300/45",
     selectedBadge: "border border-stone-300/40 bg-stone-200/10 text-stone-200",
   },
@@ -598,10 +610,17 @@ export const TILING_THEMES: readonly TilingTheme[] = [
 ];
 
 /**
- * The disabled look a theme gets and the three built-in themes use: dimmed through `filter: opacity()`, not the
- * element's own `opacity`, so it composes with a theme that reveals its controls with `opacity` instead of replacing it.
+ * How the renderer dims a control the router refuses: `filter: opacity(var(--hpt-control-dim, 0.38))` after every
+ * filter variable a theme's utilities set (`drop-shadow-*`, `grayscale`, ... all write the same variables, in
+ * Tailwind 3.4 and 4), and `!important`, so a `dark:` or breakpoint filter class cannot un-dim it. It does not touch the
+ * element's own `opacity`, which a theme may use to reveal its controls. Kept as one literal string so a consumer's
+ * Tailwind content scan finds it.
  */
-const DEFAULT_CONTROL_DISABLED = "cursor-not-allowed [filter:opacity(0.38)]";
+export const DEAD_CONTROL_DIM =
+  "![filter:var(--tw-blur,)_var(--tw-brightness,)_var(--tw-contrast,)_var(--tw-grayscale,)_var(--tw-hue-rotate,)_var(--tw-invert,)_var(--tw-saturate,)_var(--tw-sepia,)_var(--tw-drop-shadow,)_opacity(var(--hpt-control-dim,0.38))]";
+
+/** The rest of a dead control's look when a theme sets none: the dim itself comes from `DEAD_CONTROL_DIM`. */
+const DEFAULT_CONTROL_DISABLED = "cursor-not-allowed";
 
 /**
  * The classes of a header control the command router refuses: the theme's `paneHeader.controlDisabled`, or the
