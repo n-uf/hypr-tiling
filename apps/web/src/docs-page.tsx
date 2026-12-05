@@ -2160,8 +2160,16 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   a height) folds: the side with focus stays open and the other
                   becomes a spine <Code>spineSizePx</Code> thick on its edge. A
                   tap on the spine, or a swipe towards it, opens that pane.
-                  Folds come from the container&apos;s size and focus only;
-                  the layout you store never changes. The phone recipe is
+                  Folds come from the container&apos;s size and the panes
+                  focused most recently, in order: the renderer keeps that
+                  order itself, and a drop sets it to the order its preview
+                  showed. The layout you store never changes. Panes on one
+                  rail share its length (<Code>spineSegments: &quot;shrink&quot;</Code>,
+                  the default); with <Code>&quot;scroll&quot;</Code> no segment
+                  is shorter than <Code>spineSegmentMinPx</Code> (44 by
+                  default) and a rail too long for its box scrolls. A mouse or
+                  a pen can move a pane drawn open while the layout folds; a
+                  touch there is left to the fold swipe. The phone recipe is
                   yours to tune: a breakpoint (a media query), thin gutters, a
                   wider floor side by side so an open pane stays readable, and
                   grouping off. On a coarse pointer (a finger), a divider

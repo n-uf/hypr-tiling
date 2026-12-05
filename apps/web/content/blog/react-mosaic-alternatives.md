@@ -253,7 +253,7 @@ It makes sense when you want a Hyprland-style tiled screen with keyboard control
 - **A fixed shell where users only resize:** Allotment, or a `Group` from react-resizable-panels.
 - **Draggable tabsets, floating windows not needed:** react-mosaic (tab nodes), the react-resizable-panels `Workspace`, FlexLayout or dockview.
 - **A tiled screen with keyboard focus, a move mode and several workspaces:** hypr-tiling, if React 19 and Tailwind are fine for you.
-- **Touch:** react-mosaic, dockview, FlexLayout, Golden Layout and the `Workspace` each name touch or mobile support on their pages. In hypr-tiling a pane drag on touch starts with a long press, and since 26.11.13 `config.fold` folds a split that doesn't fit a small screen into a spine you open by tap or arrow keys, or a sideways swipe for a side spine (moving panes is off while the layout folds). Whichever you pick, test on your own devices.
+- **Touch:** react-mosaic, dockview, FlexLayout, Golden Layout and the `Workspace` each name touch or mobile support on their pages. In hypr-tiling a pane drag on touch starts with a long press, and since 26.11.13 `config.fold` folds a split that doesn't fit a small screen into a spine you open by tap or arrow keys, or a sideways swipe for a side spine (a touch drag is off while the layout folds; a mouse or a pen still moves panes). Whichever you pick, test on your own devices.
 
 ## Moving a react-mosaic layout to hypr-tiling
 

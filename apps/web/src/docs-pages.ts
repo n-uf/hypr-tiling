@@ -278,7 +278,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
       "Keep one React tiling layout at every width: with config.fold, panes that don't fit a narrow screen fold to thin spines that open with a tap or a swipe.",
     h1: "Fit a phone screen",
     summary:
-      "config.fold makes one layout work at every width: a split that can't give both sides minPanePx folds, the focused side stays open and the other becomes a spine of spineSizePx on its edge, which a tap or a swipe opens. Folds come from the container size and focus only and are never stored. The recipe for a phone: a media-query breakpoint of your own, thin gutters (a finger gets a wider hit area than the painted handle), a wider floor side by side, and grouping off.",
+      "config.fold makes one layout work at every width: a split that can't give both sides minPanePx folds, the focused side stays open and the other becomes a spine of spineSizePx on its edge, which a tap or a swipe opens. Folds come from the container size and the panes focused most recently, and are never stored; spineSegments \"scroll\" keeps each spine segment at least spineSegmentMinPx long and lets a long rail scroll. The recipe for a phone: a media-query breakpoint of your own, thin gutters (a finger gets a wider hit area than the painted handle), a wider floor side by side, and grouping off.",
   }),
   guide("server-rendering", "howto-server-render", {
     navLabel: "Render on the server",
