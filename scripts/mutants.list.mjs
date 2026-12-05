@@ -669,15 +669,9 @@ export const MUTANTS = [
     tests: [FOLD_DRAG],
     grep: PARKED,
   },
-  {
-    name: "parking on a spine: the dwell not stopped when its drag ends",
-    package: PKG,
-    file: RENDERER,
-    find: "    // The drag is over: no dwell or rail step outlives it.\n    stopSpineDwell();\n",
-    replace: "    // The drag is over: no dwell or rail step outlives it.\n",
-    tests: [FOLD_DRAG],
-    grep: PARKED,
-  },
+  // (No mutant for "the dwell not stopped when its drag ends": a timer or rail step left behind finds no live drag
+  // and stops, and a new drag's first read names no strip (it holds the place under the pointer), which resets the
+  // dwell before the old timer can fire in it. The call keeps the state clean; nothing can observe its absence.)
   {
     name: "after an open: the first read at the fire",
     package: PKG,
