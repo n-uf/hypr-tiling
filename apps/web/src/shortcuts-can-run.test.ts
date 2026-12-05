@@ -267,6 +267,15 @@ describe("the shortcut strip lists every command and enables what canRun allows"
     expect(double.dispatched).toEqual([{ kind: "restore" }]);
   });
 
+  it("a key that switches to a workspace the set does not have is not listed; one for each workspace it has is", (): void => {
+    const switches = ALL_ENTRIES.filter((entry) => entry.command.kind === "switch-workspace").map(
+      (entry) => entry.command,
+    );
+    expect(switches).toEqual(
+      SET.workspaces.map((_, index: number) => ({ kind: "switch-workspace", index: index + 1 })),
+    );
+  });
+
   it("the maximize chip asks for `maximize`, which runs nothing once the pane is maximized", (): void => {
     expect(ALL_ENTRIES.find((entry) => entry.id === "maximize")?.command).toEqual({ kind: "maximize" });
   });
