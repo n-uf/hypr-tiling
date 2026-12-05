@@ -819,12 +819,30 @@ export const MUTANTS = [
     tests: [FOLD_DRAG],
     grep: PARKED,
   },
-  // (No mutant for "the settle's frame is always the base" or "... always the lift": the frame drawn during the settle
-  // comes from the hold (nothing held: the base under snap, the lift under the indicator), not from `session.frame`.
-  // While the settle runs `session.frame` is read only for the rail's end zones, which are unused then (the dwell
-  // reports the settle's key and the rail does not scroll), and the read that ends the settle sets it again before
-  // anything else reads it. Both survive every preview; the drawn frame is held by "during the settle the frame
-  // drawn is the one for nothing held".)
+  // The frame drawn during the settle comes from the hold (nothing held: the base under snap, the lift under the
+  // indicator), not from `session.frame`. (No mutant for "the settle's `session.frame` is always the base" or "...
+  // always the lift": while the settle runs `session.frame` is read only for the rail's end zones, which are unused
+  // then (the dwell reports the settle's key and the rail does not scroll), and the read that ends the settle sets it
+  // again before anything else reads it, so both survive every preview.) The drawn frame's red controls are the two
+  // below, each changing one preview's frame only.
+  {
+    name: "after an open: snap draws the lift during the settle",
+    package: PKG,
+    file: RENDERER,
+    find: '      if (shownBasis === "lift" || heldPlace?.kind === "home") {',
+    replace: '      if (shownBasis === "lift" || heldPlace?.kind === "home" || heldPlace == null) {',
+    tests: [FOLD_DRAG],
+    grep: "during the settle the frame drawn is the one for nothing held",
+  },
+  {
+    name: "after an open: the indicator draws the base during the settle",
+    package: PKG,
+    file: RENDERER,
+    find: '      if (shownBasis === "lift" || heldPlace?.kind === "home") {',
+    replace: '      if ((shownBasis === "lift" && heldPlace != null) || heldPlace?.kind === "home") {',
+    tests: [FOLD_DRAG],
+    grep: "during the settle the frame drawn is the one for nothing held",
+  },
   // (No mutant for "a group's strip opens with its first tab": the open never writes a group's active tab.)
   {
     name: "parking on a spine: the rail moves at one speed, not by the ramp",
