@@ -5,7 +5,8 @@
  *   the ref holds without waiting for its own render: a component remounted below it, a handle rebuilt with new
  *   deps, a handle gone.
  * - A listener is told once for each write of a value other than the one held, at the write (React writes refs in
- *   its commit, before paint). Writing the value already held tells no one.
+ *   its commit, before paint). Writing the value already held tells no one; nor is a listener told that an earlier
+ *   one took off during the same write.
  * - Reading `current` is the same as reading any ref.
  */
 import * as React from "react";
@@ -31,7 +32,10 @@ export function createWatchedRef<T>(initial: T): WatchedRef<T> {
       }
       value = next;
       for (const listener of [...listeners]) {
-        listener();
+        // One an earlier listener took off in this write is not told.
+        if (listeners.has(listener)) {
+          listener();
+        }
       }
     },
     watch: (listener: () => void): (() => void) => {
