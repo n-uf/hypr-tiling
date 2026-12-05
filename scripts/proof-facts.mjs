@@ -54,9 +54,12 @@ if (!existsSync(indexBundle) || !existsSync(engineBundle)) {
   );
 }
 
+/** A terminal colour code: ESC, then `[`, digits and `;`, then `m`. */
+const COLOUR_CODE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+
 /** The first non-empty line of a jest message, without colour codes. */
 function firstLine(message) {
-  const plain = String(message ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+  const plain = String(message ?? "").replace(COLOUR_CODE, "");
   return (plain.split("\n").find((line) => line.trim() !== "") ?? "").trim().slice(0, 300);
 }
 
