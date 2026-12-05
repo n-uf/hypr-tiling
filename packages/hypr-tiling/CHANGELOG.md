@@ -256,17 +256,22 @@ pressed unpins the pane.
   control reached with Tab (maximize, collapse, the sizing keys, the arrows,
   Group; live or dimmed) showed no focus at all: the chrome stylesheet removes
   the browser's outline and the built-in themes' control classes had no
-  `focus-visible:` class. Each built-in theme's `paneHeader.controlIdle` now
-  carries the ring its own divider draws (`focus-visible:ring-2` and the
-  divider's colour), and the renderer puts the `focus-visible:` classes of
-  `controlIdle`, also under other variants (`dark:focus-visible:`), on every
-  header control, the arrows, the sizing keys and a control drawn pressed
-  included, each class whole; a group's or a sibling's focus
-  (`group-focus-visible:`) is not taken. A refused control keeps
-  `controlIdle`, so its ring is there too; a ring only live controls should
-  draw goes in `controlIdleEnabled`, which this does not read. A theme whose
-  `controlIdle` has no `focus-visible:` class draws none. Resting and hover
-  looks are unchanged.
+  `focus-visible:` class. Each header control now draws the theme's
+  `controlFocus` on keyboard focus, and each built-in theme sets it to the ring
+  its own divider draws (`focus-visible:ring-2` and the divider's colour).
+  Resting and hover looks are unchanged.
+  - **Added (API) `TilingThemePaneHeaderTokens.controlFocus`:** an optional
+    token with the keyboard focus look of the header controls. The renderer
+    always applies it, whole, to every header control in every state (live,
+    refused or drawn pressed), after its own classes and before the state's
+    token, so a theme writes its own `focus-visible:` variants in it
+    (`focus-visible:ring-2 focus-visible:ring-cyan-300/60`).
+  - **A host theme that omits `controlFocus` behaves as in 26.12.3:** its
+    `controlIdle`, `focus-visible:` classes included, is still applied whole
+    to the controls that take it (collapse and maximize at rest), while the
+    controls that take no `controlIdle` (the arrows, the sizing keys, controls
+    drawn pressed) show the theme's focus only once the theme sets
+    `controlFocus`.
 - **Keyboard focus shows under forced colors.** Forced colors (Windows High
   Contrast and the like) drop every `box-shadow`, so a `focus-visible:ring-*`
   draws nothing there, a focus frame drawn as a border colour is flattened to

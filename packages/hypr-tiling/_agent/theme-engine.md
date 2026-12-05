@@ -55,6 +55,7 @@ TilingTheme
 │   ├── focused                    # additive classes when the pane is focused
 │   ├── titleText                  # pane title typography (accent color applied separately)
 │   ├── controlIdle                # resting header control button (maximize etc.), live or refused
+│   ├── controlFocus?              # keyboard focus look (focus-visible: classes) of every header control, any state
 │   ├── controlActive              # active/pressed header control button, live or refused
 │   ├── controlIdleEnabled?        # what only a live resting control does: hover, press, pointer cursor
 │   ├── controlActiveEnabled?      # what only a live pressed control does
@@ -161,7 +162,7 @@ through the `renderBranch` `useCallback` deps.
 | Default-tile drop-intent hint frame             | `resolveDragChrome(theme).dropIntentLayer` |
 | Cancel fly-back wrapper shadow                  | `resolveDragChrome(theme).cancelFlyBack` |
 | Pane focus frame (`border-2 ring-2` + glow)     | `theme.resolveFocusFrame(accent)`  |
-| Pane header (resting + focused) + controls      | `theme.paneHeader.{base,focused,controlIdle,controlActive,controlIdleEnabled,controlActiveEnabled,controlDisabled}` |
+| Pane header (resting + focused) + controls      | `theme.paneHeader.{base,focused,controlIdle,controlFocus,controlActive,controlIdleEnabled,controlActiveEnabled,controlDisabled}` |
 | Pane title / subtitle / body text               | `resolveAccentText` / `paneShell.subtitleText` / `paneShell.bodyText` |
 | Drag ghost shell + header + text                | `theme.ghost.*`                    |
 | Split divider (visible/static/hidden)           | `theme.divider.*`                  |
