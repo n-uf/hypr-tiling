@@ -57,6 +57,10 @@ const TITLE_BAR = "__tests__/title-bar-router-renderer.test.tsx";
 const DRAG_RECOVERY = `${PKG}/engine/drag-recovery.ts`;
 const DRAG_RECOVERY_TEST = "__tests__/drag-recovery.test.ts";
 const HELD_ENDS = "__tests__/drag-held-ends.test.tsx";
+const PANE_SWITCHING = `${PKG}/engine/pane-switching.ts`;
+const PANE_SWITCHING_TEST = "__tests__/pane-switching.test.ts";
+const PANE_TABS = "__tests__/pane-tab-router-renderer.test.tsx";
+const PANE_NUMBERS = "__tests__/pane-number-properties.test.tsx";
 /** The idle settle's arming, up to its timer's first line (the mutant settles a layout read when it was armed). */
 const IDLE_SETTLE_ARM = [
   "    cancelLayoutIdleSettle();",
@@ -2130,6 +2134,122 @@ export const MUTANTS = [
     find: '      return { kind: "toggle-maximize", leafId };\n',
     replace: '      return { kind: "maximize", leafId };\n',
     tests: [TITLE_BAR],
+  },
+  // Pane numbers (pane-number-properties: the number you read is the pane you get; pane-tab-router-renderer: each
+  // tab and card against its reports written out; the router and pane-switching units).
+  {
+    name: "pane numbers: a group's number stands for its shown tab while another member is maximized",
+    package: PKG,
+    file: PANE_SWITCHING,
+    find: "  return readLeafNodeIds(layoutWithMaximizedGroupMember(layout, maximizedLeafId));\n",
+    replace: "  return readLeafNodeIds(layout);\n",
+    tests: [PANE_NUMBERS, PANE_SWITCHING_TEST, ROUTER_TEST, PANE_TABS],
+  },
+  {
+    name: "pane numbers: the router's jump counts the layout, not the slots",
+    package: PKG,
+    file: ROUTER,
+    find: "      const next: string | null = resolveJumpedPaneId(layout, state.maximizedLeafId, command.paneNumber);\n",
+    replace: "      const next: string | null = resolveJumpedPaneId(layout, null, command.paneNumber);\n",
+    tests: [PANE_NUMBERS, ROUTER_TEST, PANE_TABS],
+  },
+  {
+    name: "pane numbers: the router's cycle counts the layout, not the slots",
+    package: PKG,
+    file: ROUTER,
+    find: "      const numbered: ReadonlyArray<string> = readNumberedPaneIds(layout, state.maximizedLeafId);\n",
+    replace: "      const numbered: ReadonlyArray<string> = readLeafNodeIds(layout);\n",
+    tests: [PANE_NUMBERS, ROUTER_TEST],
+  },
+  {
+    name: "pane numbers: the tabs number from the layout's leaves",
+    package: PKG,
+    file: RENDERER,
+    find: "    (): ReadonlyArray<string> => readNumberedPaneIds(layout, activeMaximizedLeafId ?? dragShownTabLeafId),\n",
+    replace: "    (): ReadonlyArray<string> => readLeafNodeIds(layout),\n",
+    tests: [PANE_NUMBERS, PANE_TABS],
+  },
+  {
+    name: "pane numbers: folded panes get no tab",
+    package: PKG,
+    file: RENDERER,
+    find: '          <div className="mb-1.5 shrink-0">\n            <PaneTabStrip\n              tabs={paneStripTabs}\n',
+    replace: [
+      '          <div className="mb-1.5 shrink-0">',
+      "            <PaneTabStrip",
+      "              tabs={paneStripTabs.filter((tab: TilingPaneTab): boolean => layoutFoldPlan == null || layoutFoldPlan.leaves.has(tab.leafId))}",
+      "",
+    ].join("\n"),
+    tests: [PANE_NUMBERS],
+  },
+  {
+    name: "pane numbers: a jump to the current pane still reports its maximize",
+    package: PKG,
+    file: RENDERER,
+    find: '        dispatchCommandRef.current({ kind: "focus-jump", paneNumber });\n',
+    replace: [
+      '        if (!dispatchCommandRef.current({ kind: "focus-jump", paneNumber })) {',
+      "          setMaximizedLeaf(state.maximizedLeafId);",
+      "        }",
+      "",
+    ].join("\n"),
+    tests: [PANE_NUMBERS, PANE_TABS],
+  },
+  {
+    name: "pane tabs: a tab activates without the router",
+    package: PKG,
+    file: RENDERER,
+    find: '        dispatchCommandRef.current({ kind: "focus-jump", paneNumber });\n',
+    replace: "        setFocusedLeaf(leafId);\n        setMaximizedLeaf(leafId);\n",
+    tests: [PANE_TABS, PANE_NUMBERS],
+  },
+  {
+    name: "pane tabs: the tab reads the maximize of the last commit, not the one asked for",
+    package: PKG,
+    file: RENDERER,
+    find: "      const state: TilingCommandState = requested.read(readCommandState());\n      const paneNumber",
+    replace: "      const state: TilingCommandState = readCommandState();\n      const paneNumber",
+    tests: [PANE_TABS],
+  },
+  {
+    name: "pane tabs: the switcher's commit sets focus directly",
+    package: PKG,
+    file: RENDERER,
+    find: "      activatePaneTab(commitPaneSwitcher(switcherState));\n",
+    replace: "      setFocusedLeaf(commitPaneSwitcher(switcherState));\n",
+    tests: [PANE_TABS],
+  },
+  {
+    name: "pane tabs: the switcher opens over the layout's leaves",
+    package: PKG,
+    file: RENDERER,
+    find: "            const opened: TilingPaneSwitcherState | null = openPaneSwitcher(\n              paneTabLeafIds,\n",
+    replace: "            const opened: TilingPaneSwitcherState | null = openPaneSwitcher(\n              leafIds,\n",
+    tests: [PANE_TABS],
+  },
+  {
+    name: "pane tabs: a pane number off by one",
+    package: PKG,
+    file: PANE_SWITCHING,
+    find: "  return index < 0 ? null : index + 1;\n",
+    replace: "  return index < 0 ? null : index;\n",
+    tests: [PANE_SWITCHING_TEST, PANE_TABS],
+  },
+  {
+    name: "pane tabs: paneOrdinal counts the layout's leaves",
+    package: PKG,
+    file: RENDERER,
+    find: "          paneOrdinal: Math.max(1, paneTabLeafIds.indexOf(node.id) + 1),\n",
+    replace: "          paneOrdinal: Math.max(1, leafIds.indexOf(node.id) + 1),\n",
+    tests: [PANE_TABS],
+  },
+  {
+    name: "group tabs: a custom tile's activateMember holds the dispatch of its render",
+    package: PKG,
+    file: RENDERER,
+    find: '          dispatchCommandRef.current({\n            kind: "group-tab-jump",\n',
+    replace: '          dispatchCommand({\n            kind: "group-tab-jump",\n',
+    tests: [PANE_TABS],
   },
 
   // A held drag ends only on its ends: the idle watchdog keeps a drag whose root holds the pointer, and a lost capture
