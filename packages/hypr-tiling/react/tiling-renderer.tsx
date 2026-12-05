@@ -1220,14 +1220,15 @@ export function nextDragHitSession(
 
 /** One pointer sample (viewport layout px) through the session's intent, read by its hit, as the drop state the drag machine keeps. */
 function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePixelRatio: number): TilingDropState | null {
-  // After an open nothing counts until the pointer leaves the segment it parked on: nothing held, the rebuilt base
-  // drawn (the opened pane open). The strip painted there is still named, for the viewport's mark only.
+  // After an open nothing counts until the pointer leaves the segment it parked on: nothing held, the rebuilt
+  // basis's frame drawn (the opened pane open: the base under snap, the lift under the indicator). The strip painted
+  // there is still named, for the viewport's mark only.
   const settle: DragSettle | null = session.settle;
   if (settle != null) {
     if (settleKeeps(settle, point, session.hit.intent.tuning.band)) {
       session.atHome = false;
       session.folded = session.hit.foldedAt(point)?.pane ?? null;
-      session.frame = session.drag.base;
+      session.frame = session.basis === "lift" ? session.drag.lift : session.drag.base;
       return null;
     }
     session.settle = null;
