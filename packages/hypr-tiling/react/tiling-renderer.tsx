@@ -5425,13 +5425,17 @@ const TilingRendererComponent = React.forwardRef<
   // The focus moved to the list's front is stored as the very array this render
   // drew with, so the next render draws the same order object and lays nothing
   // out again. (Where the list moved meanwhile, the focus goes to its front.)
+  // Without `config.fold` nothing is stored: a renderer that never folds makes
+  // no extra commit after a focus change (a pane's own layout effects in a
+  // moving commit see the same commits as before folds reached the drag).
+  const isFoldConfigured: boolean = Boolean(config.fold);
   React.useEffect((): void => {
-    if (foldFocusTileId != null) {
+    if (isFoldConfigured && foldFocusTileId != null) {
       controller.setFoldOrder((order: ReadonlyArray<string>): ReadonlyArray<string> =>
         order === foldOrder ? drawnFoldOrder : foldOrderToFront(order, foldFocusTileId),
       );
     }
-  }, [controller, drawnFoldOrder, foldFocusTileId, foldOrder]);
+  }, [controller, drawnFoldOrder, foldFocusTileId, foldOrder, isFoldConfigured]);
   // Folding (`config.fold`): where a split can't fit both floors it folds into
   // a spine. Derived from the measured viewport and the fold order every
   // render, never written into the layout. Off while a pane is maximized and
@@ -8415,6 +8419,7 @@ const TilingRendererComponent = React.forwardRef<
       // A drag that is live keeps its targets, folded or not: the hit reads
       // the layout as drawn, rails included.
       if (!isRearrangeEnabled) {
+        markDragSpine(viewportRef.current, null);
         return null;
       }
       const live: DragMachineState = controller.getState().drag;
@@ -8424,6 +8429,7 @@ const TilingRendererComponent = React.forwardRef<
         live.phase === "armed" || live.phase === "dragging" ? live.anchorFootprint : null,
       );
       if (session == null) {
+        markDragSpine(viewportRef.current, null);
         return null;
       }
       const resolved: TilingDropState | null = readDragHit(
