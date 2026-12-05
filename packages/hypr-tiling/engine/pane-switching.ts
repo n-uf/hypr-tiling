@@ -1,5 +1,7 @@
+import { layoutWithMaximizedGroupMember, readLeafNodeIds } from "./state";
 import type {
   TilingFocusDirection,
+  TilingLayoutNode,
   TilingMovePlacement,
   ResolvedTilingKeyChord,
   ResolvedTilingKeyChordModifiers,
@@ -359,6 +361,19 @@ export function jumpToPaneIndex(paneNumber: number, count: number): number | nul
     return null;
   }
   return paneNumber - 1;
+}
+
+/**
+ * The numbered panes: one id per slot of the split tree, in reading order. Index plus one is the pane number.
+ * A slot's pane is its shown member: the maximized member when the maximize is in that slot, otherwise the group's
+ * shown tab.
+ * @internal
+ */
+export function readNumberedPaneIds(
+  layout: TilingLayoutNode,
+  maximizedLeafId: string | null,
+): ReadonlyArray<string> {
+  return readLeafNodeIds(layoutWithMaximizedGroupMember(layout, maximizedLeafId));
 }
 
 /**

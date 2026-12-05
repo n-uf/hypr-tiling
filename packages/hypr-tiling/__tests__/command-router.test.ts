@@ -500,6 +500,60 @@ describe("the command router and the can-run predicate", (): void => {
     expect(routeTilingCommandVerdict(state, { kind: "group-tab-jump", memberNumber: 9 })).toEqual({ refused: "rule" });
   });
 
+  describe("pane numbers count slots: a group's number stands for its maximized member", (): void => {
+    // group(alpha, beta) | loose: the group shows alpha, while its hidden member beta is maximized.
+    const layout: TilingLayoutNode = {
+      kind: "split",
+      id: "S",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: {
+        kind: "group",
+        id: "G",
+        activeMemberId: "alpha",
+        members: [
+          { kind: "leaf", id: "alpha", tileId: "ta" },
+          { kind: "leaf", id: "beta", tileId: "tb" },
+        ],
+      },
+      second: { kind: "leaf", id: "loose", tileId: "tl" },
+    };
+    const hiddenMaximized: TilingCommandState = { ...baseState(layout), focusedLeafId: "loose", maximizedLeafId: "beta" };
+
+    it("focus-jump 1 focuses the maximized member, and keeps the maximize", (): void => {
+      expect(routeTilingCommand(hiddenMaximized, { kind: "focus-jump", paneNumber: 1 })).toEqual({
+        focus: { leafId: "beta", history: { entries: ["beta"] } },
+      });
+      expect(routeTilingCommand(hiddenMaximized, { kind: "focus-jump", paneNumber: 2 })).toEqual({ maximizedLeafId: "loose" });
+      expect(routeTilingCommandVerdict(hiddenMaximized, { kind: "focus-jump", paneNumber: 3 })).toEqual({
+        refused: "no-target",
+      });
+    });
+
+    it("a jump to the pane on screen, focused, changes nothing", (): void => {
+      const onBeta: TilingCommandState = { ...hiddenMaximized, focusedLeafId: "beta" };
+      expect(routeTilingCommandVerdict(onBeta, { kind: "focus-jump", paneNumber: 1 })).toEqual({ refused: "no-change" });
+    });
+
+    it("focus-cycle steps from the maximized member to the next slot and back", (): void => {
+      const onBeta: TilingCommandState = { ...hiddenMaximized, focusedLeafId: "beta" };
+      expect(routeTilingCommand(onBeta, { kind: "focus-cycle", direction: "next" })).toEqual({
+        focus: { leafId: "loose", history: { entries: ["loose"] } },
+        maximizedLeafId: "loose",
+      });
+      expect(routeTilingCommand(onBeta, { kind: "focus-cycle", direction: "previous" })).toEqual({
+        focus: { leafId: "loose", history: { entries: ["loose"] } },
+        maximizedLeafId: "loose",
+      });
+      const onLoose: TilingCommandState = { ...hiddenMaximized, maximizedLeafId: "loose" };
+      // With the maximize out of the group, the group's number stands for its shown tab again.
+      expect(routeTilingCommand(onLoose, { kind: "focus-cycle", direction: "next" })).toEqual({
+        focus: { leafId: "alpha", history: { entries: ["alpha"] } },
+        maximizedLeafId: "alpha",
+      });
+    });
+  });
+
   it("a folded layout refuses every move kind; a gate that is off refuses its kinds", (): void => {
     const random: Random = seeded(4672);
     for (let run = 0; run < 150; run += 1) {
