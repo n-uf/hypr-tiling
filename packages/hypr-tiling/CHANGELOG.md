@@ -19,7 +19,76 @@ mounted out of sight its last drawn props, through a render React throws away;
 a maximize that shows or hides the tab strip glides
 again; a pane held still with the button down stays held;
 **BREAKING (behaviour):** a pane carried into a maximized workspace by a
-spring-loaded tab shows that workspace's whole layout while it is held.
+spring-loaded tab shows that workspace's whole layout while it is held;
+**BREAKING (behaviour):** pane numbers count slots, and a group's number
+stands for its maximized member; **BREAKING (behaviour):** a press on the
+current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
+
+### Pane numbers
+
+- **BREAKING (behaviour, API): a pane number counts slots, in reading order.
+  A group counts once. A number does not change with the window's size, with
+  a fold, or with a maximize.** A slot's pane is its shown member: the
+  maximized member when the maximize is in that slot, otherwise the group's
+  shown tab. `Alt+1..9`, `Alt+]` / `Alt+[`, `focus-jump`, `focus-cycle`, the
+  pane tab strip (`TilingPaneTab.ordinal`), the switcher cards and
+  `paneOrdinal` now all use this one number. Before, the keys and the commands
+  numbered a group by its shown tab even while a hidden member of it was
+  maximized, while the tab strip and the switcher showed the maximized member:
+  in that one state `Alt+N` and the tab labelled N could name different panes,
+  and `Alt+N` moved the maximize off the pane on screen. What a host notices,
+  only while a group's hidden member is maximized (a `maximize {leafId}` or a
+  controlled `maximizedLeafId` naming it):
+  - `focus-jump` and `Alt+N` with the group's number go to the maximized
+    member, not the group's shown tab; `focus-cycle` and `Alt+]` / `Alt+[`
+    step from and to it the same way;
+  - the count of numbers does not change (a group counted once before too),
+    so `isCommandEnabled`, which reads only the capabilities, answers as
+    before; the handle's `canRun` for `focus-jump` with the group's number can
+    now say `false`, because that number names the pane already on screen;
+  - `paneOrdinal` of the maximized member is its group's number (it was `1`);
+  - the switcher opens with a card lit (it opened with none) and its digit
+    keys light the card they name.
+
+  **New: `readNumberedPaneIds(layout, maximizedLeafId)`** returns the numbered
+  panes, index plus one being the number; it is the list the renderer's router
+  reads. **`resolveJumpedPaneId(layout, maximizedLeafId, paneNumber)`** reads
+  that list itself and no longer takes a list of ids: replace
+  `resolveJumpedPaneId(leafIds, n)` with
+  `resolveJumpedPaneId(layout, maximizedLeafId, n)`, and number your own
+  buttons from `readNumberedPaneIds`, not from `queryTilingLayout().leafIds`
+  (which keeps its meaning, reads the layout alone and is not the numbering).
+  Numbers are positions, not names: a number a host stored (a saved shortcut,
+  a test) could already name another pane after any layout edit.
+- **BREAKING (behaviour): a press on the current pane tab or switcher card no
+  longer calls `onMaximizedLeafChange`.** A tab click, a switcher card click
+  and the release of the switcher's held key now dispatch `focus-jump` with
+  the number shown, so they follow "a command that would change nothing does
+  nothing". Before, a click on the pane already focused and maximized still
+  called `onMaximizedLeafChange` with that id, and a tab double-click called it
+  one time more than the maximize changed (a click, a click and a double-click
+  reported the maximize twice, then the restore). That was against its own
+  doc, which says it fires when another pane would be drawn maximized. A host
+  that used the repeat call as "the current tab was pressed" (analytics,
+  scrolling the tab into view) no longer gets it, and nothing replaces it: a
+  host that needs the press draws its own strip (`showTabStrip: false`) and
+  dispatches `focus-jump` itself. The focus report never repeated and is
+  unchanged; so are the order (focus, then maximize), the reason (`"input"`)
+  and document focus (a tab press never moves it). A press on the focused
+  pane no longer pushes it onto the focus history again; this shows only when
+  a controlled focus moved without the renderer, where `focus-current-or-last`
+  can then pick another pane.
+- **A tab or card press builds on the state asked for earlier in the same
+  handler**, as commands do: `restore` then a tab click ends restored (before,
+  the click maximized its pane again). A tab whose number changes in that handler
+  (its group now stands for another member) does nothing.
+- **A custom tile's `group.activateMember`, `removeMember` and `ungroup`, and
+  the group tab strip's controls, act on the state of the call**, not of the
+  render that made them: a held `activateMember(2)` after the host already
+  shows member 2 reports nothing (it reported an equal layout and the focus
+  again). The group context passed to `renderTile` now changes identity only
+  with the layout and the tiles, not on every focus change, so a tile
+  memoized on `group` renders less often.
 
 ### Commands
 
@@ -253,8 +322,8 @@ spring-loaded tab shows that workspace's whole layout while it is held.
   carried back there and left clears it. While a pane is held no pane is
   drawn maximized, including a maximize a command or the host makes
   meanwhile: that one is drawn once the drag ends. One case is left as it is:
-  a maximize made while the pane is held, and then a drop onto that maximized
-  pane where the drag began, places the dropped pane under that maximize. A
+  a maximize made while the pane is held, and then a drop in that workspace,
+  places the dropped pane under that maximize. A
   workspace that folds at the current size still offers a held pane no places
   to drop; that is for a later change.
 
