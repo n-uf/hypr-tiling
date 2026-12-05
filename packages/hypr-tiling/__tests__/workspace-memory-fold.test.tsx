@@ -24,7 +24,7 @@ interface FoldMock {
    * Each plan the renderer drew: the tree, the focus input and the plan's shape. (The renderer also asks, with no
    * focus and no history, only whether anything folds; that probe is not a drawn plan and is left out.)
    */
-  calls: Array<{ layout: TilingLayoutNode; focus: string | null; shape: string }>;
+  calls: Array<{ layout: TilingLayoutNode; focus: string | null; shape: string; tiles: ReadonlyArray<string> }>;
 }
 
 function foldMock(): FoldMock {
@@ -49,7 +49,7 @@ jest.mock("../engine/fold-layout", () => {
       const mock: FoldMock = foldMock();
       const [layout, container, config, tiles] = args;
       const plan: TilingFoldPlan = actual.resolveFoldLayoutInOrder(layout, container, config, mock.standIn ? [] : tiles);
-      mock.calls.push({ layout, focus: tiles[0] ?? null, shape: shapeOf(plan) });
+      mock.calls.push({ layout, focus: tiles[0] ?? null, shape: shapeOf(plan), tiles });
       return plan;
     },
   };
@@ -203,4 +203,25 @@ describe("a stale focus on arriving at a folded workspace does not move the layo
       expect(echo.final).toBe(uncontrolled.final);
     });
   }
+});
+
+describe("a focus change lays the folded layout out once", (): void => {
+  it("every plan drawn after a spine tap is laid out with one order object: the order stored is the one drawn", async () => {
+    const switchRef: { current: ((activeId: string) => void) | null } = { current: null };
+    render(<Host controlled={false} switchRef={switchRef} />);
+    await act(async (): Promise<void> => undefined);
+    foldMock().calls = [];
+    const install: HTMLElement | null = document.querySelector('[data-hpt-fold-spine-leaf="install"]');
+    expect(install).not.toBeNull();
+    await act(async (): Promise<void> => {
+      install?.click();
+    });
+    await act(async (): Promise<void> => undefined);
+    const drawn = foldMock().calls.filter((call): boolean => call.layout === HOME);
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn[drawn.length - 1]!.focus).toBe("install");
+    // One order object for the new focus: a second one with the same contents would lay the layout out again.
+    const orders = new Set(drawn.filter((call): boolean => call.focus === "install").map((call) => call.tiles));
+    expect(orders.size).toBe(1);
+  });
 });

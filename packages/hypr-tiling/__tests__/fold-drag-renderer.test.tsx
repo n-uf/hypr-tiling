@@ -17,6 +17,31 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest 
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { paintedSpines, type RailOffset } from "@n-uf/placement/tiling";
+import type * as FoldLayoutModule from "../engine/fold-layout";
+
+interface Laid {
+  readonly layout: unknown;
+  readonly order: ReadonlyArray<string>;
+}
+
+/** Each tree the renderer laid out folded and the fold order it used, last one last (a passthrough). */
+function laidOrders(): Laid[] {
+  const scope = globalThis as unknown as { __laidOrders?: Laid[] };
+  scope.__laidOrders ??= [];
+  return scope.__laidOrders;
+}
+
+jest.mock("../engine/fold-layout", () => {
+  const actual: typeof FoldLayoutModule = jest.requireActual<typeof FoldLayoutModule>("../engine/fold-layout");
+  return {
+    ...actual,
+    resolveFoldLayoutInOrder: (...args: Parameters<typeof actual.resolveFoldLayoutInOrder>) => {
+      laidOrders().push({ layout: args[0], order: args[3] });
+      return actual.resolveFoldLayoutInOrder(...args);
+    },
+  };
+});
+
 import { TilingRenderer, railScrollOffsetOf } from "../react/tiling-renderer";
 import { foldLayoutOf, resolveFoldLayoutInOrder } from "../engine/fold-layout";
 import { createLayoutTilingDrag } from "../engine/tiling-drag-tree";
@@ -77,7 +102,7 @@ beforeAll((): void => {
     configurable: true,
     value(this: Element): DOMRect {
       const box: Box | null = this instanceof HTMLElement ? enclosingBox(this) : null;
-      const { x, y, width, height } = box ?? AREA;
+      const { x, y, width, height } = box ?? { x: 0, y: 0, ...CONTAINER };
       return { x, y, left: x, top: y, width, height, right: x + width, bottom: y + height, toJSON: (): void => undefined } as DOMRect;
     },
   });
@@ -395,6 +420,73 @@ describe("pickup while folded", (): void => {
     const wide = mount({ config: { ...PHONE, fold: false } });
     expect(wide.handle.current!.canRun(swap)).toBe(true);
   });
+
+  it("a keyboard move running when the layout comes to fold closes", (): void => {
+    // Wide enough that nothing folds: move mode opens.
+    CONTAINER.width = 1440;
+    CONTAINER.height = 900;
+    try {
+      const run = mount();
+      expect(spines()).toEqual([]);
+      act((): void => run.handle.current!.dispatch({ kind: "enter-move-mode", leafId: "p" }));
+      advance(100);
+      expect(document.body.textContent).toContain("moving ·");
+      // The window narrows to a phone on its side: the layout folds, and the move closes.
+      CONTAINER.width = 844;
+      CONTAINER.height = 390;
+      act((): void => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      advance(400);
+      expect(spines()).toEqual(["q"]);
+      expect(document.body.textContent).not.toContain("moving ·");
+    } finally {
+      CONTAINER.width = 844;
+      CONTAINER.height = 390;
+    }
+  });
+});
+
+describe("a host that keeps its layout through a drop", (): void => {
+  /** A controlled single layout whose host never applies a change. */
+  function Vetoing({ handle, reported }: { handle: Run["handle"]; reported: TilingLayoutNode[] }): React.ReactElement {
+    const tiles: TilingTile[] = ["p", "q", "r", "s"].map((id) => ({ id, title: id }));
+    return (
+      <TilingRenderer
+        ref={handle}
+        layout={ROW}
+        tiles={tiles}
+        config={PHONE}
+        onLayoutChange={(next: TilingLayoutNode): void => {
+          reported.push(next);
+        }}
+        interaction={{ dragRecovery: { enable: false }, customCursor: false, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+      />
+    );
+  }
+
+  for (const [history, subject, at] of [
+    [["s", "r", "q", "p"], "p", "r"],
+    [["s", "r", "p", "q"], "r", "s"],
+  ] as const) {
+    it(`a drop of ${subject} on ${at} the host does not apply turns no fold`, (): void => {
+      const reported: TilingLayoutNode[] = [];
+      const run: Run = { handle: React.createRef<TilingCommandHandle | null>(), host: { set: setOf(false), maximized: null } };
+      render(<Vetoing handle={run.handle} reported={reported} />);
+      advance(40);
+      for (const id of history) focus(run, id);
+      const before = [open(), spines()];
+      expect(lift(run, subject)).toBe(true);
+      const point = dropPoint(ROW, subject, [...history].reverse(), at);
+      moveTo(point);
+      release({ x: point.x + 1, y: point.y });
+      // The drop was reported, and the host kept its layout.
+      expect(reported.length).toBe(1);
+      expect([open(), spines()]).toEqual(before);
+      advance(2000);
+      expect([open(), spines()]).toEqual(before);
+    });
+  }
 });
 
 describe("a drop in a folded layout lands where the preview showed", (): void => {
@@ -512,11 +604,63 @@ describe("a pane carried into a folded workspace", (): void => {
     advance(DWELL_MS + 60);
     advance(60);
     expect(run.host.set.activeId).toBe("w2");
-    escape();
+    act((): void => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    // The settling frame draws the carry's end order; the layout at rest, once the drag is gone, draws the same.
+    advance(40);
+    const settling = [open(), spines()];
+    expect(settling[0]).toContain("a");
+    advance(2000);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
     expect(findLeafById(activeLayout(run), "a")).not.toBeNull();
-    expect(open()).toContain("a");
+    expect([open(), spines()]).toEqual(settling);
     expect(spines()).not.toContain("a");
   });
+
+  // The workspace carried into was used first: its own focus history puts a pane it drew as a spine ahead of panes it
+  // drew open. The end order keeps the open ones ahead, so the layout at rest is the settling frame's.
+  for (const history of [
+    ["s", "r", "q", "p"],
+    ["p", "q", "s", "r"],
+    ["r", "s", "p", "q"],
+    ["q", "s", "r", "p"],
+  ]) {
+    it(`Escape after a carry into a workspace focused ${history.join(", ")}: the layout at rest is the settling frame's`, (): void => {
+      const run = mount({ two: true });
+      act((): void => run.handle.current!.dispatch({ kind: "switch-workspace", workspaceId: "w2" }));
+      advance(400);
+      for (const id of history) focus(run, id);
+      act((): void => run.handle.current!.dispatch({ kind: "switch-workspace", workspaceId: "w1" }));
+      advance(400);
+      GEOMETRY.set("a", { x: 0, y: 0, width: 421, height: 390 });
+      GEOMETRY.set("b", { x: 423, y: 0, width: 421, height: 390 });
+      expect(lift(run, "a")).toBe(true);
+      moveTo(TAB.w2!);
+      advance(DWELL_MS + 60);
+      advance(60);
+      expect(run.host.set.activeId).toBe("w2");
+      act((): void => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      advance(40);
+      const settling = [open(), spines()];
+      expect(settling[0]).toContain("a");
+      advance(2000);
+      expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+      expect([open(), spines()]).toEqual(settling);
+      // The order stored is the carry's end order: every pane drawn open ahead of every spine, not the workspace's
+      // old history with a spine ahead of an open pane. A focus on another open pane lays the layout out again with
+      // that order behind it, and turns no fold.
+      laidOrders().length = 0;
+      focus(run, settling[0]!.find((id) => id !== "a")!);
+      expect([open(), spines()]).toEqual(settling);
+      const laid: ReadonlyArray<string> = laidOrders().filter((entry) => entry.layout === activeLayout(run)).at(-1)?.order ?? [];
+      expect([...laid].sort()).toEqual([...settling[0]!, ...settling[1]!].sort());
+      const firstSpine: number = Math.min(...settling[1]!.map((id) => laid.indexOf(id)));
+      for (const id of settling[0]!) expect(laid.indexOf(id)).toBeLessThan(firstSpine);
+    });
+  }
 });
 
 describe("the strip: spineSegments scroll", (): void => {
@@ -527,63 +671,169 @@ describe("the strip: spineSegments scroll", (): void => {
   );
   const SCROLL: TilingLayoutConfig = { ...PHONE, fold: { ...(PHONE.fold as object), spineSegments: "scroll", spineSegmentMinPx: 90 } };
 
-  function Column({ config }: { config: TilingLayoutConfig }): React.ReactElement {
+  /** The same six panes stacked: on a 360 × 300 screen five fold onto one rail across the top or bottom, scrolling sideways. */
+  const STACK: TilingLayoutNode = ["b", "c", "d", "e", "f"].reduce<TilingLayoutNode>(
+    (acc, t, i) => ({ kind: "split", id: `v${i}`, axis: "vertical", ratio: 1 / (i + 2), first: acc, second: leaf(t) }) as TilingLayoutNode,
+    leaf("a"),
+  );
+  const STRIP_AREA: Box = { x: 0, y: 0, width: 360, height: 300 };
+  /** A sideways fold's rail runs top to bottom (placement's axis "x"); a rail across runs left to right ("y"). */
+  const CASES = [
+    { name: "a side rail (scrolls top to bottom)", tree: COLUMN, axis: "x" as const },
+    { name: "a rail across (scrolls left to right)", tree: STACK, axis: "y" as const },
+  ];
+
+  function Column({ config, tree = COLUMN }: { config: TilingLayoutConfig; tree?: TilingLayoutNode }): React.ReactElement {
     const tiles: TilingTile[] = ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, title: `Pane ${id}` }));
-    return <TilingRenderer layout={COLUMN} tiles={tiles} config={config} onLayoutChange={(): void => undefined} interaction={{ dragRecovery: { enable: false }, customCursor: false }} />;
+    return (
+      <TilingRenderer
+        layout={tree}
+        tiles={tiles}
+        config={config}
+        dragPreview="indicator"
+        onLayoutChange={(): void => undefined}
+        interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+      />
+    );
   }
 
-  it("the rail is a scroll container its content length long, and its segments are where paintedSpines paints them at each offset", (): void => {
-    CONTAINER.width = 360;
-    CONTAINER.height = 300;
+  /** Renders `tree` on the strip screen under scroll: the drawn rail, its head fold in the drawn layout, and that layout. */
+  function strip(tree: TilingLayoutNode): {
+    rail: HTMLElement;
+    head: number;
+    laid: NonNullable<ReturnType<typeof foldLayoutOf>>;
+    open0: string;
+  } {
+    render(<Column config={SCROLL} tree={tree} />);
+    advance(40);
+    const rail: HTMLElement = [...document.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]")].find(isDrawn)!;
+    const splitId: string = rail.getAttribute("data-hpt-fold-rail")!;
+    const open0: string = open()[0]!;
+    const plan = resolveFoldLayoutInOrder(tree, STRIP_AREA, SCROLL, [open0]);
+    for (const [id, rect] of plan.leaves) GEOMETRY.set(id, { ...rect });
+    const laid = foldLayoutOf(plan)!;
+    const head = laid.folds.findIndex((f, i) => f.railOf === i && f.id === splitId);
+    expect(head).toBeGreaterThanOrEqual(0);
+    return { rail, head, laid, open0 };
+  }
+
+  /** Sets the rail's native scroll offset along its edge. */
+  function scrollRail(rail: HTMLElement, axis: "x" | "y", offset: number): void {
+    if (axis === "x") rail.scrollTop = offset;
+    else rail.scrollLeft = offset;
+  }
+
+  function onStripScreen(body: () => void): void {
+    CONTAINER.width = STRIP_AREA.width;
+    CONTAINER.height = STRIP_AREA.height;
     try {
-      render(<Column config={SCROLL} />);
-      advance(40);
-      const rail: HTMLElement = [...document.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]")].find(isDrawn)!;
-      expect(rail.hasAttribute("data-hpt-fold-rail-scroll")).toBe(true);
-      expect(rail.className).toContain("overflow-y-auto");
-      const splitId: string = rail.getAttribute("data-hpt-fold-rail")!;
-      const area: Box = { x: 0, y: 0, width: 360, height: 300 };
-      const open0: string = [...document.querySelectorAll<HTMLElement>("[data-hpt-leaf]")].filter(isDrawn).map((e) => e.getAttribute("data-hpt-leaf")!)[0]!;
-      const plan = resolveFoldLayoutInOrder(COLUMN, area, SCROLL, [open0]);
-      const laid = foldLayoutOf(plan)!;
-      const head = laid.folds.findIndex((f, i) => f.railOf === i && f.id === splitId);
-      expect(head).toBeGreaterThanOrEqual(0);
-      const content: HTMLElement = rail.querySelector<HTMLElement>("[data-hpt-fold-rail-content]")!;
-      expect(parseFloat(content.style.height)).toBe(laid.folds[head]!.railContentLength);
-      expect(laid.folds[head]!.railContentLength).toBeGreaterThan(laid.folds[head]!.rail.height);
-      const railBox = laid.folds[head]!.rail;
-      for (const offset of [0, 37, laid.folds[head]!.railContentLength - railBox.height]) {
-        rail.scrollTop = offset;
-        expect(railScrollOffsetOf(rail, "x")).toBe(offset);
-        const at: RailOffset<string> = (_rail, index) => (index === head ? offset : 0);
-        const painted = paintedSpines(laid, at);
-        let checked = 0;
-        for (const button of rail.querySelectorAll<HTMLElement>("[data-hpt-fold-spine-leaf]")) {
-          const id = button.getAttribute("data-hpt-fold-spine-leaf")!;
-          // The DOM rect: the segment's content position in the rail, moved by the scroll offset, cut to the box.
-          const top = railBox.y + parseFloat(button.style.top) - offset;
-          const height = parseFloat(button.style.height);
-          const y0 = Math.max(top, railBox.y);
-          const y1 = Math.min(top + height, railBox.y + railBox.height);
-          const expected = painted.get(id);
-          if (y1 <= y0) {
-            expect(expected).toBeUndefined();
-            continue;
-          }
-          expect(expected).toBeDefined();
-          expect([y0, y1 - y0, railBox.x + parseFloat(button.style.left), parseFloat(button.style.width)]).toEqual([
-            expected!.y,
-            expected!.height,
-            expected!.x,
-            expected!.width,
-          ]);
-          checked++;
-        }
-        expect(checked).toBeGreaterThan(0);
-      }
+      body();
     } finally {
       CONTAINER.width = 844;
       CONTAINER.height = 390;
+    }
+  }
+
+  for (const { name, tree, axis } of CASES) {
+    it(`${name}: a scroll container its content length long, its segments where paintedSpines paints them at each offset`, (): void => {
+      onStripScreen((): void => {
+        const { rail, head, laid } = strip(tree);
+        expect(rail.hasAttribute("data-hpt-fold-rail-scroll")).toBe(true);
+        expect(rail.className).toContain(axis === "x" ? "overflow-y-auto" : "overflow-x-auto");
+        const fold = laid.folds[head]!;
+        expect(fold.axis).toBe(axis);
+        const along = (r: { x: number; y: number; width: number; height: number }): [number, number] => (axis === "x" ? [r.y, r.height] : [r.x, r.width]);
+        const across = (r: { x: number; y: number; width: number; height: number }): [number, number] => (axis === "x" ? [r.x, r.width] : [r.y, r.height]);
+        const content: HTMLElement = rail.querySelector<HTMLElement>("[data-hpt-fold-rail-content]")!;
+        expect(parseFloat(axis === "x" ? content.style.height : content.style.width)).toBe(fold.railContentLength);
+        const [boxStart, boxLength] = along(fold.rail);
+        expect(fold.railContentLength).toBeGreaterThan(boxLength);
+        for (const offset of [0, 37, fold.railContentLength - boxLength]) {
+          scrollRail(rail, axis, offset);
+          expect(railScrollOffsetOf(rail, axis)).toBe(offset);
+          const painted = paintedSpines(laid, ((_rail, index) => (index === head ? offset : 0)) as RailOffset<string>);
+          let checked = 0;
+          for (const button of rail.querySelectorAll<HTMLElement>("[data-hpt-fold-spine-leaf]")) {
+            const id = button.getAttribute("data-hpt-fold-spine-leaf")!;
+            // The DOM rect: the segment's content position in the rail, moved by the scroll offset, cut to the box.
+            const start = boxStart + parseFloat(axis === "x" ? button.style.top : button.style.left) - offset;
+            const length = parseFloat(axis === "x" ? button.style.height : button.style.width);
+            const a0 = Math.max(start, boxStart);
+            const a1 = Math.min(start + length, boxStart + boxLength);
+            const expected = painted.get(id);
+            if (a1 <= a0) {
+              expect(expected).toBeUndefined();
+              continue;
+            }
+            expect(expected).toBeDefined();
+            const crossStart = across(fold.rail)[0] + parseFloat(axis === "x" ? button.style.left : button.style.top);
+            const crossLength = parseFloat(axis === "x" ? button.style.width : button.style.height);
+            expect([a0, a1 - a0, crossStart, crossLength]).toEqual([...along(expected!), ...across(expected!)]);
+            checked++;
+          }
+          expect(checked).toBeGreaterThan(0);
+        }
+      });
+    });
+
+    it(`${name}: a held pane over the scrolled rail reads the pane painted there`, (): void => {
+      onStripScreen((): void => {
+        const { rail, head, laid, open0 } = strip(tree);
+        const fold = laid.folds[head]!;
+        // A point on the rail, a little way along it: which pane is painted there depends on the offset.
+        const point = axis === "x" ? { x: fold.rail.x + fold.rail.width / 2, y: fold.rail.y + 60 } : { x: fold.rail.x + 60, y: fold.rail.y + fold.rail.height / 2 };
+        const paneAt = (offset: number): string | undefined => {
+          const painted = paintedSpines(laid, ((_rail, index) => (index === head ? offset : 0)) as RailOffset<string>);
+          return [...painted].find(([, r]) => point.x >= r.x && point.x <= r.x + r.width && point.y >= r.y && point.y <= r.y + r.height)?.[0];
+        };
+        const offsets = [0, 45];
+        expect(new Set(offsets.map(paneAt)).size).toBe(2);
+        const header: HTMLElement = document.querySelector<HTMLElement>(`[data-hpt-leaf="${open0}"] article header`)!;
+        const box = GEOMETRY.get(open0)!;
+        const press = { x: box.x + box.width / 2, y: box.y + 10 };
+        act((): void => pointer(header, "pointerdown", press));
+        advance(20);
+        moveTo({ x: press.x + 15, y: press.y + 30 });
+        moveTo({ x: press.x + 20, y: press.y + 45 });
+        expect(document.querySelector(`[data-hpt-lifted] [data-hpt-leaf="${open0}"]`)).not.toBeNull();
+        const viewport: HTMLElement = document.querySelector<HTMLElement>("[data-hpt-viewport]")!;
+        for (const offset of offsets) {
+          scrollRail(rail, axis, offset);
+          moveTo(point);
+          moveTo({ x: point.x + 0.5, y: point.y + 0.5 });
+          expect([offset, viewport.getAttribute("data-hpt-drag-spine")]).toEqual([offset, paneAt(offset)]);
+          // A spine takes no drop.
+          expect(viewport.getAttribute("data-hpt-drag-held")).toBe("none");
+        }
+        escape();
+        expect(viewport.hasAttribute("data-hpt-drag-spine")).toBe(false);
+      });
+    });
+  }
+
+  it("a scrolling rail across runs left to right, and its labels take their direction from their own text", (): void => {
+    onStripScreen((): void => {
+      const { rail } = strip(STACK);
+      expect(rail.style.direction).toBe("ltr");
+      const buttons = [...rail.querySelectorAll<HTMLElement>("[data-hpt-fold-spine-leaf]")];
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const button of buttons) expect(button.getAttribute("dir")).toBe("auto");
+    });
+  });
+
+  it("on a right-to-left rail its scrollLeft counts from the right: the offset is converted to one from the left", (): void => {
+    const element = document.createElement("div");
+    element.style.direction = "rtl";
+    document.body.appendChild(element);
+    try {
+      for (const [name, value] of [["scrollWidth", 600], ["clientWidth", 200], ["scrollLeft", -100]] as const) {
+        Object.defineProperty(element, name, { configurable: true, get: (): number => value });
+      }
+      expect(railScrollOffsetOf(element, "y")).toBe(300);
+      element.style.direction = "ltr";
+      expect(railScrollOffsetOf(element, "y")).toBe(-100);
+    } finally {
+      element.remove();
     }
   });
 
