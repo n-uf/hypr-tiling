@@ -184,7 +184,8 @@ function dropSubPixelPins(child: TilingLayoutNode, axis: TilingSplitAxis): Tilin
 
 /**
  * The size-free settle: rule 4 ({@link dropSubPixelPins}) on every child of a binary split, the same reference where
- * nothing goes. With two pinned siblings (`normalizeStaticAxisFill`) it is the only way the repair drops a pin: how far
+ * nothing goes. With two pinned siblings neither of which is collapsed (`normalizeStaticAxisFill`) it is the only way
+ * the repair drops a pin: how far
  * a pin gives way at a size is placement's decision, made again at every size, so no pin or collapse is lost to a size.
  * A master split's subtree is not drawn by its splits, so it is left as it is.
  */

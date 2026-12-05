@@ -16,6 +16,7 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { TilingRenderer, deadControlClasses } from "../react/tiling-renderer";
 import * as paneControls from "../engine/pane-controls";
+import type { TilingPaneControlsAvailability, TilingPaneControlsInputs } from "../engine/pane-controls";
 import {
   annexDirection,
   collectGroups,
@@ -119,6 +120,7 @@ afterAll((): void => {
 
 afterEach((): void => {
   cleanup();
+  jest.restoreAllMocks();
 });
 
 const leaf = (id: string, tileId: string): TilingLeafNode => ({ kind: "leaf", id, tileId });
@@ -582,6 +584,24 @@ function headerButton(container: HTMLElement, leafId: string, label: RegExp): HT
 
 const collapseLabel = (leafId: string): RegExp => new RegExp(`^(collapse pane ${leafId} to titlebar|expand pane ${leafId})$`);
 
+/**
+ * The router never refuses a loose pane's collapse or expand, so no layout draws a dimmed collapse. This makes the
+ * availability say `disabled` for the collapse of `leafIds` (the rest of its answer stays), so the renderer's dimmed
+ * collapse is drawn; the spy is restored after each test.
+ */
+function refuseCollapseOf(...leafIds: ReadonlyArray<string>): void {
+  const real = paneControls.paneControlsAvailability;
+  jest.spyOn(paneControls, "paneControlsAvailability").mockImplementation(
+    (inputs: TilingPaneControlsInputs): ReadonlyMap<string, TilingPaneControlsAvailability> =>
+      new Map(
+        [...real(inputs)].map(([leafId, availability]): [string, TilingPaneControlsAvailability] => [
+          leafId,
+          leafIds.includes(leafId) ? { ...availability, collapse: "disabled" } : availability,
+        ]),
+      ),
+  );
+}
+
 /** One control the default tile can draw for a pane: its command, and how to find its button. */
 interface DrawnControl {
   readonly name: string;
@@ -750,14 +770,15 @@ describe("the default tile draws each control as the router answers for its comm
     }
   }
 
-  it("the cases above drew live, disabled and hidden controls, group members, a maximized hidden tab and an expand button", () => {
+  it("the cases above drew live, disabled and hidden controls, group members, a maximized hidden tab and an expand button, and no collapse dimmed", () => {
     expect(tally.live).toBeGreaterThan(20);
     expect(tally.disabled).toBeGreaterThan(5);
     expect(tally.hidden).toBeGreaterThan(20);
     expect(tally.groupMember).toBeGreaterThan(0);
     expect(tally.hiddenTabDrawn).toBeGreaterThan(0);
     expect(tally.expand).toBeGreaterThan(0);
-    expect(tally.collapseDisabled).toBeGreaterThan(0);
+    // A loose pane can always collapse or expand: beside a pinned sibling too, so no generated layout dims it.
+    expect(tally.collapseDisabled).toBe(0);
     expect(tally.pressedLive).toBeGreaterThan(10);
     expect(tally.pressedDisabled).toBeGreaterThan(5);
   });
@@ -1039,41 +1060,33 @@ describe("the disabled look is the theme's token, with a fallback", () => {
   });
 });
 
-describe("a collapse the router refuses is drawn dimmed, like a dead arrow", () => {
-  // Seed 4: the loose pane L-C sits beside L-B, pinned to a static width, so collapsing L-C would change nothing.
-  const seedFour = (theme?: TilingTheme): MountOptions => ({ ...propertyCase(4, "plain", null)!, ...(theme == null ? {} : { theme }) });
-  const collapseOf = (host: Host): HTMLButtonElement => headerButton(host.container, "L-C", collapseLabel("L-C"))!;
+describe("a collapse beside a pinned pane is live", () => {
+  // Seed 4: the loose pane L-C is collapsed, the second child of a split whose first child, L-B, is pinned 190 px wide.
+  const seedFour = (): MountOptions => propertyCase(4, "plain", null)!;
+  const collapseOf = (host: Host, leafId: string): HTMLButtonElement => headerButton(host.container, leafId, collapseLabel(leafId))!;
 
-  it("is `aria-disabled`, carries the theme's token and no hover class, and a press reports nothing", () => {
+  it("both panes' buttons are live, and L-C expands and collapses again with L-B's pin kept throughout", () => {
     const host: Host = mount(seedFour());
-    const collapse: HTMLButtonElement = collapseOf(host);
-    expect(host.handle().canRun({ kind: "toggle-collapse", leafId: "L-C" })).toBe(false);
-    expect(collapse.getAttribute("aria-disabled")).toBe("true");
-    expect(collapse.disabled).toBe(false);
-    expect(collapse.className).toContain(`cursor-not-allowed ${DEAD_CONTROL_DIM}`);
-    expect(collapse.className).not.toContain("hover:");
-    // The resting classes of the theme stay, minus their hover variants.
-    expect(collapse.className).toContain("border-white/20");
-    const before: string = hostView(host);
+    expect(leafOf(host.layout(), "L-C").collapsed).toBe(true);
+    for (const leafId of ["L-B", "L-C"]) {
+      const collapse: HTMLButtonElement = collapseOf(host, leafId);
+      expect(host.handle().canRun({ kind: "toggle-collapse", leafId })).toBe(true);
+      expect(collapse.getAttribute("aria-disabled")).toBeNull();
+      expect(collapse.className).not.toContain(DEAD_CONTROL_DIM);
+    }
+    const pin = leafOf(host.layout(), "L-B").sizing;
+    expect(pin).toEqual({ width: "static", widthPx: 190 });
     act((): void => {
-      fireEvent.click(collapse);
+      fireEvent.click(collapseOf(host, "L-C"));
     });
-    expect(hostView(host)).toBe(before);
-    expect(host.layoutReports()).toBe(0);
-    // A neighbour's collapse the router runs keeps its hover classes and is not dimmed.
-    const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
-    expect(live.getAttribute("aria-disabled")).toBeNull();
-    expect(live.className).toContain("hover:");
-    expect(live.className).not.toContain(DEAD_CONTROL_DIM);
-  });
-
-  it("takes a theme's own token in place of the fallback", () => {
-    const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
-    const own: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlDisabled: "own-dead-collapse" } };
-    const collapse: HTMLButtonElement = collapseOf(mount(seedFour(own)));
-    expect(collapse.className).toContain("own-dead-collapse");
-    expect(collapse.className).not.toContain("cursor-not-allowed");
-    expect(collapse.className).not.toContain("hover:");
+    expect(leafOf(host.layout(), "L-C").collapsed).not.toBe(true);
+    expect(leafOf(host.layout(), "L-B").sizing).toEqual(pin);
+    act((): void => {
+      fireEvent.click(collapseOf(host, "L-C"));
+    });
+    expect(leafOf(host.layout(), "L-C").collapsed).toBe(true);
+    expect(leafOf(host.layout(), "L-B").sizing).toEqual(pin);
+    expect(host.layoutReports()).toBe(2);
   });
 });
 
@@ -1315,10 +1328,13 @@ describe("a dead control drops every hover and press variant of its resting clas
     });
 
     it("a live control keeps every class, and the dead one beside it keeps exactly the chains without a pointer state", () => {
+      // L-C is drawn collapsed, so its button takes the active classes; L-B's takes the idle ones.
+      const classes: string = [...dropped, ...kept].join(" ");
       const themed: TilingTheme = {
         ...own,
-        paneHeader: { ...own.paneHeader, controlIdle: [...dropped, ...kept].join(" ") },
+        paneHeader: { ...own.paneHeader, controlIdle: classes, controlActive: classes },
       };
+      refuseCollapseOf("L-C");
       const host: Host = mount({ ...propertyCase(4, "plain", null)!, theme: themed });
       const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
       const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
@@ -1406,6 +1422,7 @@ describe("a dead control drops every hover and press variant of its resting clas
     });
 
     it.each(THEMES)("%s", (_name: string, theme: TilingTheme, amount: number, filters: boolean): void => {
+      refuseCollapseOf("L-C");
       const host: Host = mount({ ...propertyCase(4, "plain", null)!, theme });
       const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
       const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
@@ -1443,6 +1460,7 @@ describe("a dead control drops every hover and press variant of its resting clas
     const seedFour = (): MountOptions => ({ ...propertyCase(4, "plain", null)!, theme: themed });
 
     it("a dead collapse loses the three and keeps the focus ring; a live collapse keeps all four", () => {
+      refuseCollapseOf("L-C");
       const host: Host = mount(seedFour());
       const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
       expect(dead.getAttribute("aria-disabled")).toBe("true");

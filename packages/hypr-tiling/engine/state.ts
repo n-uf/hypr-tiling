@@ -169,45 +169,59 @@ function writeLeafSizing(
  * sizing to preserve it becomes fully flexible (`sizing: undefined`, matching the
  * `setLeafSizing` "no static dims → undefined" convention).
  *
- * Pane collapse coherence: a COLLAPSED leaf's along-axis pin IS the collapse
- * pin (`collapseLeafNode` always pins the dimension along ITS PARENT split's
- * axis — see there). When this demotion fires on a collapsed leaf it means a
- * both-static-along-axis backstop (or an unfit-pin backstop, see
- * `layout-normalize.ts`) is invalidating exactly that pin, so the leaf can no
- * longer be geometrically collapsed along this axis. Leaving `collapsed: true`
- * on it would paint a fully-expanded pane with an emptied body (collapse truth
- * diverging from geometry — a "titlebar strip floating in the middle of a full
- * pane" defect). Un-collapse it fully instead — restoring `collapsedRestore`
- * verbatim, exactly like `setLeafCollapsed(..., false, ...)` — so collapse
- * state and geometry never disagree. Exported so `layout-normalize.ts` reuses
- * this ONE demotion primitive instead of forking a parallel copy.
+ * A collapsed leaf is demoted only where its collapse cannot be drawn along
+ * `axis`. Two paths lead here: the fill rule, for a collapsed leaf with no
+ * usable title-bar pin in the dimension it collapsed in (it does not count as
+ * collapsed along its split, see {@link normalizeStaticAxisFill}), and the
+ * repair's rule for a pin under 1 px (`layout-normalize.ts`). Leaving
+ * `collapsed: true` on it would paint a full pane with an emptied body, so it
+ * is expanded instead, the way an expand beside a pinned sibling expands
+ * ({@link expandLeafNode} yielding along `axis`): its sizing from before the
+ * collapse comes back without a pin along `axis`. Exported so
+ * `layout-normalize.ts` reuses this one demotion instead of a copy.
  */
 export function demoteAlongAxisStatic(
   node: TilingLayoutNode,
   axis: TilingSplitAxis,
 ): TilingLayoutNode {
   if (node.kind === "leaf" && node.collapsed === true) {
-    const {
-      collapsed: _collapsed,
-      collapsedRestore,
-      collapsedDimension: _collapsedDimension,
-      ...rest
-    } = node;
-    return { ...rest, sizing: collapsedRestore };
+    return expandLeafNode(node, axis);
   }
   if (node.sizing == null) {
     return node;
   }
+  return { ...node, sizing: demoteSizingAlong(node.sizing, axis) };
+}
+
+/**
+ * `sizing` with its pin along a split on `axis` taken off and its pin across kept: `undefined` where nothing across
+ * is pinned (the `setLeafSizing` "no static dimension → undefined" convention).
+ */
+function demoteSizingAlong(sizing: TilingPaneSizing, axis: TilingSplitAxis): TilingPaneSizing | undefined {
   const crossDimension: TilingDimension = crossAxisDimension(axis);
-  const crossIsStatic: boolean = node.sizing[crossDimension] === "static";
-  if (!crossIsStatic) {
-    return { ...node, sizing: undefined };
+  if (sizing[crossDimension] !== "static") {
+    return undefined;
   }
-  const nextSizing: TilingPaneSizing =
-    crossDimension === "width"
-      ? { width: "static", widthPx: node.sizing.widthPx }
-      : { height: "static", heightPx: node.sizing.heightPx };
-  return { ...node, sizing: nextSizing };
+  return crossDimension === "width"
+    ? { width: "static", widthPx: sizing.widthPx }
+    : { height: "static", heightPx: sizing.heightPx };
+}
+
+/**
+ * Whether `node` is a leaf collapsed along a split on `axis`: collapsed, in the dimension that runs along the split.
+ * A collapsed leaf left in the other dimension (one with no usable title-bar pin, which
+ * {@link reconcileCollapsedLeafAxis} cannot move) does not count.
+ */
+function isCollapsedAlong(node: TilingLayoutNode, axis: TilingSplitAxis): boolean {
+  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);
+}
+
+/**
+ * Whether a pane that stops being collapsed beside `sibling`, in a split on `axis`, gives up its own pin along the
+ * split: where `sibling` is pinned along it and is not itself collapsed along it, so the two pins cannot both hold.
+ */
+function yieldsBeside(sibling: TilingLayoutNode, axis: TilingSplitAxis): boolean {
+  return isStaticAlongSplitAxis(sibling, axis) && !isCollapsedAlong(sibling, axis);
 }
 
 /**
@@ -254,62 +268,27 @@ function reconcileCollapsedLeafAxis(
   if (pinPx == null || !Number.isFinite(pinPx) || pinPx <= 0) {
     return leaf;
   }
-  return collapseLeafNode(expandLeafNode(leaf), pinPx, parentAxis);
+  return collapseLeafNode(expandLeafNode(leaf, null), pinPx, parentAxis);
 }
 
 /**
- * Whether both children are LEAVES currently `collapsed: true` — the
- * both-collapsed-siblings edge case (the collapse void). Unlike an
- * arbitrary both-static-along-axis pair, a collapsed leaf's pin has a defined
- * un-collapse escape (`collapsedRestore`), so this combination is allowed to
- * persist deliberately (see {@link normalizeStaticAxisFill}) instead of being
- * demoted away.
- * @internal
- */
-function isBothCollapsedLeaves(
-  first: TilingLayoutNode,
-  second: TilingLayoutNode,
-): boolean {
-  return (
-    first.kind === "leaf" &&
-    first.collapsed === true &&
-    second.kind === "leaf" &&
-    second.collapsed === true
-  );
-}
-
-/**
- * Enforce the per-split invariant **"at least one child flexes ALONG the split's
- * own axis"** across the whole tree, bottom-up. Two fixed extents along one axis
- * cannot continuously sum to a variable container, so a split whose BOTH children
- * are static-along-its-axis (`{content, content}`) opens a trailing gap on any
- * later container-extent change (the Round-2 static-gap defect). This normalizer
- * forbids that state for the general case: when both children are static along
- * the split axis it demotes the SECOND child's along-axis static dimension to
- * flexible (preserving its cross-axis static sizing + px and the first child's
- * pin) so the split becomes `{content, fill}` and the axis re-absorbs any
- * container delta.
+ * Keep every split filling its length, across the whole tree, bottom-up. Two pinned lengths along one axis cannot
+ * add up to a container whose size changes, so a split whose two children are both pinned along its axis would open
+ * a gap when the container resizes.
  *
- * EXCEPTION — both-collapsed siblings (the collapse void): when both
- * children are LEAVES currently `collapsed: true`, the pair is exempted from
- * demotion. Preferring "both stay collapsed" over silently un-collapsing
- * whichever one lost the coin flip is the locked design for this edge case: the
- * split becomes `{content, content}` and the leftover axis space is an
- * intentional split slack void (placement's "kept" step: two kept lengths, the
- * room left empty) rather than a Round-2 gap — a collapsed leaf's pin
- * never varies with the container the way an arbitrary static pin can, so there
- * is no drift to re-absorb. The divider stays interactive so the void remains
- * escapable (dragging or nudging it un-collapses both siblings — see
- * `tiling-renderer.tsx`).
+ * **A pin is dropped only where two pinned children share a split and neither is a collapsed leaf: the second
+ * yields.** It loses its pin along the split and keeps its pin across. A split with a collapsed leaf already fills:
+ * the collapsed pane is drawn at its title bar and its sibling takes the rest, pinned or not (a pinned sibling's pin
+ * is stored and not drawn, and comes back on expand). So a collapse belongs to its pane, and nothing beside it is
+ * demoted. **Two collapsed leaves are the only split that does not fill:** each keeps its title bar and the room
+ * left stays empty, a void a press on its divider escapes by expanding both (see `tiling-renderer.tsx`). A leaf
+ * counts as collapsed here only along the dimension it collapsed in, after a direct child is re-pinned to the axis
+ * it now sits under (`reconcileCollapsedLeafAxis`).
  *
- * Deterministic (always the `second` child — the "last edge to become static
- * yields the filler" — outside the both-collapsed exception), pure, and
- * idempotent: a tree that already satisfies the invariant is returned by the
- * SAME reference (no allocation). Call at the tail of every mutation that can
- * create a both-static-along-axis edge — the static-switch path
- * (`setLeafSizing`) and the extraction/removal movers (`removeLeafTile`,
- * `insertLeafAdjacent`, `moveLeafToRoot`, `moveLeafToSplitContainer`) — so both
- * the reachable and the latent triggers are covered.
+ * Pure and idempotent: a tree that already holds the rule is returned by the same reference. Every writer that can
+ * put two pins side by side ends with it: sizing (`setLeafSizing`), collapse (`setLeafCollapsed`), removal and the
+ * movers (`removeLeafTile`, `insertLeafAdjacent`, `insertLeafInto`, `moveLeafToRoot`, `moveLeafToSplitContainer`)
+ * and the repair.
  */
 export function normalizeStaticAxisFill(node: TilingLayoutNode): TilingLayoutNode {
   if (node.kind === "leaf" || node.kind === "group") {
@@ -329,7 +308,8 @@ export function normalizeStaticAxisFill(node: TilingLayoutNode): TilingLayoutNod
   let normalizedSecond: TilingLayoutNode = normalizeStaticAxisFill(reconciledSecond);
 
   if (
-    !isBothCollapsedLeaves(normalizedFirst, normalizedSecond) &&
+    !isCollapsedAlong(normalizedFirst, node.axis) &&
+    !isCollapsedAlong(normalizedSecond, node.axis) &&
     isStaticAlongSplitAxis(normalizedFirst, node.axis) &&
     isStaticAlongSplitAxis(normalizedSecond, node.axis)
   ) {
@@ -346,10 +326,10 @@ export function normalizeStaticAxisFill(node: TilingLayoutNode): TilingLayoutNod
  * Immutably set (or clear) the per-dimension `sizing` on a single leaf. Passing
  * `undefined` (or a `sizing` with no static dimensions) leaves the leaf
  * flexible. Used by a per-pane static control. The result is passed
- * through `normalizeStaticAxisFill` so a static switch can never store a
- * both-static-along-axis edge (the second along-axis sibling lands as
- * cross-axis-static + along-axis-fill instead) — closing the reachable
- * static-switch gap trigger at the data layer.
+ * through `normalizeStaticAxisFill`: where two pinned children would share a
+ * split and neither is collapsed, the second yields its pin along the split
+ * (keeping its pin across). Pinning a pane beside a collapsed one keeps the
+ * collapse; the pin is stored, and drawn once its neighbour expands.
  */
 export function setLeafSizing(
   node: TilingLayoutNode,
@@ -401,12 +381,13 @@ function collapseLeafNode(
 }
 
 /**
- * Expand a collapsed leaf: restore the `collapsedRestore` sizing snapshot
- * verbatim (undefined → the leaf returns to fully flexible) and drop the
- * `collapsed` / `collapsedRestore` markers. Idempotent: an already-expanded leaf
- * is returned unchanged.
+ * Expand a collapsed leaf: the one way a leaf stops being collapsed. It gets back its `collapsedRestore` sizing
+ * snapshot (undefined → fully flexible) and loses the `collapsed` / `collapsedRestore` / `collapsedDimension`
+ * markers. With `yieldAlong`, the pane yields: a pin along a split on that axis in the snapshot is not restored (its
+ * pin across is), because an expand writes nothing but its own pane, and its sibling's pin there stays. Idempotent:
+ * an already-expanded leaf is returned unchanged.
  */
-function expandLeafNode(leaf: TilingLeafNode): TilingLeafNode {
+function expandLeafNode(leaf: TilingLeafNode, yieldAlong: TilingSplitAxis | null): TilingLeafNode {
   if (leaf.collapsed !== true) {
     return leaf;
   }
@@ -417,6 +398,9 @@ function expandLeafNode(leaf: TilingLeafNode): TilingLeafNode {
     collapsedDimension: _collapsedDimension,
     ...rest
   } = leaf;
+  if (yieldAlong != null && collapsedRestore != null && collapsedRestore[splitAxisDimension(yieldAlong)] === "static") {
+    return { ...rest, sizing: demoteSizingAlong(collapsedRestore, yieldAlong) };
+  }
   return { ...rest, sizing: collapsedRestore };
 }
 
@@ -427,6 +411,8 @@ function expandLeafNode(leaf: TilingLeafNode): TilingLeafNode {
  * the tree) has no axis to be axis-AWARE of; `setLeafCollapsed` seeds the walk
  * with `"vertical"` (pins `height`, the pre-axis-aware default) for that
  * degenerate, sibling-less case — it never affects a real split's reflow.
+ * `sibling` is the other child of that split (`null` for the sole leaf): an
+ * expand beside a pinned sibling yields ({@link yieldsBeside}).
  */
 function writeLeafCollapsed(
   node: TilingLayoutNode,
@@ -434,6 +420,7 @@ function writeLeafCollapsed(
   collapsed: boolean,
   collapsedExtentPx: number,
   parentAxis: TilingSplitAxis,
+  sibling: TilingLayoutNode | null,
 ): TilingLayoutNode {
   if (node.kind === "leaf") {
     if (node.id !== leafId) {
@@ -441,7 +428,7 @@ function writeLeafCollapsed(
     }
     return collapsed
       ? collapseLeafNode(node, collapsedExtentPx, parentAxis)
-      : expandLeafNode(node);
+      : expandLeafNode(node, sibling != null && yieldsBeside(sibling, parentAxis) ? parentAxis : null);
   }
   // A group is a single slot; collapse targets a loose LEAF slot (a group member
   // is not independently collapsible). Recurse splits only.
@@ -454,6 +441,7 @@ function writeLeafCollapsed(
     collapsed,
     collapsedExtentPx,
     node.axis,
+    node.second,
   );
   const nextSecond: TilingLayoutNode = writeLeafCollapsed(
     node.second,
@@ -461,6 +449,7 @@ function writeLeafCollapsed(
     collapsed,
     collapsedExtentPx,
     node.axis,
+    node.first,
   );
   // Preserve the reference on a no-op so callers can `next === node` short-circuit
   // (and skip spurious `onLayoutChange` / collapse events on an idempotent set).
@@ -478,14 +467,15 @@ const ROOT_LEAF_COLLAPSE_AXIS: TilingSplitAxis = "vertical";
  * its immediate parent split's axis (height under a `vertical`/stacked parent,
  * width under a `horizontal`/side-by-side parent — see {@link collapseLeafNode})
  * to `collapsedExtentPx` and remembers its prior sizing; expanding restores
- * that prior sizing. The result is passed through {@link normalizeStaticAxisFill}
- * so a collapse that creates a both-static-along-axis edge (e.g. two stacked —
- * or two side-by-side — siblings both collapsed) still satisfies the "one child
- * flexes along the split axis" invariant for every OTHER static combination —
- * but the both-COLLAPSED-siblings edge is explicitly exempted (the collapse
- * void): both stay collapsed, and the leftover axis space is an intentional
- * split slack void rather than either sibling silently losing its collapse
- * state.
+ * that prior sizing.
+ *
+ * A collapse belongs to its pane. Beside a collapsed pane the sibling takes
+ * the rest, pinned or not; its pin is stored and not drawn. A collapse or an
+ * expand writes nothing but its own pane: collapsing never takes a sibling's
+ * pin, and an expand beside a sibling pinned along the split yields (the
+ * expanded pane gets back its prior sizing without a pin along the split, as
+ * both cannot hold). The result is passed through
+ * {@link normalizeStaticAxisFill}, which then has nothing to change.
  */
 export function setLeafCollapsed(
   node: TilingLayoutNode,
@@ -500,6 +490,7 @@ export function setLeafCollapsed(
       collapsed,
       collapsedExtentPx,
       ROOT_LEAF_COLLAPSE_AXIS,
+      null,
     ),
   );
 }
