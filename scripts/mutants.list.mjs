@@ -726,6 +726,26 @@ export const MUTANTS = [
     tests: [FOLD_DRAG],
     grep: PARKED,
   },
+  // A pane carried in on a spring-loaded tab arrives in mid-drag: its rearm reads at once, at the carry's point, from
+  // nothing held.
+  {
+    name: "an arrival waits for the next sample",
+    package: PKG,
+    file: RENDERER,
+    find: "    inputDriver.captureInitialTarget(request.leafId, request.client, request.pointerId);\n",
+    replace: "",
+    tests: [FOLD_DRAG],
+    grep: "a pane carried in on a spring-loaded tab reads at once",
+  },
+  {
+    name: "a pane carried in is primed with home",
+    package: PKG,
+    file: RENDERER,
+    find: 'return createDragHitSession(inputs.carried == null ? { ...inputs, start: "home" } : inputs, sourceLeafId, subject, measure());',
+    replace: 'return createDragHitSession({ ...inputs, start: "home" }, sourceLeafId, subject, measure());',
+    tests: [FOLD_DRAG, HIT_SESSION],
+    grep: "a pane carried in",
+  },
   {
     name: "after an open: the first read at the fire",
     package: PKG,
