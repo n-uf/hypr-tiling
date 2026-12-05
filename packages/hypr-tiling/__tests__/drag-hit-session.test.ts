@@ -123,8 +123,8 @@ describe("the drag's hit session", (): void => {
     it("a pickup's first move onto a strip of the lift (rich-117, 740 x 360, phone, L-A) holds home and names the strip", (): void => {
       const s = nextDragHitSession(null, rich(), "L-A", undefined, counted().measure)!;
       const { pane, at } = onLiftStrip(s);
-      // From nothing held the base is drawn there, and the hold is not home.
-      expect(s.hit.hold(null, at)?.place).not.toBe("home");
+      // From nothing held the base is drawn there, and the hold is none (the place beside C is refused), not home.
+      expect(s.hit.hold(null, at)).toBeNull();
       const read = s.hit.read({ shown: null }, at);
       expect([read.held, read.folded?.pane]).toEqual([{ kind: "home" }, pane]);
     });
@@ -146,9 +146,9 @@ describe("the drag's hit session", (): void => {
       const rebuilt = nextDragHitSession(first, rich({ width: 741 }), "L-A", undefined, m.measure)!;
       expect(rebuilt).not.toBe(first);
       const { at } = onLiftStrip(rebuilt);
-      const fromNothing = rebuilt.hit.hold(null, at);
-      expect(fromNothing?.place).not.toBe("home");
-      expect(rebuilt.hit.read({ shown: null }, at).held).not.toEqual({ kind: "home" });
+      // From nothing held the hold there is none (the place beside C is refused); primed, it would stay home.
+      expect(rebuilt.hit.hold(null, at)).toBeNull();
+      expect(rebuilt.hit.read({ shown: null }, at)).toEqual({ held: null, refused: { kind: "beside", at: "C", side: "left" }, mark: null, folded: null });
     });
 
     it("a pane carried in (rich-117, L-A carried) is not primed: its first read over a strip of the lift is the read from nothing held", (): void => {
