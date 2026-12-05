@@ -210,6 +210,8 @@ import {
   jumpPaneSwitcher,
   matchKeymapAction,
   openPaneSwitcher,
+  paneNumberOf,
+  readNumberedPaneIds,
 } from "../engine/pane-switching";
 import { paneControlCommand } from "../engine/pane-controls";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
@@ -5148,10 +5150,12 @@ const TilingRendererComponent = React.forwardRef<
       layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId ?? dragShownTabLeafId),
     [activeMaximizedLeafId, dragShownTabLeafId, layout],
   );
-  // The panes on screen, in reading order (a group gives its shown member).
+  // The numbered panes, in slot order (a group gives its shown member): the
+  // list the router counts, so a tab, a switcher card and `paneOrdinal` show
+  // the number `focus-jump` acts on.
   const paneTabLeafIds: ReadonlyArray<string> = React.useMemo(
-    (): ReadonlyArray<string> => readLeafNodeIds(layoutForPaneTabs),
-    [layoutForPaneTabs],
+    (): ReadonlyArray<string> => readNumberedPaneIds(layout, activeMaximizedLeafId ?? dragShownTabLeafId),
+    [activeMaximizedLeafId, dragShownTabLeafId, layout],
   );
   // The drawn leaf of each tile (a wrapper carries its TILE id).
   const drawnLeafOfTile: ReadonlyMap<string, string> = React.useMemo(
@@ -7069,7 +7073,9 @@ const TilingRendererComponent = React.forwardRef<
   // `commitLayoutChange` (two sequential single-leaf collapse calls would each
   // read the same pre-update `layout` from this render's closure and the
   // second call would clobber the first) — `commitLayoutChange`'s diff reports
-  // both leaves' collapse flips, no explicit event needed here.
+  // both leaves' collapse flips, no explicit event needed here. It stays off
+  // the command router: it is the outcome of a divider gesture, and two
+  // `set-collapsed` commands would report a half-expanded layout in between.
   const expandBothCollapsedVoidSiblings = React.useCallback(
     (firstLeafId: string, secondLeafId: string): void => {
       if (!isCollapseEnabled) {
@@ -7400,36 +7406,6 @@ const TilingRendererComponent = React.forwardRef<
   const resolvedCollapsedExtentPx: number =
     config.collapsedExtentPx ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
 
-  // Focus a pane and, when in maximize render-mode, switch which pane is
-  // maximized — this is how tabs + cycle/jump compose with maximize.
-  const activateLeaf = React.useCallback(
-    (leafId: string): void => {
-      setFocusedLeaf(leafId);
-      if (isMaximizeEnabled && activeMaximizedLeafId != null) {
-        setMaximizedLeaf(leafId);
-      }
-    },
-    [
-      activeMaximizedLeafId,
-      isMaximizeEnabled,
-      setFocusedLeaf,
-      setMaximizedLeaf,
-    ],
-  );
-
-  // Commit the in-flight switcher: activate the highlighted pane (focus +
-  // switch the maximized pane when maximized) and close the overlay. Reads the
-  // latest selection off the controller store so the document keyup listener
-  // need not re-subscribe on every highlight advance.
-  const commitPaneSwitcherSelection = React.useCallback((): void => {
-    const switcherState: TilingPaneSwitcherState | null =
-      controller.getState().switcher;
-    if (switcherState != null) {
-      activateLeaf(commitPaneSwitcher(switcherState));
-    }
-    controller.setSwitcher(null);
-  }, [activateLeaf, controller]);
-
   const cancelPaneSwitcher = React.useCallback((): void => {
     controller.setSwitcher(null);
   }, [controller]);
@@ -7596,6 +7572,37 @@ const TilingRendererComponent = React.forwardRef<
   // may hold a callback across renders (a memoized handler, a timer), and its
   // press must act on the state of now, not of the render that made it.
   const dispatchCommandRef = useLatestRef(dispatchCommand);
+
+  // A pane tab, a switcher card and the switcher's commit are one command:
+  // `focus-jump` with the pane's number in the state this handler has asked
+  // for (a restore or a maximize earlier in the same handler counts). A pane
+  // with no number there (its group now stands for another member) does
+  // nothing. `focus-jump` focuses the pane and, while a pane is maximized,
+  // maximizes it; it never moves document focus, so the strip's arrow keys
+  // keep focus on the tab.
+  const activatePaneTab = React.useCallback(
+    (leafId: string): void => {
+      const state: TilingCommandState = requested.read(readCommandState());
+      const paneNumber: number | null = paneNumberOf(readNumberedPaneIds(state.layout, state.maximizedLeafId), leafId);
+      if (paneNumber != null) {
+        dispatchCommandRef.current({ kind: "focus-jump", paneNumber });
+      }
+    },
+    [dispatchCommandRef, readCommandState, requested],
+  );
+
+  // Commit the in-flight switcher: activate the highlighted pane and close
+  // the overlay. Reads the latest selection off the controller store so the
+  // document keyup listener need not re-subscribe on every highlight advance.
+  const commitPaneSwitcherSelection = React.useCallback((): void => {
+    const switcherState: TilingPaneSwitcherState | null =
+      controller.getState().switcher;
+    if (switcherState != null) {
+      activatePaneTab(commitPaneSwitcher(switcherState));
+    }
+    controller.setSwitcher(null);
+  }, [activatePaneTab, controller]);
+
   /** Whether `command` would change anything now: exactly when `dispatchCommand` would. */
   const canRunCommand = React.useCallback(
     (command: TilingCommand): boolean => canRunTilingCommand(requested.read(readCommandState()), command),
@@ -7871,8 +7878,9 @@ const TilingRendererComponent = React.forwardRef<
           const currentSwitcherState: TilingPaneSwitcherState | null =
             controller.getState().switcher;
           if (currentSwitcherState == null) {
+            // The switcher counts the numbered panes, as its cards do.
             const opened: TilingPaneSwitcherState | null = openPaneSwitcher(
-              leafIds,
+              paneTabLeafIds,
               activeFocusedLeafId,
               direction,
               holdModifiers,
@@ -7886,7 +7894,7 @@ const TilingRendererComponent = React.forwardRef<
           }
           preventDefault();
           controller.setSwitcher(
-            advancePaneSwitcher(leafIds, currentSwitcherState, direction),
+            advancePaneSwitcher(paneTabLeafIds, currentSwitcherState, direction),
           );
           return;
         }
@@ -7903,7 +7911,7 @@ const TilingRendererComponent = React.forwardRef<
           controller.getState().switcher;
         if (showSwitcherOverlay && currentSwitcherState != null) {
           const nextSwitcherState: TilingPaneSwitcherState = jumpPaneSwitcher(
-            leafIds,
+            paneTabLeafIds,
             currentSwitcherState,
             action.paneNumber,
           );
@@ -7950,7 +7958,7 @@ const TilingRendererComponent = React.forwardRef<
       interactionCapabilities.keyBindings,
       showSwitcherOverlay,
       keymap,
-      leafIds,
+      paneTabLeafIds,
       clearMultiSelection,
       isMultiSelectGroupingEnabled,
       groupMultiSelection,
@@ -8052,7 +8060,8 @@ const TilingRendererComponent = React.forwardRef<
   }, [commitPaneSwitcherSelection, paneSwitcherState]);
 
   // Close the switcher if it loses its footing: pane-switching turned off, no
-  // panes left, or the highlighted pane vanished from the layout.
+  // panes left, or the highlighted pane lost its number (left the layout, or
+  // its group now stands for another member).
   React.useEffect((): void => {
     if (paneSwitcherState == null) {
       return;
@@ -8060,14 +8069,14 @@ const TilingRendererComponent = React.forwardRef<
     if (
       !isPaneSwitchingEnabled ||
       !showSwitcherOverlay ||
-      !leafIds.includes(paneSwitcherState.selectedLeafId)
+      !paneTabLeafIds.includes(paneSwitcherState.selectedLeafId)
     ) {
       controller.setSwitcher(null);
     }
   }, [
     controller,
     isPaneSwitchingEnabled,
-    leafIds,
+    paneTabLeafIds,
     paneSwitcherState,
     showSwitcherOverlay,
   ]);
@@ -11272,7 +11281,7 @@ const TilingRendererComponent = React.forwardRef<
               tabs={paneStripTabs}
               options={paneTabStripOptions}
               prefersReducedMotion={prefersReducedMotion}
-              onSelect={activateLeaf}
+              onSelect={activatePaneTab}
               onTabDoubleClickMaximize={
                 tabDoubleClickMaximizeEnabled
                   ? (leafId: string): void => {
@@ -11346,7 +11355,7 @@ const TilingRendererComponent = React.forwardRef<
               selectedLeafId={paneSwitcherState.selectedLeafId}
               onSelect={(leafId: string): void => {
                 controller.setSwitcher(null);
-                activateLeaf(leafId);
+                activatePaneTab(leafId);
               }}
             />
           ) : null}
@@ -11357,7 +11366,7 @@ const TilingRendererComponent = React.forwardRef<
               tabs={paneStripTabs}
               options={paneTabStripOptions}
               prefersReducedMotion={prefersReducedMotion}
-              onSelect={activateLeaf}
+              onSelect={activatePaneTab}
               onTabDoubleClickMaximize={
                 tabDoubleClickMaximizeEnabled
                   ? (leafId: string): void => {
