@@ -364,16 +364,61 @@ export function jumpToPaneIndex(paneNumber: number, count: number): number | nul
 }
 
 /**
- * The numbered panes: one id per slot of the split tree, in reading order. Index plus one is the pane number.
- * A slot's pane is its shown member: the maximized member when the maximize is in that slot, otherwise the group's
- * shown tab.
- * @internal
+ * The numbered panes, in slot order: one leaf id per slot of the split tree, in reading order. Index plus one is the
+ * pane number: the number `Alt+N`, `focus-jump` and `focus-cycle` use, and the number a pane tab
+ * (`TilingPaneTab.ordinal`), a pane switcher card and `paneOrdinal` show. The renderer's command router reads this
+ * same list. One exception: while a group's hidden member is lifted by a drag, the tabs show that member in its
+ * group's slot, but the router still counts the group's shown tab, so a press on that tab does nothing until the
+ * drag ends.
+ *
+ * A group fills one slot and counts once. A slot's pane is its shown member: the maximized member when the maximize
+ * is in that slot, otherwise the group's shown tab. A group's hidden members have no number; reach them by id
+ * (`focus-pane`, `maximize`) or through the group's own tabs (`group-tab-jump`). A number does not change with the
+ * window's size, with a fold, or with a maximize; a maximize only changes which member stands for its group.
+ *
+ * Not `queryTilingLayout(layout).leafIds`: that reads the layout alone, so a group gives its shown tab even while
+ * another of its members is maximized. It is not the numbering.
+ *
+ * @param layout - The layout the renderer draws.
+ * @param maximizedLeafId - The maximized pane the renderer draws (`null` when nothing is maximized).
+ *
+ * @example
+ * Number your own "jump to pane N" buttons with this list and dispatch the built-in `focus-jump` command:
+ *
+ * ```tsx
+ * import { readNumberedPaneIds } from "@n-uf/hypr-tiling";
+ *
+ * readNumberedPaneIds(layout, maximizedLeafId).map((leafId, i) => (
+ *   <button key={leafId} onClick={() => handle.dispatch({ kind: "focus-jump", paneNumber: i + 1 })}>
+ *     {i + 1}
+ *   </button>
+ * ));
+ * ```
  */
 export function readNumberedPaneIds(
   layout: TilingLayoutNode,
   maximizedLeafId: string | null,
 ): ReadonlyArray<string> {
   return readLeafNodeIds(layoutWithMaximizedGroupMember(layout, maximizedLeafId));
+}
+
+/**
+ * The pane number (1-based) of `leafId` in `numberedPaneIds`, or `null` when it has none (a group's hidden member,
+ * an id not in the layout).
+ * @internal
+ */
+export function paneNumberOf(numberedPaneIds: ReadonlyArray<string>, leafId: string): number | null {
+  const index: number = numberedPaneIds.indexOf(leafId);
+  return index < 0 ? null : index + 1;
+}
+
+/**
+ * The id at a 1-based pane number of `numberedPaneIds`, or `null` when the number is no pane.
+ * @internal
+ */
+export function paneIdOfNumber(numberedPaneIds: ReadonlyArray<string>, paneNumber: number): string | null {
+  const index: number | null = jumpToPaneIndex(paneNumber, numberedPaneIds.length);
+  return index == null ? null : numberedPaneIds[index];
 }
 
 /**
@@ -400,32 +445,30 @@ export function resolveCycledPaneId(
 }
 
 /**
- * Resolve the jump-to-N leaf id (1-based), or `null` when out of range (no-op).
+ * The pane a `focus-jump` with `paneNumber` goes to, or `null` when the number is no pane (out of range, not an
+ * integer: the jump does nothing). It reads the slot order itself ({@link readNumberedPaneIds}), so it names the
+ * same pane as the tab, the switcher card and the key with that number.
+ *
+ * @param layout - The layout the renderer draws.
+ * @param maximizedLeafId - The maximized pane the renderer draws (`null` when nothing is maximized).
+ * @param paneNumber - The 1-based pane number.
  *
  * @example
- * Wire your own "jump to pane N" buttons against the leaf order from
- * {@link queryTilingLayout}, dispatching the built-in `focus-jump` command:
+ * Label a host's own "jump to pane N" button with the pane it goes to:
  *
  * ```tsx
- * import { queryTilingLayout, resolveJumpedPaneId } from "@n-uf/hypr-tiling";
+ * import { resolveJumpedPaneId } from "@n-uf/hypr-tiling";
  *
- * const { leafIds } = queryTilingLayout(layout);
- * leafIds.forEach((_, i) => {
- *   const paneNumber = i + 1;
- *   const targetLeafId = resolveJumpedPaneId(leafIds, paneNumber); // null → out of range
- *   // render a button that dispatches { kind: "focus-jump", paneNumber } when targetLeafId != null
- * });
+ * const targetLeafId = resolveJumpedPaneId(layout, maximizedLeafId, 2); // null → no pane 2
+ * // render a button that dispatches { kind: "focus-jump", paneNumber: 2 } when targetLeafId != null
  * ```
  */
 export function resolveJumpedPaneId(
-  leafIds: ReadonlyArray<string>,
+  layout: TilingLayoutNode,
+  maximizedLeafId: string | null,
   paneNumber: number,
 ): string | null {
-  const index: number | null = jumpToPaneIndex(paneNumber, leafIds.length);
-  if (index == null) {
-    return null;
-  }
-  return leafIds[index];
+  return paneIdOfNumber(readNumberedPaneIds(layout, maximizedLeafId), paneNumber);
 }
 
 /**
@@ -505,7 +548,7 @@ export function jumpPaneSwitcher(
   state: TilingPaneSwitcherState,
   paneNumber: number,
 ): TilingPaneSwitcherState {
-  const jumpedLeafId: string | null = resolveJumpedPaneId(leafIds, paneNumber);
+  const jumpedLeafId: string | null = paneIdOfNumber(leafIds, paneNumber);
   if (jumpedLeafId == null) {
     return state;
   }

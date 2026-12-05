@@ -94,7 +94,7 @@ export {
   type TilingCommandGates,
 } from "./engine/commands";
 export type { TilingRendererMode } from "./engine/types";
-export { resolveJumpedPaneId } from "./engine/pane-switching";
+export { readNumberedPaneIds, resolveJumpedPaneId } from "./engine/pane-switching";
 export {
   isMultiSelectModifierActive,
   type MultiSelectModifierState,

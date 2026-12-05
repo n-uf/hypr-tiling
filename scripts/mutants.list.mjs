@@ -1841,7 +1841,7 @@ export const MUTANTS = [
     name: "jump numbers: a pane number past the panes is refused as a rule",
     package: PKG,
     file: ROUTER,
-    find: "    return resolveJumpedPaneId(readLeafNodeIds(layout), command.paneNumber) == null;\n",
+    find: "    return resolveJumpedPaneId(layout, state.maximizedLeafId, command.paneNumber) == null;\n",
     replace: "    return false;\n",
     tests: [ROUTER_TEST, COMMAND_STEP_TEST],
   },
