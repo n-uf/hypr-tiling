@@ -136,11 +136,14 @@ function workspaceBindingLabel(
 export function buildSections(args: {
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
+  /** The most workspaces the page can hold. */
+  maxWorkspaces: number;
   focusedLeafId: string | null;
   keymap: ResolvedTilingKeymap;
   canRun: (command: TilingCommand) => boolean;
 }): ReadonlyArray<ShortcutSection> {
-  const { layout, workspaceSet, focusedLeafId, keymap, canRun } = args;
+  const { layout, workspaceSet, maxWorkspaces, focusedLeafId, keymap, canRun } =
+    args;
   // Labels only: the layout says which way a toggle reads ("Group" or
   // "Ungroup", "Master" or "Dwindle"). Whether an entry is enabled is `canRun`'s.
   const query: TilingLayoutQuery | null =
@@ -272,14 +275,15 @@ export function buildSections(args: {
   const workspaceSection: ShortcutSection = {
     id: "workspace",
     heading: "workspace",
-    // A key that switches to a workspace the set does not have is no command
-    // of this page (the set's length is fixed: the site adds none), so it is
-    // not listed; every other entry is, runnable or not.
+    // A key that switches to a workspace the page can never hold is no command
+    // of this page, so it is not listed; every other entry is, runnable or not.
+    // The cap, not the set's length: a workspace added later (a saved set read
+    // after the first paint, a new tab) adds no chip, so the strip never moves.
     entries: WORKSPACE_KEY_BINDINGS.filter(
       (binding: TilingKeyBinding): boolean =>
         binding.command.kind !== "switch-workspace" ||
         !("index" in binding.command) ||
-        binding.command.index <= workspaces.length,
+        binding.command.index <= maxWorkspaces,
     ).map(
       (binding: TilingKeyBinding, index: number): ShortcutEntry =>
         entry(
@@ -596,6 +600,7 @@ export function HomeShortcuts({
   commandHandleRef,
   layout,
   workspaceSet,
+  maxWorkspaces,
   focusedLeafId,
   interaction,
   skin,
@@ -604,6 +609,8 @@ export function HomeShortcuts({
   commandHandleRef: WatchedRef<TilingCommandHandle | null>;
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
+  /** The most workspaces the page can hold: one switch key is listed for each. */
+  maxWorkspaces: number;
   focusedLeafId: string | null;
   interaction?: TilingInteractionCapabilities;
   skin: ShortcutSkin;
@@ -630,11 +637,12 @@ export function HomeShortcuts({
         // Labels only; which entries are enabled is `canRun`'s.
         layout,
         workspaceSet,
+        maxWorkspaces,
         focusedLeafId,
         keymap: capabilities.keymap,
         canRun,
       }),
-    [layout, workspaceSet, focusedLeafId, capabilities, canRun],
+    [layout, workspaceSet, maxWorkspaces, focusedLeafId, capabilities, canRun],
   );
 
   const dispatch = React.useCallback(

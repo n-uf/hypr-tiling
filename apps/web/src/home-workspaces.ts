@@ -161,6 +161,9 @@ export function createHomeWorkspaceSet(): TilingWorkspaceSet {
 /** Seed set the homepage resets to. Stable reference for `defaults` / `workspaceDefaults`. */
 export const HOME_WORKSPACE_SEED: TilingWorkspaceSet = createHomeWorkspaceSet();
 
+/** The most workspaces the homepage holds: the seed's three and one a visitor adds. */
+export const HOME_MAX_WORKSPACES: number = 4;
+
 /**
  * The size a saved set's split sizes are fitted to on load: the four-column
  * grid the seed is tuned for. Fixed, so a phone visit never fits a desktop
