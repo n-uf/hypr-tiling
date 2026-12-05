@@ -1528,3 +1528,51 @@ describe("a dead control drops every hover and press variant of its resting clas
     });
   });
 });
+
+describe("every header control shows keyboard focus with its theme's ring, dimmed or live", () => {
+  // The ring each built-in theme's divider draws on keyboard focus, written out: the header controls share its width and
+  // colour. The chrome stylesheet removes the browser's outline, so without a `focus-visible:` ring a control shows nothing.
+  const RINGS: Readonly<Record<"neon-terminal" | "clean-flat" | "mosaic", ReadonlyArray<string>>> = {
+    "neon-terminal": ["focus-visible:ring-2", "focus-visible:ring-cyan-300/60"],
+    "clean-flat": ["focus-visible:ring-2", "focus-visible:ring-slate-400/60"],
+    mosaic: ["focus-visible:ring-2", "focus-visible:ring-amber-300/55"],
+  };
+  const IDS = ["neon-terminal", "clean-flat", "mosaic"] as const;
+  const focusVisibleOf = (classes: string): string[] => classes.split(/\s+/).filter((token: string): boolean => token.startsWith("focus-visible:"));
+
+  it.each(IDS)("%s: the divider draws the ring written above", (id): void => {
+    expect(focusVisibleOf(TILING_THEME_REGISTRY[id].divider.base)).toEqual(RINGS[id]);
+  });
+
+  it.each(IDS)("%s: a live maximize, a pressed one, a sizing key, a live arrow, a dimmed arrow and a dimmed collapse carry it", (id): void => {
+    refuseCollapseOf("B");
+    const theme: TilingTheme = TILING_THEME_REGISTRY[id];
+    const drawn: Array<[string, HTMLButtonElement | null, boolean]> = [];
+    const host: Host = mount({ custom: false, theme });
+    drawn.push(["live maximize", headerButton(host.container, "A", /^maximize pane A$/), false]);
+    drawn.push(["sizing key", host.container.querySelector<HTMLButtonElement>('[data-leaf-id="A"] [role="group"][aria-label="pane A sizing"] button'), false]);
+    drawn.push(["live arrow", headerButton(host.container, "A", ARROWS[3]!.label), false]);
+    drawn.push(["dimmed arrow", headerButton(host.container, "A", ARROWS[0]!.label), true]);
+    drawn.push(["dimmed collapse", headerButton(host.container, "B", collapseLabel("B")), true]);
+    const pressed: Host = mount({ custom: false, theme, maximized: "A" });
+    drawn.push(["pressed maximize", headerButton(pressed.container, "A", /^restore pane A$/), false]);
+    for (const [name, button, dimmed] of drawn) {
+      expect([name, button == null]).toEqual([name, false]);
+      expect([name, button!.getAttribute("aria-disabled") === "true"]).toEqual([name, dimmed]);
+      expect([name, button!.className.includes(DEAD_CONTROL_DIM)]).toEqual([name, dimmed]);
+      // The classes the renderer put on the element, not the theme's strings.
+      const classes: string[] = button!.className.split(/\s+/);
+      expect([name, RINGS[id].filter((token: string): boolean => !classes.includes(token))]).toEqual([name, []]);
+    }
+  });
+
+  it("a theme whose idle classes have no ring adds none to any control", () => {
+    const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
+    const idle: string = base.paneHeader.controlIdle.split(/\s+/).filter((token: string): boolean => !token.startsWith("focus-visible:")).join(" ");
+    const theme: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlIdle: idle } };
+    const host: Host = mount({ custom: false, theme });
+    for (const label of [/^maximize pane A$/, ARROWS[3]!.label, ARROWS[0]!.label]) {
+      expect(headerButton(host.container, "A", label)!.className).not.toContain("focus-visible:");
+    }
+  });
+});

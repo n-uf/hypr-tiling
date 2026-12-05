@@ -2746,6 +2746,20 @@ export function deadControlClasses(theme: TilingTheme, base: string): string {
   );
 }
 
+/**
+ * The keyboard ring of a theme's header controls: the classes of its `paneHeader.controlIdle` that start with
+ * `focus-visible:` (the built-in themes give it the ring their dividers draw). Every header control carries it, live
+ * or dimmed: the ones that take no resting classes of the theme (the arrows, the sizing keys) and the ones drawn
+ * pressed would otherwise show no focus at all, since the chrome stylesheet removes the browser's outline. A theme
+ * whose idle classes have no such class adds none.
+ */
+export function controlFocusClasses(theme: TilingTheme): string {
+  return theme.paneHeader.controlIdle
+    .split(/\s+/)
+    .filter((token: string): boolean => token.startsWith("focus-visible:"))
+    .join(" ");
+}
+
 function PaneTitleBarControls({
   leafId,
   isSizingEnabled,
@@ -2811,6 +2825,7 @@ function PaneTitleBarControls({
                   className={cn(
                     "flex min-w-5 items-center justify-center rounded px-1.5 font-mono text-[9px] uppercase leading-none tracking-[0.08em] transition-colors",
                     compact ? "h-4" : "h-5",
+                    controlFocusClasses(theme),
                     isActive
                       ? "border border-cyan-200/55 bg-cyan-400/18 text-cyan-50 shadow-[0_0_12px_rgba(34,211,238,0.28)]"
                       : "text-slate-300 hover:bg-white/10 hover:text-white",
@@ -2851,6 +2866,7 @@ function PaneTitleBarControls({
                 }}
                 className={cn(
                   "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",
+                  controlFocusClasses(theme),
                   acquireSpace[button.direction] === "disabled"
                     ? deadControlClasses(theme, "")
                     : "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",
@@ -3218,6 +3234,7 @@ function DefaultTilingTile({
                   ? "h-4 px-1.5 text-[9px]"
                   : "h-5 px-2 text-[10px]",
                 theme.paneHeader.controlActive,
+                controlFocusClasses(theme),
               )}
             >
               {isNarrowHeader ? "GRP" : "GROUP"}
@@ -3251,6 +3268,7 @@ function DefaultTilingTile({
               className={cn(
                 "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none transition-colors",
                 isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
+                controlFocusClasses(theme),
                 paneControls.collapse === "disabled"
                   ? deadControlClasses(
                       theme,
@@ -3291,6 +3309,7 @@ function DefaultTilingTile({
               className={cn(
                 "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none transition-colors",
                 isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
+                controlFocusClasses(theme),
                 isMaximized
                   ? theme.paneHeader.controlActive
                   : theme.paneHeader.controlIdle,
