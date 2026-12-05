@@ -7,7 +7,7 @@ import {
   type TilingSplitDecisionInputs,
 } from "./leaf-geometry";
 import { splitAxisDimension } from "./pane-sizing";
-import { splitGutterPx } from "./split-fit";
+import { splitGutterPx } from "./fold-layout";
 import {
   demoteAlongAxisStatic,
   normalizeStaticAxisFill,

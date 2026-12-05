@@ -18,6 +18,7 @@ import type { TilingRect } from "../engine/leaf-geometry";
 import { foldStepMemoFor, foldStepRules, subtreeFoldSteps, subtreeNeedPx } from "../engine/split-fit";
 import type { TilingFoldConfig, TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../engine/types";
 import { foldPreviewsOf } from "../react/fold-lookup";
+import { resolveFoldLayout } from "../engine/fold-layout";
 import { FULL_PIN, JUDGED_AS_BEFORE, TIE_AT_STORED_RATIO, TWO_FLOORS, atDrawnBox, fromFoldingOff, type Planner } from "./helpers/fold-causes";
 import { judgeFitBased, judgeFocusSide, judgeLeastOnly, judgeOuterFirst, judgeToday } from "./helpers/fold-judges";
 import {
@@ -756,7 +757,7 @@ describe("fold plan: cost, counted", () => {
           expect(spy.mock.calls.length).toBeLessThanOrEqual(foldableSplits(findSplit(tree, fold.splitId) as TilingSplitNode).length + 1);
         }
         spy.mockClear();
-        foldPreviewsOf(plan, tree, area, config, EMPTY_FOCUS_HISTORY);
+        foldPreviewsOf(plan);
         const memo = foldStepMemoFor(tree, config);
         const lists = [...memo.values()].reduce((sum, byKey) => sum + byKey.size, 0);
         expect(lists).toBeLessThanOrEqual(10 * panes);
@@ -766,7 +767,7 @@ describe("fold plan: cost, counted", () => {
           for (let i = 0; i < 10; i += 1) run();
           return (performance.now() - t0) / 10;
         };
-        const now = time(() => foldPreviewsOf(resolveFoldPlan(tree, area, config, last, [last]), tree, area, config, EMPTY_FOCUS_HISTORY));
+        const now = time(() => foldPreviewsOf(resolveFoldLayout(tree, area, config, last, [last])));
         const before = time(() => {
           const old = resolveFoldPlanWith(judgeToday, tree, area, config, last, [last]);
           for (const fold of old.folds) if (fold.axis === "horizontal" && fold.targetLeafId != null) resolveFoldPlanWith(judgeToday, tree, area, config, fold.targetLeafId, [fold.targetLeafId, last]);

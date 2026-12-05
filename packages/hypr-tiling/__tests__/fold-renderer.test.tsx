@@ -217,13 +217,29 @@ describe("folding in the renderer", () => {
     const segments = [...rail.querySelectorAll<HTMLButtonElement>("[data-hpt-fold-spine]")];
     expect(segments.map((segment) => segment.getAttribute("data-hpt-fold-spine"))).toEqual(["home-root", "home-root", "home-features-rest", "home-install-uses"]);
     expect(segments.map((segment) => segment.getAttribute("aria-label"))).toEqual(["Show hypr-tiling", "Show SEO + LLM", "Show Features", "Show Install"]);
-    expect(segments.map((segment) => segment.style.flexGrow)).toEqual(["1", "1", "1", "1"]);
-    // a label is never cut: the segment keeps its content's minimum size, runs
-    // vertically on a side rail, and its label isn't clipped
+    // Each segment is drawn at the layout's own rect, so what is painted is what
+    // is hit: the rail is cut by the panes each fold hides (the root's two, then
+    // one each), 2 px apart, from its top to its bottom, and never scrolls.
+    const spans = segments.map((segment) => [parseFloat(segment.style.top), parseFloat(segment.style.height)] as const);
+    expect(spans[0]?.[0]).toBe(0);
+    const [lastTop, lastHeight] = spans[spans.length - 1]!;
+    expect(lastTop + lastHeight).toBeCloseTo(VIEWPORT.height, 6);
+    for (let i = 1; i < spans.length; i += 1) expect(spans[i]![0] - (spans[i - 1]![0] + spans[i - 1]![1])).toBeCloseTo(2, 6);
+    // The root's share is two panes' worth, cut in two for its two panes.
+    expect(spans[0]![1]).toBeCloseTo(spans[1]![1], 6);
+    expect(spans[2]![1]).toBeCloseTo(spans[3]![1], 6);
+    expect(spans[0]![1] + 2 + spans[1]![1]).toBeCloseTo(2 * spans[2]![1], 6);
+    expect(rail.className).not.toMatch(/overflow-(y|x)-auto/);
+    // A label longer than its segment ends in an ellipsis; the whole title is
+    // the segment's tooltip and name. A side rail's segment runs vertically.
     for (const segment of segments) {
-      expect(segment.className).not.toMatch(/\b(min-h-0|min-w-0|overflow-hidden)\b/);
+      expect(segment.className).toMatch(/\babsolute\b/);
+      expect(segment.style.left).toBe("0px");
+      expect(segment.style.width).toBe("30px");
       expect(segment.style.writingMode).toBe("vertical-rl");
-      expect(segment.querySelector("span")?.className).toMatch(/!overflow-visible/);
+      expect(segment.querySelector("span")?.className).toMatch(/\btext-ellipsis\b/);
+      expect(segment.querySelector("span")?.className).toMatch(/\boverflow-hidden\b/);
+      expect(segment.getAttribute("aria-label")).toBe(`Show ${segment.getAttribute("title")}`);
     }
     // the joined folds draw no rail or gap of their own
     expect(container.querySelectorAll("[data-hpt-fold-rail-joined]")).toHaveLength(2);

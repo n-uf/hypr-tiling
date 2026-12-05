@@ -1,17 +1,19 @@
-import type { FocusHistory } from "../engine/focus-history";
-import { foldKeptSplitsOf, previewFoldFlipFrom, type TilingFold, type TilingFoldPlan, type TilingKeptSplit } from "../engine/fold-plan";
+import { foldLayoutKeptSplitsOf, foldLayoutSpinesOf, previewFoldLayoutFlip } from "../engine/fold-layout";
+import type { TilingFold, TilingFoldPlan, TilingKeptSplit } from "../engine/fold-plan";
 import type { TilingRect } from "../engine/leaf-geometry";
-import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
 
 /**
  * What the renderer reads from a fold plan while it draws a subtree: the folds by split id, the folds each rail holds
- * (outermost first), the kept splits' sides, and, for the plan the tree is drawn with, each sideways fold's preview
- * (the plan once it has turned). The tree reads the plan it is drawn with; a fold's folded side, and everything in it,
- * reads that fold's preview, so the pane coming in is already laid out as it will be open.
+ * (outermost first), each folded leaf's spine segment, the kept splits' sides, and, for the plan the tree is drawn
+ * with, each sideways fold's preview (the plan once it has turned). The tree reads the plan it is drawn with; a fold's
+ * folded side, and everything in it, reads that fold's preview, so the pane coming in is already laid out as it will be
+ * open.
  */
 export interface FoldLookup {
   readonly foldBySplitId: ReadonlyMap<string, TilingFold> | null;
   readonly railMembersBySplitId: ReadonlyMap<string, ReadonlyArray<TilingFold>> | null;
+  /** Each folded leaf's segment of its spine, by leaf id: the layout's own rect, drawn as laid out. */
+  readonly spineByLeafId: ReadonlyMap<string, TilingRect> | null;
   /**
    * Each kept split's sides, by split id: the renderer and the divider decide the split with these, so it is drawn
    * as the plan counted it. `null` only where no plan applies (folding off, a maximized pane, no measured box); where
@@ -28,7 +30,7 @@ export interface FoldPreview {
   readonly turned: TilingFold;
 }
 
-export const EMPTY_FOLD_LOOKUP: FoldLookup = { foldBySplitId: null, railMembersBySplitId: null, keptBySplitId: null, previews: null };
+export const EMPTY_FOLD_LOOKUP: FoldLookup = { foldBySplitId: null, railMembersBySplitId: null, spineByLeafId: null, keptBySplitId: null, previews: null };
 
 /** A plan's lookup, without previews. */
 export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<string, FoldPreview> | null = null): FoldLookup {
@@ -43,28 +45,23 @@ export function foldLookupOf(plan: TilingFoldPlan | null, previews: ReadonlyMap<
   return {
     foldBySplitId: folds.length === 0 ? null : new Map(folds.map((fold: TilingFold): [string, TilingFold] => [fold.splitId, fold])),
     railMembersBySplitId: folds.length === 0 ? null : members,
-    keptBySplitId: foldKeptSplitsOf(plan),
+    spineByLeafId: folds.length === 0 ? null : foldLayoutSpinesOf(plan),
+    keptBySplitId: foldLayoutKeptSplitsOf(plan),
     previews,
   };
 }
 
 /**
- * The previews of a plan's sideways folds (the ones a swipe turns): for each, the plan once it has turned. A flip
- * changes the plan only inside the split it turns, so each preview is `plan` with that one split planned again
- * ({@link previewFoldFlipFrom}): nothing where nothing folds.
+ * The previews of a plan's sideways folds (the ones a swipe turns): for each, the plan once it has turned
+ * ({@link previewFoldLayoutFlip}: the same layout with the fold's target first, which changes only the split it
+ * turns). Nothing where nothing folds.
  */
-export function foldPreviewsOf(
-  plan: TilingFoldPlan | null,
-  layout: TilingLayoutNode,
-  container: TilingRect,
-  config: TilingLayoutConfig,
-  history: FocusHistory,
-): ReadonlyMap<string, FoldPreview> | null {
+export function foldPreviewsOf(plan: TilingFoldPlan | null): ReadonlyMap<string, FoldPreview> | null {
   if (plan == null) return null;
   const previews: Map<string, FoldPreview> = new Map<string, FoldPreview>();
   for (const fold of plan.folds) {
     if (fold.axis !== "horizontal") continue;
-    const next: TilingFoldPlan | null = previewFoldFlipFrom(plan, layout, container, config, fold, history);
+    const next: TilingFoldPlan | null = previewFoldLayoutFlip(plan, fold);
     const turned: TilingFold | undefined = next?.folds.find((candidate: TilingFold): boolean => candidate.splitId === fold.splitId);
     if (next == null || turned == null || turned.openSide === fold.openSide) continue;
     previews.set(fold.splitId, { lookup: foldLookupOf(next), turned });

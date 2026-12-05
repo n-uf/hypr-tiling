@@ -1,4 +1,5 @@
-import { countedPinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension, splitBoundaryGutterPx } from "./pane-sizing";
+import { foldPaneFloorPx, splitGutterPx } from "./fold-layout";
+import { countedPinPx, splitAxisDimension } from "./pane-sizing";
 import type {
   TilingDimension,
   TilingFoldConfig,
@@ -21,10 +22,8 @@ import { TILING_DEFAULT_FOLD_SPINE_PX } from "./types";
  * - a split across the axis: the larger of its children's needs.
  */
 
-/** A split's boundary gutter: its own gap (else the config's) plus the handle. */
-export function splitGutterPx(split: TilingSplitNode, config: TilingLayoutConfig): number {
-  return splitBoundaryGutterPx(split.gapPx ?? config.gapPx, config.handleSizePx);
-}
+// The floors and the gutter live with the folded layout's adapter; the old planner reads them from there.
+export { foldPaneFloorPx, splitGutterPx };
 
 /** Where a pane's floor comes from, and how a reader counts gutters. */
 export interface SplitFitRules {
@@ -54,60 +53,8 @@ export function subtreeNeedPx(
   return subtreeNeedPx(node.first, dimension, node, rules) + rules.gutterPx(node) + subtreeNeedPx(node.second, dimension, node, rules);
 }
 
-const positivePx = (px: number | undefined): number | undefined =>
-  px != null && Number.isFinite(px) && px > 0 ? px : undefined;
-
 /** A pin the fold plan counts ({@link countedPinPx}): it neither sets a fold floor nor stops a rail under 1 px. */
 const foldPinPx: (node: TilingLayoutNode, dimension: TilingDimension) => number | null = countedPinPx;
-
-/** The fold config's own floor on `dimension`, if it sets one. */
-function foldMinPx(fold: TilingFoldConfig, dimension: TilingDimension): number | undefined {
-  const min = fold.minPanePx;
-  if (min == null) return undefined;
-  return positivePx(typeof min === "number" ? min : dimension === "width" ? min.width : min.height);
-}
-
-/**
- * A pane's one floor along `dimension` while folding is on: the larger of what the host asks for before the pane
- * folds and what the pane can be drawn at, and at least 1 px. A request cannot go under what can be drawn.
- * - What the host asks for, most specific first: a leaf's own `minBBoxPx`, the boundary's `minPaneSizePx` (0
- *   included: the split opts out), the fold config's `minPanePx`, the config's `minPaneSizePx`.
- * - What it can be drawn at: its resize floor (placement's, the floor its divider stops at: the title bar,
- *   `collapsedExtentPx`, unless `resizeFloor: "body"`). So a split with `minPaneSizePx: 0` opts its panes out down to
- *   the title bar, not to 0.
- *
- * A pin is a length, not a floor: it is not part of this chain. A pane pinned along `dimension` counts at the smaller
- * of its pin and its floor ({@link pinnedFloorPx}, the rule the geometry's floors share), since placement lets a pin
- * give way down to that need before anything folds; a collapsed leaf's title bar is kept, so it counts exactly.
- */
-export function foldPaneFloorPx(
-  pane: TilingLayoutNode,
-  dimension: TilingDimension,
-  boundary: TilingSplitNode | null,
-  config: TilingLayoutConfig,
-  fold: TilingFoldConfig,
-): number {
-  return pinnedFloorPx(pane, dimension, paneFloorPx(pane, dimension, boundary, config, fold));
-}
-
-/** A pane's one floor, its pin aside (see {@link foldPaneFloorPx}). */
-function paneFloorPx(
-  pane: TilingLayoutNode,
-  dimension: TilingDimension,
-  boundary: TilingSplitNode | null,
-  config: TilingLayoutConfig,
-  fold: TilingFoldConfig,
-): number {
-  const leafFloor: number | undefined =
-    pane.kind === "leaf" ? positivePx(dimension === "width" ? pane.minBBoxPx?.widthPx : pane.minBBoxPx?.heightPx) : undefined;
-  const splitFloor: number | undefined =
-    boundary?.minPaneSizePx != null && Number.isFinite(boundary.minPaneSizePx) && boundary.minPaneSizePx >= 0
-      ? boundary.minPaneSizePx
-      : undefined;
-  const asked: number = leafFloor ?? splitFloor ?? foldMinPx(fold, dimension) ?? Math.max(0, config.minPaneSizePx || 0);
-  const drawable: number = resolveAlongAxisFloor(pane, dimension === "width" ? "horizontal" : "vertical", boundary?.minPaneSizePx, config).floorPx;
-  return Math.max(asked, drawable, 1);
-}
 
 // ---------------------------------------------------------------- the need with folding in it
 
