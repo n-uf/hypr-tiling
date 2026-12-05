@@ -341,6 +341,15 @@ browser focus rings:
 // "suppress" (default) | "native"
 ```
 
+With the default, the default tile's header controls (collapse, maximize, the
+acquire-space arrows, the sizing keys, Group) show keyboard focus as the
+theme's `paneHeader.controlFocus` draws it. The renderer applies that token to
+every header control, live, refused or drawn pressed, so a theme writes its own
+`focus-visible:` classes there (`focus-visible:ring-2
+focus-visible:ring-cyan-300/60`); the built-in themes set the ring their
+dividers draw. A theme that omits it shows focus only where its other tokens
+carry `focus-visible:` classes.
+
 ### Drag-state chrome (`theme.dragChrome`)
 
 Every drag surface the renderer paints — the lifted pane's shadow, the drop
