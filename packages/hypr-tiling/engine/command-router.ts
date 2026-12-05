@@ -262,7 +262,8 @@ export function routeTilingCommandVerdict(state: TilingCommandState, command: Ti
   if (!isCommandEnabled(command, state.gates)) {
     return { refused: "gate" };
   }
-  // A folded layout refuses every move command: the rule the drag applies too.
+  // A folded layout refuses every move command (a keyboard move has no rule for a spine yet); the drag reads the
+  // layout as drawn, rails included, and takes a drop on a pane drawn open.
   if (state.folded && commandRequiredCapability(command) === "rearrangeEnabled") {
     return { refused: "folded" };
   }

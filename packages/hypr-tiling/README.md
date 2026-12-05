@@ -1490,9 +1490,9 @@ a carry the host puts back, and one whose held pane the host claims. No pane is
 drawn maximized while a pane is held; a maximize made meanwhile is drawn once
 the drag ends. One case is left as it is: a maximize made while the pane is
 held, and then a drop in that workspace, places the dropped pane under that
-maximize, hidden until it is restored. A workspace
-that folds at the current size still offers a held pane no places to drop;
-that is for a later change.
+maximize, hidden until it is restored. A workspace that folds at the current
+size takes a drop on its panes drawn open (see "Dragging in a folded layout"
+under Phones).
 
 **Controlled focus and maximize.** Pass `focusedLeafId` / `maximizedLeafId`
 with their change callbacks to hold them yourself; `null` is a value ("nothing
@@ -1551,6 +1551,28 @@ after hydration; the fold applies after the first measure. One such layout
 is the focused pane maximized: pass `maximizedLeafId` the focused pane while
 a "hydrating" flag is set (true on the server and in the hydration render),
 then your own value.
+
+**Dragging in a folded layout.** The drag hit-tests the layout as it is
+drawn, folds included, so a pane drops where the pointer is over it on screen
+and lands where the preview showed. A spine takes no drop: over a rail nothing
+is offered and the held pane keeps its look. A mouse or a pen picks up any
+pane drawn open; a touch does not yet while the layout folds (a sideways swipe
+on a title bar turns the fold), and keyboard moves stay off while it folds. A
+pane carried in on a spring-loaded tab can be dropped on any pane drawn open,
+and while it is held the workspace keeps the sides it showed before; at the
+drop, or when the carry is cancelled, the layout folds once around it, with
+the carried pane open. Which side of a fold opens follows the panes you
+focused last, and a drop sets it to what the preview showed.
+
+**Many panes on one rail.** By default (`fold.spineSegments: "shrink"`) a
+rail's segments share its length, however short each gets. With
+`spineSegments: "scroll"` no segment is shorter than `spineSegmentMinPx`
+(44 by default) and a rail whose segments then run past its box scrolls along
+its edge, natively. The drag reads the rail where it is scrolled to. When the
+rail's content changes (a fold opens, a pane is added or removed), the browser
+keeps the scroll offset where the new content still reaches it and clamps it
+to the new end where it does not; content that fits again resets it to 0, and
+it is not restored when the content grows again.
 
 **Overscroll.** A pane's vertical overscroll never reaches a page that has
 nothing to scroll. Scrolling past the end of a pane's body chains to the next

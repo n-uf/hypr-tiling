@@ -1966,11 +1966,16 @@ export interface TilingFoldConfig {
    * - `"shrink"` (default): the segments share the rail equally, however short
    *   each gets; the rail never scrolls, so every segment is drawn and hit
    *   where it is.
-   * - `"scroll"`: no segment is shorter than {@link spineSegmentMinPx} (nor
+   * - `"scroll"`: no segment is shorter than {@link TilingFoldConfig.spineSegmentMinPx} (nor
    *   than the rail): where they would be, every segment of that rail is that
    *   long and the rail scrolls natively along its length. A drag over the
    *   rail reads the pane drawn under the pointer at the rail's scroll
-   *   offset.
+   *   offset. When the rail's content changes (a fold opens, a pane comes or
+   *   goes), the browser keeps the offset where the new content still reaches
+   *   it and clamps it to the new end where it does not; content that fits
+   *   the rail again resets it to 0, and it is not restored when the content
+   *   grows again. A rail across the layout scrolls left to right on a
+   *   right-to-left page too.
    *
    * Either way a label longer than its segment ends in an ellipsis; the full
    * title is the segment's tooltip and accessible name. Only segments change:

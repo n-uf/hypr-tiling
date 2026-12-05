@@ -17,7 +17,11 @@ the workspace set controller keeps an action run in a transition and honours a
 switch made right after a create; a swipe keeps its listeners, and a pane kept
 mounted out of sight its last drawn props, through a render React throws away;
 a maximize that shows or hides the tab strip glides
-again; a pane held still with the button down stays held;
+again; a pane held still with the button down stays held; a pane carried into
+a folded layout drops on the panes drawn open, where the preview showed, and a
+rail with many panes can scroll (`spineSegments: "scroll"`);
+**BREAKING (behaviour):** a mouse or a pen picks up a pane while the layout
+folds (a phone cannot yet), and a carried pane may be held as a strip;
 **BREAKING (behaviour):** a pane carried into a maximized workspace by a
 spring-loaded tab shows that workspace's whole layout while it is held;
 **BREAKING (behaviour):** pane numbers count slots, and a group's number
@@ -342,9 +346,8 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   drawn maximized, including a maximize a command or the host makes
   meanwhile: that one is drawn once the drag ends. One case is left as it is:
   a maximize made while the pane is held, and then a drop in that workspace,
-  places the dropped pane under that maximize. A
-  workspace that folds at the current size still offers a held pane no places
-  to drop; that is for a later change.
+  places the dropped pane under that maximize. A workspace that folds at the
+  current size now takes a drop (see Folds).
 
 ### Motion
 
@@ -369,6 +372,47 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   accessible name. Where many panes share a short rail a segment can be
   under 44 px: it keeps the layout's rect, so what is painted is what a tap
   or a pointer hits.
+- **Fixed: a pane carried into a workspace that folds at this size can be
+  dropped on the panes drawn open there, maximized workspace or not; the drop
+  lands where the preview showed.** The drag hit-tests and judges the layout
+  as drawn, folds included, with the fold order it is drawn with, and the
+  drop commits the order its preview was laid out with, so the frame after
+  the drop is the preview. Before, every place over such a workspace was
+  refused, and the drag read the unfolded layout: at 844 × 390 a pane drawn
+  open could be off by hundreds of px from where the drag looked for it, and
+  a pane drawn as a spine was hit-tested as open.
+- **Fixed: with folding configured and nothing folded, a drop near a pane's
+  edge no longer lands on its neighbour.** The drag reads the layout the
+  renderer draws with the fold's floors, not one laid out without them.
+- **A spine takes no drop.** Over a rail nothing is offered, no place is
+  shown and the held pane keeps its look; a pane the drag's layout folds is
+  refused.
+- **BREAKING (behaviour): a mouse or a pen picks up a pane drawn open while
+  the layout folds.** This reverses "Moving a pane is off while the layout
+  folds" (26.11.13) for those pointers. **A phone cannot pick up a pane while
+  the layout folds yet:** a touch on a title bar there is left to the browser
+  and the fold swipe, since a sideways swipe on a title bar is how a fold
+  turns. A pane carried in (by a mouse, a pen, or a touch drag that started
+  where nothing folded) can still be dropped. Keyboard moves stay off while
+  the layout folds.
+- **BREAKING (behaviour): a carried pane may be held as a strip, and the
+  layout refolds around it at the end.** While a pane carried in on a
+  spring-loaded tab is held, the workspace keeps the sides it showed before
+  the pane came, so the carried pane may sit on a spine; at the drop, or when
+  the carry is cancelled (Escape), the layout folds once around it, with the
+  carried pane open.
+- **Which side of a fold opens follows the panes you focused, in order.**
+  The renderer keeps its own order of panes for the folds, apart from the
+  focus history: each focus change moves the focused pane to its front, and
+  a drop sets it to the order the preview was laid out with. So focusing
+  another open pane after a drop turns no fold.
+- **Added: `fold.spineSegments` (`"shrink"` | `"scroll"`, default
+  `"shrink"`) and `fold.spineSegmentMinPx` (default 44, read under
+  `"scroll"` only).** Under `"shrink"` a rail's segments share its length,
+  as before. Under `"scroll"` no segment is shorter than `spineSegmentMinPx`,
+  and a rail whose segments then run past its box is a native scroll
+  container along its edge; the drag reads the rail where it is scrolled to.
+  A label is cut the same way in both.
 
 ## 26.12.3 — 2026-12-04
 
