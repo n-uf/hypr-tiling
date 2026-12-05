@@ -6012,9 +6012,11 @@ const TilingRendererComponent = React.forwardRef<
     return session === dragHit.session ? dragHit : { session, lift: dragHit.lift };
   }, [dragAnchor, dragHit, dragHitInputs, dragSourceLeafId, dragState.phase, dragSubject]);
   // What the render drew becomes the drag's: a session it rebuilt is set once
-  // (the next sample builds on it, not again on the old one); a lift no handler
-  // built a session for (one that resolves no target) gets one here, measured
-  // before paint.
+  // (the next sample builds on it, not again on the old one) and read at once
+  // at the last pointer point, as an open is, so the frame painted is the one
+  // of its first read, not the old session's hold; a lift no handler built a
+  // session for (one that resolves no target) gets one here, measured before
+  // paint.
   React.useLayoutEffect((): void => {
     if (dragAnchor == null || dragSourceLeafId == null) {
       return;
@@ -6023,6 +6025,7 @@ const TilingRendererComponent = React.forwardRef<
       ensureDragHit(dragSourceLeafId, dragSubject, dragAnchor);
     } else if (dragHitShown !== dragHit && dragHitRef.current === dragHit) {
       setDragHit(dragHitShown);
+      readSpineAgain();
     }
   });
   const dragHitNow: DragHitSession | null = dragHitShown?.session ?? null;
@@ -8679,7 +8682,7 @@ const TilingRendererComponent = React.forwardRef<
     const hold: DragHitHold | null = dragHitRef.current;
     return live.phase === "dragging" && hold != null && hold.lift.anchor === live.anchorFootprint ? hold : null;
   };
-  /** One more read at the pointer where it is now (after an open or a rail step). */
+  /** One more read at the pointer where it is now (after an open, a rebuild or a rail step). */
   const readSpineAgain = (): void => {
     const client: DragMachinePoint | null = lastDragClientPointRef.current;
     if (client != null) {
