@@ -52,6 +52,8 @@ const COMMAND_NOTICE_TEST = "__tests__/command-notice.test.ts";
 const SPRING_LOAD = "__tests__/workspace-spring-load-wiring.test.tsx";
 const PANE_CONTROLS = `${PKG}/engine/pane-controls.ts`;
 const TITLE_BAR = "__tests__/title-bar-router-renderer.test.tsx";
+const PANE_CONTROLS_TEST = "__tests__/pane-controls.test.ts";
+const THEME = `${PKG}/react/theme.tsx`;
 const DRAG_RECOVERY = `${PKG}/engine/drag-recovery.ts`;
 const DRAG_RECOVERY_TEST = "__tests__/drag-recovery.test.ts";
 const HELD_ENDS = "__tests__/drag-held-ends.test.tsx";
@@ -2051,6 +2053,113 @@ export const MUTANTS = [
     file: PANE_CONTROLS,
     find: '      return { kind: "toggle-maximize", leafId };\n',
     replace: '      return { kind: "maximize", leafId };\n',
+    tests: [TITLE_BAR],
+  },
+  // How the default tile draws the controls that follow the router's verdict (title-bar-router-renderer: each drawn
+  // control against `canRun`, the three approved cases, the theme token; pane-controls: the map itself).
+  {
+    name: "title bar: an arrow the router refuses is drawn live",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: '  return unmeasured ? "live" : "disabled";\n',
+    replace: '  return "live";\n',
+    tests: [TITLE_BAR, PANE_CONTROLS_TEST],
+  },
+  {
+    name: "title bar: an arrow the router runs is drawn disabled",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: '  if ("step" in verdict) return "live";\n',
+    replace: '  if ("step" in verdict) return "disabled";\n',
+    tests: [TITLE_BAR, PANE_CONTROLS_TEST],
+  },
+  {
+    name: "title bar: a capability the host switched off is drawn disabled, not hidden",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: '  if (verdict.refused === "gate") return "hidden";\n',
+    replace: '  if (verdict.refused === "gate") return "disabled";\n',
+    tests: [TITLE_BAR, PANE_CONTROLS_TEST],
+  },
+  {
+    name: "title bar: arrows are drawn disabled before the viewport has a size",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: '  return unmeasured ? "live" : "disabled";\n',
+    replace: '  return "disabled";\n',
+    tests: [PANE_CONTROLS_TEST],
+  },
+  {
+    name: "title bar: collapse is drawn on a pane inside a tab group",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: "findGroupContainingLeaf(inputs.layout, leafId) != null",
+    replace: "false",
+    tests: [TITLE_BAR, PANE_CONTROLS_TEST],
+  },
+  {
+    name: "title bar: the map holds only the shown tab of a group, not its hidden tabs",
+    package: PKG,
+    file: PANE_CONTROLS,
+    find: "new Set([...readLeafNodeIds(inputs.layout), ...readGroupMemberIds(inputs.layout)])",
+    replace: "new Set(readLeafNodeIds(inputs.layout))",
+    tests: [TITLE_BAR, PANE_CONTROLS_TEST],
+  },
+  {
+    name: "title bar: the availability map is not keyed on the gates",
+    package: PKG,
+    file: RENDERER,
+    find: "      commandGates,\n      config.gapPx,\n      config.minPaneSizePx,\n",
+    replace: "      config.gapPx,\n      config.minPaneSizePx,\n",
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a dead control gets the disabled attribute, not aria-disabled",
+    package: PKG,
+    file: RENDERER,
+    find: '  return availability === "disabled" ? { "aria-disabled": true } : {};\n',
+    replace: '  return availability === "disabled" ? { disabled: true } : {};\n',
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: the availability map is not keyed on the layout",
+    package: PKG,
+    file: RENDERER,
+    find: "      isViewportMeasured,\n      layout,\n      resolvedCollapsedExtentPx,\n      viewportSize.height,\n",
+    replace: "      isViewportMeasured,\n      resolvedCollapsedExtentPx,\n      viewportSize.height,\n",
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a dead arrow keeps its hover classes",
+    package: PKG,
+    file: RENDERER,
+    find: [
+      '                  acquireSpace[button.direction] === "disabled"',
+      '                    ? deadControlClasses(theme, "")',
+      '                    : "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",',
+      "",
+    ].join("\n"),
+    replace: [
+      '                  "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",',
+      '                  acquireSpace[button.direction] === "disabled" ? deadControlClasses(theme, "") : "",',
+      "",
+    ].join("\n"),
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a dead collapse keeps its hover classes",
+    package: PKG,
+    file: RENDERER,
+    find: '      .filter((token: string): boolean => token !== "" && !token.includes("hover:"))\n',
+    replace: '      .filter((token: string): boolean => token !== "")\n',
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: the theme's disabled token is ignored",
+    package: PKG,
+    file: THEME,
+    find: '  return theme.paneHeader.controlDisabled ?? "cursor-not-allowed opacity-[0.38]";\n',
+    replace: '  return "cursor-not-allowed opacity-[0.38]";\n',
     tests: [TITLE_BAR],
   },
   // Pane numbers (pane-number-properties: the number you read is the pane you get; pane-tab-router-renderer: each
