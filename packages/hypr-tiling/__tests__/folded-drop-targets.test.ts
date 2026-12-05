@@ -7,14 +7,14 @@
  *   a held place with `after.order` (and commits `after.order` with `after.tree`), so this is every frame.
  * - The site's Home tree on its phone config at 844 × 390: x = 700 is `install` as drawn, and a drop there swaps with it;
  *   the spine takes no drop and reads `folded`; a pane the base folds is refused `folded`.
- * - Without `config.fold` the drag is what it was, byte for byte; with a fold configured and nothing folded, its rects
- *   are the drawn ones.
+ * - With a fold configured and nothing folded, the drag's rects are the drawn ones. (Without `config.fold` it is checked
+ *   against a recording: `drag-no-fold-recording.test.ts`.)
  */
 import { describe, expect, it } from "@jest/globals";
-import { paintedSpines, tilingDrag, type Rect, type TilingAfter, type TilingDragOptions, type TilingHeld, type TilingLaidOut } from "@n-uf/placement/tiling";
+import { paintedSpines, type Rect, type TilingAfter, type TilingHeld, type TilingLaidOut } from "@n-uf/placement/tiling";
 import { foldLayoutSpinesOf, resolveFoldLayoutInOrder } from "../engine/fold-layout";
 import { readLeafNodeIds } from "../engine/state";
-import { createLayoutTilingDrag, createTilingDragOps, tilingDragSplitOptions, type TilingDragTree } from "../engine/tiling-drag-tree";
+import { createLayoutTilingDrag, type TilingDragTree } from "../engine/tiling-drag-tree";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "../engine/types";
 import { goldenTrees } from "./golden/cases";
 
@@ -196,41 +196,8 @@ describe("the named case: a pane open at the lift that the base folds", () => {
 });
 
 describe("guards: the drag where nothing folds", () => {
-  const AREA: Rect = { x: 0, y: 0, width: 1280, height: 800 };
-  const options = (config: TilingLayoutConfig): TilingDragOptions<TilingDragTree, string> => ({
-    ...tilingDragSplitOptions(config),
-    ops: createTilingDragOps(),
-    area: AREA,
-    min: config.minPaneSizePx,
-  });
-  /** Every place and its after, as one string. */
-  const print = (d: ReturnType<typeof tilingDrag<TilingDragTree, string>>, points: ReadonlyArray<{ x: number; y: number }>): string =>
-    JSON.stringify({
-      lift: [...d.lift.layout],
-      base: [...d.base.layout],
-      places: points.map((p) => d.hit("base").placeAt(p)),
-      afters: placesOf(d.base.layout, d.base.spines).map((held) => {
-        const a = d.after(held);
-        return [a.refusal?.code ?? null, [...a.layout], JSON.stringify(a.tree.layout)];
-      }),
-    });
-  const grid: Array<{ x: number; y: number }> = [];
-  for (let x = 5; x < AREA.width; x += 50) for (let y = 5; y < AREA.height; y += 50) grid.push({ x, y });
-
-  it("config.fold absent: every place over a grid and every after is the drag without a fold, byte for byte, whatever fold order is passed", () => {
-    const config: TilingLayoutConfig = { gapPx: 6, minPaneSizePx: 96, handleSizePx: 4 };
-    let checked = 0;
-    for (const { tree } of goldenTrees().filter((_, i) => i % 4 === 0)) {
-      const leafId = readLeafNodeIds(tree)[0]!;
-      const ours = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container: AREA, config, min: config.minPaneSizePx, foldOrder: ["x", ...leavesOf(tree).map((l) => l.tileId)] })!;
-      const plain = tilingDrag<TilingDragTree, string>({ layout: tree }, ours.subject, options(config));
-      expect(ours.lift.folds).toEqual([]);
-      expect(print(ours, grid)).toBe(print(plain, grid));
-      checked++;
-    }
-    expect(checked).toBeGreaterThan(10);
-  });
-
+  // Without `config.fold` the drag is checked against a recording made before folds reached it
+  // (`drag-no-fold-recording.test.ts`).
   it("fold configured, nothing folded (the desktop config at 1440 × 900): the drag's rects are the drawn rects", () => {
     const wide: Rect = { x: 0, y: 0, width: 1440, height: 900 };
     let checked = 0;
