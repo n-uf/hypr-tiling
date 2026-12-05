@@ -124,8 +124,8 @@ export const FEATURE_FACTS: ReadonlyArray<FeatureFact> = [
   { term: "Drag in folded layouts", detail: "A mouse or a pen moves a pane drawn open.", since: "26.12.4" },
   { term: "Pane numbers", detail: "A number counts slots and ignores size, fold or maximize.", since: "26.12.4" },
   { term: "Phone overscroll", detail: "A pane's overscroll no longer bounces a page with nothing to scroll.", since: "26.12.4" },
-  { term: "Open a fold mid-drag", detail: "Hold a dragged pane on a strip to open that pane.", since: "26.12.5" },
-  { term: "Rail scrolls near its ends", detail: "A held pane near a rail's end scrolls a scrolling rail.", since: "26.12.5" },
+  { term: "Open a fold mid-drag", detail: "Hold a dragged pane on a spine to open that pane.", since: "26.12.5" },
+  { term: "Rail scrolls near its ends", detail: "A dragged pane's pointer near a rail's end scrolls the rail.", since: "26.12.5" },
   { term: "Folded panes take no drop", detail: "A pane drawn folded takes no drop until it is drawn open.", since: "26.12.5" },
 ];
 

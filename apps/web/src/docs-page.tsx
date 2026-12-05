@@ -211,11 +211,11 @@ function ReferenceLinks({
 // → the knobs → related reference links. Outcome-framed, never API enumeration.
 // Each recipe is a page of its own: the page's h1 carries the title, and the
 // wrapper keeps the recipe's old anchor id. `sections` adds short titled
-// sections after the knobs, each with its own anchor.
+// sections after the knobs, each with its own anchor and one or more paragraphs.
 interface HowToSection {
   readonly id: string;
   readonly title: string;
-  readonly body: React.ReactNode;
+  readonly paragraphs: ReadonlyArray<React.ReactNode>;
 }
 
 function HowTo({
@@ -251,7 +251,11 @@ function HowTo({
         (section: HowToSection): React.ReactElement => (
           <section key={section.id} id={section.id} className="flex flex-col gap-2.5 scroll-mt-24">
             <h2 className="font-display text-[17px] font-medium text-stone-100">{section.title}</h2>
-            <p className="max-w-[62ch] text-[12px] leading-[1.7] text-stone-400">{section.body}</p>
+            {section.paragraphs.map(
+              (paragraph: React.ReactNode, index: number): React.ReactElement => (
+                <p key={index} className="max-w-[62ch] text-[12px] leading-[1.7] text-stone-400">{paragraph}</p>
+              ),
+            )}
           </section>
         ),
       )}
@@ -2242,31 +2246,37 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                 {
                   id: "howto-phone-drag-open",
                   title: "Open a fold during a drag",
-                  body: (
+                  paragraphs: [
                     <>
-                      Hold a dragged pane on another pane&apos;s strip for half
-                      a second and that pane opens, as a click on the strip
-                      would; it stays open for the rest of the drag. Until the
-                      pointer leaves that strip, no drop is offered and no new
-                      wait starts: a release there places nothing, and Escape
-                      puts the pane back. A drop then lands with the held pane
-                      first and the opened pane second. The switch is{" "}
-                      <Code>fold.springLoad</Code>, on by default as{" "}
-                      <Code>{"{ dwellMs: 500 }"}</Code>; pass{" "}
+                      Hold a dragged pane on another pane&apos;s spine for half
+                      a second and that pane opens, as a click on the spine
+                      would; it stays open until a later open needs its room.
+                      Until the pointer leaves that spine, no drop is offered
+                      and no new wait starts: a release there places nothing,
+                      and Escape puts the pane back. A drop then lands with the
+                      held pane first and the opened pane second.
+                    </>,
+                    <>
+                      The switch is <Code>fold.springLoad</Code>, on by default
+                      as <Code>{"{ dwellMs: 500 }"}</Code>; pass{" "}
                       <Code>{"{ dwellMs }"}</Code> to change the wait, or{" "}
                       <Code>false</Code> (or <Code>null</Code>) to turn it
                       off. Under <Code>spineSegments: &quot;scroll&quot;</Code>,
-                      a held pane within 24 px of either end of a rail (a
-                      quarter of the rail at most) scrolls the rail, faster the
-                      nearer the end, up to 800 px a second; the switch turns
-                      this off too. A drag takes no place of a pane drawn
-                      folded, near its strip or away from it, until that pane
-                      is drawn open; with the switch off, such a pane is
-                      reached only where the layout as drawn shows it open. A
-                      drag starts at the pane&apos;s own place, and a release
-                      there puts the layout back.
-                    </>
-                  ),
+                      while a pane is held with the pointer within 24 px of
+                      either end of a rail (a quarter of the rail at most), the
+                      rail scrolls, faster the nearer the end, up to 800 px a
+                      second; the switch turns this off too.
+                    </>,
+                    <>
+                      A pane drawn folded is not a drop target: a drag cannot
+                      be dropped on it or beside it until that pane is drawn
+                      open; with the switch off, such a pane is reached only
+                      where the layout as drawn shows it open. A drag starts
+                      with the pane held at its original position, so a
+                      release before the pointer reaches another place puts
+                      the pane back; a fold opened on the way stays open.
+                    </>,
+                  ],
                 },
               ]}
               symbols={["TilingLayoutConfig", "TilingFoldConfig", "TilingFoldMinPanePx"]}

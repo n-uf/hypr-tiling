@@ -257,15 +257,18 @@ Since 26.12.4:
 
 Since 26.12.5:
 
-- **Open a fold mid-drag** — hold a dragged pane on a pane's strip for half a
+- **Open a fold mid-drag** — hold a dragged pane on a pane's spine for half a
   second and that pane opens; no drop is offered until the pointer leaves the
-  strip (`fold.springLoad`, on by default; `{ dwellMs }` sets the wait,
+  spine (`fold.springLoad`, on by default; `{ dwellMs }` sets the wait,
   `false` turns it off).
-- **Rail scrolls near its ends** — under `fold.spineSegments: "scroll"`, a
-  held pane near either end of a rail scrolls the rail.
-- **Folded panes take no drop** — a drag takes no place of a pane drawn folded
-  until that pane is drawn open (a change in behaviour); a drag starts at the
-  pane's own place.
+- **Rail scrolls near its ends** — under `fold.spineSegments: "scroll"`,
+  holding a dragged pane with the pointer near either end of a rail scrolls
+  the rail.
+- **Folded panes take no drop** — a pane drawn folded is not a drop target: a
+  drag cannot be dropped on it or beside it until that pane is drawn open (a
+  change in behaviour).
+- **Release before moving** — a drag now starts with the pane held at its
+  original position, so releasing before moving puts it back.
 
 ## Roadmap
 
