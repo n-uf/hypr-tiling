@@ -3,6 +3,9 @@
   hypr-tiling
 </h1>
 <p align="center">Dynamic tiling for React</p>
+<h3 align="center">
+  <a href="https://hypr-tiling.n-uf.com/">▶ Try the live demo: hypr-tiling.n-uf.com</a>
+</h3>
 
 > [!CAUTION]
 > ## Not yet stable
@@ -30,7 +33,7 @@ your app keeps strict, controlled ownership of the layout state.
 
 ## Quick links
 
-- Documentation homepage: <https://hypr-tiling.n-uf.com/>
+- **Live demo and documentation: <https://hypr-tiling.n-uf.com/>**
 - Package README: [`packages/hypr-tiling/README.md`](packages/hypr-tiling/README.md)
 - API report index: [`packages/hypr-tiling/etc/hypr-tiling.api.md`](packages/hypr-tiling/etc/hypr-tiling.api.md)
 - GitHub issues: <https://github.com/n-uf/hypr-tiling/issues>
