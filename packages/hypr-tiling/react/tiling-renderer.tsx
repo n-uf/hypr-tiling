@@ -9087,10 +9087,12 @@ const TilingRendererComponent = React.forwardRef<
   // Group context for renderTile args: one context
   // per group, keyed by the group's ACTIVE member leaf id — the only member
   // the leaf arm ever renders (the stacking contract), so a loose leaf misses
-  // the map and gets `group: null`. Memoized on layout/tiles/dispatchCommand
-  // (NOT per frame) so the hot render path reuses stable member views and
-  // callback closures; the callbacks route through the SAME `dispatchCommand`
-  // router the built-in strip and the keyboard layer use, keeping capability
+  // the map and gets `group: null`. Memoized on layout/tiles (NOT per frame,
+  // nor per focus change) so the hot render path reuses stable member views and
+  // callback closures; the callbacks route through the dispatch of the last
+  // commit (`dispatchCommandRef`), the router the built-in strip and the
+  // keyboard layer use, so a tile that holds one across renders acts on the
+  // state of now, keeping capability
   // gating and observability uniform.
   const groupContextByActiveLeafId: ReadonlyMap<
     string,
@@ -9117,21 +9119,21 @@ const TilingRendererComponent = React.forwardRef<
         groupId: groupNode.id,
         members,
         activateMember: (memberNumber: number): void => {
-          dispatchCommand({
+          dispatchCommandRef.current({
             kind: "group-tab-jump",
             groupId: groupNode.id,
             memberNumber,
           });
         },
         removeMember: (leafId: string): void => {
-          dispatchCommand({
+          dispatchCommandRef.current({
             kind: "remove-from-group",
             groupId: groupNode.id,
             memberId: leafId,
           });
         },
         ungroup: (): void => {
-          dispatchCommand({ kind: "ungroup", groupId: groupNode.id });
+          dispatchCommandRef.current({ kind: "ungroup", groupId: groupNode.id });
         },
       };
       for (const member of groupNode.members) {
@@ -9140,7 +9142,7 @@ const TilingRendererComponent = React.forwardRef<
       }
     }
     return contexts;
-  }, [layout, tiles, dispatchCommand]);
+  }, [layout, tiles, dispatchCommandRef]);
 
   /**
    * A press on a group's tab strip. On a tab: tear that pane off (a one-pane
@@ -10059,21 +10061,21 @@ const TilingRendererComponent = React.forwardRef<
               if (!isUndrawnPlace(hidden)) setGroupTabStripRef(groupNode.id, element);
             }}
             onActivate={(memberNumber: number): void => {
-              dispatchCommand({
+              dispatchCommandRef.current({
                 kind: "group-tab-jump",
                 groupId: groupNode.id,
                 memberNumber,
               });
             }}
             onEject={(memberId: string): void => {
-              dispatchCommand({
+              dispatchCommandRef.current({
                 kind: "remove-from-group",
                 groupId: groupNode.id,
                 memberId,
               });
             }}
             onUngroup={(): void => {
-              dispatchCommand({
+              dispatchCommandRef.current({
                 kind: "ungroup",
                 groupId: groupNode.id,
               });
@@ -10803,7 +10805,6 @@ const TilingRendererComponent = React.forwardRef<
       observabilityColors,
       observabilityColorEnables,
       tiles,
-      dispatchCommand,
       isGroupingEnabled,
       showGroupTabStrip,
       showPaneTabStrip,
