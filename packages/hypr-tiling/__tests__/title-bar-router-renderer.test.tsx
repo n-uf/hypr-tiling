@@ -1216,6 +1216,14 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
             const has: Set<string> = new Set(button.className.split(/\s+/));
             // (d) `aria-disabled="true"` exactly on a refused control.
             expect([name, button.getAttribute("aria-disabled")]).toEqual([name, refused ? "true" : null]);
+            if (button.getAttribute("aria-disabled") === "true") {
+              // A refused control holds elements only: while it has keyboard focus the dim moves to its child
+              // elements, and bare text would be drawn at full strength.
+              const bareText: string[] = [...button.childNodes]
+                .filter((node: ChildNode): boolean => node.nodeType !== Node.ELEMENT_NODE && (node.textContent ?? "").trim() !== "")
+                .map((node: ChildNode): string => node.textContent ?? "");
+              expect([name, bareText]).toEqual([name, []]);
+            }
             // The tokens the renderer should have applied, and the ones it must not have.
             const themed: boolean = kind === "collapse" || kind === "maximize";
             const stateToken: string = pressed ? TOKENS.controlActive : TOKENS.controlIdle;
