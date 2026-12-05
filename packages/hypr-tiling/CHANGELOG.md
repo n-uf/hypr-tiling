@@ -9,10 +9,11 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-Holding a dragged pane on a strip for half a second opens that pane (shown,
-nothing held, until the pointer leaves the strip), and a scrolling rail
-scrolls near its ends while a pane is held (`fold.springLoad`, on by default); **BREAKING (behaviour):** a pane drawn folded takes no drop
-until it is drawn open.
+Holding a dragged pane on a strip for half a second opens that pane, drawn
+open with no drop offered until the pointer leaves the strip, and a scrolling
+rail scrolls near its ends while a pane is held (`fold.springLoad`, on by
+default); **BREAKING (behaviour):** away from its strip too, no place of a
+pane drawn folded is taken until it is drawn open.
 
 ### Folds
 
@@ -22,11 +23,12 @@ until it is drawn open.
   `fold.springLoad.dwellMs` opens that pane, as a click on the segment would:
   the drag is laid out again with the pane first in the fold order, and it
   stays open for the rest of the drag (another segment may fold it again).
-  After the open nothing is held, and no wait runs, until the pointer leaves
-  the segment it parked on; a release there places nothing, Escape puts the
-  pane back. Another segment restarts the wait; a gap, the rail's end, leaving the rail
-  and the held pane's own segment stop it. A drop lands with the held pane
-  first and the opened pane second. A release that places nothing (on its own
+  After the open the pane is drawn open and no drop is offered, and no wait
+  runs, until the pointer leaves the segment it parked on; a release there
+  places nothing, Escape puts the pane back. Another segment restarts the
+  wait; a gap, an end zone of a scrolling rail that can still move, leaving
+  the rail and the held pane's own segment stop it. A drop lands with the
+  held pane first and the opened pane second. A release that places nothing (on its own
   place, a refused place, or nothing held) keeps what was drawn; Escape undoes
   every open (a carried pane still ends open, on the layout it arrived in).
   `fold.springLoad` takes the workspace tab's shape: `{ dwellMs }` (nullish
@@ -34,14 +36,16 @@ until it is drawn open.
 - **Added: a scrolling rail scrolls near its ends while a pane is held.**
   Under `spineSegments: "scroll"`, the held pointer within 24 px (a quarter of
   the rail at most) of a rail's end moves its content, faster the deeper it
-  is (up to 800 px a second), until the content's end; then that end waits
-  like a segment. Under `"shrink"` no rail scrolls. Off with
+  is (up to 800 px a second), until the content's end; there the segment
+  under the pointer opens after the usual wait. Under `"shrink"` no rail
+  scrolls. Off with
   `fold.springLoad: false`. Uses `edgeScrollStep` from `@n-uf/motion/drag`
   (requires the `@n-uf/motion` release that adds it).
-- **BREAKING (behaviour): a pane drawn folded takes no drop until it is drawn
-  open** (requires the `@n-uf/placement` release that adds the rule). Near a
-  pane's strip no place of that pane is taken while the frame on screen draws
-  it folded: the hold stays where it was. The drop below such a pane is no
+- **BREAKING (behaviour): away from its strip too, no place of a pane drawn
+  folded is taken until it is drawn open** (requires the `@n-uf/placement`
+  release that adds the rule; with 26.12.9 only a drop over the strip itself
+  was stopped). Near a pane's strip no place of that pane is taken while the
+  frame on screen draws it folded: the hold stays where it was. The drop below such a pane is no
   longer reachable from the pane's own place: a release in the gap above its
   strip puts the pane back, where it used to commit that drop. With
   `fold.springLoad: false`, a pane drawn folded is reached only through a
