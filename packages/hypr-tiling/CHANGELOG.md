@@ -233,17 +233,24 @@ pressed unpins the pane.
     control itself included (`opacity-0 group-hover:opacity-100`,
     `scale-0 group-hover:scale-100`). While a refused control has keyboard
     focus the dim moves to its content, so its focus ring, background and
-    border are drawn at full strength: a dimmed ring fell below 3:1 against
-    the header in every built-in theme.
+    border are drawn at full strength: a dimmed ring would fall below 3:1
+    against the header in every built-in theme.
   - **The fact on the element:** a refused control carries
     `aria-disabled="true"`, and a live one does not. A theme may style it
     itself (`aria-disabled:` classes, or `[aria-disabled="true"]` in its own
     CSS), for example to guard hover classes it keeps in `controlIdle`.
-  - **A host theme that changes nothing keeps reacting on a refused control,
-    as in 26.12.3:** its hover and press classes stay in `controlIdle` or
-    `controlActive`, which a refused control keeps. Move them to
-    `controlIdleEnabled` and `controlActiveEnabled` to have a refused control
-    stay still.
+  - **A theme that sets neither live-only token keeps its hover and press
+    classes on a refused control, exactly as written:** they stay in
+    `controlIdle` or `controlActive`, which a refused control keeps. Move them
+    to `controlIdleEnabled` and `controlActiveEnabled` to have a refused
+    control stay still.
+  - **The arrows and the sizing keys take no theme token for their look.** An
+    acquire-space arrow takes only `controlDisabled` when refused, and
+    `controlFocus`; its hover and press look is the renderer's own and is drawn
+    on a live arrow only, so a refused arrow never lights up, whatever the
+    theme's other tokens say (only what the theme writes in `controlDisabled`
+    or `controlFocus` reaches it). The sizing keys likewise take no theme token
+    but `controlFocus`, and are never refused.
   - **What still clashes:** an `opacity-*` class in `controlDisabled` replaces
     a theme's reveal; a class of the theme that sets `filter` directly
     (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter`
