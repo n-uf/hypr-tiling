@@ -54,6 +54,7 @@ const COMMAND_NOTICE_TEST = "__tests__/command-notice.test.ts";
 const SPRING_LOAD = "__tests__/workspace-spring-load-wiring.test.tsx";
 const PANE_CONTROLS = `${PKG}/engine/pane-controls.ts`;
 const TITLE_BAR = "__tests__/title-bar-router-renderer.test.tsx";
+const FORCED_COLORS = "__tests__/forced-colors-focus.test.tsx";
 const PANE_CONTROLS_TEST = "__tests__/pane-controls.test.ts";
 const THEME = `${PKG}/react/theme.tsx`;
 // The dim of a dead control as theme.tsx writes it: the filter chain inside the class, and the declaration around it.
@@ -2593,6 +2594,31 @@ export const MUTANTS = [
     find: "FOCUS_VISIBLE_VARIANT.test(token) && !isDroppedFromDeadControl(token)",
     replace: "FOCUS_VISIBLE_VARIANT.test(token)",
     tests: [TITLE_BAR],
+  },
+  // Forced colors (forced-colors-focus: every focusable chrome element shows keyboard focus with an outline there).
+  {
+    name: "forced colors: the outline rule loses to the rule that removes outlines",
+    package: PKG,
+    file: RENDERER,
+    find: '[role="separator"], a, summary):not([data-leaf-id]):focus-visible {',
+    replace: '[role="separator"], a, summary):focus-visible {',
+    tests: [FORCED_COLORS],
+  },
+  {
+    name: "forced colors: a divider gets no outline",
+    package: PKG,
+    file: RENDERER,
+    find: '.hpt-root :is(button, [role="tab"], [role="separator"], a, summary)',
+    replace: '.hpt-root :is(button, [role="tab"], a, summary)',
+    tests: [FORCED_COLORS],
+  },
+  {
+    name: "forced colors: the outline is a box-shadow, dropped there",
+    package: PKG,
+    file: RENDERER,
+    find: "    outline: 2px solid Highlight;\n    outline-offset: 1px;\n",
+    replace: "    box-shadow: 0 0 0 2px Highlight;\n",
+    tests: [FORCED_COLORS],
   },
   // Pane numbers (pane-number-properties: the number you read is the pane you get; pane-tab-router-renderer: each
   // tab and card against its reports written out; the router and pane-switching units).
