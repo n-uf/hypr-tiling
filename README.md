@@ -34,6 +34,7 @@ your app keeps strict, controlled ownership of the layout state.
 ## Quick links
 
 - **Live demo and documentation: <https://hypr-tiling.n-uf.com/>**
+- Documentation pages: <https://hypr-tiling.n-uf.com/docs> (quickstart, guides, concepts, examples, API reference)
 - Package README: [`packages/hypr-tiling/README.md`](packages/hypr-tiling/README.md)
 - API report index: [`packages/hypr-tiling/etc/hypr-tiling.api.md`](packages/hypr-tiling/etc/hypr-tiling.api.md)
 - GitHub issues: <https://github.com/n-uf/hypr-tiling/issues>
