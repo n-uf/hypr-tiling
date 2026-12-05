@@ -60,6 +60,11 @@ const THEME = `${PKG}/react/theme.tsx`;
 const DEAD_DIM_CHAIN =
   "var(--tw-blur,)_var(--tw-brightness,)_var(--tw-contrast,)_var(--tw-grayscale,)_var(--tw-hue-rotate,)_var(--tw-invert,)_var(--tw-saturate,)_var(--tw-sepia,)_var(--tw-drop-shadow,)_opacity(var(--hpt-control-dim,0.38))";
 const deadDimDeclaration = (literal) => `export const DEAD_CONTROL_DIM =\n  "${literal}";\n`;
+const STATE =`${PKG}/engine/state.ts`;
+const STATE_TEST = "__tests__/state.test.ts";
+const COLLAPSE_PINNED = "__tests__/collapse-beside-pinned.test.ts";
+/** The fill rule's test: a split is left alone where either child is collapsed along it. */
+const FILL_EXEMPTION = "    !isCollapsedAlong(normalizedFirst, node.axis) &&\n    !isCollapsedAlong(normalizedSecond, node.axis) &&\n";
 const DRAG_RECOVERY = `${PKG}/engine/drag-recovery.ts`;
 const DRAG_RECOVERY_TEST = "__tests__/drag-recovery.test.ts";
 const HELD_ENDS = "__tests__/drag-held-ends.test.tsx";
@@ -2827,6 +2832,129 @@ export const MUTANTS = [
     find: "if (listeners.has(listener)) {",
     replace: "if (true) {",
     tests: [WATCHED_REF_TEST],
+  },
+
+  // A collapse belongs to its pane (collapse-beside-pinned: the cases, both orders and axes, and the property).
+  {
+    name: "collapse beside a pin: only two collapsed panes are left alone",
+    package: PKG,
+    file: STATE,
+    find: FILL_EXEMPTION,
+    replace: "    !(isCollapsedAlong(normalizedFirst, node.axis) && isCollapsedAlong(normalizedSecond, node.axis)) &&\n",
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: only a collapsed first child is left alone",
+    package: PKG,
+    file: STATE,
+    find: FILL_EXEMPTION,
+    replace: "    !isCollapsedAlong(normalizedFirst, node.axis) &&\n",
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: the pinned sibling is demoted instead",
+    package: PKG,
+    file: STATE,
+    find: "  if (\n" + FILL_EXEMPTION,
+    replace: [
+      "  if (isCollapsedAlong(normalizedFirst, node.axis) !== isCollapsedAlong(normalizedSecond, node.axis)) {",
+      "    return isCollapsedAlong(normalizedFirst, node.axis)",
+      "      ? { ...node, first: normalizedFirst, second: demoteAlongAxisStatic(normalizedSecond, node.axis) }",
+      "      : { ...node, first: demoteAlongAxisStatic(normalizedFirst, node.axis), second: normalizedSecond };",
+      "  }",
+      "  if (",
+      FILL_EXEMPTION,
+    ].join("\n"),
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: two pinned panes both keep their pins",
+    package: PKG,
+    file: STATE,
+    find: "    normalizedSecond = demoteAlongAxisStatic(normalizedSecond, node.axis);\n",
+    replace: "",
+    tests: [COLLAPSE_PINNED, STATE_TEST],
+  },
+  {
+    name: "collapse beside a pin: a group or split flagged collapsed counts",
+    package: PKG,
+    file: STATE,
+    find: '  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);\n',
+    replace:
+      '  return (node as TilingLeafNode).collapsed === true && (node.kind !== "leaf" || node.collapsedDimension === splitAxisDimension(axis));\n',
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: a leaf collapsed across its split counts",
+    package: PKG,
+    file: STATE,
+    find: '  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);\n',
+    replace: '  return node.kind === "leaf" && node.collapsed === true;\n',
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: an expand keeps its own pin and the second child yields",
+    package: PKG,
+    file: STATE,
+    find: "      : expandLeafNode(node, sibling != null && yieldsBeside(sibling, parentAxis) ? parentAxis : null);\n",
+    replace: "      : expandLeafNode(node, null);\n",
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: an expand demotes its pinned sibling",
+    package: PKG,
+    file: STATE,
+    find: [
+      "  // (and skip spurious `onLayoutChange` / collapse events on an idempotent set).",
+      "  if (nextFirst === node.first && nextSecond === node.second) {",
+      "    return node;",
+      "  }",
+      "",
+    ].join("\n"),
+    replace: [
+      "  // (and skip spurious `onLayoutChange` / collapse events on an idempotent set).",
+      "  if (nextFirst === node.first && nextSecond === node.second) {",
+      "    return node;",
+      "  }",
+      '  if (!collapsed && nextFirst !== node.first && nextFirst.kind === "leaf" && nextFirst.id === leafId) {',
+      "    return { ...node, first: nextFirst, second: demoteAlongAxisStatic(nextSecond, node.axis) };",
+      "  }",
+      '  if (!collapsed && nextSecond !== node.second && nextSecond.kind === "leaf" && nextSecond.id === leafId) {',
+      "    return { ...node, first: demoteAlongAxisStatic(nextFirst, node.axis), second: nextSecond };",
+      "  }",
+      "",
+    ].join("\n"),
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: a split holding a collapsed leaf counts as collapsed",
+    package: PKG,
+    file: STATE,
+    find: '  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);\n',
+    replace: [
+      '  if (node.kind === "split") {',
+      "    return isCollapsedAlong(node.first, node.axis) || isCollapsedAlong(node.second, node.axis);",
+      "  }",
+      '  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);',
+      "",
+    ].join("\n"),
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "collapse beside a pin: pinning the second child beside a collapsed first is undone",
+    package: PKG,
+    file: STATE,
+    find: FILL_EXEMPTION,
+    replace: "    !isCollapsedAlong(normalizedSecond, node.axis) &&\n",
+    tests: [COLLAPSE_PINNED],
+  },
+  {
+    name: "title bar: a press on the sizing mode shown pressed pins the drawn length again",
+    package: PKG,
+    file: RENDERER,
+    find: '                    onSetSizingMode(isActive ? "flexible" : button.mode);\n',
+    replace: "                    onSetSizingMode(button.mode);\n",
+    tests: [TITLE_BAR],
   },
 
   // Stand-ins inside the property tests.
