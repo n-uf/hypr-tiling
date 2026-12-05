@@ -15,6 +15,9 @@ import {
   matchKeymapAction,
   hasAnyModifier,
   openPaneSwitcher,
+  paneIdOfNumber,
+  paneNumberOf,
+  readNumberedPaneIds,
   resolveCycledPaneId,
   resolveJumpedPaneId,
   resolveKeymap,
@@ -23,8 +26,11 @@ import {
 import type {
   ResolvedTilingKeyChordModifiers,
   ResolvedTilingKeymap,
+  TilingGroupNode,
   TilingKeyboardAction,
   TilingKeyboardEventLike,
+  TilingLayoutNode,
+  TilingLeafNode,
   TilingPaneSwitcherState,
 } from "../engine/types";
 
@@ -406,10 +412,68 @@ describe("resolveCycledPaneId / resolveJumpedPaneId", (): void => {
   });
 
   it("resolves jump-to-N or null when out of range", (): void => {
-    expect(resolveJumpedPaneId(leafIds, 2)).toBe("b");
-    expect(resolveJumpedPaneId(leafIds, 3)).toBe("c");
-    expect(resolveJumpedPaneId(leafIds, 4)).toBeNull();
-    expect(resolveJumpedPaneId(leafIds, 0)).toBeNull();
+    const layout: TilingLayoutNode = {
+      kind: "split",
+      id: "s1",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: leafNode("a"),
+      second: { kind: "split", id: "s2", axis: "vertical", ratio: 0.5, first: leafNode("b"), second: leafNode("c") },
+    };
+    expect(resolveJumpedPaneId(layout, null, 2)).toBe("b");
+    expect(resolveJumpedPaneId(layout, null, 3)).toBe("c");
+    expect(resolveJumpedPaneId(layout, null, 4)).toBeNull();
+    expect(resolveJumpedPaneId(layout, null, 0)).toBeNull();
+    expect(resolveJumpedPaneId(layout, null, 1.5)).toBeNull();
+  });
+});
+
+function leafNode(id: string): TilingLeafNode {
+  return { kind: "leaf", id, tileId: `t-${id}` };
+}
+
+describe("readNumberedPaneIds / paneNumberOf: pane numbers count slots", (): void => {
+  // a | group(b, c, d) | e, the group showing b.
+  const group: TilingGroupNode = {
+    kind: "group",
+    id: "g",
+    activeMemberId: "b",
+    members: [leafNode("b"), leafNode("c"), leafNode("d")],
+  };
+  const layout: TilingLayoutNode = {
+    kind: "split",
+    id: "s1",
+    axis: "horizontal",
+    ratio: 0.4,
+    first: leafNode("a"),
+    second: { kind: "split", id: "s2", axis: "horizontal", ratio: 0.5, first: group, second: leafNode("e") },
+  };
+
+  it("gives one id per slot in reading order; a group gives its shown tab", (): void => {
+    expect(readNumberedPaneIds(layout, null)).toEqual(["a", "b", "e"]);
+    expect(readNumberedPaneIds(layout, "e")).toEqual(["a", "b", "e"]);
+    expect(readNumberedPaneIds(layout, "b")).toEqual(["a", "b", "e"]);
+  });
+
+  it("a group's number stands for its maximized member, a hidden one included", (): void => {
+    expect(readNumberedPaneIds(layout, "d")).toEqual(["a", "d", "e"]);
+    expect(resolveJumpedPaneId(layout, "d", 2)).toBe("d");
+    expect(resolveJumpedPaneId(layout, null, 2)).toBe("b");
+  });
+
+  it("a maximize that names no leaf changes nothing", (): void => {
+    expect(readNumberedPaneIds(layout, "gone")).toEqual(["a", "b", "e"]);
+  });
+
+  it("paneNumberOf is the inverse: 1-based, null for a pane with no number", (): void => {
+    const numbered: ReadonlyArray<string> = readNumberedPaneIds(layout, "d");
+    expect(numbered.map((id: string): number | null => paneNumberOf(numbered, id))).toEqual([1, 2, 3]);
+    expect(paneNumberOf(numbered, "b")).toBeNull();
+    expect(paneNumberOf(numbered, "gone")).toBeNull();
+    for (const [index, id] of numbered.entries()) {
+      expect(paneIdOfNumber(numbered, index + 1)).toBe(id);
+    }
+    expect(paneIdOfNumber(numbered, 4)).toBeNull();
   });
 });
 

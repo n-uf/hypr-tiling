@@ -797,6 +797,10 @@ export interface TilingLayoutQuery {
    * The leaf ids the OUTER layout sees, in reading order — a leaf contributes
    * its id; a group contributes ONLY its active member id (the group presents
    * as one pane to the outer layout).
+   *
+   * Not the pane numbering: it reads the layout alone, so a group gives its
+   * shown tab even while another of its members is maximized. Number panes
+   * with `readNumberedPaneIds(layout, maximizedLeafId)`.
    */
   readonly leafIds: ReadonlyArray<string>;
   /**

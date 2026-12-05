@@ -355,7 +355,7 @@ function namesMissingTarget(state: TilingCommandState, command: TilingCommand): 
   // A jump number that is no pane or member: the slots the planner counts (a group is one pane), and the members of
   // the group the command targets (the focused one when it names none). No group to jump in is no missing number.
   if (command.kind === "focus-jump") {
-    return resolveJumpedPaneId(readNumberedPaneIds(layout, state.maximizedLeafId), command.paneNumber) == null;
+    return resolveJumpedPaneId(layout, state.maximizedLeafId, command.paneNumber) == null;
   }
   if (command.kind === "group-tab-jump") {
     const targetId: string | null = targetGroupId(state, command.groupId);
@@ -645,7 +645,7 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
       return next == null ? null : activate(state, next);
     }
     case "focus-jump": {
-      const next: string | null = resolveJumpedPaneId(readNumberedPaneIds(layout, state.maximizedLeafId), command.paneNumber);
+      const next: string | null = resolveJumpedPaneId(layout, state.maximizedLeafId, command.paneNumber);
       return next == null ? null : activate(state, next);
     }
     case "focus-current-or-last": {

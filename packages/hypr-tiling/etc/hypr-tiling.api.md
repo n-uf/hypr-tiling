@@ -212,6 +212,9 @@ export function queryTilingLayout(layout: TilingLayoutNode): TilingLayoutQuery;
 export function queryWorkspaceSet(set: TilingWorkspaceSet): TilingWorkspaceSetQuery;
 
 // @public
+export function readNumberedPaneIds(layout: TilingLayoutNode, maximizedLeafId: string | null): ReadonlyArray<string>;
+
+// @public
 export function removeTile(set: TilingWorkspaceSet, tileId: string): TilingWorkspaceSet;
 
 // @public
@@ -432,7 +435,7 @@ export interface ResolvedTilingWorkspaceSwitchCapability {
 export function resolveInteractionCapabilities(capabilities?: TilingInteractionCapabilities | null): ResolvedTilingInteractionCapabilities;
 
 // @public
-export function resolveJumpedPaneId(leafIds: ReadonlyArray<string>, paneNumber: number): string | null;
+export function resolveJumpedPaneId(layout: TilingLayoutNode, maximizedLeafId: string | null, paneNumber: number): string | null;
 
 // @public
 export function resolveTilingTheme(themeId: TilingThemeId | undefined): TilingTheme;
