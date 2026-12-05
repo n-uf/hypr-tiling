@@ -177,7 +177,7 @@ Know the limits before you try it:
 - **React 19 and Tailwind.** The peer range is `^19`, and the package ships no stylesheet: the renderer emits Tailwind utility classes, so your app's Tailwind build has to scan the package.
 - **No floating windows.** There are no pop-out or free-positioned windows and no docking to the screen's edge.
 - **Source-available, not open source.** The licence is PolyForm Perimeter 1.0.1: internal and commercial use is fine, a product that competes with hypr-tiling is not.
-- **Phones.** On a touch screen a pane drag starts with a long press. Since 26.11.13, with `config.fold` set (it's off by default), a split that doesn't fit folds into a spine you open with a tap or a swipe, and moving panes is off while the layout folds.
+- **Phones.** On a touch screen a pane drag starts with a long press. Since 26.11.13, with `config.fold` set (it's off by default), a split that doesn't fit folds into a spine you open with a tap or a swipe. While the layout folds, a mouse or a pen can still move a pane drawn open; on touch a swipe there turns a fold instead.
 
 If that fits, the [quickstart](/docs/quickstart) is a single component to paste in.
 

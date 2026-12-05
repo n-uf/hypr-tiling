@@ -394,7 +394,17 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   and the fold swipe, since a sideways swipe on a title bar is how a fold
   turns. A pane carried in (by a mouse, a pen, or a touch drag that started
   where nothing folded) can still be dropped. Keyboard moves stay off while
-  the layout folds.
+  the layout folds, and a keyboard move running when the layout comes to fold
+  ends. A custom tile's `isRearrangeEnabled` stays true while the layout
+  folds, for touch too, though a touch does not pick up there.
+- **Added: `isTouchRearrangeEnabled` on the props a custom tile gets.** It is
+  false while the layout folds, so a custom handle can set
+  `touch-action: none` only while it is true and leave the fold swipe to the
+  browser otherwise. A host that reads only `isRearrangeEnabled` keeps
+  working; absent, it counts as `isRearrangeEnabled`.
+- **Added: `data-hpt-drag-spine` on the viewport** names the pane whose spine
+  segment a held pane is over, where the rail is scrolled to, and is removed
+  when the drag ends.
 - **BREAKING (behaviour): a carried pane may be held as a strip, and the
   layout refolds around it at the end.** While a pane carried in on a
   spring-loaded tab is held, the workspace keeps the sides it showed before
@@ -412,7 +422,9 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   as before. Under `"scroll"` no segment is shorter than `spineSegmentMinPx`,
   and a rail whose segments then run past its box is a native scroll
   container along its edge; the drag reads the rail where it is scrolled to.
-  A label is cut the same way in both.
+  A label is cut the same way in both. A scrolling rail across the layout
+  scrolls left to right on a right-to-left page too, so its segments sit where
+  the layout put them; each label keeps its own direction.
 
 ## 26.12.3 — 2026-12-04
 
