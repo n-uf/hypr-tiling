@@ -29,7 +29,52 @@ folds (a phone cannot yet), and a carried pane may be held as a strip;
 spring-loaded tab shows that workspace's whole layout while it is held;
 **BREAKING (behaviour):** pane numbers count slots, and a group's number
 stands for its maximized member; **BREAKING (behaviour):** a press on the
-current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
+current pane tab or switcher card no longer calls `onMaximizedLeafChange`;
+**BREAKING (behaviour):** a pane collapses beside a pinned pane in either
+order, and neither loses what was set; a press on the sizing mode shown
+pressed unpins the pane.
+
+### Collapse beside a pinned pane
+
+- **BREAKING (behaviour): a collapse belongs to its pane.** Beside a collapsed
+  pane the sibling takes the rest, pinned or not; its pin is stored and not
+  drawn, and it is drawn again when the pane expands. A collapse or an expand
+  writes nothing but its own pane. Before, the fill rule (one child of a split
+  flexes along it) dropped a pin beside a collapsed pane, or undid the
+  collapse, depending on the order. What `onLayoutChange` reports now:
+  - collapsing the second child of a split whose first child is pinned along
+    it: the collapse (it was refused, and the default tile drew the button
+    dimmed);
+  - collapsing the first child beside a pinned second child: the collapse,
+    with the sibling's pin kept (it was dropped for good);
+  - pinning the first child beside a collapsed second child: the pin, with
+    the collapse kept (the neighbour was expanded, and
+    `onPaneCollapsedChange` reported it);
+  - pinning the second child beside a collapsed first child: the pin (it was
+    undone, so the press did nothing).
+
+  The same holds for every other edit that puts the two side by side: a
+  removal, a drop, a move to another workspace, and the repair of a saved
+  layout. Expanding a pane whose own pin along the split was set before it
+  collapsed, while its sibling was pinned in the meantime, brings it back
+  without that pin, since both cannot hold: the pane that expands yields.
+  `normalizeStaticAxisFill` now says it by what yields: a pin is dropped only
+  where two pinned children share a split and neither is a collapsed leaf, and
+  the second yields; two collapsed leaves are the only split that does not
+  fill. A host that checks the old rule ("one child of every split flexes") on
+  the trees it receives must allow one collapsed child in place of the
+  flexible one.
+- **Older versions and saved layouts.** An older version that loads a layout
+  with a collapsed pane beside a pinned one drops one pin or expands one pane.
+  So do two clients on different versions sharing one layout, each time the
+  older one writes it. Layouts saved before this version never hold such a
+  pair, so nothing is migrated, and a pin the old rule dropped is not brought
+  back.
+- **BREAKING (behaviour): a press on the sizing mode shown pressed unpins the
+  pane** (the default tile's FLEX / H / W / BOTH group). Before, it pinned the
+  pane again at the size it was drawn at, which beside a collapsed pane is
+  the rest of the split, not the size that was set. A press on another mode
+  still pins the size the pane is drawn at.
 
 ### Pane numbers
 
