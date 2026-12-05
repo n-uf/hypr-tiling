@@ -9577,7 +9577,7 @@ const TilingRendererComponent = React.forwardRef<
         const tileArgs: TilingRenderTileProps = {
           leafId: node.id,
           tile: tileForDisplay,
-          paneOrdinal: Math.max(1, leafIds.indexOf(node.id) + 1),
+          paneOrdinal: Math.max(1, paneTabLeafIds.indexOf(node.id) + 1),
           workspaceId: paneWorkspaceId,
           seatCount: tileSeatCounts?.get(node.tileId) ?? 1,
           paneWidthPx: containerWidthPx,
@@ -10763,7 +10763,7 @@ const TilingRendererComponent = React.forwardRef<
       tileSeatCounts,
       paneWorkspaceId,
       isCollapseEnabled,
-      leafIds,
+      paneTabLeafIds,
       dragShownTabLeafId,
       drawnClientRectOf,
       dispatchDrag,
@@ -11190,7 +11190,7 @@ const TilingRendererComponent = React.forwardRef<
         );
         const where: Partial<TilingRenderTileProps> = {
           leafId: seat.id,
-          paneOrdinal: Math.max(1, leafIds.indexOf(seat.id) + 1),
+          paneOrdinal: Math.max(1, paneTabLeafIds.indexOf(seat.id) + 1),
           group: groupContextForLeaf(groupContextByActiveLeafId, seat.id, true),
           isCollapsed: seat.collapsed === true,
           collapsedDimension: seat.collapsed === true ? (seat.collapsedDimension ?? null) : null,
