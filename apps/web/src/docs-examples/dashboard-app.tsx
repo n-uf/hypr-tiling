@@ -6,7 +6,7 @@ import {
   type TilingTile,
 } from "@n-uf/hypr-tiling";
 
-// A whole runnable dashboard: four metric/detail panes in a master-stack shape,
+// A whole runnable dashboard: four metric/detail panes in a 2 x 2 split-tree shape,
 // each with its own accent and content. Copy this file wholesale — it's a
 // complete, controlled TilingRenderer app.
 //
