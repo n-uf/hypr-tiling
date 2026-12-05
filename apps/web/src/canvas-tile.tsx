@@ -7,6 +7,7 @@ import {
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
 import { CANVAS_THEME } from "./canvas-theme";
+import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
 import { paneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 
@@ -147,8 +148,7 @@ const HEADER_RAIL: string =
 // Maximize wears the SOLID saturated-hue chip: emerald at rest, deepened when
 // active. The glyph stays hidden on the solid field at rest and reveals
 // (white) on hover or when active.
-const CONTROL_SQUARE_BASE: string =
-  "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[1px] border font-mono text-[8px] leading-none transition-all";
+const CONTROL_SQUARE_BASE: string = `flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[1px] border font-mono text-[8px] leading-none transition-all ${SKIN_FOCUS_RING.canvas}`;
 const MAXIMIZE_LIGHT_REST: string =
   "border-emerald-500 bg-emerald-400 text-transparent shadow-[0_0_5px_0_rgba(52,211,153,0.6)] hover:bg-emerald-500 hover:text-white hover:shadow-[0_0_7px_0_rgba(52,211,153,0.85)]";
 const MAXIMIZE_LIGHT_ACTIVE: string =
