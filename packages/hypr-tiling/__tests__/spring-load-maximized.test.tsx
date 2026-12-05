@@ -17,6 +17,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { resolveLayoutGeometry } from "../engine/leaf-geometry";
+import { liftEndOf, liftGiveBack, type TilingLiftEnd } from "../engine/maximize-lift";
 import { findLeafById, readLeafNodeIds } from "../engine/state";
 import { queryWorkspaceSet, removeTile, type TilingWorkspaceSet } from "../engine/workspace-set";
 import { seeded } from "./golden/cases";
@@ -213,6 +214,8 @@ interface Run {
     refuseNextCarry: boolean;
     /** The host applies each set this much later (0: in the report). */
     lateMs: number;
+    /** A release below the stage is the host's own target: it claims the held pane and removes it 60 ms later. */
+    claimOutside: boolean;
   };
   readonly handle: React.RefObject<TilingCommandHandle | null>;
 }
@@ -222,7 +225,7 @@ function newRun(set: TilingWorkspaceSet = initialSet()): Run {
     log: [],
     renders: [],
     latest: new Map(),
-    host: { set, maximized: null, edit: null, refuseNextCarry: false, lateMs: 0 },
+    host: { set, maximized: null, edit: null, refuseNextCarry: false, lateMs: 0, claimOutside: false },
     handle: React.createRef<TilingCommandHandle | null>(),
   };
 }
@@ -257,11 +260,14 @@ function Host({
   handle,
   mode,
   maximizeOff = false,
+  follow = false,
 }: {
   run: Run;
   handle: Run["handle"];
   mode: HostMode;
   maximizeOff?: boolean;
+  /** `followMovedLeaf`: a tab drop switches to the workspace the pane moved to. */
+  follow?: boolean;
 }): React.ReactElement {
   const [set, setSet] = React.useState<TilingWorkspaceSet>(run.host.set);
   const [maximized, setMaximized] = React.useState<string | null>(run.host.maximized);
@@ -309,12 +315,17 @@ function Host({
         if (mode === "echo") setMaximized(leafId);
       }}
       resolveExternalDragHover={hoverAt}
-      onExternalDrop={(): boolean => false}
+      onExternalDrop={(leafId: string): boolean => {
+        if (!hostRef.current.claimOutside) return false;
+        run.log.push(`claim ${leafId}`);
+        setTimeout((): void => setSet((current) => removeTile(current, leafId)), 60);
+        return true;
+      }}
       interaction={{
         dragRecovery: { enable: false },
         customCursor: false,
         paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
-        workspaces: { springLoad: { dwellMs: DWELL_MS } },
+        workspaces: { springLoad: { dwellMs: DWELL_MS }, ...(follow ? { followMovedLeaf: true } : {}) },
         ...(maximizeOff ? { maximize: { enable: false } } : {}),
       }}
       renderTile={(args: TilingRenderTileProps): React.ReactNode => {
@@ -388,11 +399,13 @@ function held(run: Run): string | null {
 /** Mounts the set; maximizes the given panes, each by a visit to its workspace; ends on `start`. */
 function mount(
   run: Run,
-  props: { mode: HostMode; strict?: boolean; maximizeOff?: boolean },
+  props: { mode: HostMode; strict?: boolean; maximizeOff?: boolean; follow?: boolean },
   maximized: Readonly<Record<string, string | null>>,
   start: string,
 ): void {
-  const host: React.ReactElement = <Host run={run} handle={run.handle} mode={props.mode} maximizeOff={props.maximizeOff} />;
+  const host: React.ReactElement = (
+    <Host run={run} handle={run.handle} mode={props.mode} maximizeOff={props.maximizeOff} follow={props.follow} />
+  );
   render(props.strict === true ? <React.StrictMode>{host}</React.StrictMode> : host);
   advance(40);
   for (const workspaceId of WORKSPACES) {
@@ -546,6 +559,21 @@ describe("a pane carried into a maximized workspace", (): void => {
     expect(maximizeByWorkspace(run)).toEqual({ w3: null, w1: null, w2: "d" });
   });
 
+  it("a maximize made while a pane is held is not lifted by that drag: it is drawn once the drag ends", (): void => {
+    for (const mode of ["echo", "uncontrolled"] as const) {
+      const run: Run = newRun();
+      mount(run, { mode }, {}, "w1");
+      lift(run, "a");
+      act((): void => run.handle.current!.dispatch({ kind: "maximize", leafId: "b" }));
+      advance(40);
+      expect(drawnMaximize(run)).toBeNull();
+      escape();
+      expect(run.log.filter((line) => line.startsWith("maximize null"))).toEqual([]);
+      expect(drawnMaximize(run)).toBe("b");
+      cleanup();
+    }
+  });
+
   it("the origin keeps its maximize where its maximized pane stays, and loses it to a carry that lands back there", (): void => {
     // The maximized pane itself is carried out: the origin has nothing to keep.
     const out: Run = newRun();
@@ -635,15 +663,95 @@ describe("a pane carried into a maximized workspace", (): void => {
     escape();
     expect(run.log.filter((line) => line.startsWith("maximize"))).toEqual([]);
   });
+
+  // A release while the carry's own claim settles (its rearm dropped) is not reachable here: the claim settles in the
+  // commit that lands the pane. The decision is checked as the pure rule the renderer calls.
+  it("a release while the carry's claim settles leaves the carried pane in sight (the end decision)", (): void => {
+    const layout: TilingLayoutNode = initialSet().workspaces.find((w) => w.id === "w2")!.layout!;
+    const landed: TilingLayoutNode = { kind: "split", id: "landed", axis: "horizontal", ratio: 0.5, first: layout, second: leaf("a") };
+    const end: TilingLiftEnd | null = liftEndOf({ settling: true, outcome: "claimed", rearmPending: false, carryClaimHere: true });
+    expect(end).toBe("cancel");
+    const giveBack = (at: TilingLiftEnd): string | null =>
+      liftGiveBack({
+        end: at,
+        lifted: "d",
+        held: null,
+        layout: landed,
+        carriedLeafIds: ["a"],
+        heldLeafIds: ["a"],
+        maximizeEnabled: true,
+      });
+    expect(giveBack(end!)).toBeNull();
+    // A host's claim of the carried pane takes it away: nothing placed, the maximize comes back.
+    expect(liftEndOf({ settling: true, outcome: "claimed", rearmPending: false, carryClaimHere: false })).toBe("claim");
+    expect(giveBack("claim")).toBe("d");
+    expect(liftEndOf({ settling: true, outcome: "claimed", rearmPending: true, carryClaimHere: true })).toBeNull();
+  });
+
+  it("a host that applies each carry late: no maximize is drawn while the pane is held, and each workspace keeps what it had", (): void => {
+    const run: Run = newRun();
+    mount(run, { mode: "echo" }, { w2: "d", w3: "f" }, "w1");
+    run.host.lateMs = 200;
+    const from: number = lift(run, "a");
+    carry("w2");
+    advance(300);
+    carry("w3");
+    advance(300);
+    expect(maximizedRendersSince(run, from)).toEqual([]);
+    run.host.lateMs = 0;
+    escape();
+    expect(maximizeByWorkspace(run)).toEqual({ w3: null, w1: null, w2: "d" });
+  });
 });
 
-type StoryEnd = "drop" | "escape" | "home" | "declined";
+describe("how a drag ends where no spring load carried it", (): void => {
+  it("a tab drop that follows its pane into a maximized workspace draws that maximize from its first frame there", (): void => {
+    const run: Run = newRun();
+    mount(run, { mode: "echo", follow: true }, { w2: "d" }, "w1");
+    lift(run, "a");
+    const from: number = run.renders.length;
+    release(TAB.w2!);
+    expect(run.host.set.activeId).toBe("w2");
+    // Every frame that draws d after the release draws it maximized: the tree is never drawn open first.
+    const dFrames = run.renders.slice(from).filter((entry) => entry.leafId === "d");
+    expect(dFrames.length).toBeGreaterThan(0);
+    expect(dFrames.filter((entry) => !entry.isMaximized)).toEqual([]);
+    expect(drawnMaximize(run)).toBe("d");
+  });
+
+  it("a host that claims the held maximized pane gets no maximize back", (): void => {
+    for (const mode of ["echo", "uncontrolled"] as const) {
+      const run: Run = newRun();
+      mount(run, { mode }, { w1: "a" }, "w1");
+      run.host.claimOutside = true;
+      lift(run, "a");
+      release(OUTSIDE);
+      expect(run.log).toEqual(["maximize null input", "claim a"]);
+      expect(drawnMaximize(run)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("a pane carried out of its maximized origin and moved back by a command: the origin has no maximize", (): void => {
+    const run: Run = newRun();
+    mount(run, { mode: "echo" }, { w1: "a" }, "w1");
+    lift(run, "a");
+    carry("w2");
+    escape();
+    command(run, (handle) => handle.dispatch({ kind: "move-leaf-to-workspace", leafId: "a", workspaceId: "w1", follow: true }));
+    expect(run.host.set.activeId).toBe("w1");
+    expect(drawnMaximize(run)).toBeNull();
+  });
+});
+
+/** How a story's drag ends: a drop on a pane, Escape, a release at home, a declined claim, or the host's claim. */
+type StoryEnd = "drop" | "escape" | "home" | "declined" | "claimed";
 
 interface Story {
   readonly maximized: Readonly<Record<string, string | null>>;
   readonly start: string;
   readonly carries: ReadonlyArray<string>;
-  /** Before the first carry, a command maximizes the start's other pane while the pane is held. */
+  /** Before any carry, a command maximizes the start's other pane while the pane is held. */
   readonly newer: boolean;
   /** After the first carry, the host removes the pane that workspace had maximized. */
   readonly remove: boolean;
@@ -669,14 +777,19 @@ function storyOf(seed: number): Story {
     at = pick(WORKSPACES.filter((workspaceId: string): boolean => workspaceId !== at));
     carries.push(at);
   }
+  const end: StoryEnd = pick(["drop", "escape", "home", "declined", "claimed"] as const);
   return {
     maximized,
     start,
     carries,
-    newer: count > 0 && maximized[start] == null && random() < 0.3,
+    // Carried on: the start's newer maximize (over its lift, if it had one) is what it comes back with. Ended where it
+    // began without a drop: the newer maximize, not the lifted one, is what stays. A newer maximize and then a drop onto
+    // it where the drag began is the one case left out: the dropped pane is placed under that maximize (clause 3 does
+    // not cover it; the README says so).
+    newer: count > 0 ? random() < 0.3 : end !== "drop" && random() < 0.5,
     remove: count > 0 && maximized[carries[0]!] != null && random() < 0.3,
     refuse: count > 0 && random() < 0.15,
-    end: pick(["drop", "escape", "home", "declined"] as const),
+    end,
   };
 }
 
@@ -727,13 +840,17 @@ function runStory(story: Story, mode: HostMode): {
       release(centreOf(layout, heldPane));
     } else if (story.end === "declined") {
       release(OUTSIDE);
+    } else if (story.end === "claimed") {
+      run.host.claimOutside = true;
+      release(OUTSIDE);
     } else {
       escape();
     }
   }
   const dropped: boolean = run.log.filter((line) => line.startsWith("set")).length > sets;
   const screen: string = run.host.set.activeId;
-  const landed: boolean = story.carries.length > 0 && !story.refuse;
+  // A claim takes the held pane away: the drag places nothing.
+  const landed: boolean = story.carries.length > 0 && !story.refuse && story.end !== "claimed";
   const placedIn: string | null = dropped || landed ? screen : null;
   const placedHidden: boolean =
     placedIn != null && (drawnMaximize(run) != null || run.latest.get(heldPane)?.isHidden === true);
