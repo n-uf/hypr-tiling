@@ -97,6 +97,42 @@ describe("the first hold after an open (recorded, no guard)", () => {
     expect([...tally.values()].reduce((a, b) => a + b, 0)).toBe(opens);
   });
 
+  recording("over the golden trees, with the settle: the frame drawn while the pointer stays on the segment", () => {
+    // The renderer settles after an open: while the pointer stays in the segment's box nothing is held and the frame
+    // is the rebuilt base. Recorded: whether that frame draws the opened pane open, and under the pointer.
+    const tally = new Map<string, number>();
+    let opens = 0;
+    for (const config of [PHONE, DESKTOP]) {
+      for (const { tree } of goldenTrees()) {
+        for (const container of SIZES) {
+          for (const leafId of readLeafNodeIds(tree).slice(0, 3)) {
+            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180 });
+            if (drag == null) continue;
+            const subjectPanes = new Set(drag.subject.kind === "pane" ? [drag.subject.pane] : drag.subject.stack.members);
+            for (const [pane, strip] of paintedSpines(drag.lift)) {
+              if (subjectPanes.has(pane)) continue;
+              const p = mid(strip);
+              const before = drag.hit("base");
+              before.read({ shown: null }, { x: -1e5, y: -1e5 });
+              const home = before.read({ shown: null }, mid(drag.lift.layout.get([...subjectPanes][0]!) ?? strip));
+              if (home.held?.kind !== "home") continue;
+              const there = before.read({ shown: before.targets.find((t) => before.placeOf(t, p) !== null) ?? null }, p);
+              if (there.folded?.pane !== pane) continue;
+              const opened = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180, foldOrder: foldOrderToFront(drag.lift.order, pane) })!;
+              const frame: TilingLaidOut<TilingDragTree, string> = opened.base;
+              const key = `nothing | ${inRect(frame.layout.get(pane), p) ? "under the pointer" : frame.layout.has(pane) ? "open, not under the pointer" : "folded again"}`;
+              tally.set(key, (tally.get(key) ?? 0) + 1);
+              opens++;
+            }
+          }
+        }
+      }
+    }
+    const rows = [...tally].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${String(n).padStart(6)}  ${k}`);
+    process.stdout.write(`opens (settle): ${opens}\n${rows.join("\n")}\n`);
+    expect(opens).toBeGreaterThan(500);
+  });
+
   recording("over the golden trees: a pointer held still for 2 s after an open, the opens that follow", () => {
     // A still pointer sends no samples: after each open the renderer reads once at the pointer (the rebuilt hit, from
     // nothing held), and a strip named there (not the held pane's) fires 500 ms later, and so on.
