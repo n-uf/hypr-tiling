@@ -2355,7 +2355,7 @@ export const MUTANTS = [
     package: PKG,
     file: RENDERER,
     find: "    pressed ? header.controlActive : header.controlIdle,\n",
-    replace: '    (pressed ? header.controlActive : header.controlIdle).split(" ").slice(1).join(" "),\n',
+    replace: '    (pressed ? header.controlActive : header.controlIdle).replace(/^\\S+\\s*/, ""),\n',
     tests: [TITLE_BAR],
   },
   {
