@@ -1340,7 +1340,7 @@ from `onMoveLeaf`.
 
 ## Interaction capabilities
 
-Every interaction is on by default; narrow it with the `interaction` prop
+Nearly every interaction is on by default; narrow them with the `interaction` prop
 (`TilingInteractionCapabilities`), or start from `TILING_DASHBOARD_PRESET`, the
 set for a fixed dashboard (vertical resize only; no drag, focus, maximize,
 pane switching or title-bar controls). `resolveInteractionCapabilities`
@@ -1353,7 +1353,9 @@ returns the shape with every default filled in. Opt-in, off by default:
 
 Defaults: the arrow keys move focus, `Alt+Enter` maximizes, `Escape` restores,
 `Alt+[` and `Alt+]` cycle the panes, `Alt+1..9` jump to a pane, `Alt+M` enters
-move mode, `Alt+G` groups, `Alt+L` cycles the layout mode. Remap them with
+move mode, `Alt+G` groups, `Alt+L` cycles the layout mode; the full list,
+master and group-tab chords included, is `TILING_KEYMAP_DEFAULTS` in
+`@n-uf/hypr-tiling/engine`. Remap them with
 `interaction.keymap` (`TilingKeymap`), or add chords with
 `interaction.keyBindings`. A key is consumed only when its command changes
 something; otherwise it is left to the browser.
