@@ -145,6 +145,9 @@ const NEWEST_SET = [
 const WEB = "apps/web";
 const STRIP = `${WEB}/src/shortcuts.tsx`;
 const STRIP_TEST = "src/shortcuts-can-run.test.ts";
+// The home tiles' title-bar buttons and their keyboard focus ring.
+const HOME_RING = `${WEB}/src/focus-ring.ts`;
+const HOME_RING_TEST = "src/home-focus-ring.test.tsx";
 const WATCHED_REF = `${WEB}/src/watched-ref.ts`;
 const WATCHED_REF_TEST = "src/watched-ref.test.tsx";
 
@@ -2635,6 +2638,30 @@ export const MUTANTS = [
     find: "    outline: 2px solid Highlight;\n    outline-offset: -2px;\n",
     replace: "    box-shadow: 0 0 0 2px Highlight;\n",
     tests: [FORCED_COLORS],
+  },
+  {
+    name: "home focus ring: one skin's title-bar buttons draw no ring",
+    package: WEB,
+    file: HOME_RING,
+    find: '  canvas: "focus-visible:ring-2 focus-visible:ring-cyan-300/60",\n',
+    replace: '  canvas: "focus-visible:ring-cyan-300/60",\n',
+    tests: [HOME_RING_TEST],
+  },
+  {
+    name: "home focus ring: the maximize button draws no ring",
+    package: WEB,
+    file: `${WEB}/src/tile.tsx`,
+    find: "hover:text-amber-100 ${SKIN_FOCUS_RING.mosaic}`}",
+    replace: "hover:text-amber-100`}",
+    tests: [HOME_RING_TEST],
+  },
+  {
+    name: "home focus ring: the selection's Group button draws no ring",
+    package: WEB,
+    file: `${WEB}/src/group-title-actions.tsx`,
+    find: "          commit: `${look.commit} ${ring}`,\n",
+    replace: "          commit: look.commit,\n",
+    tests: [HOME_RING_TEST],
   },
   // Pane numbers (pane-number-properties: the number you read is the pane you get; pane-tab-router-renderer: each
   // tab and card against its reports written out; the router and pane-switching units).

@@ -4,6 +4,7 @@ import {
   TilingPaneRoot,
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
+import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
 import { paneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 
@@ -115,7 +116,7 @@ export function DocTile(args: TilingRenderTileProps): React.ReactElement {
               }}
               aria-label={args.isMaximized ? "restore pane" : "maximize pane"}
               title={args.isMaximized ? "restore pane (Esc)" : "maximize pane"}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/[0.12] bg-white/[0.02] font-mono text-[11px] leading-none text-stone-400 transition-colors hover:border-amber-300/45 hover:bg-amber-300/10 hover:text-amber-100"
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/[0.12] bg-white/[0.02] font-mono text-[11px] leading-none text-stone-400 transition-colors hover:border-amber-300/45 hover:bg-amber-300/10 hover:text-amber-100 ${SKIN_FOCUS_RING.mosaic}`}
             >
               <span aria-hidden>{args.isMaximized ? "\u2715" : "\u2922"}</span>
             </button>

@@ -4,6 +4,7 @@ import {
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
 import { CANVAS_THEME } from "./canvas-theme";
+import { SKIN_FOCUS_RING } from "./focus-ring";
 
 // Modifier-free grouping cluster for the docs-site tile title bars. One
 // component, three skins: the icon is select / add / remove, or ungroup when
@@ -29,7 +30,7 @@ interface GroupTitleSkinTokens {
   readonly glyph: string;
 }
 
-const GROUP_TITLE_SKIN: Record<GroupTitleSkin, GroupTitleSkinTokens> = {
+const GROUP_TITLE_SKIN_LOOK: Record<GroupTitleSkin, GroupTitleSkinTokens> = {
   mosaic: {
     icon: "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/[0.12] bg-white/[0.02] text-stone-400 transition-colors hover:border-amber-300/45 hover:bg-amber-300/10 hover:text-amber-100",
     iconPressed:
@@ -60,6 +61,25 @@ const GROUP_TITLE_SKIN: Record<GroupTitleSkin, GroupTitleSkinTokens> = {
     glyph: "h-2.5 w-2.5",
   },
 };
+
+/** Each skin's look, every button with the skin's keyboard focus ring. */
+const GROUP_TITLE_SKIN: Record<GroupTitleSkin, GroupTitleSkinTokens> = Object.fromEntries(
+  (Object.entries(GROUP_TITLE_SKIN_LOOK) as Array<[GroupTitleSkin, GroupTitleSkinTokens]>).map(
+    ([skin, look]: [GroupTitleSkin, GroupTitleSkinTokens]): [GroupTitleSkin, GroupTitleSkinTokens] => {
+      const ring: string = SKIN_FOCUS_RING[skin];
+      return [
+        skin,
+        {
+          icon: `${look.icon} ${ring}`,
+          iconPressed: `${look.iconPressed} ${ring}`,
+          commit: `${look.commit} ${ring}`,
+          cancel: `${look.cancel} ${ring}`,
+          glyph: look.glyph,
+        },
+      ];
+    },
+  ),
+) as Record<GroupTitleSkin, GroupTitleSkinTokens>;
 
 // Selected leaf ids, refcounted so a keep-mounted workspace copy of the same
 // pane does not clear the flag when one instance unmounts. Tiles render as

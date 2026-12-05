@@ -6,6 +6,7 @@ import {
   TilingPaneBody,
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
+import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
 import { paneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 
@@ -116,7 +117,7 @@ export function EditorialTile(args: TilingRenderTileProps): React.ReactElement {
               onClick={(): void => args.onToggleMaximize()}
               aria-label={args.isMaximized ? "restore pane" : "maximize pane"}
               title={args.isMaximized ? "restore pane (Esc)" : "maximize pane"}
-              className="shrink-0 font-mono text-[10px] uppercase tracking-[0.16em] text-[#8c8069] underline decoration-transparent underline-offset-[3px] transition-colors hover:text-[#241f17] hover:decoration-[#241f17]"
+              className={`shrink-0 font-mono text-[10px] uppercase tracking-[0.16em] text-[#8c8069] underline decoration-transparent underline-offset-[3px] transition-colors hover:text-[#241f17] hover:decoration-[#241f17] ${SKIN_FOCUS_RING.editorial}`}
             >
               {args.isMaximized ? "Restore" : "Max"}
             </TilingPaneAction>
