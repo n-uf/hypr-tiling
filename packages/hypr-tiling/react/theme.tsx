@@ -128,8 +128,9 @@ export interface TilingThemePaneHeaderTokens {
    * `focus-visible:`): it reads their variables and is `!important`, so no variant undoes it. It needs Tailwind's
    * base layer (v3) for the filter variables' reset: without it, an ancestor's `blur-*` is inherited by the dim's
    * `var()` reads. It leaves the element's own `opacity` alone, so a refused control appears and disappears with its
-   * live siblings when a theme reveals its controls with `opacity-*` (`opacity-0 group-hover:opacity-100`). It also
-   * dims the keyboard ring drawn on the control.
+   * live siblings when a theme reveals its controls with `opacity-*` (`opacity-0 group-hover:opacity-100`). While a
+   * refused control has keyboard focus, the dim moves to its content, so its keyboard ring, background and border are
+   * drawn at full strength (a dimmed ring falls below 3:1 against the header).
    *
    * What still clashes: an `opacity-*` class in this token replaces a reveal; a class of its own that sets
    * `filter` directly (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter` is unaffected. A

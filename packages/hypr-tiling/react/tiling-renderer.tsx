@@ -3757,6 +3757,21 @@ const LEAF_MOTION_OVERFLOW_CLASS: string = "overflow-hidden hpt-motion-overflow"
 const TILING_DIVIDER_TOUCH_TARGET_MIN_PX: number = 32;
 /** Per-divider custom property: how far the touch hit area reaches past each gutter edge. */
 const TILING_DIVIDER_HIT_EXTEND_VAR = "--hpt-divider-hit-extend" as const;
+/**
+ * The keyboard ring of a refused header control, drawn outside the dim. The dim is a `filter` on the control, and a
+ * filter takes everything the element paints, its `focus-visible:ring-*` box-shadow included: a dimmed ring falls
+ * below 3:1 against the header in every built-in theme. While a refused control has keyboard focus, the dim moves
+ * from the control to its content: the control keeps the theme's own filter utilities, its content takes the
+ * `opacity()` at the same amount, and the ring, the background and the border are drawn at full strength. At rest,
+ * and under the pointer, nothing changes. Keyed on the dim's class, which only a refused header control carries.
+ */
+const REFUSED_CONTROL_FOCUS_CSS: string = `.hpt-root [class~="${DEAD_CONTROL_DIM}"]:focus-visible {
+  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,) !important;
+}
+.hpt-root [class~="${DEAD_CONTROL_DIM}"]:focus-visible > * {
+  filter: opacity(var(--hpt-control-dim, 0.38));
+}
+`;
 const TILING_CHROME_CURSOR_CSS: string = `
 .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"] { cursor: col-resize; }
 .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"] { cursor: row-resize; }
@@ -3780,7 +3795,7 @@ const TILING_CHROME_CURSOR_CSS: string = `
   }
 }
 .hpt-root [${LEAF_MOTION_ACTIVE_ATTR}] .hpt-motion-overflow { overflow: visible !important; }
-`;
+${REFUSED_CONTROL_FOCUS_CSS}`;
 
 /**
  * Scoped focus-outline stylesheet: kill browser-native focus outlines on

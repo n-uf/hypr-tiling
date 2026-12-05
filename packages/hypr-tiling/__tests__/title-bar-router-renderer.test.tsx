@@ -1450,6 +1450,33 @@ describe("every header control shows keyboard focus with its theme's ring, dimme
     }
   });
 
+  it("a refused control with keyboard focus draws its ring outside the dim: the dim moves to its content, the theme's filters stay", () => {
+    // jsdom applies no stylesheet: the rule is read from the stylesheet the renderer emits, and matched against the
+    // elements it draws (without `:focus-visible`, which jsdom does not track).
+    const host: Host = mount({ custom: false });
+    const sheets: string[] = [...document.querySelectorAll("style")]
+      .map((style: HTMLStyleElement): string => style.textContent ?? "")
+      .filter((css: string): boolean => css.includes(DEAD_CONTROL_DIM));
+    expect(sheets).toHaveLength(1);
+    const chain: string = ["blur", "brightness", "contrast", "grayscale", "hue-rotate", "invert", "saturate", "sepia", "drop-shadow"]
+      .map((name: string): string => `var(--tw-${name},)`)
+      .join(" ");
+    const control = `.hpt-root [class~="${DEAD_CONTROL_DIM}"]:focus-visible`;
+    const rules: Array<[string, string]> = [...sheets[0]!.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((match): [string, string] => [match[1]!.trim(), match[2]!.trim()])
+      .filter(([selector]): boolean => selector.startsWith(control));
+    expect(rules).toEqual([
+      [control, `filter: ${chain} !important;`],
+      [`${control} > *`, "filter: opacity(var(--hpt-control-dim, 0.38));"],
+    ]);
+    const atRest: string = control.replace(":focus-visible", "");
+    const refused: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
+    const live: HTMLButtonElement = headerButton(host.container, "A", ARROWS[3]!.label)!;
+    expect([refused.getAttribute("aria-disabled"), refused.matches(atRest)]).toEqual(["true", true]);
+    expect([live.getAttribute("aria-disabled"), live.matches(atRest)]).toEqual([null, false]);
+    expect(refused.children.length).toBeGreaterThan(0);
+  });
+
   it("a theme whose idle classes have no ring adds none to any control", () => {
     const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
     const idle: string = base.paneHeader.controlIdle.split(/\s+/).filter((token: string): boolean => !token.startsWith("focus-visible:")).join(" ");
