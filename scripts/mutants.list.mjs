@@ -2295,11 +2295,19 @@ export const MUTANTS = [
     tests: [STRIP_TEST],
   },
   {
-    name: "site strip: keys for workspaces the page lacks are listed",
+    name: "site strip: keys for workspaces the page can never hold are listed",
     package: WEB,
     file: STRIP,
-    find: "binding.command.index <= workspaces.length,",
+    find: "binding.command.index <= maxWorkspaces,",
     replace: "binding.command.index <= 9,",
+    tests: [STRIP_TEST],
+  },
+  {
+    name: "site strip: switch keys follow the set's length, so a workspace added later adds a chip",
+    package: WEB,
+    file: STRIP,
+    find: "binding.command.index <= maxWorkspaces,",
+    replace: "binding.command.index <= workspaces.length,",
     tests: [STRIP_TEST],
   },
   {
@@ -2332,6 +2340,14 @@ export const MUTANTS = [
     file: WATCHED_REF,
     find: "      if (Object.is(next, value)) {\n        return;\n      }\n",
     replace: "",
+    tests: [WATCHED_REF_TEST],
+  },
+  {
+    name: "site watched ref: a listener taken off during the write is still told",
+    package: WEB,
+    file: WATCHED_REF,
+    find: "if (listeners.has(listener)) {",
+    replace: "if (true) {",
     tests: [WATCHED_REF_TEST],
   },
 
