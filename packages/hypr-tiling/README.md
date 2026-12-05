@@ -1489,8 +1489,8 @@ one the drag began in while its maximized pane stays there, the destination of
 a carry the host puts back, and one whose held pane the host claims. No pane is
 drawn maximized while a pane is held; a maximize made meanwhile is drawn once
 the drag ends. One case is left as it is: a maximize made while the pane is
-held, and then a drop onto that maximized pane where the drag began, places
-the dropped pane under that maximize, hidden until it is restored. A workspace
+held, and then a drop in that workspace, places the dropped pane under that
+maximize, hidden until it is restored. A workspace
 that folds at the current size still offers a held pane no places to drop;
 that is for a later change.
 
@@ -1577,8 +1577,35 @@ keeps `overflow: hidden` (every built-in theme does), not `overflow: clip`.
 `paneSwitching.showTabStrip` governs the top-level pane strip (every outer
 pane, a group as one tab). `true` (default) always paints it; `false` hides
 it; `"maximized"` paints it only while a pane is maximized. Cycle / jump
-shortcuts work regardless. Clicking a tab calls `activateLeaf`, which
-switches the maximized pane while maximized.
+shortcuts work regardless.
+
+**Pane numbers.** A pane number counts slots, in reading order. A group
+counts once. A number does not change with the window's size, with a fold, or
+with a maximize. A slot's pane is its shown member: the maximized member when
+the maximize is in that slot, otherwise the group's shown tab. The tab strip
+(`TilingPaneTab.ordinal`), the switcher cards, `paneOrdinal`, `Alt+1..9`,
+`Alt+]` / `Alt+[`, `focus-jump` and `focus-cycle` all use this one number. A
+group's hidden members have no number: reach them by id (`focus-pane`,
+`maximize`) or through the group's own tabs. Numbers are positions, not names:
+after a layout edit, the same number can stand for another pane.
+
+A tab click, a switcher card click and the switcher's commit dispatch
+`focus-jump` with the number shown: they focus the pane and, while a pane is
+maximized, maximize it. A press on the pane already on screen changes nothing
+and reports nothing.
+
+To number your own buttons, read the same list the renderer uses:
+
+```tsx
+import { readNumberedPaneIds, resolveJumpedPaneId } from "@n-uf/hypr-tiling";
+
+const panes = readNumberedPaneIds(layout, maximizedLeafId); // index + 1 = pane number
+const second = resolveJumpedPaneId(layout, maximizedLeafId, 2); // null: no pane 2
+```
+
+`queryTilingLayout(layout).leafIds` is not the numbering: it reads the layout
+alone, so a group gives its shown tab even while another of its members is
+maximized.
 
 `paneSwitching.tabStrip` themes that strip with the same tokens as
 `grouping.groupTabStrip` (`TilingGroupTabStripTheme`, `--hpt-group-tab-*`),

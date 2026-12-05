@@ -806,9 +806,12 @@ export interface TilingPaneSwitchingCapability {
   /**
    * Render the macOS Cmd+Tab-style visual switcher overlay while cycling panes
    * with a held modifier (`Alt+]` / `Alt+[`). Default `true`. When `true`, a
-   * cycle press opens a centered overlay listing the panes and advances the
-   * highlight; the selection commits (focus / activate, and switch the maximized
-   * pane when maximized) on modifier release, and `Escape` cancels. When
+   * cycle press opens a centered overlay listing the numbered panes (slot
+   * order, see `readNumberedPaneIds`) and advances the highlight; on modifier
+   * release, or a click on a card, it dispatches `focus-jump` with the card's
+   * number (focus the pane, and switch the maximized pane when maximized), and
+   * `Escape` cancels. A commit to the pane already focused and maximized
+   * changes nothing and reports nothing. When
    * `false`, cycle presses activate the next/previous pane immediately (no
    * overlay). The shortcuts work regardless of this flag.
    */
@@ -819,7 +822,9 @@ export interface TilingPaneSwitchingCapability {
    * `toggle-maximize` command (targeting the tab's leaf) the `Alt+Enter`
    * keybinding dispatches, so the two converge on one maximize state — a
    * double-click maximizes, a second double-click (or `Alt+Enter`, or `Escape`)
-   * restores. Single-click tab activation is unaffected. Also gated by the
+   * restores. A single click on a tab dispatches `focus-jump` with the tab's
+   * number, so a click, a click and a double-click while maximized report one
+   * focus, one maximize and one restore. Also gated by the
    * `maximize` capability: with `maximize.enable: false` the double-click is a
    * no-op even when this is `true`. Set `false` to opt out (single-click tab
    * activation only).
@@ -915,11 +920,13 @@ export interface ResolvedTilingPaneSwitchingCapability {
 }
 
 /**
- * One entry of the top-level pane tab strip. A group contributes a single
- * tab, labelled by the maximized-or-active member.
+ * One entry of the top-level pane tab strip: one per slot (see
+ * `readNumberedPaneIds`). A group contributes a single tab, for its shown
+ * member: the maximized member when the maximize is in the group, otherwise
+ * its shown tab. A click dispatches `focus-jump` with `ordinal`.
  */
 export interface TilingPaneTab {
-  /** Outer-layout leaf id this tab activates. */
+  /** Leaf id of the pane this tab stands for. */
   leafId: string;
   /** Tile id that leaf displays. */
   tileId: string;
@@ -929,7 +936,10 @@ export interface TilingPaneTab {
   active: boolean;
   /** Whether this tab's leaf is the maximized pane. */
   maximized: boolean;
-  /** 1-based position in the strip (reading order). */
+  /**
+   * The pane number: 1-based position in slot order, the number `Alt+N`,
+   * `focus-jump`, the switcher card and `paneOrdinal` use for this pane.
+   */
   ordinal: number;
   /** Group id when this tab stands for a group; `null` for a loose leaf. */
   groupId: string | null;
@@ -2049,7 +2059,11 @@ export interface TilingRenderTileProps {
   leafId: string;
   /** The resolved tile payload for this leaf. */
   tile: TilingTile;
-  /** 1-based pane ordinal in current tab order (for generic pane labels). */
+  /**
+   * The pane number (for generic pane labels): 1-based position in slot order,
+   * the same number as the pane's tab (`TilingPaneTab.ordinal`), its switcher
+   * card and `Alt+N`. A group's hidden member has no number and gets `1`.
+   */
   paneOrdinal: number;
   /**
    * Id of the workspace whose tree seats this leaf. In single-layout mode this
@@ -3346,7 +3360,9 @@ export interface TilingRendererCommonProps {
    * until you apply it. The second argument says why
    * ({@link TilingControlledChangeReason}): `"input"` (a press, a key or a
    * command), `"stale"` (the held id names no leaf of the tree; see
-   * `maximizedLeafId`) or `"switch"` (a workspace switch in set mode).
+   * `maximizedLeafId`) or `"switch"` (a workspace switch in set mode). A press
+   * that leaves the maximize as it is calls nothing: a click on the current
+   * pane tab or switcher card, for one.
    */
   onMaximizedLeafChange?: (
     leafId: string | null,
