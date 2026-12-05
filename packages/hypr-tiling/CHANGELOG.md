@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.5 — 2026-12-05
 
 Holding a dragged pane on a strip for half a second opens that pane, drawn
 open with no drop offered until the pointer leaves the strip, and a scrolling
