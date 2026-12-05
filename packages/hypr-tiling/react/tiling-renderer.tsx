@@ -5806,8 +5806,9 @@ const TilingRendererComponent = React.forwardRef<
   const dragHitBasis: TilingBasis =
     liveDragModeEnabled && (isSnapPreview || dragPreviewMakesRoom) ? "base" : "lift";
   // Each rail's scroll offset as drawn now (0 where it does not scroll): the
-  // drag's hit reads it at every read on the lift basis, so a point over a
-  // scrolled rail names the pane drawn there.
+  // drag's hit reads it at every read, for the rails of the frame drawn for the
+  // hold (the lift, the base or `after(held)`), keyed by the fold's `id`, so a
+  // point over a scrolled rail names the pane drawn there.
   const readRailOffset = React.useCallback(
     (rail: SplitFoldGeometry<string>): number => {
       const element: HTMLElement | null = rail.id == null ? null : drawnRailElementOf(viewportRef.current, rail.id);
