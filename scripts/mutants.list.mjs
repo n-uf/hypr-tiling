@@ -2460,21 +2460,37 @@ export const MUTANTS = [
     name: "title bar: a built-in theme's controls draw no keyboard ring",
     package: PKG,
     file: THEME,
-    find: '      "border-slate-700 bg-slate-800/60 text-slate-400 focus-visible:ring-2 focus-visible:ring-slate-400/60",\n',
-    replace: '      "border-slate-700 bg-slate-800/60 text-slate-400",\n',
+    find: '    controlFocus: "focus-visible:ring-2 focus-visible:ring-slate-400/60",\n',
+    replace: '    controlFocus: "",\n',
     tests: [TITLE_BAR],
   },
   {
-    name: "title bar: the arrows draw no keyboard ring",
+    name: "title bar: controlFocus is not applied to an arrow",
     package: PKG,
     file: RENDERER,
     find: [
       '                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",',
-      "                  controlFocusClasses(theme),",
+      "                  theme.paneHeader.controlFocus,",
       "",
     ].join("\n"),
     replace:
       '                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",\n',
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: controlFocus is not applied to a refused control",
+    package: PKG,
+    file: RENDERER,
+    find: [
+      "                theme.paneHeader.controlFocus,",
+      '                headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),',
+      "",
+    ].join("\n"),
+    replace: [
+      '                paneControls.collapse === "disabled" ? undefined : theme.paneHeader.controlFocus,',
+      '                headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),',
+      "",
+    ].join("\n"),
     tests: [TITLE_BAR],
   },
   {
@@ -2483,7 +2499,7 @@ export const MUTANTS = [
     file: RENDERER,
     find: [
       '                isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
-      "                controlFocusClasses(theme),",
+      "                theme.paneHeader.controlFocus,",
       "                headerControlClasses(theme, isMaximized, false),",
       "",
     ].join("\n"),
@@ -2492,22 +2508,6 @@ export const MUTANTS = [
       "                headerControlClasses(theme, isMaximized, false),",
       "",
     ].join("\n"),
-    tests: [TITLE_BAR],
-  },
-  {
-    name: "title bar: a ring written under another variant is not taken",
-    package: PKG,
-    file: RENDERER,
-    find: "const FOCUS_VISIBLE_VARIANT = /(^|:)focus-visible:/;",
-    replace: "const FOCUS_VISIBLE_VARIANT = /^focus-visible:/;",
-    tests: [TITLE_BAR],
-  },
-  {
-    name: "title bar: a group's focus is taken as the control's ring",
-    package: PKG,
-    file: RENDERER,
-    find: "const FOCUS_VISIBLE_VARIANT = /(^|:)focus-visible:/;",
-    replace: "const FOCUS_VISIBLE_VARIANT = /focus-visible:/;",
     tests: [TITLE_BAR],
   },
   // Forced colors (forced-colors-focus: every focusable chrome element shows keyboard focus with an outline there).
