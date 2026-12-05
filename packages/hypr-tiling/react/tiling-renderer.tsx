@@ -87,7 +87,9 @@ import {
 } from "../engine/drop-intent-resolver";
 import { createDragIntent, edgeScrollDepth, edgeScrollStep, type DragIntent } from "@n-uf/motion/drag";
 import {
+  TILING_HIT_DEFAULTS,
   decideSplit,
+  paintedSpines,
   paneRegion,
   type PaneRegionOptions,
   type RailOffset,
@@ -784,12 +786,35 @@ export interface DragHitInputs {
   readonly opens?: number;
   /** The lift before any open, kept across opens (default: this session's own lift). */
   readonly arrival?: DragLiftOrder;
+  /** After an open: the segment the pointer parked on, until it leaves it (default: none). */
+  readonly settle?: DragSettle | null;
 }
 
 /** A lift's fold order and the panes it draws open. @internal */
 export interface DragLiftOrder {
   readonly order: ReadonlyArray<string>;
   readonly open: ReadonlySet<string>;
+}
+
+/**
+ * The settle after an open: the pane opened (the key the dwell fired on) and the box of its segment as painted when the
+ * open fired. Until the pointer first leaves the box, nothing is held, the frame is the rebuilt base and no dwell runs.
+ * @internal
+ */
+export interface DragSettle {
+  readonly key: string;
+  readonly box: TilingRect;
+}
+
+/**
+ * Whether `point` is still in the settle's box: the box grown by the margin a held place lets go at (the hit's edge
+ * measure, at most its share of the box's extent on each axis, as placement's hold has it).
+ */
+function settleKeeps(settle: DragSettle, point: DragMachinePoint, edge: number): boolean {
+  const { box } = settle;
+  const mx: number = Math.min(edge, box.width * TILING_HIT_DEFAULTS.cap);
+  const my: number = Math.min(edge, box.height * TILING_HIT_DEFAULTS.cap);
+  return point.x >= box.x - mx && point.x <= box.x + box.width + mx && point.y >= box.y - my && point.y <= box.y + box.height + my;
 }
 
 /** One drag's hit: built at the lift, with the intent the pointer goes through, and whether it holds home now. @internal */
@@ -825,6 +850,8 @@ export interface DragHitSession {
   readonly arrival: DragLiftOrder;
   /** Whether the drag ended by a release (not Escape or another cancel): set as the release is dispatched. */
   released: boolean;
+  /** The settle after this session's open, until the pointer leaves its box; else null. */
+  settle: DragSettle | null;
 }
 
 /**
@@ -1109,17 +1136,19 @@ function createDragHitSession(
     opens: inputs.opens ?? 0,
     arrival: inputs.arrival ?? { order: drag.lift.order, open: new Set<string>(drag.lift.layout.keys()) },
     released: false,
+    settle: inputs.settle ?? null,
   };
 }
 
 /**
  * The drag rebuilt by a park on the spine of `pane`: the same tree, subject, basis, preview, parts and rail offsets,
  * laid out with `pane` moved to the front of the lift's fold order, as a click on its segment would
- * ({@link spineOpenOrder}). Its hold starts afresh. `inputs` gives what the hit reads besides (the zone geometry, the
+ * ({@link spineOpenOrder}). Its hold starts afresh, once the pointer leaves `box` (the segment as painted when the open
+ * fired): until then it settles ({@link DragSettle}). `inputs` gives what the hit reads besides (the zone geometry, the
  * still panes). Null where placement builds no drag.
  * @internal
  */
-export function openSpineInDragHitSession(known: DragHitSession, inputs: DragHitInputs, pane: string): DragHitSession | null {
+export function openSpineInDragHitSession(known: DragHitSession, inputs: DragHitInputs, pane: string, box: TilingRect | null): DragHitSession | null {
   return createDragHitSession(
     {
       ...inputs,
@@ -1134,6 +1163,7 @@ export function openSpineInDragHitSession(known: DragHitSession, inputs: DragHit
       carried: known.carried,
       opens: known.opens + 1,
       arrival: known.arrival,
+      settle: box == null ? null : { key: pane, box },
     },
     known.sourceLeafId,
     known.subject,
@@ -1188,6 +1218,18 @@ export function nextDragHitSession(
 
 /** One pointer sample (viewport layout px) through the session's intent, read by its hit, as the drop state the drag machine keeps. */
 function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePixelRatio: number): TilingDropState | null {
+  // After an open nothing counts until the pointer leaves the segment it parked on: nothing held, the rebuilt base
+  // drawn (the opened pane open). The strip painted there is still named, for the viewport's mark only.
+  const settle: DragSettle | null = session.settle;
+  if (settle != null) {
+    if (settleKeeps(settle, point, session.hit.intent.tuning.band)) {
+      session.atHome = false;
+      session.folded = session.hit.foldedAt(point)?.pane ?? null;
+      session.frame = session.drag.base;
+      return null;
+    }
+    session.settle = null;
+  }
   const frame = session.intent.update(point, performance.now(), session.hit.targets);
   const read: TilingHitRead<string> = session.hit.read(frame, point);
   session.atHome = read.held?.kind === "home";
@@ -8618,17 +8660,21 @@ const TilingRendererComponent = React.forwardRef<
       inputDriver.processPointerSample(client);
     }
   };
-  const openParkedSpine = (pane: string): void => {
+  /** Opens `pane` in the running drag; false when no drag runs or placement builds none. */
+  const openParkedSpine = (pane: string): boolean => {
     const hold: DragHitHold | null = liveSpineSession();
     if (hold == null) {
-      return;
+      return false;
     }
-    const next: DragHitSession | null = openSpineInDragHitSession(hold.session, dragHitInputsRef.current, pane);
+    // The box the settle keeps: the segment as painted now, at the rails' offsets.
+    const box: TilingRect | null = paintedSpines(hold.session.frame ?? hold.session.drag.lift, hold.session.railOffset).get(pane) ?? null;
+    const next: DragHitSession | null = openSpineInDragHitSession(hold.session, dragHitInputsRef.current, pane, box);
     if (next == null) {
-      return;
+      return false;
     }
     setDragHit({ session: next, lift: hold.lift });
     readSpineAgain();
+    return true;
   };
   const armSpineDwellTimer = (state: SpineDwellState): void => {
     if (spineDwellTimerRef.current != null) {
@@ -8649,9 +8695,12 @@ const TilingRendererComponent = React.forwardRef<
         armSpineDwellTimer(fired);
         return;
       }
-      // Fired once: the next segment needs its own full dwell.
-      spineDwellRef.current = SPINE_DWELL_IDLE;
-      openParkedSpine(fired.key);
+      // Fired once: the dwell stays spent through the settle (the fired key is reported there), and the next segment
+      // after it needs its own full dwell.
+      spineDwellRef.current = fired;
+      if (!openParkedSpine(fired.key)) {
+        spineDwellRef.current = SPINE_DWELL_IDLE;
+      }
     }, Math.max(0, fireAt - WINDOW_SCHEDULER_PORT.now()));
   };
   const stepSpineScroll = (): void => {
@@ -8684,14 +8733,18 @@ const TilingRendererComponent = React.forwardRef<
     const zone: SpineEdgeZone | null = spineEdgeZoneAt(viewportRef.current, session.frame ?? session.drag.lift, point);
     const subject = session.drag.subject;
     const held: ReadonlySet<string> = new Set<string>(subject.kind === "pane" ? [subject.pane] : subject.stack.members);
-    const key: string | null = spineParkKey(session.folded, held, zone?.room === true);
-    const before: SpineDwellState = spineDwellRef.current;
+    // Settling: the fired key is reported, so the spent dwell stays spent and nothing runs.
+    const settling: DragSettle | null = session.settle;
+    const key: string | null = settling != null ? settling.key : spineParkKey(session.folded, held, zone?.room === true);
+    const spent: SpineDwellState = spineDwellRef.current;
+    // The settle is over: a dwell may start again.
+    const before: SpineDwellState = settling == null && spent.phase === "fired" ? SPINE_DWELL_IDLE : spent;
     const next: SpineDwellState = spineDwellHover(before, key, WINDOW_SCHEDULER_PORT.now(), config);
     spineDwellRef.current = next;
-    if (next !== before) {
+    if (next !== spent) {
       armSpineDwellTimer(next);
     }
-    if (zone?.room === true) {
+    if (settling == null && zone?.room === true) {
       if (spineScrollRef.current == null) {
         spineScrollRef.current = { handle: WINDOW_SCHEDULER_PORT.requestFrame(stepSpineScroll), last: WINDOW_SCHEDULER_PORT.now() };
       }
