@@ -68,11 +68,15 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
+// One jest for every package: the library's. Run from a package's folder, it reads that folder's jest config (the
+// site, apps/web, has no jest of its own).
+const jestBin = resolve(root, "packages/hypr-tiling/node_modules/jest/bin/jest.js");
+
 /** Runs jest on `tests` in `pkg`; true when every test passes. */
 function jestPasses(pkg, tests, grep) {
-  const jestArgs = ["jest", ...tests, "--silent"];
+  const jestArgs = [jestBin, ...tests, "--silent"];
   if (grep) jestArgs.push("-t", grep);
-  const run = spawnSync("npx", jestArgs, { cwd: resolve(root, pkg), stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  const run = spawnSync(process.execPath, jestArgs, { cwd: resolve(root, pkg), stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   return run.status === 0;
 }
 
