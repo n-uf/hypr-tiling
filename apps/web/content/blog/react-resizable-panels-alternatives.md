@@ -4,7 +4,7 @@ description: "A react resizable panels alternative depends on the job: Allotment
 h1: "A react resizable panels alternative, chosen by what users do"
 mainKeyword: "react resizable panels alternative"
 kind: comparison
-draft: true
+draft: false
 published: 2026-12-05
 updated: 2026-12-05
 author: n-uf
