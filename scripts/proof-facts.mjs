@@ -9,7 +9,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -54,22 +54,47 @@ if (!existsSync(indexBundle) || !existsSync(engineBundle)) {
   );
 }
 
-assertSpawn(
-  "proof-facts: jest --json",
-  spawnSync(
-    "pnpm",
-    [
-      "exec",
-      "jest",
-      "--json",
-      `--outputFile=${jestJsonPath}`,
-      "--maxWorkers=2",
-      "--forceExit",
-      "--watchman=false",
-    ],
-    { cwd: packageDir, encoding: "utf8" },
-  ),
+/** The first non-empty line of a jest message, without colour codes. */
+function firstLine(message) {
+  const plain = String(message ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+  return (plain.split("\n").find((line) => line.trim() !== "") ?? "").trim().slice(0, 300);
+}
+
+/** The failed tests in the jest JSON report at `path`, one line each: the file, the test's name and its error's first line. */
+function failedTests(path) {
+  if (!existsSync(path)) return [];
+  const report = JSON.parse(readFileSync(path, "utf8"));
+  const lines = [];
+  for (const suite of report.testResults ?? []) {
+    const file = String(suite.name ?? "?").replace(`${packageDir}/`, "");
+    const failed = (suite.assertionResults ?? []).filter((test) => test.status === "failed");
+    // A suite can fail with no failed test (it did not load): its own message says why.
+    if (failed.length === 0 && suite.status === "failed") lines.push(`${file}: ${firstLine(suite.message)}`);
+    for (const test of failed) lines.push(`${file} › ${test.fullName}: ${firstLine(test.failureMessages?.[0])}`);
+  }
+  return lines;
+}
+
+rmSync(jestJsonPath, { force: true });
+const jestRun = spawnSync(
+  "pnpm",
+  [
+    "exec",
+    "jest",
+    "--json",
+    `--outputFile=${jestJsonPath}`,
+    "--maxWorkers=2",
+    "--forceExit",
+    "--watchman=false",
+  ],
+  { cwd: packageDir, encoding: "utf8" },
 );
+// A build log may keep only the start of jest's output, so name the failed tests first.
+if (jestRun.status !== 0) {
+  const failed = failedTests(jestJsonPath);
+  if (failed.length > 0) console.error(`proof-facts: ${failed.length} failed test(s):\n  ${failed.join("\n  ")}`);
+}
+assertSpawn("proof-facts: jest --json", jestRun);
 
 const jestReport = JSON.parse(readFileSync(jestJsonPath, "utf8"));
 const testSuites = jestReport.numTotalTestSuites;
