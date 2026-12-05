@@ -588,11 +588,8 @@ export const INTEGRATION_EXAMPLE: string = `import { TilingRenderer, DEFAULT_TIL
 
 function MosaicFactList({
   facts,
-  sinceMark,
 }: {
   facts: ReadonlyArray<FeatureFact>;
-  /** The release shown beside each term ("since …"), or null for none. */
-  sinceMark: string | null;
 }): React.ReactElement {
   return (
     <dl className="flex flex-col divide-y divide-white/[0.05]">
@@ -604,11 +601,6 @@ function MosaicFactList({
           >
             <dt className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[15px] font-medium text-stone-100">
               {fact.term}
-              {sinceMark != null ? (
-                <span className="font-mono text-[9px] max-[760px]:text-[12px] uppercase tracking-[0.14em] text-amber-200/70">
-                  since {sinceMark}
-                </span>
-              ) : null}
             </dt>
             <dd className="text-[15px] leading-[1.45] text-stone-400">
               {fact.detail}
@@ -797,7 +789,7 @@ export const DOC_PANES: ReadonlyArray<DocPaneSpec> = [
           (block: FeatureBlock): React.ReactElement => (
             <div key={block.since ?? "core"} className="flex flex-col gap-3">
               <Eyebrow>{block.since === null ? "core tiling" : `since ${block.since}`}</Eyebrow>
-              <MosaicFactList facts={block.facts} sinceMark={block.since} />
+              <MosaicFactList facts={block.facts} />
             </div>
           ),
         )}
