@@ -1492,6 +1492,7 @@ export interface TilingThemePaneHeaderTokens {
     readonly controlActive: string;
     readonly controlActiveEnabled?: string;
     readonly controlDisabled?: string;
+    readonly controlFocus?: string;
     readonly controlIdle: string;
     readonly controlIdleEnabled?: string;
     readonly focused: string;
