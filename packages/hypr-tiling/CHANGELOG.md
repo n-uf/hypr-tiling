@@ -24,7 +24,7 @@ pane's strip drawn on screen no longer drops onto a pane hidden under it: the
 dragged pane stays where it was held, and a release there puts it back or
 commits the preview shown (requires `@n-uf/placement` 26.12.9); the default
 tile's header controls draw a focus ring on keyboard focus, and under forced
-colors header controls, tabs and dividers draw an outline there;
+colors every focusable element of the tiling root draws an outline there;
 **BREAKING (behaviour):** a mouse or a pen picks up a pane while the layout
 folds (a phone cannot yet), and a carried pane may be held as a strip;
 **BREAKING (behaviour):** a pane carried into a maximized workspace by a
@@ -243,13 +243,17 @@ pressed unpins the pane.
   hover looks are unchanged.
 - **Keyboard focus shows under forced colors.** Forced colors (Windows High
   Contrast and the like) drop every `box-shadow`, so a `focus-visible:ring-*`
-  draws nothing there, and the chrome stylesheet removes the browser's outline:
-  a header control, a tab or a divider reached with Tab showed no focus at
-  all. With `chromeFocusOutline: "suppress"` (the default) they now draw a
-  2 px outline in the system's `Highlight` colour on keyboard focus under
-  `@media (forced-colors: active)`. Pane roots keep their focus frame, and
-  nothing changes outside forced colors. With `"native"` the browser's own
-  outline shows, as before.
+  draws nothing there, a focus frame drawn as a border colour is flattened to
+  one system colour, and the chrome stylesheet removes the browser's outline:
+  a header control, a tab, a divider, a spine segment or a pane reached with
+  Tab showed no focus at all. With `chromeFocusOutline: "suppress"` (the
+  default) every element that stylesheet strips, and every divider, now draws
+  a 2 px outline in the system's `Highlight` colour on keyboard focus under
+  `@media (forced-colors: active)`: header controls, tabs, dividers, spine
+  segments, pane roots, and a button, link or `summary` a pane draws inside
+  the tiling root. The outline is drawn inside the element, so a rail or tab
+  strip that clips its overflow does not hide it. Nothing changes outside
+  forced colors. With `"native"` the browser's own outline shows, as before.
 - **BREAKING (behaviour): the default tile draws no collapse button on a pane
   inside a tab group.** A group member cannot collapse, so the button never did
   anything there; this holds for each tab of the group, a hidden tab shown
