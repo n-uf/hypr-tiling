@@ -86,12 +86,19 @@ export interface TilingThemePaneHeaderTokens {
   /** Pane title base typography (accent color applied separately). */
   readonly titleText: string;
   /**
-   * Resting header control button (maximize etc.), live or refused: the look both share. Its `focus-visible:`
-   * classes (also under other variants, `dark:focus-visible:`) are the keyboard ring of every header control, the
-   * arrows, the sizing keys and a control drawn pressed included. What only a live control does goes in
-   * `controlIdleEnabled`.
+   * Resting header control button (maximize etc.), live or refused: the look both share. What only a live control
+   * does goes in `controlIdleEnabled`; the keyboard focus look goes in `controlFocus`.
    */
   readonly controlIdle: string;
+  /**
+   * The keyboard focus look of the header controls. The renderer always applies it, to every header control in every
+   * state (collapse, maximize, the acquire-space arrows, the sizing keys, Group; live, refused or drawn pressed), so a
+   * theme writes its own `focus-visible:` variants in it (`focus-visible:ring-2 focus-visible:ring-cyan-300/60`).
+   * The chrome stylesheet removes the browser's outline inside the tiling root, so a control shows keyboard focus only
+   * as the theme draws it. Optional: a theme that omits it adds nothing here; a `focus-visible:` class it keeps in
+   * `controlIdle` still reaches the controls that take `controlIdle`, as written.
+   */
+  readonly controlFocus?: string;
   /**
    * Active/pressed header control button, live or refused: the look both share. What only a live pressed control
    * does goes in `controlActiveEnabled`.
@@ -108,7 +115,8 @@ export interface TilingThemePaneHeaderTokens {
   readonly controlIdleEnabled?: string;
   /**
    * What only a live header control drawn pressed does, as `controlIdleEnabled` is for one at rest: added after
-   * `controlActive` on a live control, never on a refused one. Optional: a theme that omits it adds nothing.
+   * `controlActive` on a live control, never on a refused one. The selection's Group control, always drawn pressed and
+   * live, takes it too. Optional: a theme that omits it adds nothing.
    */
   readonly controlActiveEnabled?: string;
   /**
@@ -137,8 +145,8 @@ export interface TilingThemePaneHeaderTokens {
    * `filter` makes the control the containing block of its `position: fixed` and `absolute` descendants, so such a
    * child of a refused control, a badge for example, is placed against the control.
    *
-   * The renderer joins the classes with tailwind-merge, in this order: its own, the ring, the state's token, then
-   * the live-only token or this one and the dim. Where two of them set the same property, the later one wins.
+   * The renderer joins the classes with tailwind-merge, in this order: its own, `controlFocus`, the state's token,
+   * then the live-only token or this one and the dim. Where two of them set the same property, the later one wins.
    */
   readonly controlDisabled?: string;
   /**
@@ -396,8 +404,8 @@ const NEON_TERMINAL_THEME: TilingTheme = {
       "border-b-cyan-200/25 bg-cyan-500/[0.06] shadow-[inset_0_1px_0_rgba(56,189,248,0.10)]",
     titleText:
       "truncate font-mono text-[11px] font-semibold uppercase tracking-[0.16em]",
-    controlIdle:
-      "border-white/20 bg-slate-950/70 text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-300/60",
+    controlIdle: "border-white/20 bg-slate-950/70 text-slate-300",
+    controlFocus: "focus-visible:ring-2 focus-visible:ring-cyan-300/60",
     controlIdleEnabled: "hover:border-cyan-200/35 hover:bg-cyan-400/10 hover:text-cyan-50",
     controlActive:
       "border-cyan-100/60 bg-cyan-400/15 text-cyan-50 shadow-[0_0_8px_rgba(34,211,238,0.20)]",
@@ -497,8 +505,8 @@ const CLEAN_FLAT_THEME: TilingTheme = {
     focused: "border-b-slate-400/40 bg-slate-700/30",
     titleText:
       "truncate font-mono text-[11px] font-semibold uppercase tracking-[0.12em]",
-    controlIdle:
-      "border-slate-700 bg-slate-800/60 text-slate-400 focus-visible:ring-2 focus-visible:ring-slate-400/60",
+    controlIdle: "border-slate-700 bg-slate-800/60 text-slate-400",
+    controlFocus: "focus-visible:ring-2 focus-visible:ring-slate-400/60",
     controlIdleEnabled: "hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100",
     controlActive: "border-slate-400/60 bg-slate-600/40 text-slate-100",
     controlDisabled: "cursor-not-allowed",
@@ -575,8 +583,8 @@ const MOSAIC_THEME: TilingTheme = {
     focused: "border-b-amber-300/30 bg-amber-300/[0.04]",
     titleText:
       "truncate font-mono text-[11px] font-medium uppercase tracking-[0.18em]",
-    controlIdle:
-      "border-white/[0.12] bg-white/[0.03] text-stone-400 focus-visible:ring-2 focus-visible:ring-amber-300/55",
+    controlIdle: "border-white/[0.12] bg-white/[0.03] text-stone-400",
+    controlFocus: "focus-visible:ring-2 focus-visible:ring-amber-300/55",
     controlIdleEnabled: "hover:border-amber-300/40 hover:bg-amber-300/10 hover:text-amber-100",
     controlActive: "border-amber-200/55 bg-amber-300/15 text-amber-50",
     controlDisabled: "cursor-not-allowed",
