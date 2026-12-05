@@ -353,6 +353,20 @@ describe("a custom tile's group callbacks act on the state of now", (): void => 
   });
 });
 
+describe("paneOrdinal is the pane number", (): void => {
+  it("a maximized hidden member gets its group's number, as its tab shows", (): void => {
+    const host: Host = mount({ layout: split("root", leaf("loose"), group()), focused: "loose", maximized: "beta" });
+    expect(stripView(host).titles).toEqual(["loose", "beta"]);
+    expect(host.args.beta.paneOrdinal).toBe(2);
+  });
+
+  it("at rest, every pane's ordinal is its tab's number", (): void => {
+    const host: Host = mount({ layout: THREE });
+    expect(stripView(host).titles).toEqual(["alpha", "loose", "gamma"]);
+    expect([host.args.alpha.paneOrdinal, host.args.loose.paneOrdinal, host.args.gamma.paneOrdinal]).toEqual([1, 2, 3]);
+  });
+});
+
 // ─── Every tab and every card, in every state, against literal reports ─────────────────────────────────────────
 
 interface State {
