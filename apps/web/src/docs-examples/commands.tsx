@@ -9,7 +9,7 @@ import {
 } from "@n-uf/hypr-tiling";
 
 // Drive the layout from YOUR OWN buttons. Take the renderer's imperative handle
-// with a ref, then dispatch typed TilingCommands — the same command set the
+// with a ref, then dispatch typed TilingCommand values — the same command set the
 // keyboard and drag layers use. Great for toolbars, context menus, or a
 // "reset layout" button. A command targeting a disabled capability is a safe
 // no-op, so you never have to guard the happy path.

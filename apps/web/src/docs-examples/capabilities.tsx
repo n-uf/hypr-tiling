@@ -10,7 +10,7 @@ import {
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
 
-// Every interaction (drag, resize, keyboard, grouping, maximize) is ON by
+// The main interactions (drag, resize, keyboard, grouping, maximize) are ON by
 // default. Narrow behavior through the single `interaction` prop: pass a partial
 // TilingInteractionCapabilities, or start from a preset and override. Here we
 // take TILING_DASHBOARD_PRESET but disable grouping and lock resizing to the

@@ -240,7 +240,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
       "Drive a React tiling layout from your own toolbar or menu: take the TilingCommandHandle with a ref and dispatch commands to split, group or maximize.",
     h1: "Trigger actions from your own buttons",
     summary:
-      "Take the renderer's imperative TilingCommandHandle with a ref and dispatch typed TilingCommands (set-split-ratio, group-leaves, toggle-maximize, …) from your own toolbar or menu — the same command set the keyboard and drag layers use. A command on a disabled capability is a safe no-op.",
+      "Take the renderer's imperative TilingCommandHandle with a ref and dispatch typed TilingCommand values (set-split-ratio, group-leaves, toggle-maximize, …) from your own toolbar or menu — the same command set the keyboard and drag layers use. A command on a disabled capability is a safe no-op.",
     related: [DOCKABLE_USE_CASE],
   }),
   guide("command-bar-shortcuts", "howto-command-bar", {
@@ -306,10 +306,10 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
     navLabel: "Concepts",
     title: "hypr-tiling concepts: the layout tree and capabilities",
     description:
-      "The three ideas behind hypr-tiling: the layout is a tree you own, the renderer runs interactions and reports edits, and every interaction starts on.",
+      "The three ideas behind hypr-tiling: the layout is a tree you own, the renderer runs interactions and reports edits, and almost every interaction starts on.",
     h1: "Concepts",
     summary:
-      "The minimum that unblocks the recipes: the layout tree (leaf / split / group nodes you own in state), who owns interactions (the renderer runs them; your app owns and persists the tree via onLayoutChange), and the capabilities model (everything on by default, narrowed through one interaction prop).",
+      "The minimum that unblocks the recipes: the layout tree (leaf / split / group nodes you own in state), who owns interactions (the renderer runs them; your app owns and persists the tree via onLayoutChange), and the capabilities model (nearly everything on by default, narrowed through one interaction prop).",
     oldIds: ["concepts"],
   },
   {
