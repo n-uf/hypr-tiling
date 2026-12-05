@@ -242,6 +242,12 @@ export function Workspace(): JSX.Element {
 }
 ```
 
+Pass `renderTile` to draw a pane yourself; `TilingPaneRoot` (`data-leaf-id`,
+focus and hover handlers), `TilingDragHandle` (drag pickup), `TilingPaneAction`
+(header buttons that stop propagation), `TilingPaneBody` (children only when
+the body should draw) and `TilingPaneTitleBarContent` (the title bar's middle
+slot) carry the wiring.
+
 ## Programmatic layout API
 
 Because you own the layout tree, you can mutate it from your own code — not just
@@ -349,6 +355,12 @@ every header control, live, refused or drawn pressed, so a theme writes its own
 focus-visible:ring-cyan-300/60`); the built-in themes set the ring their
 dividers draw. A theme that omits it shows focus only where its other tokens
 carry `focus-visible:` classes.
+
+Under forced colors (Windows High Contrast and the like), with `"suppress"`,
+every element the stylesheet strips, and every divider, draws a 2 px
+`Highlight` outline inside itself on keyboard focus: header controls, tabs,
+dividers, spine segments, pane roots and the buttons and links a pane draws
+inside the root. With `"native"` the browser's own outline shows.
 
 ### Drag-state chrome (`theme.dragChrome`)
 
@@ -969,6 +981,10 @@ commands. Opt in to default chords with `WORKSPACE_KEY_BINDINGS` spread into
 `interaction.keyBindings.bindings` (`Alt+Arrow` cycle, `Alt+1..9` switch by
 index, `Alt+Shift+Arrow` move focused leaf + follow).
 
+Take the handle with a ref: `const handle = useRef<TilingCommandHandle>(null)`,
+then `<TilingRenderer ref={handle} … />`; `handle.current?.dispatch(command)`
+runs a typed `TilingCommand`.
+
 A command bar or key-binding layer of your own asks the handle:
 `canRun(command)` is `true` exactly when `dispatch(command)` would change
 something now (the layout, focus, maximize, move mode or the workspace set). It
@@ -1000,12 +1016,12 @@ import { TilingRenderer, WORKSPACE_KEY_BINDINGS } from "@n-uf/hypr-tiling";
     keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
     workspaces: { followMovedLeaf: true },
   }}
-  commandRef={commandRef}
+  ref={handle}
   /* … */
 />;
 ```
 
-Dispatch from app code: `commandRef.current?.dispatch({ kind: "switch-workspace", workspaceId })`,
+Dispatch from app code: `handle.current?.dispatch({ kind: "switch-workspace", workspaceId })`,
 `{ kind: "cycle-workspace", direction: "next" }`, `{ kind: "move-leaf-to-workspace", … }`,
 `{ kind: "reveal-tile", tileId }`, `{ kind: "reset-workspace" }`, `{ kind: "reset-workspaces" }`.
 `reveal-tile` prefers the active workspace when it already shows the tile.
@@ -1322,6 +1338,36 @@ active tree. Tab drop with `followMovedLeaf: true` already switches in the
 same `onWorkspacesChange` (`via: "tab-drop"`) — do not call `switchWorkspace`
 from `onMoveLeaf`.
 
+## Interaction capabilities
+
+Every interaction is on by default; narrow it with the `interaction` prop
+(`TilingInteractionCapabilities`), or start from `TILING_DASHBOARD_PRESET`, the
+set for a fixed dashboard (vertical resize only; no drag, focus, maximize,
+pane switching or title-bar controls). `resolveInteractionCapabilities`
+returns the shape with every default filled in. Opt-in, off by default:
+`paneTitleBarControls.collapse`, `paneSwitching.showContentToggle`,
+`workspaces.switch.wheelSwipe`, `.touchSwipe` and `.transition`, and
+`workspaces.springLoad`.
+
+### Keyboard
+
+Defaults: the arrow keys move focus, `Alt+Enter` maximizes, `Escape` restores,
+`Alt+[` and `Alt+]` cycle the panes, `Alt+1..9` jump to a pane, `Alt+M` enters
+move mode, `Alt+G` groups, `Alt+L` cycles the layout mode. Remap them with
+`interaction.keymap` (`TilingKeymap`), or add chords with
+`interaction.keyBindings`. A key is consumed only when its command changes
+something; otherwise it is left to the browser.
+
+### Title-bar controls and collapse
+
+The default tile's header carries maximize, the sizing modes (FLEX, H, W,
+BOTH) and the acquire-space arrows (`paneTitleBarControls.sizing`,
+`.acquireSpace`, both on by default), and, opt-in, collapse
+(`paneTitleBarControls.collapse`; a pane inside a tab group has no collapse
+button). A press on the sizing mode shown pressed unpins the pane. A collapsed
+pane and a pinned neighbour keep both settings. An arrow that would do nothing
+is drawn dimmed, with `aria-disabled`.
+
 ## Tab groups
 
 `grouping.enable` (default on) lets a drag merge panes into a stacked group.
@@ -1554,6 +1600,13 @@ interaction={{
 
 ## Phones
 
+**Folding.** With `config.fold` (off by default), the layout keeps open the
+most panes it can give `fold.minPanePx` (a number, or `{ width, height }`). A
+split that must fold keeps the side you focused open, and the other side
+becomes a spine `fold.spineSizePx` thick (30 by default) on its edge, which a
+tap, the arrow keys or a swipe opens. Folds are never written into the layout
+you store.
+
 **Size to the visible screen.** Give the renderer's box `height: 100dvh`,
 with `height: 100vh` before it for browsers without dynamic viewport units.
 On a phone `100vh` is the height with the browser's toolbars hidden, so the
@@ -1579,7 +1632,10 @@ pane carried in on a spring-loaded tab can be dropped on any pane drawn open,
 and while it is held the workspace keeps the sides it showed before; at the
 drop, or when the carry is cancelled, the layout folds once around it, with
 the carried pane open. Which side of a fold opens follows the panes you
-focused last, and a drop sets it to what the preview showed.
+focused last, and a drop sets it to what the preview showed. A custom tile's
+`isTouchRearrangeEnabled` is `false` while the layout folds: set
+`touch-action: none` on a handle only while it is true (`TilingDragHandle`
+does it for you), so a touch on it can still turn the fold.
 
 **Many panes on one rail.** By default (`fold.spineSegments: "shrink"`) a
 rail's segments share its length, however short each gets. With
@@ -1686,7 +1742,12 @@ interaction={{
 - **Resizable split dividers** — drag dividers, or pin a pane to a measured pixel
   extent (static) versus ratio-distributed (flexible).
 - **Group / stack tabs** — collapse several leaves into one slot as a stacked
-  group with a tab strip; only the active member renders.
+  group with a tab strip; only the active member is shown, and with stable
+  pane identity (`paneIdentity`, the default on a client mount) a member shown
+  once stays mounted while hidden (`isHidden`).
+- **Master/stack layout** — a split with `layoutMode: "master"` draws a master
+  area and a stack; `masterCount`, `masterOrientation`, the `set-layout-mode`
+  family of commands and `Alt+L` change it.
 - **Maximize** — promote any pane to fill the viewport and restore it back.
 - **Pane title-bar controls** — the default tile's maximize, sizing mode
   (flexible, static height, width or both) and acquire-space arrows
@@ -1697,17 +1758,23 @@ interaction={{
 - **Keyboard-driven focus** — directional focus, a pane switcher
   (cycle / jump / overlay), keyboard move-mode, and master/group commands behind
   a remappable keymap.
+- **Command handle** — `dispatch` runs typed commands; `canRun(command)` says
+  whether one would change anything now; `subscribe` and `version` say when to
+  ask again.
 - **Theming engine** — three built-in themes (`neon-terminal`, `clean-flat`,
   `mosaic`), eight accent hues, a themeable drag state (`dragChrome`),
-  `overlayPortalContainer` for a theme-scoped drag cursor, and live theme
-  switching with no remount.
+  `overlayPortalContainer` for a theme-scoped drag cursor, `tilingStyleVariables`
+  for the colours the library draws on its own, and live theme switching with
+  no remount.
 - **Titlebar-only pane collapse** — opt-in `paneTitleBarControls.collapse`
   pins a pane to its chrome extent; `resizeFloor` defaults to `"chrome"`;
   `onPaneCollapsedChange` / `minBBoxPx` travel with the leaf.
 - **Workspaces** — several layout trees over one tile pool
   (`TilingWorkspaceSet`): set ops, `useTilingWorkspaceSetController`,
   `useTilingWorkspaceTabs` + native tab drop, `WORKSPACE_KEY_BINDINGS`,
-  swipe / slide-fade transition / spring-load. See Workspaces above.
+  swipe / slide-fade transition / spring-load, `TilingWorkspacePageStage` and
+  `TilingLinearView` for a page of your own, `createPersistedTilingWorkspaceSet`
+  to save the set. See Workspaces above.
 - **Held drag** — the real pane is lifted and held under the pointer, drawn
   inside the tiling viewport; a drop indicator at the exact landing rect or
   snap-to-slot (`dragPreview`, `dragPreviewMakesRoom`). The pane's own place
@@ -1731,10 +1798,13 @@ interaction={{
   (`paneIdentity`).
 - **Persisted layout adapter** — `createPersistedTilingLayout` saves the tree
   (localStorage by default) and heals it through `assertLayoutIntegrity` /
-  `repairLayout`.
+  `repairLayout`. `createPersistedTilingWorkspaceSet` does the same for a whole
+  workspace set.
 - **Self-healing drag recovery** — a frame-deadline backstop, an idle watchdog,
   transient-style teardown, and a `visibilitychange` reconcile so a drag never
-  strands the tree mid-transition.
+  strands the tree mid-transition. A drag held still with the button down stays
+  a drag: the idle watchdog (`dragRecovery.maxDraggingIdleMs`, 5100 ms by
+  default) ends only a drag whose pointer is no longer captured.
 
 ## Use cases
 
