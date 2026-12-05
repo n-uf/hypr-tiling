@@ -592,8 +592,7 @@ describe("a drop in a folded layout lands where the preview showed", (): void =>
   });
 
   it("a held pane over a spine holds nothing: the rail reads folded, and a release there puts the layout back", (): void => {
-    // The indicator preview draws the lift, so q's spine is drawn while r is held (the snap preview draws the base,
-    // where q is open and takes a drop).
+    // The indicator preview draws the lift, so q's spine is drawn while r is held.
     const run = mount({ preview: "indicator" });
     focusInOrder(run);
     const before = activeLayout(run);
@@ -610,6 +609,57 @@ describe("a drop in a folded layout lands where the preview showed", (): void =>
     release({ x: onSpine.x, y: 201 });
     expect(activeLayout(run)).toBe(before);
     expect([open(), spines()]).toEqual([["p", "r", "s"], ["q"]]);
+  });
+
+  it("the snap preview too: over the spine painted at home the hold stays home, the strip is read, and a release puts the layout back", (): void => {
+    // The snap preview tests the layout with r released, where q is open; the frame on screen at home is the lift, where
+    // q is a spine. A strip painted on screen is read as painted and moves nothing.
+    const run = mount({ preview: "snap" });
+    focusInOrder(run);
+    const before = activeLayout(run);
+    expect(lift(run, "r")).toBe(true);
+    const plan = resolveFoldLayoutInOrder(before, AREA, PHONE, ["p", "q", "r", "s"]);
+    const rail = plan.folds[0]!.railRect;
+    const onSpine: TilingClientPoint = { x: Math.round(rail.x + rail.width / 2), y: 200 };
+    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["p", "q", "r", "s"] })!;
+    // With nothing held that point is a place on q: the base opens it.
+    expect(drag.hit("base").placeAt(onSpine)).toMatch(/q$/);
+    const viewport: HTMLElement = document.querySelector<HTMLElement>("[data-hpt-viewport]")!;
+    moveTo(onSpine);
+    moveTo({ x: onSpine.x, y: onSpine.y + 1 });
+    expect([viewport.getAttribute("data-hpt-drag-spine"), viewport.getAttribute("data-hpt-drag-held")]).toEqual(["q", "home"]);
+    release({ x: onSpine.x, y: onSpine.y + 1 });
+    expect(activeLayout(run)).toBe(before);
+    expect([open(), spines()]).toEqual([["p", "r", "s"], ["q"]]);
+  });
+
+  it("the snap preview, a place held: over the spine its frame paints the hold stays, the strip is read, and a release commits the place as previewed", (): void => {
+    const run = mount({ preview: "snap" });
+    focusInOrder(run);
+    const before = activeLayout(run);
+    expect(lift(run, "r")).toBe(true);
+    const order = ["p", "q", "r", "s"];
+    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: order })!;
+    const hit = drag.hit("base");
+    // r beside p, on its left: the layout it draws then folds p, and p's spine is painted at x = 242..256.
+    const take: TilingClientPoint = { x: 24, y: 195 };
+    const place = hit.placeAt(take)!;
+    expect(place).toBe("beside:left:p");
+    const frame = drag.after(hit.heldOf(place)!);
+    const strip = paintedSpines(frame).get("p")!;
+    const onStrip: TilingClientPoint = { x: Math.round(strip.x + strip.width / 2), y: 195 };
+    // With nothing held the strip's point is a place on another pane (the base draws no strip there).
+    expect(hit.placeAt(onStrip)).not.toBe(place);
+    const viewport: HTMLElement = document.querySelector<HTMLElement>("[data-hpt-viewport]")!;
+    moveTo(take);
+    moveTo({ x: take.x, y: take.y + 1 });
+    expect([viewport.getAttribute("data-hpt-drag-held"), viewport.hasAttribute("data-hpt-drag-spine")]).toEqual(["beside:p:left", false]);
+    moveTo(onStrip);
+    moveTo({ x: onStrip.x, y: onStrip.y + 1 });
+    expect([viewport.getAttribute("data-hpt-drag-held"), viewport.getAttribute("data-hpt-drag-spine")]).toEqual(["beside:p:left", "p"]);
+    release({ x: onStrip.x, y: onStrip.y + 1 });
+    expect(activeLayout(run)).not.toBe(before);
+    expect(readLeafNodeIds(activeLayout(run))).toEqual(["r", "p", "q", "s"]);
   });
 });
 
