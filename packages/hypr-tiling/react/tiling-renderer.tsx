@@ -2597,153 +2597,32 @@ function disabledControlProps(
 }
 
 /**
- * One class token split on `:`, leaving alone every `:` inside `[...]` (an arbitrary variant or value): its variant
- * segments, and the utility after the last `:`.
+ * The theme's classes of a header control, chosen by its state: the state's token (`controlIdle`, or `controlActive`
+ * when drawn pressed), then on a live control the state's live-only token (`controlIdleEnabled` or
+ * `controlActiveEnabled`), and on a refused one the theme's `controlDisabled` and the renderer's dim. The renderer
+ * chooses between the theme's tokens and never edits one: each is applied whole, as written. A refused control
+ * appears and disappears with its live siblings (the dim is a `filter` and leaves the element's own `opacity` to a
+ * theme's reveal), and never gets what the theme gave only to live controls. A theme that keeps its hover classes in
+ * `controlIdle` keeps them on a refused control too; `aria-disabled="true"` on the element is the fact it can guard
+ * them with.
  */
-function splitClassToken(token: string): { readonly variants: string[]; readonly utility: string } {
-  const variants: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let index = 0; index < token.length; index += 1) {
-    const char: string = token.charAt(index);
-    if (char === "[") {
-      depth += 1;
-    } else if (char === "]") {
-      depth = Math.max(0, depth - 1);
-    } else if (char === ":" && depth === 0) {
-      variants.push(token.slice(start, index));
-      start = index + 1;
-    }
-  }
-  return { variants, utility: token.slice(start) };
-}
-
-/** The states only a pointer drives: the one place to add a word. `focus-visible` is not one, it is keyboard focus. */
-const POINTER_STATE_WORDS: ReadonlyArray<string> = ["hover", "active"];
-/** The prefix families that wrap a state (`group-hover`, `has-active`, `not-hover`), alone or stacked. */
-const POINTER_PREFIX_FAMILIES: ReadonlyArray<string> = ["group", "peer", "in", "has", "not"];
-/** The families that follow another element's pointer state: an ancestor's (`group`, `in`) or a sibling's (`peer`). */
-const FOLLOWING_PREFIX_FAMILIES: ReadonlyArray<string> = ["group", "peer", "in"];
-/**
- * The utilities that only show, hide or arm a control, besides every `opacity-*`: the list is short on purpose
- * (a reveal made with `scale-*`, `w-*` or `sr-only`, or under a Tailwind 3 `prefix`, is not recognised).
- */
-const REVEAL_UTILITIES: ReadonlyArray<string> = [
-  "visible",
-  "invisible",
-  "hidden",
-  "block",
-  "inline",
-  "inline-block",
-  "flex",
-  "inline-flex",
-  "grid",
-  "inline-grid",
-  "contents",
-  "pointer-events-auto",
-  "pointer-events-none",
-];
-/** A variant that asks what the device can do, not what the pointer is doing. */
-const DEVICE_QUERY_VARIANT: RegExp = /^(?:supports-|\[@|min-\[|max-\[)/i;
-/** A state word reached through any run of prefix families (captured), with an optional `/name`. */
-const POINTER_STATE_CHAIN: RegExp = new RegExp(
-  `^((?:(?:${POINTER_PREFIX_FAMILIES.join("|")})-)*)(?:${POINTER_STATE_WORDS.join("|")})(?:/.+)?$`,
-  "i",
-);
-/**
- * A state word as a whole pseudo-class inside a bracketed selector (`:hover`, not `:hovered`). An underscore ends it:
- * in a bracketed variant it stands for a space (`[&:hover_*]`).
- */
-const POINTER_STATE_PSEUDO: RegExp = new RegExp(`:(?:${POINTER_STATE_WORDS.join("|")})(?![A-Za-z0-9-])`, "i");
-/** A bracketed variant that follows another element's state (`group-[:hover]/x`). */
-const FOLLOWING_BRACKET_VARIANT: RegExp = new RegExp(`^(?:${FOLLOWING_PREFIX_FAMILIES.join("|")})-\\[`, "i");
-/** A utility that only shows or hides: `opacity-*` and the words above, with the `!` important marker either side. */
-const REVEAL_UTILITY: RegExp = new RegExp(`^!?(?:opacity-.+|(?:${REVEAL_UTILITIES.join("|")})!?)$`);
-
-/**
- * How a variant segment reads the pointer, or `null` when it does not. A state word (`hover`, `active`) reached
- * directly or through any run of the prefix families `group-`, `peer-`, `in-`, `has-` and `not-`, with an optional name
- * (`group-hover/item`, `in-hover`, `has-active`, `not-hover`), or a bracketed variant whose selector holds one of them
- * as a whole pseudo-class (`[&:hover]`, `[&:hover_*]`, `has-[:hover]`, `group-[:hover]/x`), reads it: `"following"`
- * when it follows an ancestor's or a sibling's state (only `group-`, `peer-` and `in-` in the chain, or a bracketed
- * variant that starts with one), `"own"` otherwise. A variant that asks what the device can do
- * (`supports-[hover:hover]`, `[@media(hover:hover)]`, `min-[...]`, `max-[...]`) is part of the resting look: `null`.
- * Names are matched without regard to case, as CSS matches pseudo-classes.
- */
-function pointerReadOf(segment: string): "following" | "own" | null {
-  const chain: RegExpExecArray | null = POINTER_STATE_CHAIN.exec(segment);
-  if (chain != null) {
-    const families: string[] = (chain[1] ?? "").toLowerCase().split("-").filter((family: string): boolean => family !== "");
-    return families.length > 0 && families.every((family: string): boolean => FOLLOWING_PREFIX_FAMILIES.includes(family))
-      ? "following"
-      : "own";
-  }
-  if (DEVICE_QUERY_VARIANT.test(segment)) {
-    return null;
-  }
-  const open: number = segment.indexOf("[");
-  if (open === -1 || !POINTER_STATE_PSEUDO.test(segment.slice(open))) {
-    return null;
-  }
-  return FOLLOWING_BRACKET_VARIANT.test(segment) ? "following" : "own";
-}
-
-/**
- * Whether a dimmed control drops a class: it does when a variant in its chain reads the pointer, unless every such
- * variant follows an ancestor's or a sibling's state and the utility only shows or hides the control (`opacity-*`,
- * `visible`, `flex`, ...). That one is the reveal of a theme that keeps its controls hidden until the header is
- * hovered, and the dimmed control must appear and disappear with its live siblings.
- */
-function isDroppedFromDeadControl(token: string): boolean {
-  const { variants, utility } = splitClassToken(token);
-  const reads: Array<"following" | "own"> = [];
-  for (const variant of variants) {
-    const read: "following" | "own" | null = pointerReadOf(variant);
-    if (read != null) {
-      reads.push(read);
-    }
-  }
-  if (reads.length === 0) {
-    return false;
-  }
-  return !(reads.every((read: "following" | "own"): boolean => read === "following") && REVEAL_UTILITY.test(utility));
-}
-
-/**
- * The classes of a control the router refuses: its base classes without its own response to the pointer, then the
- * theme's disabled look. A dimmed control appears and disappears with its live siblings and never lights up or
- * presses in. Each variant of a token is tested alone (the token is split on `:` outside brackets), so `dark:hover:x`
- * and `md:active:x` go, and a class that merely contains the word does not.
- *
- * Dropped: any class with a `hover` or `active` variant, directly or through `group-`, `peer-`, `in-`, `has-` or
- * `not-` (`group-hover/item:`, `has-active:`, `not-hover:`: a dead control looks the same under the pointer or away
- * from it), or as a whole `:hover` or `:active` in a bracketed variant (`[&:hover]:`, `[&:hover_*]:`, `has-[:hover]:`),
- * in any letter case. Kept: plain classes; the reveal of a hover-reveal theme, a class that only shows or hides the
- * control (`opacity-*`, `visible`, `flex`, ...) behind `group-`, `peer-` or `in-` hover or press alone
- * (`opacity-0 group-hover:opacity-100`); `focus:` and `focus-visible:` (a dead control stays in the tab order, being
- * aria-disabled and not disabled, so keyboard focus must stay drawn); `aria-pressed:`, `disabled:`; device-capability
- * variants (`supports-[hover:hover]:`, `[@media(hover:hover)]:`, `min-[...]:`, `max-[...]:`); and `dark:` or a
- * responsive prefix that wraps none of the dropped. A reveal is `opacity-*`, `visible`, `invisible`, `hidden`, a
- * display utility or `pointer-events-auto` or `pointer-events-none`; one made with `scale-*`, `w-*`, `sr-only` or a
- * Tailwind 3 `prefix` is not recognised, and its hover class is dropped.
- *
- * The control is then dimmed by `DEAD_CONTROL_DIM`, always, after the theme's disabled token: a `filter` that reads
- * the theme's own filter utilities, is `!important` and leaves the element's own `opacity` alone, so a dimmed control
- * keeps the theme's `drop-shadow-*` or `grayscale`, is not un-dimmed by a `dark:` filter class, and appears and
- * disappears with its live siblings. A token can neither drop the dim nor clash with it, short of an `opacity-*`
- * class (which replaces a reveal) or an arbitrary class of its own that sets `filter` (which the dim overrides).
- *
- * Used by the arrows (no base classes of their own to strip) and by collapse (the theme's idle or active classes).
- */
-export function deadControlClasses(theme: TilingTheme, base: string): string {
+export function headerControlClasses(theme: TilingTheme, pressed: boolean, refused: boolean): string {
+  const header: TilingTheme["paneHeader"] = theme.paneHeader;
   return cn(
-    base
-      .split(/\s+/)
-      .filter((token: string): boolean => token !== "" && !isDroppedFromDeadControl(token))
-      .join(" "),
-    resolveControlDisabled(theme),
-    DEAD_CONTROL_DIM,
+    pressed ? header.controlActive : header.controlIdle,
+    refused ? refusedControlClasses(theme) : pressed ? header.controlActiveEnabled : header.controlIdleEnabled,
   );
+}
+
+/**
+ * The look a refused control adds to its own: the theme's `controlDisabled`, then `DEAD_CONTROL_DIM`, always last: a
+ * `filter` that reads the theme's own filter utilities, is `!important` and leaves the element's own `opacity` alone,
+ * so a refused control keeps the theme's `drop-shadow-*` or `grayscale`, is not un-dimmed by a `dark:` filter class,
+ * and appears and disappears with its live siblings. The token sets the amount with `[--hpt-control-dim:0.5]`; the
+ * value 1 turns the dim off. The arrows, which draw none of the theme's resting classes, take this alone.
+ */
+export function refusedControlClasses(theme: TilingTheme): string {
+  return cn(resolveControlDisabled(theme), DEAD_CONTROL_DIM);
 }
 
 /** A class with a `focus-visible:` variant, alone or after other variants. */
@@ -2751,17 +2630,18 @@ const FOCUS_VISIBLE_VARIANT = /(^|:)focus-visible:/;
 
 /**
  * The keyboard ring of a theme's header controls: the classes of its `paneHeader.controlIdle` with a
- * `focus-visible:` variant, alone or after others (`dark:focus-visible:`, `md:focus-visible:`); the built-in themes
- * give it the ring their dividers draw. Every header control carries it, live or dimmed: the ones that take no
- * resting classes of the theme (the arrows, the sizing keys) and the ones drawn pressed would otherwise show no focus
- * at all, since the chrome stylesheet removes the browser's outline. A ring behind a hover or press
- * (`hover:focus-visible:`) is not taken, so a dimmed control never lights up. A theme whose idle classes have no such
- * class adds none.
+ * `focus-visible:` variant, alone or after others (`dark:focus-visible:`, `md:focus-visible:`), each taken whole; the
+ * built-in themes give it the ring their dividers draw. Every header control carries it, live or refused: the ones
+ * that take no resting classes of the theme (the arrows, the sizing keys) and the ones drawn pressed would otherwise
+ * show no focus at all, since the chrome stylesheet removes the browser's outline. It reaches a refused control as
+ * `controlIdle` does, since a refused control keeps its state's token: `controlIdle` is the look live and refused
+ * controls share. A ring that only live controls should draw goes in `controlIdleEnabled`, where this does not look.
+ * A theme whose idle classes have no such class adds none.
  */
 function controlFocusClasses(theme: TilingTheme): string {
   return theme.paneHeader.controlIdle
     .split(/\s+/)
-    .filter((token: string): boolean => FOCUS_VISIBLE_VARIANT.test(token) && !isDroppedFromDeadControl(token))
+    .filter((token: string): boolean => FOCUS_VISIBLE_VARIANT.test(token))
     .join(" ");
 }
 
@@ -2873,7 +2753,7 @@ function PaneTitleBarControls({
                   "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",
                   controlFocusClasses(theme),
                   acquireSpace[button.direction] === "disabled"
-                    ? deadControlClasses(theme, "")
+                    ? refusedControlClasses(theme)
                     : "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",
                   compact ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
                 )}
@@ -3238,7 +3118,7 @@ function DefaultTilingTile({
                 isNarrowHeader
                   ? "h-4 px-1.5 text-[9px]"
                   : "h-5 px-2 text-[10px]",
-                theme.paneHeader.controlActive,
+                headerControlClasses(theme, true, false),
                 controlFocusClasses(theme),
               )}
             >
@@ -3274,16 +3154,7 @@ function DefaultTilingTile({
                 "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none transition-colors",
                 isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
                 controlFocusClasses(theme),
-                paneControls.collapse === "disabled"
-                  ? deadControlClasses(
-                      theme,
-                      isCollapsed
-                        ? theme.paneHeader.controlActive
-                        : theme.paneHeader.controlIdle,
-                    )
-                  : isCollapsed
-                    ? theme.paneHeader.controlActive
-                    : theme.paneHeader.controlIdle,
+                headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),
               )}
             >
               <span aria-hidden>{isCollapsed ? "\u25B8" : "\u25BE"}</span>
@@ -3315,9 +3186,7 @@ function DefaultTilingTile({
                 "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none transition-colors",
                 isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
                 controlFocusClasses(theme),
-                isMaximized
-                  ? theme.paneHeader.controlActive
-                  : theme.paneHeader.controlIdle,
+                headerControlClasses(theme, isMaximized, false),
               )}
             >
               <span aria-hidden>{isMaximized ? "\u2715" : "\u2922"}</span>

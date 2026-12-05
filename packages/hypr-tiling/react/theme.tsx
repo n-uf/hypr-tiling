@@ -85,32 +85,59 @@ export interface TilingThemePaneHeaderTokens {
   readonly focused: string;
   /** Pane title base typography (accent color applied separately). */
   readonly titleText: string;
-  /** Resting header control button (maximize etc.). */
+  /**
+   * Resting header control button (maximize etc.), live or refused: the look both share. Its `focus-visible:`
+   * classes (also under other variants, `dark:focus-visible:`) are the keyboard ring of every header control, the
+   * arrows, the sizing keys and a control drawn pressed included. What only a live control does goes in
+   * `controlIdleEnabled`.
+   */
   readonly controlIdle: string;
-  /** Active/pressed header control button. */
+  /**
+   * Active/pressed header control button, live or refused: the look both share. What only a live pressed control
+   * does goes in `controlActiveEnabled`.
+   */
   readonly controlActive: string;
   /**
+   * What only a live header control at rest does: its hover and press classes and its pointer cursor
+   * (`hover:bg-white/10 active:bg-white/20 cursor-pointer`). The renderer adds it after `controlIdle` on a control
+   * the command router runs, and never on one it refuses, so a refused control never lights up or presses in. The
+   * renderer chooses between a theme's tokens and never edits one: a class in `controlIdle` reaches a refused
+   * control as written, a hover class included. Optional: a theme that omits it adds nothing, and its controls,
+   * refused ones included, react to the pointer exactly as `controlIdle` says.
+   */
+  readonly controlIdleEnabled?: string;
+  /**
+   * What only a live header control drawn pressed does, as `controlIdleEnabled` is for one at rest: added after
+   * `controlActive` on a live control, never on a refused one. Optional: a theme that omits it adds nothing.
+   */
+  readonly controlActiveEnabled?: string;
+  /**
    * A header control the command router refuses (an acquire-space arrow toward an edge the pane already reaches):
-   * drawn in place with `aria-disabled="true"`, and these classes in place of its hover and press classes (every
-   * hover or press variant, also under `dark:` or a breakpoint; focus, `aria-pressed:`, `disabled:` and
-   * device-capability variants stay), so a dead control never lights up. The
-   * renderer dims a dead control itself, so this token is the rest of its look. Optional: a theme that omits it
-   * gets `cursor-not-allowed`.
+   * drawn in place with `aria-disabled="true"`, with its state's token (`controlIdle`, or `controlActive` when drawn
+   * pressed; the arrows draw neither), then these classes, then the renderer's dim. It never gets
+   * `controlIdleEnabled` or `controlActiveEnabled`. Optional: a theme that omits it gets `cursor-not-allowed`.
    *
-   * The dim is `filter: opacity(var(--hpt-control-dim, 0.38))`. It composes with the theme's own filter utilities
+   * `aria-disabled="true"` is on a refused control and on no live one: the fact a theme can style itself, with
+   * `aria-disabled:` classes or a selector of its own (`[aria-disabled="true"]`), for example to guard hover
+   * classes it keeps in `controlIdle`.
+   *
+   * The dim is `filter: opacity(var(--hpt-control-dim, 0.38))`. The value 1 turns it off:
+   * `[--hpt-control-dim:1]` in this token leaves the whole look of a refused control to the theme. Another value
+   * changes the amount (`[--hpt-control-dim:0.5]`). It composes with the theme's own filter utilities
    * (`drop-shadow-*`, `grayscale`, `brightness-*`, `blur-*`, also under a variant such as `dark:` or
-   * `focus-visible:`): it reads their variables and is `!important`, so no variant undoes it. Change the amount with
-   * `[--hpt-control-dim:0.5]` in this token. It needs Tailwind's base layer (v3) for the filter variables' reset:
-   * without it, an ancestor's `blur-*` is inherited by the dim's `var()` reads. It leaves the element's own
-   * `opacity` alone, so a dead control appears and disappears with its live siblings: a class that only reveals the control behind a `group-`, `peer-` or `in-`
-   * hover or press (`opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto`) stays.
-   * A reveal is `opacity-*`, `visible`, `invisible`, `hidden`, a display utility (`block`, `flex`, `grid`, ...) or
-   * `pointer-events-auto` or `pointer-events-none`; one made with `scale-*`, `w-*`, `sr-only` or a Tailwind 3
-   * `prefix` is not recognised, so its hover class is dropped.
+   * `focus-visible:`): it reads their variables and is `!important`, so no variant undoes it. It needs Tailwind's
+   * base layer (v3) for the filter variables' reset: without it, an ancestor's `blur-*` is inherited by the dim's
+   * `var()` reads. It leaves the element's own `opacity` alone, so a refused control appears and disappears with its
+   * live siblings when a theme reveals its controls with `opacity-*` (`opacity-0 group-hover:opacity-100`). It also
+   * dims the keyboard ring drawn on the control.
    *
    * What still clashes: an `opacity-*` class in this token replaces a reveal; a class of its own that sets
    * `filter` directly (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter` is unaffected. A
-   * `filter` makes the control the containing block of its `position: fixed` and `absolute` descendants.
+   * `filter` makes the control the containing block of its `position: fixed` and `absolute` descendants, so such a
+   * child of a refused control, a badge for example, is placed against the control.
+   *
+   * The renderer joins the classes with tailwind-merge, in this order: its own, the ring, the state's token, then
+   * the live-only token or this one and the dim. Where two of them set the same property, the later one wins.
    */
   readonly controlDisabled?: string;
   /**
@@ -369,7 +396,8 @@ const NEON_TERMINAL_THEME: TilingTheme = {
     titleText:
       "truncate font-mono text-[11px] font-semibold uppercase tracking-[0.16em]",
     controlIdle:
-      "border-white/20 bg-slate-950/70 text-slate-300 hover:border-cyan-200/35 hover:bg-cyan-400/10 hover:text-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-300/60",
+      "border-white/20 bg-slate-950/70 text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-300/60",
+    controlIdleEnabled: "hover:border-cyan-200/35 hover:bg-cyan-400/10 hover:text-cyan-50",
     controlActive:
       "border-cyan-100/60 bg-cyan-400/15 text-cyan-50 shadow-[0_0_8px_rgba(34,211,238,0.20)]",
     controlDisabled: "cursor-not-allowed",
@@ -469,7 +497,8 @@ const CLEAN_FLAT_THEME: TilingTheme = {
     titleText:
       "truncate font-mono text-[11px] font-semibold uppercase tracking-[0.12em]",
     controlIdle:
-      "border-slate-700 bg-slate-800/60 text-slate-400 hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400/60",
+      "border-slate-700 bg-slate-800/60 text-slate-400 focus-visible:ring-2 focus-visible:ring-slate-400/60",
+    controlIdleEnabled: "hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100",
     controlActive: "border-slate-400/60 bg-slate-600/40 text-slate-100",
     controlDisabled: "cursor-not-allowed",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-slate-400/60",
@@ -546,7 +575,8 @@ const MOSAIC_THEME: TilingTheme = {
     titleText:
       "truncate font-mono text-[11px] font-medium uppercase tracking-[0.18em]",
     controlIdle:
-      "border-white/[0.12] bg-white/[0.03] text-stone-400 hover:border-amber-300/40 hover:bg-amber-300/10 hover:text-amber-100 focus-visible:ring-2 focus-visible:ring-amber-300/55",
+      "border-white/[0.12] bg-white/[0.03] text-stone-400 focus-visible:ring-2 focus-visible:ring-amber-300/55",
+    controlIdleEnabled: "hover:border-amber-300/40 hover:bg-amber-300/10 hover:text-amber-100",
     controlActive: "border-amber-200/55 bg-amber-300/15 text-amber-50",
     controlDisabled: "cursor-not-allowed",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-stone-300/45",
@@ -614,8 +644,9 @@ export const TILING_THEMES: readonly TilingTheme[] = [
  * How the renderer dims a control the router refuses: `filter: opacity(var(--hpt-control-dim, 0.38))` after every
  * filter variable a theme's utilities set (`drop-shadow-*`, `grayscale`, ... all write the same variables, in
  * Tailwind 3.4 and 4), and `!important`, so a `dark:` or breakpoint filter class cannot un-dim it. It does not touch the
- * element's own `opacity`, which a theme may use to reveal its controls. Kept as one literal string so a consumer's
- * Tailwind content scan finds it.
+ * element's own `opacity`, which a theme may use to reveal its controls. A theme's `controlDisabled` token sets
+ * `--hpt-control-dim`; the value 1 turns the dim off. Kept as one literal string so a consumer's Tailwind content
+ * scan finds it.
  */
 export const DEAD_CONTROL_DIM =
   "![filter:var(--tw-blur,)_var(--tw-brightness,)_var(--tw-contrast,)_var(--tw-grayscale,)_var(--tw-hue-rotate,)_var(--tw-invert,)_var(--tw-saturate,)_var(--tw-sepia,)_var(--tw-drop-shadow,)_opacity(var(--hpt-control-dim,0.38))]";

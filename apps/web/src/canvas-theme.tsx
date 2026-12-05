@@ -68,8 +68,8 @@ export const CANVAS_THEME: TilingTheme = {
     focused: "border-b-slate-200 bg-white",
     titleText:
       "truncate font-mono text-[10px] font-medium uppercase tracking-[0.18em]",
-    controlIdle:
-      "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-700",
+    controlIdle: "border-slate-200 bg-white text-slate-500",
+    controlIdleEnabled: "hover:border-slate-300 hover:text-slate-700",
     controlActive: "border-cyan-300 bg-cyan-50 text-cyan-700",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-slate-300",
     selectedBadge: "border border-slate-300 bg-white text-slate-600",

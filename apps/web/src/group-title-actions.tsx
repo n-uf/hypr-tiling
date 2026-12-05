@@ -52,7 +52,7 @@ const GROUP_TITLE_SKIN_LOOK: Record<GroupTitleSkin, GroupTitleSkinTokens> = {
     glyph: "h-3.5 w-3.5",
   },
   canvas: {
-    icon: `flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[1px] border transition-colors ${CANVAS_THEME.paneHeader.controlIdle}`,
+    icon: `flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[1px] border transition-colors ${CANVAS_THEME.paneHeader.controlIdle} ${CANVAS_THEME.paneHeader.controlIdleEnabled ?? ""}`,
     iconPressed: `flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[1px] border transition-colors [&_rect]:fill-current ${CANVAS_THEME.paneHeader.controlActive}`,
     commit:
       "flex h-[18px] shrink-0 items-center justify-center rounded-[1px] border border-slate-300 bg-white px-1.5 font-mono text-[9px] uppercase leading-none tracking-[0.14em] text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-800",

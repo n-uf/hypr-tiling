@@ -14,7 +14,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { TilingRenderer, deadControlClasses } from "../react/tiling-renderer";
+import { TilingRenderer } from "../react/tiling-renderer";
 import * as paneControls from "../engine/pane-controls";
 import type { TilingPaneControlsAvailability, TilingPaneControlsInputs } from "../engine/pane-controls";
 import {
@@ -1126,7 +1126,7 @@ describe("a collapse beside a pinned pane is live", () => {
   });
 });
 
-describe("a dead control drops every hover and press variant of its resting classes, and keeps the rest", () => {
+describe("the renderer chooses between a theme's looks; it never edits one", () => {
   /** A theme with no `controlDisabled`, so the fallback look really is what the dead control gets. */
   const NEUTRAL: TilingTheme = ((): TilingTheme => {
     const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
@@ -1134,282 +1134,150 @@ describe("a dead control drops every hover and press variant of its resting clas
     delete header.controlDisabled;
     return { ...base, id: "own-theme", paneHeader: header as unknown as TilingTheme["paneHeader"] };
   })();
-  const DEAD_LOOK = `cursor-not-allowed ${DEAD_CONTROL_DIM}`;
   const own: TilingTheme = {
     ...NEUTRAL,
     paneHeader: { ...NEUTRAL.paneHeader, controlDisabled: "own-dead-look" },
   };
 
-  // The class tokens and whether the dead control keeps each, written out literally.
-  const CASES: ReadonlyArray<readonly [token: string, kept: boolean]> = [
-    // Plain classes.
-    ["border-white/20", true],
-    ["bg-slate-900", true],
-    ["text-[11px]", true],
-    ["bg-[color:red]", true],
-    ["w-[calc(100%_-_2px)]", true],
-    ["hover-lift", true],
-    ["inactive", true],
-    // Hover.
-    ["hover:bg-red-500", false],
-    ["group-hover:bg-red-500", false],
-    ["peer-hover:bg-red-500", false],
-    ["group-hover/item:bg-red-500", false],
-    ["peer-hover/x:bg-red-500", false],
-    ["in-hover:bg-red-500", false],
-    ["has-hover:bg-red-500", false],
-    ["not-hover:bg-red-500", false],
-    ["group-has-hover/x:bg-red-500", false],
-    // Arbitrary hover variants.
-    ["[&:hover]:bg-red-500", false],
-    ["[&:hover_*]:bg-red-500", false],
-    ["[&:not(:hover)]:bg-red-500", false],
-    ["has-[:hover]:bg-red-500", false],
-    ["not-[:hover]:bg-red-500", false],
-    ["group-[:hover]:bg-red-500", false],
-    ["group-[:hover]/x:bg-red-500", false],
-    ["has-[>_:hover]:bg-red-500", false],
-    ["aria-[pressed=true]:hover:bg-red-500", false],
-    // Letter case does not matter to the pseudo-class.
-    ["[&:HOVER]:bg-red-500", false],
-    ["[&:Active]:bg-red-500", false],
-    ["has-[:Hover]:bg-red-500", false],
-    ["HOVER:bg-red-500", false],
-    ["Group-Hover/x:bg-red-500", false],
-    ["dark:ACTIVE:bg-red-500", false],
-    ["[&:HOVERED]:bg-red-500", true],
-    // Press.
-    ["active:bg-red-500", false],
-    ["group-active:bg-red-500", false],
-    ["peer-active:bg-red-500", false],
-    ["group-active/x:bg-red-500", false],
-    ["peer-active/x:bg-red-500", false],
-    ["in-active:bg-red-500", false],
-    ["has-active:bg-red-500", false],
-    ["not-active:bg-red-500", false],
-    ["[&:active]:bg-red-500", false],
-    // Wrapped in a prefix that is itself kept.
-    ["dark:hover:bg-red-500", false],
-    ["md:active:bg-red-500", false],
-    ["dark:md:group-hover/item:bg-red-500", false],
-    ["sm:[&:hover]:bg-red-500", false],
-    ["dark:bg-red-500", true],
-    ["md:bg-red-500", true],
-    ["dark:md:bg-red-500", true],
-    // Focus and state variants stay: a dead control is aria-disabled, in the tab order.
-    ["focus-visible:ring-2", true],
-    ["focus:ring-2", true],
-    ["focus-within:ring-2", true],
-    ["group-focus-visible:ring-2", true],
-    ["dark:focus-visible:ring-2", true],
-    ["md:focus:ring-2", true],
-    ["aria-pressed:bg-red-500", true],
-    ["disabled:opacity-50", true],
-    ["[&[aria-pressed=true]]:bg-red-500", true],
-    ["[&:focus-visible]:ring-2", true],
-    // What the device can do is part of the resting look, not a pointer state.
-    ["supports-[hover:hover]:bg-red-500", true],
-    ["[@media(hover:hover)]:bg-red-500", true],
-    ["[@media(any-hover:none)]:bg-red-500", true],
-    ["min-[400px]:bg-red-500", true],
-    ["max-[400px]:bg-red-500", true],
-    ["supports-[hover:hover]:hover:bg-red-500", false],
-    // A pseudo-class counts as a whole word.
-    ["[&:hovered]:bg-red-500", true],
-    ["supports-[hover:none]:bg-red-500", true],
-    ["has-[:focus-visible]:ring-2", true],
-    // The reveal of a theme that shows its controls on the header's hover stays: it follows another element's state
-    // and only shows or hides. The control's own response and anything else behind a hover goes.
-    ["opacity-0", true],
-    ["group-hover:opacity-100", true],
-    ["group-hover/x:opacity-100", true],
-    ["group-active:opacity-100", true],
-    ["peer-hover:opacity-100", true],
-    ["in-hover:opacity-100", true],
-    ["group-hover:!opacity-100", true],
-    ["group-hover:opacity-100!", true],
-    ["group-hover:opacity-[0.9]", true],
-    ["group-hover:visible", true],
-    ["group-hover:invisible", true],
-    ["group-hover:flex", true],
-    ["group-hover:inline-flex", true],
-    ["group-hover:pointer-events-auto", true],
-    ["group-hover/x:pointer-events-none", true],
-    ["peer-hover:pointer-events-auto", true],
-    ["pointer-events-none", true],
-    ["hover:pointer-events-auto", false],
-    ["group-hover:pointer-events-auto-ish", false],
-    ["group-[:hover]:opacity-100", true],
-    ["group-[:hover]/x:opacity-100", true],
-    ["peer-[:active]:visible", true],
-    ["dark:group-hover:opacity-100", true],
-    ["md:group-hover/x:opacity-100", true],
-    ["supports-[hover:hover]:group-hover:opacity-100", true],
-    ["GROUP-HOVER:opacity-100", true],
-    ["group-hover:peer-hover:opacity-100", true],
-    ["hover:opacity-100", false],
-    ["active:opacity-100", false],
-    ["has-hover:opacity-100", false],
-    ["not-hover:opacity-100", false],
-    ["[&:hover]:opacity-100", false],
-    ["group-hover:hover:opacity-100", false],
-    ["group-has-hover:opacity-100", false],
-    ["group-not-hover:visible", false],
-    ["dark:hover:visible", false],
-    ["group-hover:bg-opacity-50", false],
-    ["group-hover:text-opacity-50", false],
-    ["group-hover:bg-red-500", false],
-    ["group-hover:scale-110", false],
-    ["group-hover:flex-1", false],
-    ["[&:active-ish]:bg-red-500", true],
-    ["data-[state=active]:bg-red-500", true],
-  ];
-
-  it.each(CASES)("%s is kept: %s", (token: string, kept: boolean): void => {
-    const classes: string[] = deadControlClasses(own, `a-before ${token} z-after`).split(/\s+/);
-    expect(classes.includes(token)).toBe(kept);
-    // The plain classes around it and the theme's disabled look always stand.
-    expect(classes).toEqual(expect.arrayContaining(["a-before", "z-after", "own-dead-look"]));
-  });
-
-  it("drops several tokens at once and keeps the order of the rest; an empty base is the disabled look alone", () => {
-    expect(deadControlClasses(NEUTRAL, "  p-1   hover:x focus-visible:ring-2  active:y  rounded ")).toBe(
-      `p-1 focus-visible:ring-2 rounded ${DEAD_LOOK}`,
-    );
-    expect(deadControlClasses(NEUTRAL, "")).toBe(DEAD_LOOK);
-  });
-
-  describe("by rule: chains built from state words, prefix families, names and wrappers", () => {
-    // Written out here, not read from the renderer.
-    const POINTER_STATES: ReadonlyArray<string> = ["hover", "active"];
-    const FAMILIES: ReadonlyArray<string> = ["group", "peer", "in", "has", "not"];
-    const NAMES: ReadonlyArray<string> = ["", "/item"];
-    // An outer wrapper that is not itself a pointer state (a device query is part of the resting look).
-    const WRAPPERS: ReadonlyArray<string> = ["", "dark:", "md:", "dark:md:", "supports-[hover:hover]:", "[@media(hover:hover)]:"];
-
-    /** Every run of prefix families from 0 up to `max` long: "", "group-", ..., "not-not-not-". */
-    const prefixRuns = (max: number): string[] => {
-      const runs: string[] = [""];
-      let layer: string[] = [""];
-      for (let depth = 1; depth <= max; depth += 1) {
-        layer = layer.flatMap((run: string): string[] => FAMILIES.map((family: string): string => `${run}${family}-`));
-        runs.push(...layer);
-      }
-      return runs;
-    };
-
-    let serial = 0;
-    /** One class from a variant chain: a unique utility so nothing merges, with the `!` important marker in each place it can sit. */
-    const classOf = (chain: string): string => {
-      serial += 1;
-      const utility = `u${serial}`;
-      const forms: ReadonlyArray<string> = [utility, `!${utility}`, `${utility}!`];
-      return `${chain}${forms[serial % forms.length]!}`;
-    };
-
-    const dropped: string[] = [];
-    for (const wrapper of WRAPPERS) {
-      for (const run of prefixRuns(3)) {
-        for (const state of POINTER_STATES) {
-          for (const name of NAMES) {
-            dropped.push(classOf(`${wrapper}${run}${state}${name}:`));
-          }
-        }
-      }
-      for (const selector of ["[&:hover]", "[&:active]", "[&:hover_*]", "[&_:active]"]) {
-        dropped.push(classOf(`${wrapper}${selector}:`));
-      }
-      for (const family of FAMILIES) {
-        for (const state of POINTER_STATES) {
-          dropped.push(classOf(`${wrapper}${family}-[:${state}]:`));
-        }
-      }
-    }
-
-    const focusVisible: string[] = [];
-    for (const wrapper of WRAPPERS) {
-      for (const run of prefixRuns(3)) {
-        for (const name of NAMES) {
-          focusVisible.push(classOf(`${wrapper}${run}focus-visible${name}:`));
-        }
-      }
-    }
-
-    const kept: string[] = [...focusVisible];
-    for (const wrapper of WRAPPERS) {
-      kept.push(classOf(wrapper));
-      for (const run of prefixRuns(2)) {
-        for (const state of ["focus", "focus-within", "aria-pressed", "disabled", "data-[state=active]", "[&:hovered]", "[&[aria-pressed=true]]"]) {
-          kept.push(classOf(`${wrapper}${run}${state}:`));
-        }
-      }
-    }
-
-    const carried = (classes: string): string[] => classes.split(/\s+/).filter((token: string): boolean => token !== "");
-
-    it("covers a few thousand chains", () => {
-      expect([dropped.length > 3000, kept.length > 1000]).toEqual([true, true]);
-    });
-
-    it("no chain with a pointer state survives on a dimmed control", () => {
-      const survivors: string[] = carried(deadControlClasses(NEUTRAL, dropped.join(" "))).filter((token: string): boolean => dropped.includes(token));
-      expect(survivors).toEqual([]);
-      expect(deadControlClasses(NEUTRAL, dropped.join(" "))).toBe(DEAD_LOOK);
-    });
-
-    it("every chain without a pointer state survives, `focus-visible:` at any depth, under a wrapper and with `!` included", () => {
-      const left: Set<string> = new Set(carried(deadControlClasses(NEUTRAL, kept.join(" "))));
-      expect(kept.filter((token: string): boolean => !left.has(token))).toEqual([]);
-      expect(focusVisible.filter((token: string): boolean => !left.has(token))).toEqual([]);
-    });
-
-    it("a live control keeps every class, and the dead one beside it keeps exactly the chains without a pointer state", () => {
-      // L-C is drawn collapsed, so its button takes the active classes; L-B's takes the idle ones.
-      const classes: string = [...dropped, ...kept].join(" ");
-      const themed: TilingTheme = {
-        ...own,
-        paneHeader: { ...own.paneHeader, controlIdle: classes, controlActive: classes },
-      };
-      refuseCollapseOf("L-C");
-      const host: Host = mount({ ...propertyCase(4, "plain", null)!, theme: themed });
-      const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
-      const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
-      expect(live.getAttribute("aria-disabled")).toBeNull();
-      expect(dead.getAttribute("aria-disabled")).toBe("true");
-      const liveHas: Set<string> = new Set(live.className.split(/\s+/));
-      const deadHas: Set<string> = new Set(dead.className.split(/\s+/));
-      expect([...dropped, ...kept].filter((token: string): boolean => !liveHas.has(token))).toEqual([]);
-      expect(dropped.filter((token: string): boolean => deadHas.has(token))).toEqual([]);
-      expect(kept.filter((token: string): boolean => !deadHas.has(token))).toEqual([]);
-    });
-
-    it("a class that only reveals and follows another element's pointer state survives; with the control's own read, or another utility, it does not", () => {
-      const REVEALS: ReadonlyArray<string> = ["opacity-100", "!opacity-[0.9]", "visible", "invisible!", "flex", "inline-grid"];
-      const FOLLOWING: ReadonlyArray<string> = ["group", "peer", "in"];
-      const survive: string[] = [];
-      const vanish: string[] = [];
+  describe("by property: every header control of generated layouts, with a theme whose every token is marked", () => {
+    // Each token is a run of classes no other token holds: variant chains a theme may write (hover, press, a named
+    // group, a bracketed variant, a device query, `aria-disabled:`, the `!` marker), each on a utility of its own.
+    const WRAPPERS: ReadonlyArray<string> = ["", "dark:", "md:", "supports-[hover:hover]:", "[@media(hover:hover)]:"];
+    const CHAINS: ReadonlyArray<string> = ["", "hover:", "active:", "group-hover/x:", "peer-hover:", "[&:hover_*]:", "has-[:active]:", "aria-disabled:", "group-hover:"];
+    const marked = (name: string, extra: ReadonlyArray<string>): string => {
+      const classes: string[] = [...extra];
+      let serial = 0;
       for (const wrapper of WRAPPERS) {
-        for (const run of prefixRuns(2)) {
-          const families: string[] = run.split("-").filter((family: string): boolean => family !== "");
-          const following: boolean = families.length > 0 && families.every((family: string): boolean => FOLLOWING.includes(family));
-          for (const state of POINTER_STATES) {
-            for (const name of NAMES) {
-              for (const reveal of REVEALS) {
-                (following ? survive : vanish).push(`${wrapper}${run}${state}${name}:${reveal}`);
+        for (const chain of CHAINS) {
+          serial += 1;
+          const utility = `${name}-u${serial}`;
+          const forms: ReadonlyArray<string> = [utility, `!${utility}`, `${utility}!`];
+          classes.push(`${wrapper}${chain}${forms[serial % forms.length]!}`);
+        }
+      }
+      return classes.join(" ");
+    };
+    // A real class per token too, none setting what another token applied with it sets. The idle token carries the
+    // ring, which every header control takes from it.
+    const RING: ReadonlyArray<string> = ["focus-visible:ring-2", "dark:focus-visible:ring-sky-400"];
+    const TOKENS = {
+      controlIdle: marked("idle", ["border-white/20", ...RING]),
+      controlIdleEnabled: marked("idle-live", ["cursor-pointer", "hover:bg-red-500"]),
+      controlActive: marked("active", ["bg-cyan-400/15"]),
+      controlActiveEnabled: marked("active-live", ["cursor-pointer", "hover:bg-cyan-400/30"]),
+      controlDisabled: marked("refused", ["cursor-not-allowed", "[--hpt-control-dim:0.5]"]),
+    } as const;
+    const MARKED: TilingTheme = { ...NEUTRAL, id: "marked", paneHeader: { ...NEUTRAL.paneHeader, ...TOKENS } };
+    const classesOf = (token: string): string[] => token.split(/\s+/);
+
+    type Kind = "arrow" | "collapse" | "maximize" | "sizing";
+    const kindOf = (button: HTMLButtonElement): Kind => {
+      const label: string = button.getAttribute("aria-label") ?? "";
+      if (/^Acquire space/.test(label)) {
+        return "arrow";
+      }
+      if (/^(collapse|expand) pane/.test(label)) {
+        return "collapse";
+      }
+      if (/^(maximize|restore) pane/.test(label)) {
+        return "maximize";
+      }
+      return "sizing";
+    };
+
+    const tally = { refusedArrow: 0, liveArrow: 0, refusedCollapse: 0, liveCollapse: 0, refusedPressed: 0, livePressed: 0, maximize: 0, sizing: 0 };
+    const VARIANTS: ReadonlyArray<Variant> = ["plain", "collapsed", "max-loose"];
+
+    for (const seed of PROPERTY_SEEDS) {
+      for (const variant of VARIANTS) {
+        const options: MountOptions | null = propertyCase(seed, variant, null);
+        if (options == null) {
+          continue;
+        }
+        it(`seed ${seed}, ${variant}`, () => {
+          // Every other pane's collapse is refused, so a refused and a live collapse are drawn side by side.
+          const refusedCollapse: ReadonlyArray<string> = readLeafNodeIds(options.layout!).filter((_id: string, index: number): boolean => index % 2 === 0);
+          refuseCollapseOf(...refusedCollapse);
+          const host: Host = mount({ ...options, theme: MARKED });
+          const buttons: HTMLButtonElement[] = [...host.container.querySelectorAll<HTMLButtonElement>("[data-leaf-id] header button")];
+          expect(buttons.length).toBeGreaterThan(0);
+          for (const button of buttons) {
+            const leafId: string = button.closest("[data-leaf-id]")!.getAttribute("data-leaf-id")!;
+            const kind: Kind = kindOf(button);
+            const label: string = button.getAttribute("aria-label") ?? "";
+            const arrow = ARROWS.find((candidate): boolean => candidate.label.test(label));
+            // Refused: what the router (for an arrow) or the availability (for a collapse) says, read apart from the DOM.
+            const refused: boolean =
+              kind === "arrow"
+                ? !host.handle().canRun({ kind: "acquire-space", leafId, direction: arrow!.direction })
+                : kind === "collapse" && refusedCollapse.includes(leafId);
+            const pressed: boolean = button.getAttribute("aria-pressed") === "true";
+            const name = `${leafId} ${label}`;
+            const has: Set<string> = new Set(button.className.split(/\s+/));
+            // (d) `aria-disabled="true"` exactly on a refused control.
+            expect([name, button.getAttribute("aria-disabled")]).toEqual([name, refused ? "true" : null]);
+            // The tokens the renderer should have applied, and the ones it must not have.
+            const themed: boolean = kind === "collapse" || kind === "maximize";
+            const stateToken: string = pressed ? TOKENS.controlActive : TOKENS.controlIdle;
+            const liveToken: string = pressed ? TOKENS.controlActiveEnabled : TOKENS.controlIdleEnabled;
+            const applied: string[] = [...RING];
+            const absent: string[] = [];
+            if (themed) {
+              applied.push(stateToken);
+            }
+            if (refused) {
+              // (b) a refused control gets the disabled token and the dim, not the live-only token.
+              applied.push(TOKENS.controlDisabled, DEAD_CONTROL_DIM);
+              absent.push(TOKENS.controlIdleEnabled, TOKENS.controlActiveEnabled);
+            } else {
+              // (c) a live control gets the live-only token of its state (the arrows and the sizing keys draw none of
+              // the theme's resting classes, so none), and neither the disabled token nor the dim.
+              if (themed) {
+                applied.push(liveToken);
+              }
+              absent.push(TOKENS.controlDisabled, DEAD_CONTROL_DIM);
+              if (!themed) {
+                absent.push(TOKENS.controlIdleEnabled, TOKENS.controlActiveEnabled);
               }
             }
+            // (a) the renderer never edits a token: every class of every token it applied is on the element, verbatim.
+            const missing: string[] = applied.flatMap(classesOf).filter((token: string): boolean => !has.has(token));
+            expect([name, missing]).toEqual([name, []]);
+            const leaked: string[] = absent.flatMap(classesOf).filter((token: string): boolean => has.has(token));
+            expect([name, leaked]).toEqual([name, []]);
+            if (kind === "arrow") {
+              tally[refused ? "refusedArrow" : "liveArrow"] += 1;
+            } else if (kind === "collapse") {
+              tally[refused ? "refusedCollapse" : "liveCollapse"] += 1;
+              if (pressed) {
+                tally[refused ? "refusedPressed" : "livePressed"] += 1;
+              }
+            } else {
+              tally[kind] += 1;
+            }
           }
-        }
+        });
       }
-      expect([survive.length > 500, vanish.length > 500]).toEqual([true, true]);
-      expect(survive.filter((token: string): boolean => !carried(deadControlClasses(NEUTRAL, token)).includes(token))).toEqual([]);
-      expect(vanish.filter((token: string): boolean => carried(deadControlClasses(NEUTRAL, token)).includes(token))).toEqual([]);
+    }
+
+    it("the cases above drew refused and live arrows and collapses, collapses pressed both ways, maximize and the sizing keys", () => {
+      expect(tally.refusedArrow).toBeGreaterThan(10);
+      expect(tally.liveArrow).toBeGreaterThan(10);
+      expect(tally.refusedCollapse).toBeGreaterThan(5);
+      expect(tally.liveCollapse).toBeGreaterThan(5);
+      expect(tally.refusedPressed).toBeGreaterThan(0);
+      expect(tally.livePressed).toBeGreaterThan(0);
+      expect(tally.maximize).toBeGreaterThan(10);
+      expect(tally.sizing).toBeGreaterThan(10);
     });
   });
 
   describe("a theme that reveals its controls on the header's hover: dimmed and live controls are hidden and shown together", () => {
+    // The reveal is written on the control itself: hidden at rest, shown while the pane header (the `group`) is hovered.
     const REVEAL =
-      "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto border-slate-500 bg-slate-700 text-white hover:bg-red-500 active:bg-red-500 focus-visible:ring-2";
+      "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto border-slate-500 bg-slate-700 text-white focus-visible:ring-2";
+    /** What only a live control does: in the live-only tokens, or, for a theme that changes nothing, in the shared ones. */
+    const LIVE = "hover:bg-red-500 active:bg-red-500";
     /** Filter utilities of a theme, one in each place the dim could be lost: plain, behind `dark:` and a breakpoint, behind a state. */
     const FILTERS: ReadonlyArray<string> = ["drop-shadow-lg", "grayscale", "dark:brightness-110", "md:blur-sm", "focus-visible:brightness-110"];
     /** What the dim reads, written out: every variable the filter utilities set, in the order they apply. */
@@ -1431,9 +1299,16 @@ describe("a dead control drops every hover and press variant of its resting clas
       const amount = /(?:^|\s)\[--hpt-control-dim:([\d.]+)\](?:\s|$)/.exec(button.className);
       return own * (dimmed ? Number(amount?.[1] ?? 0.38) : 1);
     };
-    const withReveal = (theme: TilingTheme, token: string | undefined, filters: boolean): TilingTheme => {
-      const idle: string = filters ? `${REVEAL} ${FILTERS.join(" ")}` : REVEAL;
-      const header: Record<string, string> = { ...theme.paneHeader, controlIdle: idle, controlActive: idle } as unknown as Record<string, string>;
+    const withReveal = (theme: TilingTheme, token: string | undefined, filters: boolean, split: boolean): TilingTheme => {
+      const shared: string = [REVEAL, ...(filters ? FILTERS : []), ...(split ? [] : [LIVE])].join(" ");
+      const header: Record<string, string> = { ...theme.paneHeader, controlIdle: shared, controlActive: shared } as unknown as Record<string, string>;
+      if (split) {
+        header.controlIdleEnabled = LIVE;
+        header.controlActiveEnabled = LIVE;
+      } else {
+        delete header.controlIdleEnabled;
+        delete header.controlActiveEnabled;
+      }
       if (token == null) {
         delete header.controlDisabled;
       } else if (token !== "") {
@@ -1441,14 +1316,16 @@ describe("a dead control drops every hover and press variant of its resting clas
       }
       return { ...theme, id: "own-theme", paneHeader: header as unknown as TilingTheme["paneHeader"] };
     };
-    // [name, theme, the amount the dim should show at: 0.38 unless a token sets `--hpt-control-dim`]
-    const THEMES: ReadonlyArray<readonly [name: string, theme: TilingTheme, amount: number, filters: boolean]> = (
+    // [name, theme, the amount the dim should show at (0.38 unless a token sets `--hpt-control-dim`), filters, split]
+    const THEMES: ReadonlyArray<readonly [name: string, theme: TilingTheme, amount: number, filters: boolean, split: boolean]> = (
       ["neon-terminal", "clean-flat", "mosaic"] as const
-    ).flatMap((id): Array<readonly [string, TilingTheme, number, boolean]> => [
-      [`${id}, its own token`, withReveal(TILING_THEME_REGISTRY[id], "", false), 0.38, false],
-      [`${id}, the fallback`, withReveal(TILING_THEME_REGISTRY[id], undefined, false), 0.38, false],
-      [`${id}, with drop-shadow, grayscale, dark: and md: filters`, withReveal(TILING_THEME_REGISTRY[id], "", true), 0.38, true],
-      [`${id}, a token that sets the amount`, withReveal(TILING_THEME_REGISTRY[id], "cursor-not-allowed [--hpt-control-dim:0.5]", true), 0.5, true],
+    ).flatMap((id): Array<readonly [string, TilingTheme, number, boolean, boolean]> => [
+      [`${id}, its own token`, withReveal(TILING_THEME_REGISTRY[id], "", false, true), 0.38, false, true],
+      [`${id}, the fallback`, withReveal(TILING_THEME_REGISTRY[id], undefined, false, true), 0.38, false, true],
+      [`${id}, with drop-shadow, grayscale, dark: and md: filters`, withReveal(TILING_THEME_REGISTRY[id], "", true, true), 0.38, true, true],
+      [`${id}, a token that sets the amount`, withReveal(TILING_THEME_REGISTRY[id], "cursor-not-allowed [--hpt-control-dim:0.5]", true, true), 0.5, true, true],
+      [`${id}, a token that turns the dim off`, withReveal(TILING_THEME_REGISTRY[id], "cursor-not-allowed [--hpt-control-dim:1]", false, true), 1, false, true],
+      [`${id}, a theme that changes nothing`, withReveal(TILING_THEME_REGISTRY[id], undefined, false, false), 0.38, false, false],
     ]);
 
     it("the dim composes with the theme's filters: it reads every filter variable, in order, and is important", () => {
@@ -1457,19 +1334,22 @@ describe("a dead control drops every hover and press variant of its resting clas
       expect(DEAD_CONTROL_DIM).toBe(`![filter:${chain}_opacity(var(--hpt-control-dim,0.38))]`);
     });
 
-    it.each(THEMES)("%s", (_name: string, theme: TilingTheme, amount: number, filters: boolean): void => {
+    it.each(THEMES)("%s", (_name: string, theme: TilingTheme, amount: number, filters: boolean, split: boolean): void => {
       refuseCollapseOf("L-C");
       const host: Host = mount({ ...propertyCase(4, "plain", null)!, theme });
       const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
       const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
       expect([live.getAttribute("aria-disabled"), dead.getAttribute("aria-disabled")]).toEqual([null, "true"]);
-      // At rest both are hidden; on the header's hover both are shown.
+      // At rest both are hidden; on the header's hover both are shown, the reveal on the control itself included.
       expect([shownOf(live, false), shownOf(dead, false)]).toEqual([0, 0]);
       expect(shownOf(live, true)).toBeGreaterThan(0);
       expect(shownOf(dead, true)).toBe(amount);
-      // The dimmed one is shown dimmer than the live one, never brighter; and it never lights up under its own pointer.
-      expect(shownOf(dead, true)).toBeLessThan(shownOf(live, true));
-      expect(dead.className).not.toMatch(/(^|\s)(hover|active):/);
+      expect(dead.classList.contains("group-hover:opacity-100")).toBe(true);
+      // The dimmed one is shown dimmer than the live one, never brighter, unless its token turns the dim off.
+      expect(shownOf(dead, true)).toBeLessThanOrEqual(shownOf(live, true));
+      expect(shownOf(dead, true) < shownOf(live, true)).toBe(amount < 1);
+      // It lights up under its own pointer only where the theme kept that in the shared token: as written, never edited.
+      expect(/(^|\s)(hover|active):/.test(dead.className)).toBe(!split);
       expect(live.className).toMatch(/(^|\s)hover:bg-red-500/);
       // A press on the hidden control passes through to the header until the header's hover arms it, as on a live one.
       for (const button of [live, dead]) {
@@ -1487,28 +1367,32 @@ describe("a dead control drops every hover and press variant of its resting clas
     });
   });
 
-  describe("a theme whose resting classes carry the variants, drawn", () => {
+  describe("a theme that changes nothing: its hover and press classes stay in the shared tokens", () => {
     const RESTING = "group-hover/x:bg-red-500 [&:hover]:bg-red-500 active:bg-red-500 focus-visible:ring-2";
-    const themed: TilingTheme = {
-      ...own,
-      paneHeader: { ...own.paneHeader, controlIdle: `${own.paneHeader.controlIdle} ${RESTING}`, controlActive: RESTING },
-    };
+    const themed: TilingTheme = ((): TilingTheme => {
+      const header: Record<string, string> = {
+        ...own.paneHeader,
+        controlIdle: `${own.paneHeader.controlIdle} ${RESTING}`,
+        controlActive: RESTING,
+      } as unknown as Record<string, string>;
+      delete header.controlIdleEnabled;
+      delete header.controlActiveEnabled;
+      return { ...own, paneHeader: header as unknown as TilingTheme["paneHeader"] };
+    })();
     const seedFour = (): MountOptions => ({ ...propertyCase(4, "plain", null)!, theme: themed });
 
-    it("a dead collapse loses the three and keeps the focus ring; a live collapse keeps all four", () => {
+    it("a refused collapse keeps reacting, as written; it is marked `aria-disabled` and dimmed, and a live one is not", () => {
       refuseCollapseOf("L-C");
       const host: Host = mount(seedFour());
       const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
       expect(dead.getAttribute("aria-disabled")).toBe("true");
       expect(dead.classList.contains("own-dead-look")).toBe(true);
-      for (const token of ["group-hover/x:bg-red-500", "[&:hover]:bg-red-500", "active:bg-red-500"]) {
-        expect([token, dead.classList.contains(token)]).toEqual([token, false]);
-      }
-      expect(dead.classList.contains("focus-visible:ring-2")).toBe(true);
+      expect(dead.className).toContain(DEAD_CONTROL_DIM);
       const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
       expect(live.getAttribute("aria-disabled")).toBeNull();
+      expect(live.className).not.toContain(DEAD_CONTROL_DIM);
       for (const token of ["group-hover/x:bg-red-500", "[&:hover]:bg-red-500", "active:bg-red-500", "focus-visible:ring-2"]) {
-        expect([token, live.classList.contains(token)]).toEqual([token, true]);
+        expect([token, dead.classList.contains(token), live.classList.contains(token)]).toEqual([token, true, true]);
       }
     });
 
@@ -1576,13 +1460,14 @@ describe("every header control shows keyboard focus with its theme's ring, dimme
     }
   });
 
-  it("a ring written under other variants reaches the arrows too; a group's focus and a ring behind a hover do not", () => {
+  it("a ring written under other variants reaches the arrows too, each class whole; a group's focus and the live-only token's ring do not", () => {
     const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
     const kept: string = base.paneHeader.controlIdle.split(/\s+/).filter((token: string): boolean => !token.includes("focus-visible:")).join(" ");
-    const ring: string[] = ["dark:focus-visible:ring-2", "md:dark:focus-visible:ring-sky-400"];
-    const notRing: string[] = ["group-focus-visible:opacity-100", "hover:focus-visible:ring-4"];
-    const controlIdle: string = [kept, ...ring, ...notRing].join(" ");
-    const theme: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlIdle } };
+    const ring: string[] = ["dark:focus-visible:ring-2", "md:dark:focus-visible:ring-sky-400", "hover:focus-visible:ring-4"];
+    const notRing: string[] = ["group-focus-visible:opacity-100", "focus-visible:ring-offset-4"];
+    const controlIdle: string = [kept, ...ring, notRing[0]!].join(" ");
+    const controlIdleEnabled = `${base.paneHeader.controlIdleEnabled ?? ""} ${notRing[1]!}`;
+    const theme: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlIdle, controlIdleEnabled } };
     const host: Host = mount({ custom: false, theme });
     for (const label of [ARROWS[3]!.label, ARROWS[0]!.label]) {
       const classes: string[] = headerButton(host.container, "A", label)!.className.split(/\s+/);
