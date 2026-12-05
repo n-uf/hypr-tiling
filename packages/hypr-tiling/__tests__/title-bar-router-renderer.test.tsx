@@ -1471,7 +1471,7 @@ describe("a dead control drops every hover and press variant of its resting clas
       expect(shownOf(dead, true)).toBeLessThan(shownOf(live, true));
       expect(dead.className).not.toMatch(/(^|\s)(hover|active):/);
       expect(live.className).toMatch(/(^|\s)hover:bg-red-500/);
-      // A press on the hidden control goes nowhere until the header's hover arms it, as on a live one.
+      // A press on the hidden control passes through to the header until the header's hover arms it, as on a live one.
       for (const button of [live, dead]) {
         const classes: string[] = button.className.split(/\s+/);
         expect(classes).toEqual(expect.arrayContaining(["pointer-events-none", "group-hover:pointer-events-auto"]));
