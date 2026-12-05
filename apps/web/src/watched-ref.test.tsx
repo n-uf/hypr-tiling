@@ -33,6 +33,21 @@ describe("createWatchedRef", (): void => {
     expect(ref.current).toBe(4);
   });
 
+  it("a listener that an earlier one took off during the same write is not told", (): void => {
+    const ref: WatchedRef<number> = createWatchedRef<number>(0);
+    const told: string[] = [];
+    let stopSecond: () => void = (): void => undefined;
+    ref.watch((): void => {
+      told.push("first");
+      stopSecond();
+    });
+    stopSecond = ref.watch((): void => {
+      told.push("second");
+    });
+    ref.current = 1;
+    expect(told).toEqual(["first"]);
+  });
+
   it("follows what React writes through useImperativeHandle: the handle, a rebuilt one, then none", (): void => {
     interface Handle {
       readonly id: number;
