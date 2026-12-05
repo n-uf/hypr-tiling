@@ -1268,6 +1268,10 @@ describe("a held pane parked on a spine", (): void => {
     }
   });
 
+  // After an open, the person sees it. From the fire until the pointer first leaves the box (the segment as painted
+  // when the open fired, grown by the margin a held place lets go at): nothing is held, the frame is the rebuilt base,
+  // P is drawn open in every frame, no dwell runs, a release places nothing and stores the end order, and Escape gives
+  // back the pickup. The first read after leaving equals the hit's read from nothing held at that point.
   describe("after an open, the person sees it", (): void => {
     // A tree of the golden set on a phone held upright: six panes, A and B open, the rest on strips. Picking up A and
     // parking on E's strip opens E; F's strip then lies under the pointer.
