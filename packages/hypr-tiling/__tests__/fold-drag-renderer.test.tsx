@@ -1327,14 +1327,14 @@ describe("a held pane parked on a spine", (): void => {
     // parking on E's strip opens E; F's strip then lies under the pointer.
     const TREE: TilingLayoutNode = goldenTrees().find((t) => t.name === "plain-1")!.tree;
     const tileOf = (id: string): string => findLeafById(TREE, id)!.tileId;
-    /** Mounted (snap), A picked up and parked on E's strip until it opens: the strip's box and the point parked at. */
-    function openE(): { box: Box; at: TilingClientPoint; pickedUp: [string[], string[]] } {
+    /** Mounted (snap unless named), A picked up and parked on E's strip until it opens: the strip's box and the point parked at. */
+    function openE(preview: "snap" | "indicator" = "snap"): { box: Box; at: TilingClientPoint; pickedUp: [string[], string[]] } {
       render(
         <TilingRenderer
           layout={TREE}
           tiles={readLeafNodeIds(TREE).map((id) => ({ id: tileOf(id), title: id }))}
           config={PHONE}
-          dragPreview="snap"
+          dragPreview={preview}
           onLayoutChange={(): void => undefined}
           interaction={{ dragRecovery: { enable: false }, customCursor: false }}
         />,
@@ -1389,6 +1389,33 @@ describe("a held pane parked on a spine", (): void => {
         expect(new Set(shown)).toEqual(new Set(["none true false"]));
       });
     });
+
+    for (const preview of ["snap", "indicator"] as const) {
+      it(`${preview}: during the settle the frame drawn is the one for nothing held (${preview === "snap" ? "the rebuilt base" : "the rebuilt lift"})`, (): void => {
+        upright((): void => {
+          const { box, at } = openE(preview);
+          const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
+          const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
+          const size = (width: number, height: number): string => `${Math.round(width * 10) / 10} x ${Math.round(height * 10) / 10}`;
+          /** Each strip a frame paints, by tile, with its size (the held pane is drawn lifted, not in the frame). */
+          const stripsOf = (frame: typeof opened.base): string[] =>
+            [...paintedSpines(frame)].filter(([tile]) => tile !== "A").map(([tile, r]) => `${tile} ${size(r.width, r.height)}`).sort();
+          /** Each strip drawn, by tile, with its size. */
+          const stripsDrawn = (): string[] =>
+            [...document.querySelectorAll<HTMLElement>("[data-hpt-fold-spine-leaf]")]
+              .filter(isDrawn)
+              .map((element) => `${tileOf(element.getAttribute("data-hpt-fold-spine-leaf")!)} ${size(parseFloat(element.style.width), parseFloat(element.style.height))}`)
+              .sort();
+          // The same strips, at other sizes: the base gives E the whole height, the lift shares it with A.
+          expect(stripsOf(opened.base)).not.toEqual(stripsOf(opened.lift));
+          const expected: string[] = stripsOf(preview === "snap" ? opened.base : opened.lift);
+          for (const point of [at, { x: at.x + 0.5, y: Math.min(box.y + box.height, at.y + 1) }]) {
+            sample(point);
+            expect([reading()[0], open(), stripsDrawn()]).toEqual(["none", ["E"], expected]);
+          }
+        });
+      });
+    }
 
     it("a release during the settle places nothing and keeps E open; Escape gives back the pick-up", (): void => {
       upright((): void => {
