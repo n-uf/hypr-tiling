@@ -1487,6 +1487,7 @@ export type TilingThemeId = "neon-terminal" | "clean-flat" | "mosaic";
 export interface TilingThemePaneHeaderTokens {
     readonly base: string;
     readonly controlActive: string;
+    readonly controlDisabled?: string;
     readonly controlIdle: string;
     readonly focused: string;
     readonly selected: string;
