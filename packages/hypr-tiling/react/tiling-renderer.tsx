@@ -2805,7 +2805,8 @@ function PaneTitleBarControls({
                     event: React.MouseEvent<HTMLButtonElement>,
                   ): void => {
                     event.stopPropagation();
-                    onSetSizingMode(button.mode);
+                    // A press on the mode shown pressed unpins: it never stores the length the pane is drawn at.
+                    onSetSizingMode(isActive ? "flexible" : button.mode);
                   }}
                   className={cn(
                     "flex min-w-5 items-center justify-center rounded px-1.5 font-mono text-[9px] uppercase leading-none tracking-[0.08em] transition-colors",
