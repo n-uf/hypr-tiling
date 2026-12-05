@@ -2754,13 +2754,14 @@ const FOCUS_VISIBLE_VARIANT = /(^|:)focus-visible:/;
  * `focus-visible:` variant, alone or after others (`dark:focus-visible:`, `md:focus-visible:`); the built-in themes
  * give it the ring their dividers draw. Every header control carries it, live or dimmed: the ones that take no
  * resting classes of the theme (the arrows, the sizing keys) and the ones drawn pressed would otherwise show no focus
- * at all, since the chrome stylesheet removes the browser's outline. A theme whose idle classes have no such class
- * adds none.
+ * at all, since the chrome stylesheet removes the browser's outline. A ring behind a hover or press
+ * (`hover:focus-visible:`) is not taken, so a dimmed control never lights up. A theme whose idle classes have no such
+ * class adds none.
  */
 function controlFocusClasses(theme: TilingTheme): string {
   return theme.paneHeader.controlIdle
     .split(/\s+/)
-    .filter((token: string): boolean => FOCUS_VISIBLE_VARIANT.test(token))
+    .filter((token: string): boolean => FOCUS_VISIBLE_VARIANT.test(token) && !isDroppedFromDeadControl(token))
     .join(" ");
 }
 

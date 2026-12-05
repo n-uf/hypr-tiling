@@ -1576,17 +1576,18 @@ describe("every header control shows keyboard focus with its theme's ring, dimme
     }
   });
 
-  it("a ring written under other variants reaches the arrows too, and a group's focus does not", () => {
+  it("a ring written under other variants reaches the arrows too; a group's focus and a ring behind a hover do not", () => {
     const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
     const kept: string = base.paneHeader.controlIdle.split(/\s+/).filter((token: string): boolean => !token.includes("focus-visible:")).join(" ");
     const ring: string[] = ["dark:focus-visible:ring-2", "md:dark:focus-visible:ring-sky-400"];
-    const controlIdle: string = [kept, ...ring, "group-focus-visible:opacity-100"].join(" ");
+    const notRing: string[] = ["group-focus-visible:opacity-100", "hover:focus-visible:ring-4"];
+    const controlIdle: string = [kept, ...ring, ...notRing].join(" ");
     const theme: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlIdle } };
     const host: Host = mount({ custom: false, theme });
     for (const label of [ARROWS[3]!.label, ARROWS[0]!.label]) {
       const classes: string[] = headerButton(host.container, "A", label)!.className.split(/\s+/);
       expect(ring.filter((token: string): boolean => !classes.includes(token))).toEqual([]);
-      expect(classes).not.toContain("group-focus-visible:opacity-100");
+      expect(notRing.filter((token: string): boolean => classes.includes(token))).toEqual([]);
     }
   });
 });
