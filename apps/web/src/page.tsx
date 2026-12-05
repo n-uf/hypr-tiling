@@ -48,6 +48,7 @@ import {
   HOME_PANE_TAB_STRIP,
 } from "./canvas-theme";
 import { HomeShortcuts } from "./shortcuts";
+import { useWatchedRef, type WatchedRef } from "./watched-ref";
 import { HomeWorkspaceTabStrip } from "./home-workspace-tabs";
 import {
   clearHomeLayoutSnapshot,
@@ -622,7 +623,7 @@ function HomeBottomBar({
   onResetCommand,
 }: {
   skin: HomeSkin;
-  commandHandleRef: React.RefObject<TilingCommandHandle | null>;
+  commandHandleRef: WatchedRef<TilingCommandHandle | null>;
   interaction: TilingInteractionCapabilities;
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
@@ -703,7 +704,9 @@ export function HomePage({
   const [inspectorEvent, setInspectorEvent] =
     React.useState<HomeInspectorEvent | null>(null);
   const [switchFlashNonce, setSwitchFlashNonce] = React.useState<number>(0);
-  const commandHandleRef = React.useRef<TilingCommandHandle | null>(null);
+  // Watched: the shortcut strip follows it to a remounted renderer's handle.
+  const commandHandleRef: WatchedRef<TilingCommandHandle | null> =
+    useWatchedRef<TilingCommandHandle | null>(null);
   const hydratedStorageRef = React.useRef<boolean>(false);
   const [snapshotHeld, setSnapshotHeld] = React.useState<boolean>(false);
 

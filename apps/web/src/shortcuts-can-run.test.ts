@@ -16,6 +16,7 @@ import {
   type TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
 import { buildSections, HomeShortcuts } from "./shortcuts";
+import { createWatchedRef, type WatchedRef } from "./watched-ref";
 
 // The shortcut strip lists every entry, from the prerendered HTML on, and enables one exactly when the renderer's
 // handle says its command would change something (`canRun`); it re-reads when the handle tells it to (`subscribe` /
@@ -57,6 +58,8 @@ interface HandleDouble extends TilingCommandHandle {
   answer: (command: TilingCommand) => boolean;
   readonly dispatched: TilingCommand[];
   notify: () => void;
+  /** How many listeners are subscribed now. */
+  listening: () => number;
 }
 
 function handleDouble(answer: (command: TilingCommand) => boolean): HandleDouble {
@@ -82,6 +85,7 @@ function handleDouble(answer: (command: TilingCommand) => boolean): HandleDouble
         listener();
       }
     },
+    listening: (): number => listeners.size,
   };
   return double;
 }
@@ -96,14 +100,16 @@ afterEach((): void => {
   host = null;
 });
 
-function mountStrip(handle: TilingCommandHandle | null): void {
+function mountStrip(handle: TilingCommandHandle | null | WatchedRef<TilingCommandHandle | null>): void {
+  const commandHandleRef: WatchedRef<TilingCommandHandle | null> =
+    handle != null && "watch" in handle ? handle : createWatchedRef<TilingCommandHandle | null>(handle);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   act((): void => {
     root!.render(
       React.createElement(HomeShortcuts, {
-        commandHandleRef: { current: handle },
+        commandHandleRef,
         layout: LAYOUT,
         workspaceSet: SET,
         focusedLeafId: "a",
@@ -146,6 +152,8 @@ function boxClasses(className: string): string {
     .join(" ");
 }
 
+const noHandle = (): WatchedRef<TilingCommandHandle | null> => createWatchedRef<TilingCommandHandle | null>(null);
+
 const STRIP_PROPS = {
   layout: LAYOUT,
   workspaceSet: SET,
@@ -185,7 +193,7 @@ describe("the shortcut strip lists every command and enables what canRun allows"
   it("the prerendered HTML lists every command, each chip disabled until the page hydrates", (): void => {
     host = document.createElement("div");
     host.innerHTML = renderToString(
-      React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin: "mosaic", commandHandleRef: { current: null } }),
+      React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin: "mosaic", commandHandleRef: noHandle() }),
     );
     expect(listedChips()).toEqual(LISTED);
     expect(buttons().every((button: HTMLButtonElement): boolean => button.disabled)).toBe(true);
@@ -196,7 +204,7 @@ describe("the shortcut strip lists every command and enables what canRun allows"
       host = document.createElement("div");
       document.body.appendChild(host);
       host.innerHTML = renderToString(
-        React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin, commandHandleRef: { current: null } }),
+        React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin, commandHandleRef: noHandle() }),
       );
       const drawn = (): ReadonlyArray<string> =>
         [...host!.querySelector('[role="group"]')!.children].map(
@@ -209,7 +217,11 @@ describe("the shortcut strip lists every command and enables what canRun allows"
       act((): void => {
         root = hydrateRoot(
           host!,
-          React.createElement(HomeShortcuts, { ...STRIP_PROPS, skin, commandHandleRef: { current: double } }),
+          React.createElement(HomeShortcuts, {
+            ...STRIP_PROPS,
+            skin,
+            commandHandleRef: createWatchedRef<TilingCommandHandle | null>(double),
+          }),
           {
             onRecoverableError: (error: unknown): void => {
               recoverable.push(error);
@@ -265,6 +277,63 @@ describe("the shortcut strip lists every command and enables what canRun allows"
         .click();
     });
     expect(double.dispatched).toEqual([{ kind: "restore" }]);
+  });
+
+  it("a handle that arrives after the strip mounted is read and listened to", (): void => {
+    const ref: WatchedRef<TilingCommandHandle | null> = createWatchedRef<TilingCommandHandle | null>(null);
+    mountStrip(ref);
+    expect(commandChips()).toEqual([]);
+    const late: HandleDouble = handleDouble((command: TilingCommand): boolean => command.kind === "restore");
+    act((): void => {
+      ref.current = late;
+    });
+    const restore = ALL_ENTRIES.find((entry) => entry.command.kind === "restore")!;
+    expect(commandChips()).toEqual([chipLabel(restore)]);
+    expect(late.listening()).toBe(1);
+    late.answer = (): boolean => false;
+    act((): void => late.notify());
+    expect(commandChips()).toEqual([]);
+  });
+
+  it("a new handle is read and listened to, and the old one is let go, even when both read the same version", (): void => {
+    const first: HandleDouble = handleDouble((): boolean => false);
+    const ref: WatchedRef<TilingCommandHandle | null> = createWatchedRef<TilingCommandHandle | null>(first);
+    mountStrip(ref);
+    expect(first.listening()).toBe(1);
+    const second: HandleDouble = handleDouble((command: TilingCommand): boolean => command.kind === "restore");
+    act((): void => {
+      ref.current = second;
+    });
+    const restore = ALL_ENTRIES.find((entry) => entry.command.kind === "restore")!;
+    expect(commandChips()).toEqual([chipLabel(restore)]);
+    expect([first.listening(), second.listening()]).toEqual([0, 1]);
+    second.answer = (command: TilingCommand): boolean => command.kind === "maximize";
+    act((): void => second.notify());
+    const maximize = ALL_ENTRIES.find((entry) => entry.command.kind === "maximize")!;
+    expect(commandChips()).toEqual([chipLabel(maximize)]);
+  });
+
+  it("the handle going away disables every chip and lets it go", (): void => {
+    const only: HandleDouble = handleDouble((): boolean => true);
+    const ref: WatchedRef<TilingCommandHandle | null> = createWatchedRef<TilingCommandHandle | null>(only);
+    mountStrip(ref);
+    expect(commandChips().length).toBe(LISTED.length);
+    act((): void => {
+      ref.current = null;
+    });
+    expect(listedChips()).toEqual(LISTED);
+    expect(commandChips()).toEqual([]);
+    expect(resetsDisabled()).toEqual([true, true]);
+    expect(only.listening()).toBe(0);
+  });
+
+  it("unmounting the strip lets the handle go", (): void => {
+    const only: HandleDouble = handleDouble((): boolean => true);
+    mountStrip(only);
+    expect(only.listening()).toBe(1);
+    act((): void => root?.unmount());
+    root = null;
+    expect(only.listening()).toBe(0);
   });
 
   it("a key that switches to a workspace the set does not have is not listed; one for each workspace it has is", (): void => {
