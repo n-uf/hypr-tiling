@@ -255,6 +255,18 @@ Since 26.12.4:
 - **Phone overscroll** — a pane's vertical overscroll no longer bounces or
   refreshes a page with nothing to scroll.
 
+Since 26.12.5:
+
+- **Open a fold mid-drag** — hold a dragged pane on a pane's strip for half a
+  second and that pane opens; no drop is offered until the pointer leaves the
+  strip (`fold.springLoad`, on by default; `{ dwellMs }` sets the wait,
+  `false` turns it off).
+- **Rail scrolls near its ends** — under `fold.spineSegments: "scroll"`, a
+  held pane near either end of a rail scrolls the rail.
+- **Folded panes take no drop** — a drag takes no place of a pane drawn folded
+  until that pane is drawn open (a change in behaviour); a drag starts at the
+  pane's own place.
+
 ## Roadmap
 
 These are **planned** directions, not shipped. React + DOM only today.
