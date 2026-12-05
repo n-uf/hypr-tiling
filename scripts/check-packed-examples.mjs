@@ -81,11 +81,6 @@ function librarySourceFiles() {
   return out;
 }
 
-/** A source file without its block and line comments (strings are kept). */
-function stripComments(text) {
-  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
-}
-
 /** The selectors of every rule in a CSS file Tailwind wrote, without the preflight-free `@tailwind utilities` header. */
 function ruleSelectors(css) {
   const selectors = new Set();
@@ -175,13 +170,20 @@ try {
   writeFileSync(join(work, "input.css"), "@tailwind utilities;\n");
   const glob = readmeContentGlob();
   writeFileSync(join(work, "tailwind.dist.cjs"), `module.exports = { content: [${JSON.stringify(glob)}] };\n`);
-  // The source the site's Tailwind scans (the package's entry files, react/ and engine/), with comments stripped:
-  // words in prose ("inline", "shrink") are not classes the code emits, and `dist` has no comments to match them.
+  // The source the site's Tailwind scans (the package's entry files, react/ and engine/), with its types and comments
+  // left out (esbuild's transform, JSX kept as written): words in prose ("inline") and string literal types
+  // (`"shrink" | "scroll"`) are not classes the code emits, and `dist` has neither to match them.
   const sourceCopy = join(work, "source-code");
   for (const file of librarySourceFiles()) {
     const target = join(sourceCopy, file.slice(libDir.length + 1));
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, stripComments(readFileSync(file, "utf8")));
+    const code = await esbuild.transform(readFileSync(file, "utf8"), {
+      loader: file.endsWith(".tsx") ? "tsx" : "ts",
+      jsx: "preserve",
+      legalComments: "none",
+      sourcefile: file,
+    });
+    writeFileSync(target, code.code);
   }
   writeFileSync(join(work, "tailwind.source.cjs"), 'module.exports = { content: ["./source-code/**/*.{ts,tsx}"] };\n');
   run(tailwind, ["-c", "tailwind.dist.cjs", "-i", "input.css", "-o", "dist.css"], work);
