@@ -189,6 +189,10 @@ strip (one per strip-theme field, and the strip's height),
 theme's fields instead. CSS inside a strip, such as
 a `renderTabLabel` of yours, may read them.
 
+One more is read and never written: `--hpt-control-dim`, the amount of the
+dim on a dimmed title-bar control (`0.38` unless set). A theme sets it in its
+`paneHeader.controlDisabled` token, as `[--hpt-control-dim:0.5]`.
+
 The compiled `custom-theme` example on the docs page uses all three
 channels together.
 

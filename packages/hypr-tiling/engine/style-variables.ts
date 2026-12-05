@@ -81,16 +81,21 @@ export const TILING_STYLE_VARIABLES: {
  * The custom properties the library writes itself, inline on the element that draws with them: `--hpt-group-tab-*`
  * (21 names on each tab strip: one per strip-theme field and the strip's height), `--hpt-tab-strip-nested` and
  * `--hpt-divider-hit-extend`. A host sets the matching `theme` field instead; CSS inside a strip may read them.
- * One more is read, not written: `--hpt-control-dim`, the amount of the dim on a dead title-bar control, which a
- * theme sets in its `paneHeader.controlDisabled` token (`[--hpt-control-dim:0.5]`) and the class that dims reads
- * with a `0.38` fallback. It is spelled in the one class string that reads it, in `react/theme.tsx`.
  */
 export const TILING_LIBRARY_WRITTEN_VARIABLE_PREFIXES: ReadonlyArray<`--hpt-${string}`> = [
   "--hpt-group-tab-",
   "--hpt-tab-strip-nested",
   "--hpt-divider-hit-extend",
-  "--hpt-control-dim",
 ];
+
+/**
+ * The custom properties the library reads in a class literal and never writes, each spelled in full: a theme sets
+ * them. `--hpt-control-dim` is the amount of the dim on a dead title-bar control, which a theme sets in its
+ * `paneHeader.controlDisabled` token (`[--hpt-control-dim:0.5]`) and the class that dims reads with a `0.38`
+ * fallback; it is spelled in the one class string that reads it, in `react/theme.tsx`. A name matches only exactly,
+ * not by prefix.
+ */
+export const TILING_CLASS_LITERAL_VARIABLES: ReadonlyArray<`--hpt-${string}`> = ["--hpt-control-dim"];
 
 /** `var(<name>, <fallback>)` for a host-set property; `var(<name>)` when it falls back to a theme class. */
 export function styleVariableRef(key: keyof TilingStyleVariableValues): string {
