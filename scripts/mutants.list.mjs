@@ -2586,6 +2586,14 @@ export const MUTANTS = [
     replace: "const FOCUS_VISIBLE_VARIANT = /focus-visible:/;",
     tests: [TITLE_BAR],
   },
+  {
+    name: "title bar: a ring behind a hover is taken as the control's ring",
+    package: PKG,
+    file: RENDERER,
+    find: "FOCUS_VISIBLE_VARIANT.test(token) && !isDroppedFromDeadControl(token)",
+    replace: "FOCUS_VISIBLE_VARIANT.test(token)",
+    tests: [TITLE_BAR],
+  },
   // Pane numbers (pane-number-properties: the number you read is the pane you get; pane-tab-router-renderer: each
   // tab and card against its reports written out; the router and pane-switching units).
   {
