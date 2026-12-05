@@ -1768,8 +1768,12 @@ export const MUTANTS = [
     name: "commands in one handler: dispatch reads the commit only",
     package: PKG,
     file: RENDERER,
-    find: "      const state: TilingCommandState = requested.read(readCommandState());\n",
-    replace: "      const state: TilingCommandState = readCommandState();\n",
+    find:
+      "      const state: TilingCommandState = requested.read(readCommandState());\n" +
+      "      const step: TilingCommandStep | null = routeTilingCommand(state, command);\n",
+    replace:
+      "      const state: TilingCommandState = readCommandState();\n" +
+      "      const step: TilingCommandStep | null = routeTilingCommand(state, command);\n",
     tests: [CHAIN_RENDERER],
   },
   {
