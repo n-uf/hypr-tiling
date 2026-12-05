@@ -702,7 +702,7 @@ describe("the default tile draws each control as the router answers for its comm
             if (!runs) {
               // A dead control never lights up: no hover class, and the dimmed look instead.
               expect([control.name, button.className.includes("hover:")]).toEqual([control.name, false]);
-              expect([control.name, button.className.includes("opacity-[0.38]")]).toEqual([control.name, true]);
+              expect([control.name, button.className.includes("[filter:opacity(0.38)]")]).toEqual([control.name, true]);
               if (control.command.kind === "toggle-collapse") {
                 tally.collapseDisabled += 1;
               }
@@ -795,7 +795,7 @@ describe("the three approved cases of the default tile", () => {
       expect(button.getAttribute("aria-disabled")).toBe(dead ? "true" : null);
       expect(button.disabled).toBe(false);
       expect(button.className.includes("cursor-not-allowed")).toBe(dead);
-      expect(button.className.includes("opacity-[0.38]")).toBe(dead);
+      expect(button.className.includes("[filter:opacity(0.38)]")).toBe(dead);
       // The dimmed look stands in for the hover classes: a dead arrow never lights up.
       expect(button.className.includes("hover:")).toBe(!dead);
     }
@@ -1031,10 +1031,11 @@ describe("the disabled look is the theme's token, with a fallback", () => {
     expect(headerButton(host.container, "A", ARROWS[3]!.label)!.className).not.toContain("own-dead-arrow");
   });
 
-  it("a theme without the token gets cursor-not-allowed opacity-[0.38]", () => {
+  it("a theme without the token gets cursor-not-allowed [filter:opacity(0.38)], a dim that leaves the element's own opacity alone", () => {
     const host: Host = mount({ custom: false, theme: withToken(undefined) });
     const dead: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
-    expect(dead.className).toContain("cursor-not-allowed opacity-[0.38]");
+    expect(dead.className).toContain("cursor-not-allowed [filter:opacity(0.38)]");
+    expect(dead.className).not.toMatch(/(^|\s)opacity-/);
   });
 });
 
@@ -1049,7 +1050,7 @@ describe("a collapse the router refuses is drawn dimmed, like a dead arrow", () 
     expect(host.handle().canRun({ kind: "toggle-collapse", leafId: "L-C" })).toBe(false);
     expect(collapse.getAttribute("aria-disabled")).toBe("true");
     expect(collapse.disabled).toBe(false);
-    expect(collapse.className).toContain("cursor-not-allowed opacity-[0.38]");
+    expect(collapse.className).toContain("cursor-not-allowed [filter:opacity(0.38)]");
     expect(collapse.className).not.toContain("hover:");
     // The resting classes of the theme stay, minus their hover variants.
     expect(collapse.className).toContain("border-white/20");
@@ -1063,7 +1064,7 @@ describe("a collapse the router refuses is drawn dimmed, like a dead arrow", () 
     const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
     expect(live.getAttribute("aria-disabled")).toBeNull();
     expect(live.className).toContain("hover:");
-    expect(live.className).not.toContain("opacity-[0.38]");
+    expect(live.className).not.toContain("[filter:opacity(0.38)]");
   });
 
   it("takes a theme's own token in place of the fallback", () => {
@@ -1084,7 +1085,7 @@ describe("a dead control drops every hover and press variant of its resting clas
     delete header.controlDisabled;
     return { ...base, id: "own-theme", paneHeader: header as unknown as TilingTheme["paneHeader"] };
   })();
-  const DEAD_LOOK = "cursor-not-allowed opacity-[0.38]";
+  const DEAD_LOOK = "cursor-not-allowed [filter:opacity(0.38)]";
   const own: TilingTheme = {
     ...NEUTRAL,
     paneHeader: { ...NEUTRAL.paneHeader, controlDisabled: "own-dead-look" },
@@ -1117,6 +1118,17 @@ describe("a dead control drops every hover and press variant of its resting clas
     ["has-[:hover]:bg-red-500", false],
     ["not-[:hover]:bg-red-500", false],
     ["group-[:hover]:bg-red-500", false],
+    ["group-[:hover]/x:bg-red-500", false],
+    ["has-[>_:hover]:bg-red-500", false],
+    ["aria-[pressed=true]:hover:bg-red-500", false],
+    // Letter case does not matter to the pseudo-class.
+    ["[&:HOVER]:bg-red-500", false],
+    ["[&:Active]:bg-red-500", false],
+    ["has-[:Hover]:bg-red-500", false],
+    ["HOVER:bg-red-500", false],
+    ["Group-Hover/x:bg-red-500", false],
+    ["dark:ACTIVE:bg-red-500", false],
+    ["[&:HOVERED]:bg-red-500", true],
     // Press.
     ["active:bg-red-500", false],
     ["group-active:bg-red-500", false],
@@ -1155,6 +1167,45 @@ describe("a dead control drops every hover and press variant of its resting clas
     ["supports-[hover:hover]:hover:bg-red-500", false],
     // A pseudo-class counts as a whole word.
     ["[&:hovered]:bg-red-500", true],
+    ["supports-[hover:none]:bg-red-500", true],
+    ["has-[:focus-visible]:ring-2", true],
+    // The reveal of a theme that shows its controls on the header's hover stays: it follows another element's state
+    // and only shows or hides. The control's own response and anything else behind a hover goes.
+    ["opacity-0", true],
+    ["group-hover:opacity-100", true],
+    ["group-hover/x:opacity-100", true],
+    ["group-active:opacity-100", true],
+    ["peer-hover:opacity-100", true],
+    ["in-hover:opacity-100", true],
+    ["group-hover:!opacity-100", true],
+    ["group-hover:opacity-100!", true],
+    ["group-hover:opacity-[0.9]", true],
+    ["group-hover:visible", true],
+    ["group-hover:invisible", true],
+    ["group-hover:flex", true],
+    ["group-hover:inline-flex", true],
+    ["group-[:hover]:opacity-100", true],
+    ["group-[:hover]/x:opacity-100", true],
+    ["peer-[:active]:visible", true],
+    ["dark:group-hover:opacity-100", true],
+    ["md:group-hover/x:opacity-100", true],
+    ["supports-[hover:hover]:group-hover:opacity-100", true],
+    ["GROUP-HOVER:opacity-100", true],
+    ["group-hover:peer-hover:opacity-100", true],
+    ["hover:opacity-100", false],
+    ["active:opacity-100", false],
+    ["has-hover:opacity-100", false],
+    ["not-hover:opacity-100", false],
+    ["[&:hover]:opacity-100", false],
+    ["group-hover:hover:opacity-100", false],
+    ["group-has-hover:opacity-100", false],
+    ["group-not-hover:visible", false],
+    ["dark:hover:visible", false],
+    ["group-hover:bg-opacity-50", false],
+    ["group-hover:text-opacity-50", false],
+    ["group-hover:bg-red-500", false],
+    ["group-hover:scale-110", false],
+    ["group-hover:flex-1", false],
     ["[&:active-ish]:bg-red-500", true],
     ["data-[state=active]:bg-red-500", true],
   ];
@@ -1272,6 +1323,77 @@ describe("a dead control drops every hover and press variant of its resting clas
       expect([...dropped, ...kept].filter((token: string): boolean => !liveHas.has(token))).toEqual([]);
       expect(dropped.filter((token: string): boolean => deadHas.has(token))).toEqual([]);
       expect(kept.filter((token: string): boolean => !deadHas.has(token))).toEqual([]);
+    });
+
+    it("a class that only reveals and follows another element's pointer state survives; with the control's own read, or another utility, it does not", () => {
+      const REVEALS: ReadonlyArray<string> = ["opacity-100", "!opacity-[0.9]", "visible", "invisible!", "flex", "inline-grid"];
+      const FOLLOWING: ReadonlyArray<string> = ["group", "peer", "in"];
+      const survive: string[] = [];
+      const vanish: string[] = [];
+      for (const wrapper of WRAPPERS) {
+        for (const run of prefixRuns(2)) {
+          const families: string[] = run.split("-").filter((family: string): boolean => family !== "");
+          const following: boolean = families.length > 0 && families.every((family: string): boolean => FOLLOWING.includes(family));
+          for (const state of POINTER_STATES) {
+            for (const name of NAMES) {
+              for (const reveal of REVEALS) {
+                (following ? survive : vanish).push(`${wrapper}${run}${state}${name}:${reveal}`);
+              }
+            }
+          }
+        }
+      }
+      expect([survive.length > 500, vanish.length > 500]).toEqual([true, true]);
+      expect(survive.filter((token: string): boolean => !carried(deadControlClasses(NEUTRAL, token)).includes(token))).toEqual([]);
+      expect(vanish.filter((token: string): boolean => carried(deadControlClasses(NEUTRAL, token)).includes(token))).toEqual([]);
+    });
+  });
+
+  describe("a theme that reveals its controls on the header's hover: dimmed and live controls are hidden and shown together", () => {
+    const REVEAL = "opacity-0 group-hover:opacity-100 border-slate-500 bg-slate-700 text-white hover:bg-red-500 active:bg-red-500 focus-visible:ring-2";
+    /** The class sets that decide how much of a control shows: each `opacity-*` layer (the last wins), the layer behind a
+     * header hover, and the dim of a `filter: opacity()` that multiplies whatever the element's own opacity is. */
+    const shownOf = (button: HTMLButtonElement, headerHovered: boolean): number => {
+      const value = (word: string): number => (word.startsWith("[") ? Number(word.slice(1, -1)) : Number(word) / 100);
+      const classes: string[] = button.className.split(/\s+/);
+      let own = 1;
+      for (const layer of headerHovered ? ["", "group-hover:"] : [""]) {
+        for (const name of classes) {
+          if (name.startsWith(`${layer}opacity-`) && !name.slice(layer.length + 8).includes(":")) {
+            own = value(name.slice(layer.length + 8));
+          }
+        }
+      }
+      const dim = /\[filter:opacity\(([\d.]+)\)\]/.exec(button.className);
+      return own * (dim == null ? 1 : Number(dim[1]));
+    };
+    const withReveal = (theme: TilingTheme, keepToken: boolean): TilingTheme => {
+      const header: Record<string, string> = { ...theme.paneHeader, controlIdle: REVEAL, controlActive: REVEAL } as unknown as Record<string, string>;
+      if (!keepToken) {
+        delete header.controlDisabled;
+      }
+      return { ...theme, id: "own-theme", paneHeader: header as unknown as TilingTheme["paneHeader"] };
+    };
+    const THEMES: ReadonlyArray<readonly [name: string, theme: TilingTheme]> = [
+      ...(["neon-terminal", "clean-flat", "mosaic"] as const).flatMap((id): Array<readonly [string, TilingTheme]> => [
+        [`${id}, its own token`, withReveal(TILING_THEME_REGISTRY[id], true)],
+        [`${id}, the fallback`, withReveal(TILING_THEME_REGISTRY[id], false)],
+      ]),
+    ];
+
+    it.each(THEMES)("%s", (_name: string, theme: TilingTheme): void => {
+      const host: Host = mount({ ...propertyCase(4, "plain", null)!, theme });
+      const live: HTMLButtonElement = headerButton(host.container, "L-B", collapseLabel("L-B"))!;
+      const dead: HTMLButtonElement = headerButton(host.container, "L-C", collapseLabel("L-C"))!;
+      expect([live.getAttribute("aria-disabled"), dead.getAttribute("aria-disabled")]).toEqual([null, "true"]);
+      // At rest both are hidden; on the header's hover both are shown.
+      expect([shownOf(live, false), shownOf(dead, false)]).toEqual([0, 0]);
+      expect(shownOf(live, true)).toBeGreaterThan(0);
+      expect(shownOf(dead, true)).toBeGreaterThan(0);
+      // The dimmed one is shown dimmer than the live one, never brighter; and it never lights up under its own pointer.
+      expect(shownOf(dead, true)).toBeLessThan(shownOf(live, true));
+      expect(dead.className).not.toMatch(/(^|\s)(hover|active):/);
+      expect(live.className).toMatch(/(^|\s)hover:bg-red-500/);
     });
   });
 
