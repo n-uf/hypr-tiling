@@ -24,6 +24,8 @@ const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
 const FOLD_LAYOUT = `${PKG}/engine/fold-layout.ts`;
 const FOLD_LAYOUT_TEST = "__tests__/fold-layout.test.ts";
 const FOLD_RENDERER = "__tests__/fold-renderer.test.tsx";
+const FOLD_DROP = "__tests__/folded-drop-targets.test.ts";
+const FOLD_DRAG = "__tests__/fold-drag-renderer.test.tsx";
 const KEPT_ORDER = `${PKG}/react/use-kept-order-keys.ts`;
 const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
 const UNDRAWN = "__tests__/stable-pane-undrawn.test.tsx";
@@ -351,6 +353,71 @@ export const MUTANTS = [
     find: "return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor), net: !resolved.isChromeFloor };",
     replace: "return { min: floor, net: !resolved.isChromeFloor };",
     tests: [REPAIR],
+  },
+  // The drag over a folded layout: it hit-tests and judges the layout drawn, with the drawn fold order.
+  {
+    name: "folded drag: the drag lays out without the fold",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "    ...(laid.fold != null ? { fold: laid.fold } : {}),\n",
+    replace: "",
+    tests: [FOLD_DROP, FOLD_DRAG],
+  },
+  {
+    name: "folded drag: the drop commits another fold order than its preview",
+    package: PKG,
+    file: RENDERER,
+    find: "controller.setFoldOrder(foldOrderOf(committed.order));",
+    replace: "void committed;",
+    tests: [FOLD_DRAG],
+  },
+  {
+    name: "folded drag: the fold order list reset on a focus change",
+    package: PKG,
+    file: RENDERER,
+    find: "controller.setFoldOrder((order: ReadonlyArray<string>): ReadonlyArray<string> => foldOrderToFront(order, foldFocusTileId));",
+    replace: "controller.setFoldOrder((): ReadonlyArray<string> => foldOrderToFront([], foldFocusTileId));",
+    tests: [FOLD_DRAG],
+  },
+  {
+    name: "folded drag: a held drag over a fold resolves nothing",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (!isRearrangeEnabled) {\n        return null;\n      }\n      const live: DragMachineState",
+    replace: "      if (!isRearrangeEnabled || isLayoutFolded) {\n        return null;\n      }\n      const live: DragMachineState",
+    tests: [FOLD_DRAG],
+  },
+  {
+    name: "folded drag: pickup gated while folded for mouse",
+    package: PKG,
+    file: RENDERER,
+    find: "const isRearrangeEnabled: boolean = commandGates.rearrangeEnabled;",
+    replace: "const isRearrangeEnabled: boolean = commandGates.rearrangeEnabled && !isLayoutFolded;",
+    tests: [FOLD_DRAG],
+  },
+  {
+    name: "folded drag: touch pickup allowed while folded",
+    package: PKG,
+    file: RENDERER,
+    find: "const isTouchRearrangeEnabled: boolean = isRearrangeEnabled && !isLayoutFolded;",
+    replace: "const isTouchRearrangeEnabled: boolean = isRearrangeEnabled;",
+    tests: [FOLD_DRAG],
+  },
+  {
+    name: "folded drag: the rail offset not passed to the drag",
+    package: PKG,
+    file: DRAG_TREE,
+    find: "    ...(params.railOffset != null ? { railOffset: params.railOffset } : {}),\n",
+    replace: "",
+    tests: [FOLD_DROP],
+  },
+  {
+    name: "folded drag: the scroll container drawn without the content length",
+    package: PKG,
+    file: RENDERER,
+    find: "? { width: 1, height: railContentPx }",
+    replace: "? { width: 1, height: railLengthPx }",
+    tests: [FOLD_DRAG],
   },
   // The folded layout's adapter: placement's layout mapped back to the fold plan the renderer draws.
   {
