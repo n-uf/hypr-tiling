@@ -96,8 +96,8 @@ function availabilityOf(verdict: TilingCommandVerdict, unmeasured: boolean): Til
  * The availability of the controls of every pane of `inputs.layout` (a group's hidden tabs too), from the router's
  * verdict for the command each control dispatches ({@link paneControlCommand}). The acquire-space arrows are
  * `disabled` where the router would change nothing (an edge already reached); collapse is `hidden` for a pane inside
- * a tab group, which cannot collapse, and for a pane outside one follows the same verdict (the router can refuse it
- * as a change of nothing too).
+ * a tab group, which cannot collapse, and for a pane outside one follows the same verdict (live: a loose pane can
+ * always collapse or expand, beside a pinned one too, but the answer is still the router's).
  * Sizing and maximize are not here: the static sizing modes and maximize stay live whenever their capability is on.
  * @internal
  */

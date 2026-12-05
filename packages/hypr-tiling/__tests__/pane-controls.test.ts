@@ -110,11 +110,12 @@ describe("paneControlsAvailability", () => {
     }
   });
 
-  it("draws collapse disabled on a loose pane the router refuses to collapse (nothing would change)", () => {
-    // L-C sits beside a pane pinned 190 px wide in a gapped split: collapsing it changes nothing the router counts.
+  it("draws collapse live on a loose pane beside a pinned one, in either order", () => {
+    // L-C, collapsed, is the second child of a split whose first child, L-B, is pinned 190 px wide: L-C can expand
+    // and L-B can collapse.
     const layout: TilingLayoutNode = randomTree(seeded(4 * 7919), tilesOf(6), true);
     const inputs: TilingPaneControlsInputs = { ...INPUTS, layout, gapPx: 6, minPaneSizePx: 96 };
-    expect(availabilityOf(inputs, "L-C").collapse).toBe("disabled");
+    expect(availabilityOf(inputs, "L-C").collapse).toBe("live");
     expect(availabilityOf(inputs, "L-B").collapse).toBe("live");
   });
 

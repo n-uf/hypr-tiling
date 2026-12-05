@@ -2340,7 +2340,7 @@ export const MUTANTS = [
     tests: [TITLE_BAR],
   },
   {
-    name: "title bar: a dead collapse keeps its hover classes",
+    name: "title bar: a dead control keeps its hover classes",
     package: PKG,
     file: RENDERER,
     find: '      .filter((token: string): boolean => token !== "" && !isDroppedFromDeadControl(token))\n',
