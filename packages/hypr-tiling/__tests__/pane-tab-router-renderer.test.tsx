@@ -327,6 +327,32 @@ describe("the pane switcher commits focus-jump with the card's number", (): void
   });
 });
 
+describe("a custom tile's group callbacks act on the state of now", (): void => {
+  it("a held activateMember after the host already shows that member reports nothing", (): void => {
+    const host: Host = mount({ focused: "alpha" });
+    const held = host.firstArgs.alpha.group!;
+    act((): void => {
+      held.activateMember(2);
+    });
+    expect(host.log).toEqual(["layout", "focus beta"]);
+    host.log.length = 0;
+    act((): void => {
+      held.activateMember(2);
+    });
+    expect(host.log).toEqual([]);
+  });
+
+  it("the group context keeps its identity across a focus change", (): void => {
+    const host: Host = mount({ focused: "alpha" });
+    const before = host.args.alpha.group;
+    act((): void => {
+      host.handle().dispatch({ kind: "focus-pane", leafId: "loose" });
+    });
+    expect(host.log).toEqual(["focus loose"]);
+    expect(host.args.alpha.group).toBe(before);
+  });
+});
+
 // ─── Every tab and every card, in every state, against literal reports ─────────────────────────────────────────
 
 interface State {
