@@ -30,6 +30,7 @@ import { measuredStaticSizing } from "./pane-sizing";
 import {
   directionToPlacement,
   jumpToPaneIndex,
+  readNumberedPaneIds,
   resolveCycledPaneId,
   resolveJumpedPaneId,
   resolveMaximizeToggle,
@@ -351,10 +352,10 @@ function namesMissingTarget(state: TilingCommandState, command: TilingCommand): 
   if (typeof groupId === "string" && findGroupById(layout, groupId) == null) {
     return true;
   }
-  // A jump number that is no pane or member: the panes the planner counts (a group is one pane), and the members of
+  // A jump number that is no pane or member: the slots the planner counts (a group is one pane), and the members of
   // the group the command targets (the focused one when it names none). No group to jump in is no missing number.
   if (command.kind === "focus-jump") {
-    return resolveJumpedPaneId(readLeafNodeIds(layout), command.paneNumber) == null;
+    return resolveJumpedPaneId(readNumberedPaneIds(layout, state.maximizedLeafId), command.paneNumber) == null;
   }
   if (command.kind === "group-tab-jump") {
     const targetId: string | null = targetGroupId(state, command.groupId);
@@ -637,12 +638,14 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
       const next: string | null = findLeafByDirection(layout, state.focusedLeafId, command.direction);
       return next == null ? null : { focusLeafId: next, domFocusLeafId: next };
     }
+    // Pane numbers count slots: a group is one pane, and its pane is the maximized member when the maximize is in it.
     case "focus-cycle": {
-      const next: string | null = resolveCycledPaneId(readLeafNodeIds(layout), state.focusedLeafId, command.direction);
+      const numbered: ReadonlyArray<string> = readNumberedPaneIds(layout, state.maximizedLeafId);
+      const next: string | null = resolveCycledPaneId(numbered, state.focusedLeafId, command.direction);
       return next == null ? null : activate(state, next);
     }
     case "focus-jump": {
-      const next: string | null = resolveJumpedPaneId(readLeafNodeIds(layout), command.paneNumber);
+      const next: string | null = resolveJumpedPaneId(readNumberedPaneIds(layout, state.maximizedLeafId), command.paneNumber);
       return next == null ? null : activate(state, next);
     }
     case "focus-current-or-last": {
