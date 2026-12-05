@@ -846,6 +846,7 @@ export interface TilingFoldConfig {
     spineSegmentMinPx?: number;
     spineSegments?: "shrink" | "scroll";
     spineSizePx?: number;
+    springLoad?: TilingSpringLoadCapability | null;
 }
 
 // @public
