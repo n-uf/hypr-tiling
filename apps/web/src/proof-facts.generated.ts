@@ -20,10 +20,10 @@ export interface ProofFacts {
 
 export const PROOF_FACTS: ProofFacts = {
   version: "26.12.3",
-  testSuites: 147,
-  tests: 2494,
-  gzipIndexBytes: 165349,
-  gzipIndexWithLibrariesBytes: 239678,
+  testSuites: 148,
+  tests: 2703,
+  gzipIndexBytes: 166447,
+  gzipIndexWithLibrariesBytes: 240776,
   gzipEngineBytes: 32094,
   runtimeDependencyCount: 4,
   runtimeDependencies: [
