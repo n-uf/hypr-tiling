@@ -196,8 +196,8 @@ pressed unpins the pane.
   follows the same answer; the router runs every collapse of such a pane (see
   Collapse beside a pinned pane), so it is drawn live. A collapse button drawn
   dimmed (none is today) keeps the theme's resting classes: it drops every
-  one that carries a `hover` or `active` variant, reached directly or through `group-`, `peer-`,
-  `in-`, `has-` or `not-` (also named, `group-hover/item:`), or as `:hover` or
+  one that carries a `hover` or `active` variant, reached directly or through
+  `group-`, `peer-`, `in-`, `has-` or `not-` (also named, `group-hover/item:`), or as `:hover` or
   `:active` in a bracketed variant (`[&:hover]:`, `has-[:hover]:`), in any
   letter case, also under `dark:` or a breakpoint (`dark:hover:x`). It keeps
   plain classes, `focus:`, `focus-visible:` (the control stays in the tab
@@ -237,7 +237,9 @@ pressed unpins the pane.
   `controlIdle`, also under other variants (`dark:focus-visible:`), on every
   header control, the arrows, the sizing keys and a control drawn pressed
   included; a group's or a sibling's focus (`group-focus-visible:`) is not
-  taken. A theme whose `controlIdle` has no `focus-visible:` class draws none. Resting and hover looks are unchanged.
+  taken, nor a ring behind a hover or press (`hover:focus-visible:`). A theme
+  whose `controlIdle` has no `focus-visible:` class draws none. Resting and
+  hover looks are unchanged.
 - **BREAKING (behaviour): the default tile draws no collapse button on a pane
   inside a tab group.** A group member cannot collapse, so the button never did
   anything there; this holds for each tab of the group, a hidden tab shown
