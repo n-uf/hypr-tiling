@@ -2570,6 +2570,22 @@ export const MUTANTS = [
     replace: ['                isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",', "                isMaximized", ""].join("\n"),
     tests: [TITLE_BAR],
   },
+  {
+    name: "title bar: a ring written under another variant is not taken",
+    package: PKG,
+    file: RENDERER,
+    find: "const FOCUS_VISIBLE_VARIANT = /(^|:)focus-visible:/;",
+    replace: "const FOCUS_VISIBLE_VARIANT = /^focus-visible:/;",
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a group's focus is taken as the control's ring",
+    package: PKG,
+    file: RENDERER,
+    find: "const FOCUS_VISIBLE_VARIANT = /(^|:)focus-visible:/;",
+    replace: "const FOCUS_VISIBLE_VARIANT = /focus-visible:/;",
+    tests: [TITLE_BAR],
+  },
   // Pane numbers (pane-number-properties: the number you read is the pane you get; pane-tab-router-renderer: each
   // tab and card against its reports written out; the router and pane-switching units).
   {
