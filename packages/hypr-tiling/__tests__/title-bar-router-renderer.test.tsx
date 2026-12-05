@@ -1157,11 +1157,11 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
       }
       return classes.join(" ");
     };
-    // A real class per token too, none setting what another token applied with it sets. The idle token carries the
-    // ring, which every header control takes from it.
-    const RING: ReadonlyArray<string> = ["focus-visible:ring-2", "dark:focus-visible:ring-sky-400"];
+    // A real class per token too, none setting what another token applied with it sets. The focus token carries the
+    // ring, which every header control takes from it, whatever its kind and state.
     const TOKENS = {
-      controlIdle: marked("idle", ["border-white/20", ...RING]),
+      controlFocus: marked("focus", ["focus-visible:ring-2", "dark:focus-visible:ring-sky-400"]),
+      controlIdle: marked("idle", ["border-white/20"]),
       controlIdleEnabled: marked("idle-live", ["cursor-pointer", "hover:bg-red-500"]),
       controlActive: marked("active", ["bg-cyan-400/15"]),
       controlActiveEnabled: marked("active-live", ["cursor-pointer", "hover:bg-cyan-400/30"]),
@@ -1220,10 +1220,15 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
             const themed: boolean = kind === "collapse" || kind === "maximize";
             const stateToken: string = pressed ? TOKENS.controlActive : TOKENS.controlIdle;
             const liveToken: string = pressed ? TOKENS.controlActiveEnabled : TOKENS.controlIdleEnabled;
-            const applied: string[] = [...RING];
+            // (a) covers `controlFocus` on every control: the arrows, the sizing keys and refused ones included.
+            const applied: string[] = [TOKENS.controlFocus];
             const absent: string[] = [];
             if (themed) {
               applied.push(stateToken);
+            } else {
+              // The arrows and the sizing keys take no state token: only `controlFocus`, and on a refused arrow the
+              // disabled token and the dim.
+              absent.push(TOKENS.controlIdle, TOKENS.controlActive);
             }
             if (refused) {
               // (b) a refused control gets the disabled token and the dim, not the live-only token.
@@ -1269,6 +1274,27 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
       expect(tally.livePressed).toBeGreaterThan(0);
       expect(tally.maximize).toBeGreaterThan(10);
       expect(tally.sizing).toBeGreaterThan(10);
+    });
+
+    it("the selection's Group control, always drawn pressed and live: the focus token, the pressed token and its live-only token", () => {
+      const host: Host = mount({ custom: false, theme: MARKED });
+      for (const leafId of ["A", "B"]) {
+        fireEvent.click(host.container.querySelector(`[data-leaf-id="${leafId}"] header`)!, { altKey: true });
+      }
+      const groups: HTMLButtonElement[] = [...host.container.querySelectorAll<HTMLButtonElement>("[data-leaf-id] header button")].filter(
+        (button: HTMLButtonElement): boolean => /^group \S+ with the selected panes$/.test(button.getAttribute("aria-label") ?? ""),
+      );
+      expect(groups.length).toBeGreaterThan(0);
+      for (const button of groups) {
+        const has: Set<string> = new Set(button.className.split(/\s+/));
+        const applied: string[] = [TOKENS.controlFocus, TOKENS.controlActive, TOKENS.controlActiveEnabled];
+        const absent: string[] = [TOKENS.controlIdle, TOKENS.controlIdleEnabled, TOKENS.controlDisabled, DEAD_CONTROL_DIM];
+        expect(applied.flatMap(classesOf).filter((token: string): boolean => !has.has(token))).toEqual([]);
+        // A class two tokens share (`cursor-pointer`) is no leak.
+        const wanted: Set<string> = new Set(applied.flatMap(classesOf));
+        expect(absent.flatMap(classesOf).filter((token: string): boolean => has.has(token) && !wanted.has(token))).toEqual([]);
+        expect(button.getAttribute("aria-disabled")).toBeNull();
+      }
     });
   });
 
@@ -1424,8 +1450,13 @@ describe("every header control shows keyboard focus with its theme's ring, dimme
   const IDS = ["neon-terminal", "clean-flat", "mosaic"] as const;
   const focusVisibleOf = (classes: string): string[] => classes.split(/\s+/).filter((token: string): boolean => token.startsWith("focus-visible:"));
 
-  it.each(IDS)("%s: the divider draws the ring written above", (id): void => {
+  it.each(IDS)("%s: the divider draws the ring written above; the header controls' focus token is that ring, and no other token has one", (id): void => {
+    const header: TilingTheme["paneHeader"] = TILING_THEME_REGISTRY[id].paneHeader;
     expect(focusVisibleOf(TILING_THEME_REGISTRY[id].divider.base)).toEqual(RINGS[id]);
+    expect(header.controlFocus).toBe(RINGS[id].join(" "));
+    for (const token of [header.controlIdle, header.controlIdleEnabled, header.controlActive, header.controlActiveEnabled, header.controlDisabled]) {
+      expect(token ?? "").not.toContain("focus-visible:");
+    }
   });
 
   it.each(IDS)("%s: a live maximize, a pressed one, a sizing key, a live arrow, a dimmed arrow and a dimmed collapse carry it", (id): void => {
@@ -1477,29 +1508,36 @@ describe("every header control shows keyboard focus with its theme's ring, dimme
     expect(refused.children.length).toBeGreaterThan(0);
   });
 
-  it("a theme whose idle classes have no ring adds none to any control", () => {
+  it("a theme that omits the focus token: its idle classes, ring included, reach the controls that take them, as written; the arrows, the sizing keys and pressed controls get none of them", () => {
     const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
-    const idle: string = base.paneHeader.controlIdle.split(/\s+/).filter((token: string): boolean => !token.startsWith("focus-visible:")).join(" ");
-    const theme: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlIdle: idle } };
+    const ring: string[] = ["focus-visible:ring-2", "dark:focus-visible:ring-sky-400", "group-focus-visible:opacity-100"];
+    const header: Record<string, string> = {
+      ...base.paneHeader,
+      controlIdle: [base.paneHeader.controlIdle, ...ring].join(" "),
+    } as unknown as Record<string, string>;
+    delete header.controlFocus;
+    const theme: TilingTheme = { ...base, id: "own-theme", paneHeader: header as unknown as TilingTheme["paneHeader"] };
+    refuseCollapseOf("B");
     const host: Host = mount({ custom: false, theme });
-    for (const label of [/^maximize pane A$/, ARROWS[3]!.label, ARROWS[0]!.label]) {
-      expect(headerButton(host.container, "A", label)!.className).not.toContain("focus-visible:");
-    }
-  });
-
-  it("a ring written under other variants reaches the arrows too, each class whole; a group's focus and the live-only token's ring do not", () => {
-    const base: TilingTheme = TILING_THEME_REGISTRY["neon-terminal"];
-    const kept: string = base.paneHeader.controlIdle.split(/\s+/).filter((token: string): boolean => !token.includes("focus-visible:")).join(" ");
-    const ring: string[] = ["dark:focus-visible:ring-2", "md:dark:focus-visible:ring-sky-400", "hover:focus-visible:ring-4"];
-    const notRing: string[] = ["group-focus-visible:opacity-100", "focus-visible:ring-offset-4"];
-    const controlIdle: string = [kept, ...ring, notRing[0]!].join(" ");
-    const controlIdleEnabled = `${base.paneHeader.controlIdleEnabled ?? ""} ${notRing[1]!}`;
-    const theme: TilingTheme = { ...base, id: "own-theme", paneHeader: { ...base.paneHeader, controlIdle, controlIdleEnabled } };
-    const host: Host = mount({ custom: false, theme });
-    for (const label of [ARROWS[3]!.label, ARROWS[0]!.label]) {
-      const classes: string[] = headerButton(host.container, "A", label)!.className.split(/\s+/);
+    const takesIdle: HTMLButtonElement[] = [
+      headerButton(host.container, "A", /^maximize pane A$/)!,
+      headerButton(host.container, "A", collapseLabel("A"))!,
+      headerButton(host.container, "B", collapseLabel("B"))!,
+    ];
+    expect(takesIdle[2]!.getAttribute("aria-disabled")).toBe("true");
+    for (const button of takesIdle) {
+      const classes: string[] = button.className.split(/\s+/);
       expect(ring.filter((token: string): boolean => !classes.includes(token))).toEqual([]);
-      expect(notRing.filter((token: string): boolean => classes.includes(token))).toEqual([]);
+    }
+    const takesNone: HTMLButtonElement[] = [
+      headerButton(host.container, "A", ARROWS[3]!.label)!,
+      headerButton(host.container, "A", ARROWS[0]!.label)!,
+      host.container.querySelector<HTMLButtonElement>('[data-leaf-id="A"] [role="group"][aria-label="pane A sizing"] button')!,
+    ];
+    const pressed: Host = mount({ custom: false, theme, maximized: "A" });
+    takesNone.push(headerButton(pressed.container, "A", /^restore pane A$/)!);
+    for (const button of takesNone) {
+      expect(button.className).not.toContain("focus-visible:");
     }
   });
 });
