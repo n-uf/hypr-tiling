@@ -243,7 +243,7 @@ pressed unpins the pane.
     control stay still.
   - **The arrows and the sizing keys take no theme token for their look.** An
     acquire-space arrow takes only `controlDisabled` when refused, and
-    `controlFocus`; its hover and press look is the renderer's own and is drawn
+    `controlFocus`; its hover look is the renderer's own and is drawn
     on a live arrow only, so a refused arrow never lights up, whatever the
     theme's other tokens say (only what the theme writes in `controlDisabled`
     or `controlFocus` reaches it). The sizing keys likewise take no theme token
@@ -277,9 +277,10 @@ pressed unpins the pane.
     (`focus-visible:ring-2 focus-visible:ring-cyan-300/60`).
   - **A host theme that omits `controlFocus` behaves as in 26.12.3:** its
     `controlIdle`, `focus-visible:` classes included, is still applied whole
-    to the controls that take it (collapse and maximize at rest), while the
-    controls that take no `controlIdle` (the arrows, the sizing keys, controls
-    drawn pressed) show the theme's focus only once the theme sets
+    to the controls that take it (collapse and maximize at rest), and
+    `controlActive` to the ones drawn pressed (and to Group), so a
+    `focus-visible:` class kept there still shows. The arrows and the sizing
+    keys, which take neither, show the theme's focus only once the theme sets
     `controlFocus`.
 - **Keyboard focus shows under forced colors.** Forced colors (Windows High
   Contrast and the like) drop every `box-shadow`, so a `focus-visible:ring-*`
