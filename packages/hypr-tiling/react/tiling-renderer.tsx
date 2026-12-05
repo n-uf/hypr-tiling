@@ -2596,11 +2596,11 @@ function disabledControlProps(
 }
 
 /**
- * The variant segments of one class token: it is split on `:`, leaving alone every `:` inside `[...]` (an arbitrary
- * variant or value), and all segments but the last (the utility itself) are returned.
+ * One class token split on `:`, leaving alone every `:` inside `[...]` (an arbitrary variant or value): its variant
+ * segments, and the utility after the last `:`.
  */
-function classVariantSegments(token: string): string[] {
-  const segments: string[] = [];
+function splitClassToken(token: string): { readonly variants: string[]; readonly utility: string } {
+  const variants: string[] = [];
   let depth = 0;
   let start = 0;
   for (let index = 0; index < token.length; index += 1) {
@@ -2610,61 +2610,115 @@ function classVariantSegments(token: string): string[] {
     } else if (char === "]") {
       depth = Math.max(0, depth - 1);
     } else if (char === ":" && depth === 0) {
-      segments.push(token.slice(start, index));
+      variants.push(token.slice(start, index));
       start = index + 1;
     }
   }
-  return segments;
+  return { variants, utility: token.slice(start) };
 }
 
 /** The states only a pointer drives: the one place to add a word. `focus-visible` is not one, it is keyboard focus. */
 const POINTER_STATE_WORDS: ReadonlyArray<string> = ["hover", "active"];
 /** The prefix families that wrap a state (`group-hover`, `has-active`, `not-hover`), alone or stacked. */
 const POINTER_PREFIX_FAMILIES: ReadonlyArray<string> = ["group", "peer", "in", "has", "not"];
+/** The families that follow another element's pointer state: an ancestor's (`group`, `in`) or a sibling's (`peer`). */
+const FOLLOWING_PREFIX_FAMILIES: ReadonlyArray<string> = ["group", "peer", "in"];
+/** The utilities that only show or hide a control, besides every `opacity-*`. */
+const REVEAL_UTILITIES: ReadonlyArray<string> = [
+  "visible",
+  "invisible",
+  "hidden",
+  "block",
+  "inline",
+  "inline-block",
+  "flex",
+  "inline-flex",
+  "grid",
+  "inline-grid",
+  "contents",
+];
 /** A variant that asks what the device can do, not what the pointer is doing. */
-const DEVICE_QUERY_VARIANT: RegExp = /^(?:supports-|\[@|min-\[|max-\[)/;
-/** A state word reached through any run of prefix families, with an optional `/name`. */
+const DEVICE_QUERY_VARIANT: RegExp = /^(?:supports-|\[@|min-\[|max-\[)/i;
+/** A state word reached through any run of prefix families (captured), with an optional `/name`. */
 const POINTER_STATE_CHAIN: RegExp = new RegExp(
-  `^(?:(?:${POINTER_PREFIX_FAMILIES.join("|")})-)*(?:${POINTER_STATE_WORDS.join("|")})(?:/.+)?$`,
+  `^((?:(?:${POINTER_PREFIX_FAMILIES.join("|")})-)*)(?:${POINTER_STATE_WORDS.join("|")})(?:/.+)?$`,
+  "i",
 );
 /**
  * A state word as a whole pseudo-class inside a bracketed selector (`:hover`, not `:hovered`). An underscore ends it:
  * in a bracketed variant it stands for a space (`[&:hover_*]`).
  */
-const POINTER_STATE_PSEUDO: RegExp = new RegExp(`:(?:${POINTER_STATE_WORDS.join("|")})(?![A-Za-z0-9-])`);
+const POINTER_STATE_PSEUDO: RegExp = new RegExp(`:(?:${POINTER_STATE_WORDS.join("|")})(?![A-Za-z0-9-])`, "i");
+/** A bracketed variant that follows another element's state (`group-[:hover]/x`). */
+const FOLLOWING_BRACKET_VARIANT: RegExp = new RegExp(`^(?:${FOLLOWING_PREFIX_FAMILIES.join("|")})-\\[`, "i");
+/** A utility that only shows or hides: `opacity-*` and the words above, with the `!` important marker either side. */
+const REVEAL_UTILITY: RegExp = new RegExp(`^!?(?:opacity-.+|(?:${REVEAL_UTILITIES.join("|")})!?)$`);
 
 /**
- * A variant segment that lights a control up under the pointer or presses it in: a state word (`hover`, `active`)
- * reached directly or through any run of the prefix families `group-`, `peer-`, `in-`, `has-` and `not-`, with an
- * optional name (`group-hover/item`, `in-hover`, `has-active`, `not-hover`), or a bracketed variant whose selector
- * holds one of them as a whole pseudo-class (`[&:hover]`, `[&:hover_*]`, `has-[:hover]`, `not-[:hover]`). A variant
- * that asks what the device can do (`supports-[hover:hover]`, `[@media(hover:hover)]`, `min-[...]`, `max-[...]`) is
- * part of the resting look and is not one.
+ * How a variant segment reads the pointer, or `null` when it does not. A state word (`hover`, `active`) reached
+ * directly or through any run of the prefix families `group-`, `peer-`, `in-`, `has-` and `not-`, with an optional name
+ * (`group-hover/item`, `in-hover`, `has-active`, `not-hover`), or a bracketed variant whose selector holds one of them
+ * as a whole pseudo-class (`[&:hover]`, `[&:hover_*]`, `has-[:hover]`, `group-[:hover]/x`), reads it: `"following"`
+ * when it follows an ancestor's or a sibling's state (only `group-`, `peer-` and `in-` in the chain, or a bracketed
+ * variant that starts with one), `"own"` otherwise. A variant that asks what the device can do
+ * (`supports-[hover:hover]`, `[@media(hover:hover)]`, `min-[...]`, `max-[...]`) is part of the resting look: `null`.
+ * Names are matched without regard to case, as CSS matches pseudo-classes.
  */
-function isPointerStateVariant(segment: string): boolean {
-  if (POINTER_STATE_CHAIN.test(segment)) {
-    return true;
+function pointerReadOf(segment: string): "following" | "own" | null {
+  const chain: RegExpExecArray | null = POINTER_STATE_CHAIN.exec(segment);
+  if (chain != null) {
+    const families: string[] = (chain[1] ?? "").toLowerCase().split("-").filter((family: string): boolean => family !== "");
+    return families.length > 0 && families.every((family: string): boolean => FOLLOWING_PREFIX_FAMILIES.includes(family))
+      ? "following"
+      : "own";
   }
   if (DEVICE_QUERY_VARIANT.test(segment)) {
-    return false;
+    return null;
   }
   const open: number = segment.indexOf("[");
-  return open !== -1 && POINTER_STATE_PSEUDO.test(segment.slice(open));
+  if (open === -1 || !POINTER_STATE_PSEUDO.test(segment.slice(open))) {
+    return null;
+  }
+  return FOLLOWING_BRACKET_VARIANT.test(segment) ? "following" : "own";
 }
 
 /**
- * The classes of a control the router refuses: its base classes without any token that carries a hover or press
- * variant, then the theme's disabled look, so a dead control never lights up or presses in whatever the theme's
- * resting classes carry. Each variant of a token is tested alone (the token is split on `:` outside brackets), so
- * `dark:hover:x` and `md:active:x` go, and a class that merely contains the word does not.
+ * Whether a dimmed control drops a class: it does when a variant in its chain reads the pointer, unless every such
+ * variant follows an ancestor's or a sibling's state and the utility only shows or hides the control (`opacity-*`,
+ * `visible`, `flex`, ...). That one is the reveal of a theme that keeps its controls hidden until the header is
+ * hovered, and the dimmed control must appear and disappear with its live siblings.
+ */
+function isDroppedFromDeadControl(token: string): boolean {
+  const { variants, utility } = splitClassToken(token);
+  const reads: Array<"following" | "own"> = [];
+  for (const variant of variants) {
+    const read: "following" | "own" | null = pointerReadOf(variant);
+    if (read != null) {
+      reads.push(read);
+    }
+  }
+  if (reads.length === 0) {
+    return false;
+  }
+  return !(reads.every((read: "following" | "own"): boolean => read === "following") && REVEAL_UTILITY.test(utility));
+}
+
+/**
+ * The classes of a control the router refuses: its base classes without its own response to the pointer, then the
+ * theme's disabled look. A dimmed control appears and disappears with its live siblings and never lights up or
+ * presses in. Each variant of a token is tested alone (the token is split on `:` outside brackets), so `dark:hover:x`
+ * and `md:active:x` go, and a class that merely contains the word does not.
  *
- * Dropped: `hover:`, `active:`, their `group-`, `peer-`, `in-`, `has-` and `not-` forms (`group-hover/item:`,
- * `in-hover:`, `has-active:`, `not-hover:`: a dead control looks the same under the pointer or away from it), and a
- * bracketed variant that selects `:hover` or `:active` (`[&:hover]:`, `[&:hover_*]:`, `has-[:hover]:`).
- * Kept: plain classes; `focus:` and `focus-visible:` (a dead control stays in the tab order, being aria-disabled and
- * not disabled, so keyboard focus must stay drawn); `aria-pressed:`, `disabled:`; device-capability variants
- * (`supports-[hover:hover]:`, `[@media(hover:hover)]:`, `min-[...]:`, `max-[...]:`), which are part of the resting
- * look; and `dark:` or a responsive prefix that wraps neither a hover nor a press variant.
+ * Dropped: any class with a `hover` or `active` variant, directly or through `group-`, `peer-`, `in-`, `has-` or
+ * `not-` (`group-hover/item:`, `has-active:`, `not-hover:`: a dead control looks the same under the pointer or away
+ * from it), or as a whole `:hover` or `:active` in a bracketed variant (`[&:hover]:`, `[&:hover_*]:`, `has-[:hover]:`),
+ * in any letter case. Kept: plain classes; the reveal of a hover-reveal theme, a class that only shows or hides the
+ * control (`opacity-*`, `visible`, `flex`, ...) behind `group-`, `peer-` or `in-` hover or press alone
+ * (`opacity-0 group-hover:opacity-100`); `focus:` and `focus-visible:` (a dead control stays in the tab order, being
+ * aria-disabled and not disabled, so keyboard focus must stay drawn); `aria-pressed:`, `disabled:`; device-capability
+ * variants (`supports-[hover:hover]:`, `[@media(hover:hover)]:`, `min-[...]:`, `max-[...]:`); and `dark:` or a
+ * responsive prefix that wraps none of the dropped. The theme's disabled look dims through `filter: opacity()`, not
+ * the element's own `opacity`, so it composes with the reveal instead of replacing it.
  *
  * Used by the arrows (no base classes of their own to strip) and by collapse (the theme's idle or active classes).
  */
@@ -2672,7 +2726,7 @@ export function deadControlClasses(theme: TilingTheme, base: string): string {
   return cn(
     base
       .split(/\s+/)
-      .filter((token: string): boolean => token !== "" && !classVariantSegments(token).some(isPointerStateVariant))
+      .filter((token: string): boolean => token !== "" && !isDroppedFromDeadControl(token))
       .join(" "),
     resolveControlDisabled(theme),
   );
