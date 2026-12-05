@@ -93,8 +93,11 @@ export interface TilingThemePaneHeaderTokens {
    * A header control the command router refuses (an acquire-space arrow toward an edge the pane already reaches, or
    * a collapse that would change nothing): drawn in place with `aria-disabled="true"`, and these classes in place
    * of its hover and press classes (every hover or press variant, also under `dark:` or a breakpoint; focus,
-   * `aria-pressed:` and `disabled:` variants stay), so a dead control never lights up. Optional: a theme that omits
-   * it gets `cursor-not-allowed opacity-[0.38]`.
+   * `aria-pressed:`, `disabled:` and device-capability variants stay), so a dead control never lights up. It
+   * appears and disappears with its live siblings: a class that only reveals the control behind a `group-`,
+   * `peer-` or `in-` hover (`opacity-0 group-hover:opacity-100`) stays, so dim with `filter: opacity()`, as the
+   * fallback does, and not with `opacity-*`, which would replace the reveal. Optional: a theme that omits it gets
+   * `cursor-not-allowed [filter:opacity(0.38)]`.
    */
   readonly controlDisabled?: string;
   /**
@@ -356,7 +359,7 @@ const NEON_TERMINAL_THEME: TilingTheme = {
       "border-white/20 bg-slate-950/70 text-slate-300 hover:border-cyan-200/35 hover:bg-cyan-400/10 hover:text-cyan-50",
     controlActive:
       "border-cyan-100/60 bg-cyan-400/15 text-cyan-50 shadow-[0_0_8px_rgba(34,211,238,0.20)]",
-    controlDisabled: "cursor-not-allowed opacity-[0.38]",
+    controlDisabled: "cursor-not-allowed [filter:opacity(0.38)]",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-slate-300/50",
     selectedBadge: "border border-slate-300/40 bg-slate-200/10 text-slate-200",
   },
@@ -455,7 +458,7 @@ const CLEAN_FLAT_THEME: TilingTheme = {
     controlIdle:
       "border-slate-700 bg-slate-800/60 text-slate-400 hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100",
     controlActive: "border-slate-400/60 bg-slate-600/40 text-slate-100",
-    controlDisabled: "cursor-not-allowed opacity-[0.38]",
+    controlDisabled: "cursor-not-allowed [filter:opacity(0.38)]",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-slate-400/60",
     selectedBadge: "border border-slate-400/50 bg-slate-600/40 text-slate-100",
   },
@@ -532,7 +535,7 @@ const MOSAIC_THEME: TilingTheme = {
     controlIdle:
       "border-white/[0.12] bg-white/[0.03] text-stone-400 hover:border-amber-300/40 hover:bg-amber-300/10 hover:text-amber-100",
     controlActive: "border-amber-200/55 bg-amber-300/15 text-amber-50",
-    controlDisabled: "cursor-not-allowed opacity-[0.38]",
+    controlDisabled: "cursor-not-allowed [filter:opacity(0.38)]",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-stone-300/45",
     selectedBadge: "border border-stone-300/40 bg-stone-200/10 text-stone-200",
   },
@@ -595,11 +598,17 @@ export const TILING_THEMES: readonly TilingTheme[] = [
 ];
 
 /**
+ * The disabled look a theme gets and the three built-in themes use: dimmed through `filter: opacity()`, not the
+ * element's own `opacity`, so it composes with a theme that reveals its controls with `opacity` instead of replacing it.
+ */
+const DEFAULT_CONTROL_DISABLED = "cursor-not-allowed [filter:opacity(0.38)]";
+
+/**
  * The classes of a header control the command router refuses: the theme's `paneHeader.controlDisabled`, or the
  * fallback a theme that omits it gets.
  */
 export function resolveControlDisabled(theme: TilingTheme): string {
-  return theme.paneHeader.controlDisabled ?? "cursor-not-allowed opacity-[0.38]";
+  return theme.paneHeader.controlDisabled ?? DEFAULT_CONTROL_DISABLED;
 }
 
 /** Resolve a theme id (or the default) to its `TilingTheme`. */
