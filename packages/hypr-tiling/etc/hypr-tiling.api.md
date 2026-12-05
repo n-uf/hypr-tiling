@@ -781,7 +781,7 @@ export function TilingDragHandle(input: TilingDragHandleProps): React_2.ReactEle
 
 // @public
 export interface TilingDragHandleProps extends Omit<React_2.HTMLAttributes<HTMLElement>, "onPointerDown" | "onClick"> {
-    pane: Pick<TilingRenderTileProps, "onHandlePointerDown" | "isMultiSelectGroupingEnabled" | "onToggleMultiSelect">;
+    pane: Pick<TilingRenderTileProps, "onHandlePointerDown" | "isMultiSelectGroupingEnabled" | "onToggleMultiSelect" | "isTouchRearrangeEnabled">;
     ref?: React_2.Ref<HTMLDivElement>;
 }
 

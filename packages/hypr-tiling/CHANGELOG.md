@@ -402,6 +402,11 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   `touch-action: none` only while it is true and leave the fold swipe to the
   browser otherwise. A host that reads only `isRearrangeEnabled` keeps
   working; absent, it counts as `isRearrangeEnabled`.
+- **Fixed: `TilingDragHandle` leaves a touch to the fold swipe while the
+  layout folds.** It sets `touch-action: none` unless the pane's
+  `isTouchRearrangeEnabled` is `false`; before, a host using it blocked the
+  swipe on its handle. Its `pane` prop now also reads
+  `isTouchRearrangeEnabled` (optional).
 - **Added: `data-hpt-drag-spine` on the viewport** names the pane whose spine
   segment a held pane is over, where the rail is scrolled to, and is removed
   when the drag ends.
