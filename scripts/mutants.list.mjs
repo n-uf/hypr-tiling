@@ -659,6 +659,24 @@ export const MUTANTS = [
     tests: [FOLD_DRAG],
     grep: PARKED,
   },
+  {
+    name: "parking on a spine: an unmount leaves the dwell's timer armed",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (timer.current != null) {\n        WINDOW_SCHEDULER_PORT.clearTimer(timer.current);\n        timer.current = null;\n      }\n",
+    replace: "",
+    tests: [FOLD_DRAG],
+    grep: PARKED,
+  },
+  {
+    name: "parking on a spine: an unmount leaves the rail's next step queued",
+    package: PKG,
+    file: RENDERER,
+    find: "        WINDOW_SCHEDULER_PORT.cancelFrame(scroll.current.handle);\n        scroll.current = null;\n",
+    replace: "",
+    tests: [FOLD_DRAG],
+    grep: PARKED,
+  },
   // After an open, the person sees it: the settle, until the pointer leaves the segment it parked on.
   {
     name: "after an open: the margin is not capped",

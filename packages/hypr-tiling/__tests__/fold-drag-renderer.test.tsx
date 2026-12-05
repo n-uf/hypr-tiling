@@ -1831,6 +1831,53 @@ describe("a held pane parked on a spine", (): void => {
       });
     });
 
+    it("an unmount in the middle of a dwell, or of the rail's steps: no dwell timer fires and no rail step runs afterwards", (): void => {
+      onSide((): void => {
+        // Each callback the renderer hands the window, wrapped to record a run after the unmount.
+        let unmounted = false;
+        const late: string[] = [];
+        const setTimer = window.setTimeout;
+        const requestFrame = window.requestAnimationFrame;
+        const timers = jest.spyOn(window, "setTimeout").mockImplementation(((callback: () => void, ms?: number) =>
+          setTimer((): void => {
+            // The dwell's timer: armed for the rest of the 500 ms wait.
+            if (unmounted && ms != null && ms > 100 && ms <= FIRE) late.push(`timer ${ms}`);
+            callback();
+          }, ms)) as unknown as typeof window.setTimeout);
+        const frames = jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback: FrameRequestCallback): number =>
+          requestFrame((t: number): void => {
+            if (unmounted && callback.name === "stepSpineScroll") late.push("rail step");
+            callback(t);
+          }),
+        );
+        try {
+          // Mid-dwell: 300 ms on a segment, then the renderer goes.
+          const { paintedAt } = sideRail();
+          const [, first] = [...paintedAt(0)].sort(([, a], [, b]) => a.y - b.y)[0]!;
+          park(centre(first), 300);
+          cleanup();
+          unmounted = true;
+          advance(2 * FIRE);
+          // Mid-steps: the pointer in the rail's end zone, a step a frame, then the renderer goes.
+          unmounted = false;
+          RAIL_SCROLL.clear();
+          const { fold, max } = sideRail();
+          expect(max).toBeGreaterThan(0);
+          sample(downIn(fold.rail, fold.rail.height - 6));
+          act((): void => {
+            jest.advanceTimersToNextFrame();
+          });
+          cleanup();
+          unmounted = true;
+          advance(200);
+          expect(late).toEqual([]);
+        } finally {
+          timers.mockRestore();
+          frames.mockRestore();
+        }
+      });
+    });
+
     it("nowhere else: the middle of the rail and off the rail leave the offset where it is; a rail that shrinks never scrolls", (): void => {
       onSide((): void => {
         const { rail, fold } = sideRail();
