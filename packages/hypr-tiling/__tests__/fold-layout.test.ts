@@ -6,7 +6,9 @@
  * 1e-6 px. The recorded plans hold the floors and pins hypr answers placement with, so the pin rules and the one floor
  * are checked here (`pins and floors`, `collapsed`, and the named pin cases below).
  *
- * `HPT_FOLD_LAYOUT_WRITE=1` records the plans again (`golden/fixtures/fold-layout.json.gz`) from `resolveFoldPlan`.
+ * The plans were recorded from the planner hypr drew with before placement laid folds out, and the adapter matched it
+ * on every case. `HPT_FOLD_LAYOUT_WRITE=1` records them again (`golden/fixtures/fold-layout.json.gz`) from
+ * `resolveFoldPlan`, for an intended change of the folded layout only.
  */
 import { describe, expect, it } from "@jest/globals";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +16,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { pushFocusHistory, type FocusHistory } from "../engine/focus-history";
 import { foldLayoutKeptSplitsOf, foldLayoutSpinesOf, previewFoldLayoutFlip, resolveFoldLayout } from "../engine/fold-layout";
-import { foldKeptSplitsOf, previewFoldFlipFrom, resolveFoldPlan, type TilingFold, type TilingFoldPlan, type TilingKeptSplit } from "../engine/fold-plan";
+import { resolveFoldPlan, type TilingFold, type TilingFoldPlan, type TilingKeptSplit } from "../engine/fold-plan";
 import type { TilingRect } from "../engine/leaf-geometry";
 import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
 import { L, S, SITE, SITE_PHONE, TESTS, box, historyOf, population, type Case } from "./helpers/fold-population";
@@ -234,10 +236,10 @@ function record(): Recorded {
     const flips: [number, number][] = [];
     plan.folds.forEach((fold, i) => {
       if (fold.axis !== "horizontal" || fold.targetLeafId == null) return;
-      const turned = previewFoldFlipFrom(plan, p.tree, p.area, p.config, fold, p.pushed);
-      if (turned != null) flips.push([i, intern(dataOf(turned, foldKeptSplitsOf(turned)))]);
+      const turned = previewFoldLayoutFlip(plan, fold);
+      if (turned != null) flips.push([i, intern(dataOf(turned, foldLayoutKeptSplitsOf(turned)))]);
     });
-    layouts[p.key] = { plan: intern(dataOf(plan, foldKeptSplitsOf(plan))), flips };
+    layouts[p.key] = { plan: intern(dataOf(plan, foldLayoutKeptSplitsOf(plan))), flips };
   }
   return { plans, layouts };
 }
@@ -315,32 +317,6 @@ describe("the folded layout's adapter against the recorded plans", () => {
   it("flip previews: 0 differences", () => {
     const { compared, differ } = replay(() => true, true);
     expect(compared).toBeGreaterThanOrEqual(8_755);
-    expect(firstOf(differ)).toEqual([]);
-  });
-
-  it("the drawn plan and the adapter agree, live, on the whole population and every preview", () => {
-    let layouts = 0;
-    let previews = 0;
-    const differ: string[] = [];
-    for (const p of planned()) {
-      const recent = recentOf(p.pushed);
-      const old = resolveFoldPlan(p.tree, p.area, p.config, p.focus, recent);
-      const now = resolveFoldLayout(p.tree, p.area, p.config, p.focus, recent);
-      const out: string[] = [];
-      differences(keyed(dataOf(old, foldKeptSplitsOf(old))), keyed(dataOf(now, foldLayoutKeptSplitsOf(now))), "plan", out);
-      layouts += 1;
-      old.folds.forEach((fold, i) => {
-        if (fold.axis !== "horizontal" || fold.targetLeafId == null) return;
-        const a = previewFoldFlipFrom(old, p.tree, p.area, p.config, fold, p.pushed);
-        const b = now.folds[i] == null ? null : previewFoldLayoutFlip(now, now.folds[i]!);
-        previews += 1;
-        if (a == null || b == null) out.push(`flip ${i}: ${a == null ? "old" : "new"} none`);
-        else differences(keyed(dataOf(a, foldKeptSplitsOf(a))), keyed(dataOf(b, foldLayoutKeptSplitsOf(b))), `flip ${i}`, out);
-      });
-      if (out.length > 0) differ.push(`${p.key}: ${out.join(", ")}`);
-    }
-    // eslint-disable-next-line no-console
-    console.log(`fold-layout: ${layouts} layouts, ${previews} previews, ${differ.length} differences`);
     expect(firstOf(differ)).toEqual([]);
   });
 });

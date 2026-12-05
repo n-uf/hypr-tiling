@@ -2,10 +2,17 @@ import type { TilingRect } from "../../engine/leaf-geometry";
 import { EMPTY_FOCUS_HISTORY, pushFocusHistory, type FocusHistory } from "../../engine/focus-history";
 import type { TilingLayoutConfig, TilingLayoutNode } from "../../engine/types";
 import { randomTree, seeded, tilesOf } from "../golden/cases";
-import { leafIdsOf } from "./fold-witness";
 
 // The fold suite's population: seeded trees and the fired families, each at its configs and sizes, with a focus
-// history per case. The property suites and the recorded plans of the previous release share it, case by case.
+// history per case. The folded layout's recorded plans (fold-layout.test.ts) and placement's golden corpus of folded
+// layouts are made from it, case by case.
+
+/** Every leaf of a tree, group members included, in reading order. */
+export function leafIdsOf(node: TilingLayoutNode): string[] {
+  if (node.kind === "leaf") return [node.id];
+  if (node.kind === "group") return node.members.map((member) => member.id);
+  return [...leafIdsOf(node.first), ...leafIdsOf(node.second)];
+}
 
 export const SITE: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: 180, spineSizePx: 20 } };
 export const SITE_PHONE: TilingLayoutConfig = { gapPx: 2, minPaneSizePx: 180, handleSizePx: 2, fold: { minPanePx: { width: 240, height: 180 }, spineSizePx: 14 } };
