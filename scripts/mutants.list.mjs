@@ -682,7 +682,7 @@ export const MUTANTS = [
     name: "after an open: the margin is not capped",
     package: PKG,
     file: RENDERER,
-    find: "  const mx: number = Math.min(edge, box.width * TILING_HIT_DEFAULTS.cap);\n  const my: number = Math.min(edge, box.height * TILING_HIT_DEFAULTS.cap);",
+    find: "  const mx: number = Math.min(edge, box.width * cap);\n  const my: number = Math.min(edge, box.height * cap);",
     replace: "  const mx: number = edge;\n  const my: number = edge;",
     tests: [FOLD_DRAG],
     grep: PARKED,
