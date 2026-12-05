@@ -1246,7 +1246,7 @@ describe("a held pane parked on a spine", (): void => {
           expect(spines()).toEqual(["q"]);
         }
         advance(1);
-        expect([JSON.stringify(springLoad), spines()]).toEqual([JSON.stringify(springLoad), ["p"]]);
+        expect([JSON.stringify(springLoad), open().includes("q"), spines().includes("q")]).toEqual([JSON.stringify(springLoad), true, false]);
         cleanup();
       }
     } finally {
@@ -1371,8 +1371,9 @@ describe("a held pane parked on a spine", (): void => {
           sample(end);
           expect(reading()).toEqual(["home", "discoverability"]);
           advance(FIRE);
-          // The open fired: the pane drawn folded until now takes a drop (the place held is recorded, not checked).
-          expect(reading()[0]).toMatch(/^(beside|swap|join):discoverability/);
+          // The open fired, and it is seen: while the pointer stays on the segment nothing is held and the rebuilt base
+          // draws discoverability open.
+          expect([reading()[0], open().includes("discoverability"), spines().includes("discoverability")]).toEqual(["none", true, false]);
           firstHolds.push({ example: `row: ${name}`, held: reading()[0], ...pointUnder(HOME, WIDE, drawn.lift.order, "discoverability", end, reading()[0]) });
         } finally {
           CONTAINER.width = 844;
