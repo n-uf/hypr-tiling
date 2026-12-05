@@ -1860,8 +1860,8 @@ describe("a held pane parked on a spine", (): void => {
         // Each callback the renderer hands the window, wrapped to record a run after the unmount.
         let unmounted = false;
         const late: string[] = [];
-        const setTimer = window.setTimeout;
-        const requestFrame = window.requestAnimationFrame;
+        const setTimer = window.setTimeout.bind(window);
+        const requestFrame = window.requestAnimationFrame.bind(window);
         const timers = jest.spyOn(window, "setTimeout").mockImplementation(((callback: () => void, ms?: number) =>
           setTimer((): void => {
             // The dwell's timer: armed for the rest of the 500 ms wait.
