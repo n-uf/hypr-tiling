@@ -95,6 +95,7 @@ export interface TilingDragHandleProps extends Omit<
     | "onHandlePointerDown"
     | "isMultiSelectGroupingEnabled"
     | "onToggleMultiSelect"
+    | "isTouchRearrangeEnabled"
   >;
   /** Forwarded to the handle element (a host group-drop target, for example). */
   ref?: React.Ref<HTMLDivElement>;
@@ -103,7 +104,9 @@ export interface TilingDragHandleProps extends Omit<
 /**
  * The drag-pickup surface of a custom pane (typically the header). Wires the
  * renderer's `onHandlePointerDown` and sets `touch-action: none` so a touch
- * press starts a drag instead of scrolling, and folds in the Alt/Opt+click
+ * press starts a drag instead of scrolling, except while the pane's
+ * `isTouchRearrangeEnabled` is `false` (the layout folds and a touch there is
+ * the fold swipe's); absent, it is set. It folds in the Alt/Opt+click
  * multi-select toggle (which must not establish focus). Renders a `<div>`;
  * bring your own `className` / `style` / children.
  *
@@ -119,7 +122,7 @@ export function TilingDragHandle({
     <div
       ref={ref}
       {...rest}
-      style={{ touchAction: "none", ...style }}
+      style={pane.isTouchRearrangeEnabled === false ? style : { touchAction: "none", ...style }}
       onPointerDown={pane.onHandlePointerDown}
       onClick={(event: React.MouseEvent<HTMLElement>): void => {
         // Alt/Opt+click toggles this pane's multi-selection WITHOUT changing
