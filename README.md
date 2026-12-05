@@ -236,10 +236,13 @@ Since 26.12.4:
   `dispatch` would change anything; `subscribe` and `version` say when to ask
   again.
 - **Dimmed controls** — an acquire-space arrow that would do nothing is drawn
-  dimmed with `aria-disabled` (theme token `paneHeader.controlDisabled`).
+  dimmed with `aria-disabled` (theme token `paneHeader.controlDisabled`); hover
+  and press go in `controlIdleEnabled` and `controlActiveEnabled`, which only a
+  live control gets.
 - **Collapse beside a pin** — a collapsed pane and a pinned neighbour keep both
   settings; a pane inside a tab group has no collapse button.
-- **Keyboard focus** — header controls draw a focus ring; under forced colors,
+- **Keyboard focus** — header controls draw the theme's focus ring
+  (`paneHeader.controlFocus`); under forced colors,
   tabs, dividers, header controls, pane roots and the buttons and links a pane
   draws get a 2 px `Highlight` outline (`chromeFocusOutline`).
 - **Scrollable fold rails** — `fold.spineSegments: "scroll"` with
