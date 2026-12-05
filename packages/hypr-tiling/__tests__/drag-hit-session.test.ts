@@ -129,6 +129,17 @@ describe("the drag's hit session", (): void => {
       expect([read.held, read.folded?.pane]).toEqual([{ kind: "home" }, pane]);
     });
 
+    it("rich-117 (740 x 360, phone, L-A): pressed inside home under a strip the base paints, the first read at the press point stays home", (): void => {
+      const s = nextDragHitSession(null, rich(), "L-A", undefined, counted().measure)!;
+      const home = s.hit.home!;
+      const press = { x: home.x + 20, y: home.y + 10 };
+      // The base paints a strip over the press point; the lift, drawn at home, does not.
+      const over = (frame: typeof s.drag.lift): boolean =>
+        [...paintedSpines(frame).values()].some((r) => press.x >= r.x && press.x <= r.x + r.width && press.y >= r.y && press.y <= r.y + r.height);
+      expect([over(s.drag.base), over(s.drag.lift)]).toEqual([true, false]);
+      expect(s.hit.read({ shown: null }, press)).toEqual({ held: { kind: "home" }, refused: null, mark: null, folded: null });
+    });
+
     it("a rebuilt session (a new stage size) is not primed: the same kind of point is read from nothing held", (): void => {
       const m = counted();
       const first = nextDragHitSession(null, rich(), "L-A", undefined, m.measure)!;
