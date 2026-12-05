@@ -914,6 +914,25 @@ describe("the three approved cases of the default tile", () => {
     }
     expect(buttons[0]!.getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("a press on the sizing mode shown pressed unpins the pane; it never stores the length the pane is drawn at", () => {
+    const host: Host = mount({ custom: false });
+    // B is pinned 200 px tall, so its H is shown pressed.
+    const height: HTMLButtonElement = [...sizingGroup(host, "B")!.querySelectorAll<HTMLButtonElement>("button")][1]!;
+    expect(height.getAttribute("aria-pressed")).toBe("true");
+    act((): void => {
+      fireEvent.click(height);
+    });
+    expect(leafOf(host.layout(), "B").sizing).toBeUndefined();
+    expect(host.layoutReports()).toBe(1);
+    // FLEX is now the pressed mode, and a press on it changes nothing.
+    const flex: HTMLButtonElement = [...sizingGroup(host, "B")!.querySelectorAll<HTMLButtonElement>("button")][0]!;
+    expect(flex.getAttribute("aria-pressed")).toBe("true");
+    act((): void => {
+      fireEvent.click(flex);
+    });
+    expect(host.layoutReports()).toBe(1);
+  });
 });
 
 function pointer(target: EventTarget, type: string, x: number, y: number): void {
