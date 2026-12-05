@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   styleVariableEntries,
   styleVariableRef,
+  TILING_CLASS_LITERAL_VARIABLES,
   TILING_LIBRARY_WRITTEN_VARIABLE_PREFIXES,
   TILING_STYLE_VARIABLES,
   type TilingStyleVariableValues,
@@ -60,7 +61,11 @@ const LIBRARY_SOURCES: ReadonlyArray<string> = [
 const CODE: string = LIBRARY_SOURCES.map((file) => codeOf(readFileSync(file, "utf8"))).join("\n");
 
 function isLibraryWritten(name: string): boolean {
-  return TILING_LIBRARY_WRITTEN_VARIABLE_PREFIXES.some((prefix) => name.startsWith(prefix));
+  // A class-literal variable matches by its exact name; a written one by its prefix.
+  return (
+    TILING_CLASS_LITERAL_VARIABLES.includes(name as `--hpt-${string}`) ||
+    TILING_LIBRARY_WRITTEN_VARIABLE_PREFIXES.some((prefix) => name.startsWith(prefix))
+  );
 }
 
 describe("styling contract", () => {
