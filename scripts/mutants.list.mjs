@@ -2536,6 +2536,40 @@ export const MUTANTS = [
     replace: "  return DEFAULT_CONTROL_DISABLED;\n",
     tests: [TITLE_BAR],
   },
+  {
+    name: "title bar: a built-in theme's controls draw no keyboard ring",
+    package: PKG,
+    file: THEME,
+    find: "hover:text-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400/60\",\n",
+    replace: "hover:text-slate-100\",\n",
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: the arrows draw no keyboard ring",
+    package: PKG,
+    file: RENDERER,
+    find: [
+      '                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",',
+      "                  controlFocusClasses(theme),",
+      "",
+    ].join("\n"),
+    replace:
+      '                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",\n',
+    tests: [TITLE_BAR],
+  },
+  {
+    name: "title bar: a pressed maximize draws no keyboard ring",
+    package: PKG,
+    file: RENDERER,
+    find: [
+      '                isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
+      "                controlFocusClasses(theme),",
+      "                isMaximized",
+      "",
+    ].join("\n"),
+    replace: ['                isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",', "                isMaximized", ""].join("\n"),
+    tests: [TITLE_BAR],
+  },
   // Pane numbers (pane-number-properties: the number you read is the pane you get; pane-tab-router-renderer: each
   // tab and card against its reports written out; the router and pane-switching units).
   {

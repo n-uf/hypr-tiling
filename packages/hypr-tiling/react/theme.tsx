@@ -368,7 +368,7 @@ const NEON_TERMINAL_THEME: TilingTheme = {
     titleText:
       "truncate font-mono text-[11px] font-semibold uppercase tracking-[0.16em]",
     controlIdle:
-      "border-white/20 bg-slate-950/70 text-slate-300 hover:border-cyan-200/35 hover:bg-cyan-400/10 hover:text-cyan-50",
+      "border-white/20 bg-slate-950/70 text-slate-300 hover:border-cyan-200/35 hover:bg-cyan-400/10 hover:text-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-300/60",
     controlActive:
       "border-cyan-100/60 bg-cyan-400/15 text-cyan-50 shadow-[0_0_8px_rgba(34,211,238,0.20)]",
     controlDisabled: "cursor-not-allowed",
@@ -468,7 +468,7 @@ const CLEAN_FLAT_THEME: TilingTheme = {
     titleText:
       "truncate font-mono text-[11px] font-semibold uppercase tracking-[0.12em]",
     controlIdle:
-      "border-slate-700 bg-slate-800/60 text-slate-400 hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100",
+      "border-slate-700 bg-slate-800/60 text-slate-400 hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400/60",
     controlActive: "border-slate-400/60 bg-slate-600/40 text-slate-100",
     controlDisabled: "cursor-not-allowed",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-slate-400/60",
@@ -545,7 +545,7 @@ const MOSAIC_THEME: TilingTheme = {
     titleText:
       "truncate font-mono text-[11px] font-medium uppercase tracking-[0.18em]",
     controlIdle:
-      "border-white/[0.12] bg-white/[0.03] text-stone-400 hover:border-amber-300/40 hover:bg-amber-300/10 hover:text-amber-100",
+      "border-white/[0.12] bg-white/[0.03] text-stone-400 hover:border-amber-300/40 hover:bg-amber-300/10 hover:text-amber-100 focus-visible:ring-2 focus-visible:ring-amber-300/55",
     controlActive: "border-amber-200/55 bg-amber-300/15 text-amber-50",
     controlDisabled: "cursor-not-allowed",
     selected: "outline-dashed outline-1 -outline-offset-2 outline-stone-300/45",
