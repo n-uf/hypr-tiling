@@ -657,9 +657,14 @@ describe("a drop in a folded layout lands where the preview showed", (): void =>
     moveTo(onStrip);
     moveTo({ x: onStrip.x, y: onStrip.y + 1 });
     expect([viewport.getAttribute("data-hpt-drag-held"), viewport.getAttribute("data-hpt-drag-spine")]).toEqual(["beside:p:left", "p"]);
+    // The preview paints p as a strip while held; the frame after the release is that preview, with the lifted r
+    // (not counted while it is held) drawn open in its new place.
+    const [previewOpen, previewSpines] = [open(), spines()];
+    expect([previewOpen.includes("r"), previewSpines]).toEqual([false, ["p"]]);
     release({ x: onStrip.x, y: onStrip.y + 1 });
     expect(activeLayout(run)).not.toBe(before);
     expect(readLeafNodeIds(activeLayout(run))).toEqual(["r", "p", "q", "s"]);
+    expect([open(), spines()]).toEqual([[...previewOpen, "r"].sort(), previewSpines]);
   });
 });
 
