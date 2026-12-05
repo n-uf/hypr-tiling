@@ -270,7 +270,15 @@ export function buildSections(args: {
   const workspaceSection: ShortcutSection = {
     id: "workspace",
     heading: "workspace",
-    entries: WORKSPACE_KEY_BINDINGS.map(
+    // A key that switches to a workspace the set does not have is no command
+    // of this page (the set's length is fixed: the site adds none), so it is
+    // not listed; every other entry is, runnable or not.
+    entries: WORKSPACE_KEY_BINDINGS.filter(
+      (binding: TilingKeyBinding): boolean =>
+        binding.command.kind !== "switch-workspace" ||
+        !("index" in binding.command) ||
+        binding.command.index <= workspaces.length,
+    ).map(
       (binding: TilingKeyBinding, index: number): ShortcutEntry =>
         entry(
           `workspace-${index}`,
