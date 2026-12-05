@@ -180,9 +180,6 @@ Since 26.9.x:
 - **Workspaces** — several layout trees over one tile pool
   (`TilingWorkspaceSet`); tabs with tab drop (`useTilingWorkspaceTabs`). See the
   [package README Workspaces section](packages/hypr-tiling/README.md#workspaces).
-
-Since 26.11.0:
-
 - **Workspace swipe and keys** — trackpad or touch swipe, a slide or fade
   transition and default chords (`interaction.workspaces.switch`,
   `WORKSPACE_KEY_BINDINGS`); all opt-in.
