@@ -148,30 +148,56 @@ Public API docs and export signatures live in:
 Core tiling:
 
 - **Split tree** — you own a `leaf`, `split`, and `group` layout.
-- **Drag & drop** — the real pane, held under the pointer; swap, insert, or
-  group-merge.
+- **Master/stack layout** — a split with `layoutMode: "master"` lays out a
+  master area and a stack (`masterCount`, `masterOrientation`).
+- **Drag & drop** — swap, insert, or group-merge.
 - **Resize** — drag dividers, or pin a pane in pixels.
 - **Tab groups** — stack leaves; only the active tab paints.
 - **Keyboard** — focus, cycle, maximize; remappable commands.
 - **Title-bar controls** — maximize, sizing mode, acquire-space arrows
-  (`paneTitleBarControls.sizing`, `.acquireSpace`).
+  (`maximize.enable`, `paneTitleBarControls.sizing`, `.acquireSpace`).
+- **Themes** — three built-in themes and eight accents (`themeId`,
+  `tile.accent`); your own `TilingTheme` replaces them.
+- **Command handle** — a `ref` on the renderer gives `TilingCommandHandle`:
+  `dispatch` runs a typed `TilingCommand`.
+- **Drag recovery** — a frame deadline, an idle watchdog and a visibility
+  reconcile end a stuck drag (`dragRecovery`).
+
+Since 26.7.2:
+
+- **Persist layout** — save and heal the tree on load
+  (`createPersistedTilingLayout`).
 
 Since 26.9.x:
 
-- **Pane collapse** — titlebar-only pin; chrome resize floor.
+- **Pane collapse** — titlebar-only pin; chrome resize floor (opt-in:
+  `paneTitleBarControls.collapse`).
 - **External drop** — a host target claims the dragged pane
   (`externalDragHover`, `onExternalDrop`).
 - **Pane identity** — same React instance through drag and drop
-  (`paneIdentity: "stable"`).
-- **Persist layout** — save and heal the tree on load.
+  (`paneIdentity`, default `"auto"`).
 - **Workspaces** — several layout trees over one tile pool
-  (`TilingWorkspaceSet`); tab drop, swipe, keymap. See the
+  (`TilingWorkspaceSet`); tabs with tab drop (`useTilingWorkspaceTabs`). See the
   [package README Workspaces section](packages/hypr-tiling/README.md#workspaces).
+
+Since 26.11.0:
+
+- **Workspace swipe and keys** — trackpad or touch swipe, a slide or fade
+  transition and default chords (`interaction.workspaces.switch`,
+  `WORKSPACE_KEY_BINDINGS`); all opt-in.
 - **Spring-loaded tabs** — hold a dragged pane over a workspace tab to move it
-  there and switch to it (`interaction.workspaces.springLoad`).
+  there and switch to it (`interaction.workspaces.springLoad`, off by default).
+- **Workspace set controller** — `useTilingWorkspaceSetController` holds a
+  saved set and debounces tree edits.
+- **Pool-aware workspaces** — `orphanTiles` reports or seats tiles no
+  workspace shows; `inactiveWorkspaces: "keep-mounted"` keeps parked panes
+  mounted.
 
 Since 26.11.4:
 
+- **Held pane** — a drag lifts the real pane and holds it under the pointer.
+- **Tab group drag** — a group's title bar lifts the whole group; dropped on
+  another pane's title bar or strip, it merges.
 - **Drop preview** — a drop indicator at the exact landing rect, or the pane
   snapping into its slot (`dragPreview`, `dragPreviewMakesRoom`).
 - **Drag chrome** — themeable lift shadow and drop indicator
@@ -193,6 +219,40 @@ Since 26.12.0:
 
 - **Persisted workspace sets** — save and heal a whole set
   (`createPersistedTilingWorkspaceSet`).
+- **Snap by default** — `dragPreview` defaults to `"snap"`; pass `"indicator"`
+  for the drop indicator.
+- **Page stage** — `TilingWorkspacePageStage` and `TilingLinearView` swipe a
+  page of your own between workspaces.
+- **Typed CSS variables** — `tilingStyleVariables` sets the swap mark and
+  swipe-cue colours.
+
+Since 26.12.1:
+
+- **Panes stay mounted** — a pane hidden by a maximize, a tab or a fold keeps
+  its state, scroll offsets and iframes; `renderTile` gets `isHidden`. Where
+  the browser has `moveBefore`, iframes also survive moves.
+
+Since 26.12.4:
+
+- **Command bar** — `canRun(command)` on `TilingCommandHandle` says whether
+  `dispatch` would change anything; `subscribe` and `version` say when to ask
+  again.
+- **Dimmed controls** — an acquire-space arrow that would do nothing is drawn
+  dimmed with `aria-disabled` (theme token `paneHeader.controlDisabled`).
+- **Collapse beside a pin** — a collapsed pane and a pinned neighbour keep both
+  settings; a pane inside a tab group has no collapse button.
+- **Keyboard focus** — header controls draw a focus ring; under forced colors,
+  tabs, dividers, header controls, pane roots and the buttons and links a pane
+  draws get a 2 px `Highlight` outline (`chromeFocusOutline`).
+- **Scrollable fold rails** — `fold.spineSegments: "scroll"` with
+  `fold.spineSegmentMinPx` lets a rail with many panes scroll.
+- **Drag in folded layouts** — a mouse or a pen picks up a pane drawn open and
+  drops it on the panes drawn open; a spine takes no drop; touch keeps the fold
+  swipe.
+- **Pane numbers** — a number counts slots in reading order and does not change
+  with size, fold or maximize (`readNumberedPaneIds`).
+- **Phone overscroll** — a pane's vertical overscroll no longer bounces or
+  refreshes a page with nothing to scroll.
 
 ## Roadmap
 
