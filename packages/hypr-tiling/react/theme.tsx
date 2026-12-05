@@ -137,13 +137,16 @@ export interface TilingThemePaneHeaderTokens {
    * base layer (v3) for the filter variables' reset: without it, an ancestor's `blur-*` is inherited by the dim's
    * `var()` reads. It leaves the element's own `opacity` alone, so a refused control appears and disappears with its
    * live siblings when a theme reveals its controls with `opacity-*` (`opacity-0 group-hover:opacity-100`). While a
-   * refused control has keyboard focus, the dim moves to its content, so its keyboard ring, background and border are
-   * drawn at full strength (a dimmed ring falls below 3:1 against the header).
+   * refused control has keyboard focus, the dim moves to its child elements, so its keyboard ring, background and
+   * border are drawn at full strength (a dimmed ring would fall below 3:1 against the header). Bare text inside a
+   * control has no element to dim and would be drawn at full strength while focused, so the default tile draws the
+   * glyph of every control it can refuse in a `<span>`.
    *
    * What still clashes: an `opacity-*` class in this token replaces a reveal; a class of its own that sets
    * `filter` directly (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter` is unaffected. A
    * `filter` makes the control the containing block of its `position: fixed` and `absolute` descendants, so such a
-   * child of a refused control, a badge for example, is placed against the control.
+   * child of a refused control, a badge for example, is placed against the control; `[--hpt-control-dim:1]` turns
+   * the dim's effect off but not its `filter`, so this holds with it too.
    *
    * The renderer joins the classes with tailwind-merge, in this order: its own, `controlFocus`, the state's token,
    * then the live-only token or this one and the dim. Where two of them set the same property, the later one wins.
