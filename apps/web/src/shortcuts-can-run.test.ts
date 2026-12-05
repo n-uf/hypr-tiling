@@ -41,6 +41,8 @@ const SET: TilingWorkspaceSet = {
     { id: "w2", name: "Two", layout: leaf("d") },
   ],
 };
+/** The most workspaces the page can hold: one more than `SET` has, so a visitor can add one. */
+const MAX_WORKSPACES = 3;
 const RESET_LABELS: ReadonlySet<string> = new Set(["Reset workspace", "Reset all"]);
 const KEYMAP = resolveInteractionCapabilities({ keyBindings: { bindings: [] } }).keymap;
 
@@ -48,6 +50,7 @@ const KEYMAP = resolveInteractionCapabilities({ keyBindings: { bindings: [] } })
 const ALL_ENTRIES = buildSections({
   layout: LAYOUT,
   workspaceSet: SET,
+  maxWorkspaces: MAX_WORKSPACES,
   focusedLeafId: "a",
   keymap: KEYMAP,
   canRun: (): boolean => true,
@@ -112,6 +115,7 @@ function mountStrip(handle: TilingCommandHandle | null | WatchedRef<TilingComman
         commandHandleRef,
         layout: LAYOUT,
         workspaceSet: SET,
+        maxWorkspaces: MAX_WORKSPACES,
         focusedLeafId: "a",
         interaction: { keyBindings: { bindings: [] } },
         skin: "mosaic",
@@ -157,6 +161,7 @@ const noHandle = (): WatchedRef<TilingCommandHandle | null> => createWatchedRef<
 const STRIP_PROPS = {
   layout: LAYOUT,
   workspaceSet: SET,
+  maxWorkspaces: MAX_WORKSPACES,
   focusedLeafId: "a",
   interaction: { keyBindings: { bindings: [] } },
   onResetCommand: (): void => undefined,
@@ -336,13 +341,35 @@ describe("the shortcut strip lists every command and enables what canRun allows"
     expect(only.listening()).toBe(0);
   });
 
-  it("a key that switches to a workspace the set does not have is not listed; one for each workspace it has is", (): void => {
+  it("a key that switches to a workspace the page can never hold is not listed; one for each it can hold is", (): void => {
     const switches = ALL_ENTRIES.filter((entry) => entry.command.kind === "switch-workspace").map(
       (entry) => entry.command,
     );
     expect(switches).toEqual(
-      SET.workspaces.map((_, index: number) => ({ kind: "switch-workspace", index: index + 1 })),
+      Array.from({ length: MAX_WORKSPACES }, (_, index: number) => ({ kind: "switch-workspace", index: index + 1 })),
     );
+  });
+
+  it("a workspace added after the first paint (a saved set, a new tab) adds no chip: the strip does not move", (): void => {
+    mountStrip(handleDouble((): boolean => true));
+    const combos = (): ReadonlyArray<string> =>
+      buttons().map((button: HTMLButtonElement): string => button.textContent ?? "");
+    const before: ReadonlyArray<string> = combos();
+    const grown: TilingWorkspaceSet = {
+      ...SET,
+      workspaces: [...SET.workspaces, { id: "w3", name: "Three", layout: leaf("e") }],
+    };
+    act((): void => {
+      root!.render(
+        React.createElement(HomeShortcuts, {
+          ...STRIP_PROPS,
+          workspaceSet: grown,
+          skin: "mosaic",
+          commandHandleRef: createWatchedRef<TilingCommandHandle | null>(handleDouble((): boolean => true)),
+        }),
+      );
+    });
+    expect(combos()).toEqual(before);
   });
 
   it("the maximize chip asks for `maximize`, which runs nothing once the pane is maximized", (): void => {

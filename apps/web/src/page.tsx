@@ -60,6 +60,7 @@ import {
 } from "./home-scenarios";
 import {
   createHomeWorkspaceStore,
+  HOME_MAX_WORKSPACES,
   HOME_WORKSPACE_SEED,
   nextHomeWorkspaceName,
 } from "./home-workspaces";
@@ -641,6 +642,7 @@ function HomeBottomBar({
           commandHandleRef={commandHandleRef}
           layout={layout}
           workspaceSet={workspaceSet}
+          maxWorkspaces={HOME_MAX_WORKSPACES}
           focusedLeafId={focusedLeafId}
           interaction={interaction}
           skin={skin}
@@ -743,7 +745,7 @@ export function HomePage({
       value: workspaceDocument,
       onCommit: onWorkspaceCommit,
       nextWorkspaceName: nextHomeWorkspaceName,
-      maxWorkspaces: 4,
+      maxWorkspaces: HOME_MAX_WORKSPACES,
       defaults: HOME_WORKSPACE_SEED,
     });
 
