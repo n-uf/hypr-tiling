@@ -153,6 +153,8 @@ Core tiling:
 - **Resize** — drag dividers, or pin a pane in pixels.
 - **Tab groups** — stack leaves; only the active tab paints.
 - **Keyboard** — focus, cycle, maximize; remappable commands.
+- **Title-bar controls** — maximize, sizing mode, acquire-space arrows
+  (`paneTitleBarControls`).
 
 Since 26.9.x:
 
@@ -165,6 +167,8 @@ Since 26.9.x:
 - **Workspaces** — several layout trees over one tile pool
   (`TilingWorkspaceSet`); tab drop, swipe, keymap. See the
   [package README Workspaces section](packages/hypr-tiling/README.md#workspaces).
+- **Spring-loaded tabs** — hold a dragged pane over a workspace tab to switch
+  to it (`workspaces.springLoad`).
 
 Since 26.11.4:
 
@@ -172,6 +176,22 @@ Since 26.11.4:
   snapping into its slot (`dragPreview`, `dragPreviewMakesRoom`).
 - **Drag chrome** — themeable lift shadow and drop indicator
   (`dragChrome.liftedPane`, `dragChrome.dropIndicator`).
+
+Since 26.11.12:
+
+- **Held look** — the dragged pane folds to its title bar, shrinks to a
+  thumbnail or fades, so it never hides the drop (`heldLook`).
+
+Since 26.11.13:
+
+- **Folding** — on a narrow screen, panes that can't get their floor fold to
+  strips beside the open ones; a tap, the arrows or a swipe opens one
+  (`config.fold`, `fold.minPanePx`).
+
+Since 26.12.0:
+
+- **Persisted workspace sets** — save and heal a whole set
+  (`createPersistedTilingWorkspaceSet`).
 
 ## Roadmap
 

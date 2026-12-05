@@ -1688,6 +1688,12 @@ interaction={{
 - **Group / stack tabs** — collapse several leaves into one slot as a stacked
   group with a tab strip; only the active member renders.
 - **Maximize** — promote any pane to fill the viewport and restore it back.
+- **Pane title-bar controls** — the default tile's maximize, sizing mode
+  (flexible, static height, width or both) and acquire-space arrows
+  (`paneTitleBarControls.sizing`, `.acquireSpace`).
+- **Folding** — with `config.fold`, panes that can't get their floor
+  (`fold.minPanePx`) fold to strips beside the open ones; a tap, the arrows
+  or a swipe opens one. See Phones above.
 - **Keyboard-driven focus** — directional focus, a pane switcher
   (cycle / jump / overlay), keyboard move-mode, and master/group commands behind
   a remappable keymap.
