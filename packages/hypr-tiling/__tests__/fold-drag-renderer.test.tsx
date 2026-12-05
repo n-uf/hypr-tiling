@@ -45,6 +45,7 @@ jest.mock("../engine/fold-layout", () => {
 import { TilingRenderer, railScrollOffsetOf } from "../react/tiling-renderer";
 import { TilingDragHandle } from "../react/tiling-pane-primitives";
 import { foldLayoutOf, resolveFoldLayoutInOrder } from "../engine/fold-layout";
+import { foldOrderToFront } from "../engine/fold-order";
 import { createLayoutTilingDrag } from "../engine/tiling-drag-tree";
 import { findLeafById, readLeafNodeIds } from "../engine/state";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
@@ -52,6 +53,7 @@ import type {
   TilingClientPoint,
   TilingCommandHandle,
   TilingExternalDragHover,
+  TilingFoldConfig,
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
@@ -963,5 +965,686 @@ describe("the strip: spineSegments scroll", (): void => {
       CONTAINER.width = 844;
       CONTAINER.height = 390;
     }
+  });
+});
+
+/**
+ * The first hold after an open, recorded (no guard): the place held in the commit that paints the open, whether that
+ * frame draws the opened pane open, and whether it leaves the pane under the pointer. `RECORD=1` prints them.
+ */
+const firstHolds: Array<{ example: string; held: string | null; open: boolean; under: boolean }> = [];
+
+afterAll((): void => {
+  if (process.env.RECORD === "1") process.stdout.write(`${JSON.stringify(firstHolds, null, 1)}\n`);
+});
+
+/** The held label as placement keys a place (`beside:<at>:<side>` → `beside:<side>:<at>`). */
+const placeKeyOf = (label: string): string => {
+  const [kind, at, side] = label.split(":");
+  return kind === "beside" ? `beside:${side}:${at}` : `${kind}:${at}`;
+};
+
+/** After opening `pane`: the frame drawn for the `held` label, whether it draws `pane` open, and with `point` in it. */
+function pointUnder(
+  layout: TilingLayoutNode,
+  config: TilingLayoutConfig,
+  liftOrder: ReadonlyArray<string>,
+  pane: string,
+  point: TilingClientPoint,
+  held: string | null,
+): { open: boolean; under: boolean } {
+  const opened = createLayoutTilingDrag({ layout, sourceLeafId: "intro", container: CONTAINER, config, min: config.minPaneSizePx, foldOrder: foldOrderToFront(liftOrder, pane) })!;
+  const hit = opened.hit("base");
+  const place = held == null || held === "home" || held === "none" || held.startsWith("refused") ? null : hit.heldOf(placeKeyOf(held));
+  const frame = held === "home" ? opened.lift : place == null ? opened.base : opened.after(place);
+  const r = frame.layout.get(pane);
+  return { open: r != null, under: r != null && point.x >= r.x && point.x <= r.x + r.width && point.y >= r.y && point.y <= r.y + r.height };
+}
+
+describe("a held pane parked on a spine", (): void => {
+  /** The dwell by default. */
+  const FIRE: number = 500;
+  const viewport = (): HTMLElement => document.querySelector<HTMLElement>("[data-hpt-viewport]")!;
+  /** What the drag holds and the strip it reads, as the viewport marks them. */
+  const reading = (): [string | null, string | null] => [viewport().getAttribute("data-hpt-drag-held"), viewport().getAttribute("data-hpt-drag-spine")];
+  const centre = (r: Box): TilingClientPoint => ({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) });
+
+  /** The strip `pane` is painted at while `subject` is held at home in `layout`, laid out with `order`. */
+  function stripAt(layout: TilingLayoutNode, subject: string, order: ReadonlyArray<string>, pane: string, config: TilingLayoutConfig = PHONE): Box {
+    const drag = createLayoutTilingDrag({ layout, sourceLeafId: subject, container: CONTAINER, config, min: config.minPaneSizePx, foldOrder: order })!;
+    const strip: Box | undefined = paintedSpines(drag.lift).get(pane);
+    if (strip == null) throw new Error(`${pane} is no strip at the lift`);
+    return strip;
+  }
+
+  /** One pointer sample at `point`, read on the next frame (the clock stops there: the dwell counts from this read). */
+  function sample(point: TilingClientPoint): void {
+    act((): void => pointer(window, "pointermove", point));
+    act((): void => {
+      jest.advanceTimersToNextFrame();
+    });
+  }
+
+  /** The pointer still at `point` for `ms` after its read. */
+  function park(point: TilingClientPoint, ms: number): void {
+    sample(point);
+    advance(ms);
+  }
+
+  /** The order the renderer last laid the active layout out with. */
+  const lastOrder = (run: Run): ReadonlyArray<string> => laidOrders().filter((entry) => entry.layout === activeLayout(run)).at(-1)?.order ?? [];
+
+  /** ROW focused s, r, q, p (p q r s drawn: p, r, s open, q a spine), r picked up. */
+  function rowWithR(props: Parameters<typeof mount>[0] = {}): { run: Run; before: TilingLayoutNode; onQ: TilingClientPoint } {
+    const run = mount(props);
+    focusInOrder(run);
+    const before = activeLayout(run);
+    expect(lift(run, "r")).toBe(true);
+    return { run, before, onQ: centre(stripAt(before, "r", ["p", "q", "r", "s"], "q", props.config ?? PHONE)) };
+  }
+
+  /** On a phone held upright (390 x 844). */
+  function upright(body: () => void): void {
+    CONTAINER.width = 390;
+    CONTAINER.height = 844;
+    try {
+      body();
+    } finally {
+      CONTAINER.width = 844;
+      CONTAINER.height = 390;
+    }
+  }
+
+  it("parking opens the pane at 500 ms, not before, and the held pane's side folds; a drop lands held pane first, opened second", (): void => {
+    upright((): void => {
+      // The indicator draws the lift for the whole drag, so the open is what is drawn.
+      const run = mount({ two: true, preview: "indicator" });
+      layOutDrawn(activeLayout(run));
+      expect([open(), spines()]).toEqual([["a"], ["b"]]);
+      expect(lift(run, "a")).toBe(true);
+      const before = activeLayout(run);
+      const onB = centre(stripAt(before, "a", ["a", "b"], "b"));
+      park(onB, FIRE - 1);
+      expect([reading()[1], spines()]).toEqual(["b", ["b"]]);
+      advance(1);
+      // b is drawn open, and a (held) is a spine on its edge.
+      expect([open(), spines()]).toEqual([["b"], ["a"]]);
+      // A drop beside b, on its left: the drop's order puts the held pane first, the opened pane second.
+      const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "a", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["b", "a"] })!;
+      // The indicator's hit is on the lift's basis.
+      const hit = drag.hit("lift");
+      const b = drag.lift.layout.get("b")!;
+      let left: TilingClientPoint | null = null;
+      for (let x = Math.ceil(b.x); x < b.x + b.width && left == null; x++) {
+        const p = { x, y: Math.round(b.y + b.height / 2) };
+        if (hit.placeAt(p) === "beside:left:b") left = p;
+      }
+      expect(left).not.toBeNull();
+      sample(left!);
+      sample({ x: left!.x, y: left!.y + 1 });
+      expect(reading()[0]).toBe("beside:b:left");
+      release({ x: left!.x, y: left!.y + 1 });
+      expect(readLeafNodeIds(activeLayout(run))).toEqual(["a", "b"]);
+      expect(lastOrder(run).slice(0, 2)).toEqual(["a", "b"]);
+      expect([open(), spines()]).toEqual([["a"], ["b"]]);
+    });
+  });
+
+  for (const preview of ["snap", "indicator"] as const) {
+    it(`the strip painted under the pointer, at home (${preview}): the hold stays, a second read gives the first, and parking opens it`, (): void => {
+      const { onQ } = rowWithR({ preview });
+      sample(onQ);
+      const since: number = performance.now();
+      const first = reading();
+      expect(first[1]).toBe("q");
+      sample({ x: onQ.x, y: onQ.y + 1 });
+      expect(reading()).toEqual(first);
+      expect(spines()).toEqual(["q"]);
+      advance(FIRE - 1 - (performance.now() - since));
+      expect(spines()).toEqual(["q"]);
+      advance(1);
+      expect(spines()).not.toContain("q");
+      expect(open()).toContain("q");
+    });
+  }
+
+  it("it stays open for the drag; another strip opens its pane and folds the first (one fold); a drop then lands held pane first", (): void => {
+    const { run, before, onQ } = rowWithR({ preview: "indicator" });
+    park(onQ, FIRE);
+    expect([open(), spines()]).toEqual([["q", "s"], ["p"]]);
+    // Into s, and wait there: nothing refolds.
+    layOutDrawn(before);
+    park(centre(GEOMETRY.get("s")!), 600);
+    expect([open(), spines()]).toEqual([["q", "s"], ["p"]]);
+    // p's strip, in the frame the open drew: p opens and q folds.
+    const onP = centre(stripAt(before, "r", ["q", "p", "r", "s"], "p"));
+    park(onP, FIRE);
+    expect([open(), spines()]).toEqual([["p", "s"], ["q"]]);
+    // A release at home stores what was drawn: r first, then the panes drawn open.
+    release(centre(GEOMETRY.get("r")!));
+    expect(activeLayout(run)).toBe(before);
+    expect(lastOrder(run)).toEqual(["r", "p", "s", "q"]);
+    expect([open(), spines()]).toEqual([["p", "r", "s"], ["q"]]);
+  });
+
+  it("a drop after two opens stores the drop's order: the held pane, the last pane opened, the panes drawn open, then the one folded", (): void => {
+    const { run, before, onQ } = rowWithR({ preview: "indicator" });
+    park(onQ, FIRE);
+    park(centre(stripAt(before, "r", ["q", "p", "r", "s"], "p")), FIRE);
+    expect([open(), spines()]).toEqual([["p", "s"], ["q"]]);
+    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["p", "q", "r", "s"] })!;
+    const onS = centre(drag.lift.layout.get("s")!);
+    expect(drag.hit("lift").placeAt(onS)).toBe("swap:s");
+    sample(onS);
+    sample({ x: onS.x, y: onS.y + 1 });
+    expect(reading()[0]).toBe("swap:s");
+    release({ x: onS.x, y: onS.y + 1 });
+    const stored = lastOrder(run);
+    expect(stored.slice(0, 2)).toEqual(["r", "p"]);
+    expect(stored.indexOf("q")).toBeGreaterThan(stored.indexOf("s"));
+  });
+
+  it("a release that places nothing after an open keeps what was drawn: at home, and over another strip before it fires", (): void => {
+    for (const where of ["home", "strip"] as const) {
+      const { run, before, onQ } = rowWithR();
+      park(onQ, FIRE);
+      expect(open()).toContain("q");
+      const home = centre(GEOMETRY.get("r")!);
+      sample(home);
+      expect(reading()[0]).toBe("home");
+      // From home, p's strip in the frame drawn (the lift after the open): the hold stays home.
+      const at = where === "home" ? home : centre(stripAt(before, "r", ["q", "p", "r", "s"], "p"));
+      sample(at);
+      expect(reading()[0]).toBe("home");
+      release(at);
+      expect(activeLayout(run)).toBe(before);
+      expect([where, open(), spines()]).toEqual([where, ["q", "r", "s"], ["p"]]);
+      cleanup();
+    }
+  });
+
+  it("Escape undoes every open: the order at pick-up, byte for byte", (): void => {
+    const { run, before, onQ } = rowWithR();
+    const pickedUp = lastOrder(run);
+    park(onQ, FIRE);
+    expect(open()).toContain("q");
+    escape();
+    expect(activeLayout(run)).toBe(before);
+    expect([open(), spines()]).toEqual([["p", "r", "s"], ["q"]]);
+    expect(lastOrder(run)).toEqual(pickedUp);
+  });
+
+  /** w2 focused s, r, q, p; a carried there from w1 on its tab. */
+  function carryA(): Run {
+    // The indicator draws the lift for the whole drag, so an open is what is drawn.
+    const run = mount({ two: true, preview: "indicator" });
+    act((): void => run.handle.current!.dispatch({ kind: "switch-workspace", workspaceId: "w2" }));
+    advance(400);
+    for (const id of ["s", "r", "q", "p"]) focus(run, id);
+    act((): void => run.handle.current!.dispatch({ kind: "switch-workspace", workspaceId: "w1" }));
+    advance(400);
+    GEOMETRY.set("a", { x: 0, y: 0, width: 421, height: 390 });
+    GEOMETRY.set("b", { x: 423, y: 0, width: 421, height: 390 });
+    expect(lift(run, "a")).toBe(true);
+    moveTo(TAB.w2!);
+    advance(DWELL_MS + 60);
+    advance(60);
+    expect(run.host.set.activeId).toBe("w2");
+    return run;
+  }
+
+  /** The first point on the line `y` whose read names a strip (other than `not`), scanning left to right. */
+  function stripOnLine(y: number, not: ReadonlyArray<string> = []): { point: TilingClientPoint; pane: string } | null {
+    for (let x = 1; x < CONTAINER.width; x += 2) {
+      sample({ x, y });
+      const pane = reading()[1];
+      if (pane != null && !not.includes(pane)) return { point: { x, y }, pane };
+    }
+    return null;
+  }
+
+  it("Escape after a carry and an open: the carry's end order on the lift it arrived with, as without the open", (): void => {
+    const ends: string[][][] = [];
+    for (const withOpen of [false, true]) {
+      carryA();
+      if (withOpen) {
+        const found = stripOnLine(200, ["a"]);
+        expect(found).not.toBeNull();
+        const drawn = spines();
+        park(found!.point, FIRE);
+        expect(spines()).not.toEqual(drawn);
+      }
+      escape();
+      advance(2000);
+      ends.push([open(), spines()]);
+      cleanup();
+    }
+    expect(ends[1]).toEqual(ends[0]);
+  });
+
+  it("switches: springLoad false or null opens nothing and arms no dwell; {} fires at 500 ms; dwellMs 0 and a negative one on the first tick", (): void => {
+    // The dwell's timer is the window's (the scheduler port's `setTimer`): none is armed for the dwell's length.
+    const timers = jest.spyOn(window, "setTimeout");
+    try {
+      for (const springLoad of [false, null] as const) {
+        timers.mockClear();
+        const { onQ } = rowWithR({ config: { ...PHONE, fold: { ...(PHONE.fold as TilingFoldConfig), springLoad } } });
+        park(onQ, 2 * FIRE);
+        expect([String(springLoad), reading()[1], spines()]).toEqual([String(springLoad), "q", ["q"]]);
+        expect(timers.mock.calls.filter((call: unknown[]): boolean => call[1] === FIRE)).toEqual([]);
+        cleanup();
+      }
+      for (const [springLoad, fires] of [
+        [{}, FIRE],
+        [{ dwellMs: 0 }, 0],
+        [{ dwellMs: -40 }, 0],
+      ] as const) {
+        const { onQ } = rowWithR({ config: { ...PHONE, fold: { ...(PHONE.fold as TilingFoldConfig), springLoad } } });
+        sample(onQ);
+        if (fires > 0) {
+          advance(fires - 1);
+          expect(spines()).toEqual(["q"]);
+        }
+        advance(1);
+        expect([JSON.stringify(springLoad), spines()]).toEqual([JSON.stringify(springLoad), ["p"]]);
+        cleanup();
+      }
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
+  it("the open survives a rebuild: a new stage size mid-drag keeps the opened order", (): void => {
+    const { onQ } = rowWithR({ preview: "indicator" });
+    park(onQ, FIRE);
+    expect([open(), spines()]).toEqual([["q", "s"], ["p"]]);
+    CONTAINER.width = 860;
+    try {
+      act((): void => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      advance(400);
+      sample({ x: 600, y: 200 });
+      expect([open(), spines()]).toEqual([["q", "s"], ["p"]]);
+    } finally {
+      CONTAINER.width = 844;
+    }
+  });
+
+  it("the maximized pane: the drag draws the tree folded, parking opens a strip, and the maximize waits for the drag's end", (): void => {
+    const run = mount({ maximized: "q", preview: "indicator" });
+    GEOMETRY.set("q", { ...AREA });
+    const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="q"] article header')!;
+    act((): void => pointer(header, "pointerdown", { x: 400, y: 10 }));
+    advance(20);
+    moveTo({ x: 430, y: 70 });
+    moveTo({ x: 440, y: 100 });
+    expect([spines(), run.host.maximized]).toEqual([["p"], null]);
+    const onP = stripOnLine(200);
+    expect(onP?.pane).toBe("p");
+    park(onP!.point, FIRE);
+    expect([spines(), run.host.maximized]).toEqual([["q"], null]);
+    escape();
+    expect(run.host.maximized).toBe("q");
+  });
+
+  describe("a strip can be reached: the site's first screen at 844 x 390", (): void => {
+    // The site's home tree on its wide config; its stage is 820 x 274 at (12, 63) of the viewport, so a viewport point
+    // is the stage's plus (12, 63). discoverability's strip is painted at [12, 317, 202.2, 20] there.
+    const HOME: TilingLayoutNode = split(
+      "home-root",
+      0.26,
+      {
+        kind: "split",
+        id: "home-intro-stack",
+        axis: "vertical",
+        ratio: 0.675,
+        first: { kind: "group", id: "hero", activeMemberId: "intro", members: [leaf("intro"), leaf("proof"), leaf("scenarios")] },
+        second: leaf("discoverability"),
+      } as TilingLayoutNode,
+      split("home-features-rest", 0.365, leaf("features"), split("home-install-uses", 0.585, leaf("install"), leaf("usecases"))),
+    );
+    const WIDE: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: 180, spineSizePx: 20 } };
+    const STAGE = { x: 12, y: 63 };
+    const toStage = (p: TilingClientPoint): TilingClientPoint => ({ x: p.x - STAGE.x, y: p.y - STAGE.y });
+    /** Points from `a` through each of `rest` in 1 px steps, every point sampled. */
+    const pathOf = (a: TilingClientPoint, ...rest: TilingClientPoint[]): TilingClientPoint[] => {
+      const out: TilingClientPoint[] = [a];
+      let from = a;
+      for (const b of rest) {
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - from.x, b.y - from.y)));
+        for (let i = 1; i <= n; i++) out.push({ x: from.x + ((b.x - from.x) * i) / n, y: from.y + ((b.y - from.y) * i) / n });
+        from = b;
+      }
+      return out;
+    };
+
+    function Home(): React.ReactElement {
+      const [tree, setTree] = React.useState<TilingLayoutNode>(HOME);
+      const tiles: TilingTile[] = ["intro", "proof", "scenarios", "discoverability", "features", "install", "usecases"].map((id) => ({ id, title: id }));
+      return (
+        <TilingRenderer
+          layout={tree}
+          tiles={tiles}
+          config={WIDE}
+          dragPreview="snap"
+          onLayoutChange={setTree}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+        />
+      );
+    }
+
+    for (const [name, ...through] of [
+      ["straight to the strip", { x: 113, y: 327 }],
+      ["to the strip's bottom edge", { x: 113, y: 335 }],
+      ["over its own place, then down to the strip", { x: 113, y: 197 }, { x: 113, y: 327 }],
+    ] as const) {
+      it(`from home ${name} in 1 px steps: no sample changes the hold or moves the strip, the strip is read, and 500 ms there opens it`, (): void => {
+        CONTAINER.width = 820;
+        CONTAINER.height = 274;
+        try {
+          render(<Home />);
+          advance(40);
+          const drawn = createLayoutTilingDrag({ layout: HOME, sourceLeafId: "intro", container: CONTAINER, config: WIDE, min: 180 })!;
+          const plan = resolveFoldLayoutInOrder(HOME, { x: 0, y: 0, ...CONTAINER }, WIDE, drawn.lift.order);
+          for (const [id, rect] of plan.leaves) GEOMETRY.set(id, { ...rect });
+          expect(paintedSpines(drawn.lift).get("discoverability")).toEqual({ x: 0, y: 254, width: expect.closeTo(202.2, 1), height: 20 });
+          expect(spines()).toEqual(["discoverability"]);
+          const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="intro"] article header')!;
+          act((): void => pointer(header, "pointerdown", toStage({ x: 60, y: 80 })));
+          advance(20);
+          moveTo(toStage({ x: 70, y: 100 }));
+          moveTo(toStage({ x: 81.1, y: 118.5 }));
+          expect(document.querySelector("[data-hpt-lifted]")).not.toBeNull();
+          const path = pathOf({ x: 81.1, y: 118.5 }, ...through).map(toStage);
+          const off: string[] = [];
+          for (const p of path) {
+            sample(p);
+            const [held] = reading();
+            if ((held !== "home" || !spines().includes("discoverability")) && off.length < 4) off.push(`${JSON.stringify(p)}: ${held}, strips ${spines().join(",")}`);
+          }
+          expect(off).toEqual([]);
+          const end = path.at(-1)!;
+          // At the strip's bottom edge, as on the strip: the strip is read.
+          sample(toStage({ x: 113, y: 335 }));
+          expect(reading()).toEqual(["home", "discoverability"]);
+          sample(end);
+          expect(reading()).toEqual(["home", "discoverability"]);
+          advance(FIRE);
+          // The open fired: the pane drawn folded until now takes a drop (the place held is recorded, not checked).
+          expect(reading()[0]).toMatch(/^(beside|swap|join):discoverability/);
+          firstHolds.push({ example: `row: ${name}`, held: reading()[0], ...pointUnder(HOME, WIDE, drawn.lift.order, "discoverability", end, reading()[0]) });
+        } finally {
+          CONTAINER.width = 844;
+          CONTAINER.height = 390;
+        }
+      });
+    }
+  });
+
+  it("a group's strip names its drawn tab, and the open keeps that tab active", (): void => {
+    // p | [q, a] (a drawn) on the left, r | s on the right.
+    const GROUPED: TilingLayoutNode = split(
+      "row",
+      0.5,
+      split("left", 0.5, leaf("p"), { kind: "group", id: "g", activeMemberId: "a", members: [leaf("q"), leaf("a")] } as TilingLayoutNode),
+      split("right", 0.5, leaf("r"), leaf("s")),
+    );
+    const trees: TilingLayoutNode[] = [];
+    function Grouped(): React.ReactElement {
+      const [tree, setTree] = React.useState<TilingLayoutNode>(GROUPED);
+      const tiles: TilingTile[] = ["a", "p", "q", "r", "s"].map((id) => ({ id, title: id }));
+      return (
+        <TilingRenderer
+          layout={tree}
+          tiles={tiles}
+          config={PHONE}
+          dragPreview="indicator"
+          onLayoutChange={(next: TilingLayoutNode): void => {
+            trees.push(next);
+            setTree(next);
+          }}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+        />
+      );
+    }
+    render(<Grouped />);
+    advance(40);
+    const folded = spines();
+    // The group folds; a hidden tab has no strip: the group's strip is named for the tab it draws.
+    expect([folded, open()]).toEqual([["a"], ["p", "r", "s"]]);
+    const drawnBefore = open();
+    layOutDrawn(GROUPED);
+    const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="r"] article header')!;
+    const box = GEOMETRY.get("r")!;
+    act((): void => pointer(header, "pointerdown", { x: box.x + box.width / 2, y: box.y + 10 }));
+    advance(20);
+    moveTo({ x: box.x + box.width / 2 + 30, y: box.y + 70 });
+    moveTo({ x: box.x + box.width / 2 + 45, y: box.y + 100 });
+    const found = stripOnLine(200);
+    expect(found?.pane).toBe("a");
+    park(found!.point, FIRE);
+    // The group opens on the tab it drew; q stays hidden.
+    expect([open(), spines()]).toEqual([["a", "s"], ["p"]]);
+    escape();
+    expect(open()).toEqual(drawnBefore);
+    // No tree change: the group still draws a.
+    expect(trees.every((tree) => JSON.stringify(tree).includes('"activeMemberId":"a"'))).toBe(true);
+  });
+
+  describe("on a scrolling side rail (360 x 300)", (): void => {
+    /** Six panes side by side: one open, five on one rail down the side, longer than its box at a 90 px floor. */
+    const SIDE: TilingLayoutNode = ["b", "c", "d", "e", "f"].reduce<TilingLayoutNode>(
+      (acc, t, i) => ({ kind: "split", id: `c${i}`, axis: "horizontal", ratio: 1 / (i + 2), first: acc, second: leaf(t) }) as TilingLayoutNode,
+      leaf("a"),
+    );
+    const SCROLLING: TilingLayoutConfig = { ...PHONE, fold: { ...(PHONE.fold as TilingFoldConfig), spineSegments: "scroll", spineSegmentMinPx: 90 } };
+    const SCREEN: Box = { x: 0, y: 0, width: 360, height: 300 };
+    let held: string = "";
+
+    function Side({ config, preview }: { config: TilingLayoutConfig; preview: "snap" | "indicator" }): React.ReactElement {
+      const [tree, setTree] = React.useState<TilingLayoutNode>(SIDE);
+      const tiles: TilingTile[] = ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, title: `Pane ${id}` }));
+      return (
+        <TilingRenderer
+          layout={tree}
+          tiles={tiles}
+          config={config}
+          dragPreview={preview}
+          onLayoutChange={setTree}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+        />
+      );
+    }
+
+    /** Renders the side rail, picks up the open pane; the rail element, its fold as the lift draws it, and the painted strips at an offset. */
+    function sideRail(preview: "snap" | "indicator" = "indicator", config: TilingLayoutConfig = SCROLLING) {
+      render(<Side config={config} preview={preview} />);
+      advance(40);
+      const rail: HTMLElement = [...document.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]")].find(isDrawn)!;
+      held = open()[0]!;
+      const drag = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config, min: config.minPaneSizePx, foldOrder: [held] })!;
+      for (const [id, rect] of drag.lift.layout) GEOMETRY.set(id, { ...rect });
+      const head: number = drag.lift.folds.findIndex((f, i) => f.railOf === i && f.id === rail.getAttribute("data-hpt-fold-rail"));
+      const fold = drag.lift.folds[head]!;
+      const paintedAt = (offset: number) => paintedSpines(drag.lift, ((_r, index) => (index === head ? offset : 0)) as RailOffset<string>);
+      const box = GEOMETRY.get(held)!;
+      const header: HTMLElement = document.querySelector<HTMLElement>(`[data-hpt-leaf="${held}"] article header`)!;
+      const press = { x: box.x + box.width / 2, y: box.y + 10 };
+      act((): void => pointer(header, "pointerdown", press));
+      advance(20);
+      moveTo({ x: press.x + 15, y: press.y + 30 });
+      moveTo({ x: press.x + 20, y: press.y + 45 });
+      expect(document.querySelector(`[data-hpt-lifted] [data-hpt-leaf="${held}"]`)).not.toBeNull();
+      return { rail, drag, fold, paintedAt, max: fold.railContentLength - fold.rail.height };
+    }
+
+    function onSide(body: () => void): void {
+      CONTAINER.width = SCREEN.width;
+      CONTAINER.height = SCREEN.height;
+      try {
+        body();
+      } finally {
+        CONTAINER.width = 844;
+        CONTAINER.height = 390;
+      }
+    }
+
+    /** A point inside `r`, `along` px down it, mid across. */
+    const downIn = (r: Box, along: number): TilingClientPoint => ({ x: r.x + r.width / 2, y: r.y + along });
+
+    for (const preview of ["snap", "indicator"] as const) {
+      it(`at the offset it is painted at (${preview}): the rail scrolled 45 px, the pane opened is the one painted at the pointer`, (): void => {
+        onSide((): void => {
+          const { rail, fold, paintedAt } = sideRail(preview);
+          rail.scrollTop = 45;
+          const point = downIn(fold.rail, 60);
+          const at45 = [...paintedAt(45)].find(([, r]) => point.y >= r.y && point.y <= r.y + r.height)![0];
+          const at0 = [...paintedAt(0)].find(([, r]) => point.y >= r.y && point.y <= r.y + r.height)![0];
+          expect(at45).not.toBe(at0);
+          park(point, FIRE);
+          // The lift the open laid out puts that pane first: it is drawn open, or (snap) the frame's place sits beside it.
+          expect(open().includes(at45) || reading()[0]?.includes(at45) === true).toBe(true);
+          expect(open()).not.toContain(at0);
+        });
+      });
+    }
+
+    it("another segment restarts the dwell: 300 ms on one, 300 ms on the next fires nothing; 200 ms more there fires it", (): void => {
+      onSide((): void => {
+        const { fold, paintedAt } = sideRail();
+        const [[first, r1], [second, r2]] = [...paintedAt(0)].sort(([, a], [, b]) => a.y - b.y);
+        park(centre(r1!), 300);
+        park(centre(r2!), 300);
+        expect(spines()).toContain(second);
+        expect(spines()).toContain(first);
+        advance(199);
+        expect(spines()).toContain(second);
+        advance(1);
+        expect(open()).toContain(second);
+        expect(fold.rail.height).toBeGreaterThan(0);
+      });
+    });
+
+    it("a gap stops the dwell, and back on the same segment it starts from 0", (): void => {
+      onSide((): void => {
+        const { paintedAt } = sideRail();
+        const [[first, r1], [, r2]] = [...paintedAt(0)].sort(([, a], [, b]) => a.y - b.y);
+        const gap: TilingClientPoint = { x: r1!.x + r1!.width / 2, y: (r1!.y + r1!.height + r2!.y) / 2 };
+        expect(r2!.y - (r1!.y + r1!.height)).toBeGreaterThan(0);
+        park(centre(r1!), 400);
+        sample(gap);
+        expect(reading()[1]).toBeNull();
+        advance(200);
+        expect(spines()).toContain(first);
+        park(centre(r1!), FIRE - 1);
+        expect(spines()).toContain(first);
+        advance(1);
+        expect(open()).toContain(first);
+      });
+    });
+
+    it("a second open starts from the lift after the first: the release at home stores the held pane, the second, then the first", (): void => {
+      onSide((): void => {
+        const { drag, paintedAt } = sideRail();
+        const painted = [...paintedAt(0)].sort(([, a], [, b]) => a.y - b.y);
+        // The third segment first: the pick-up order puts other panes between it and the held one.
+        const [x, rx] = painted[2]!;
+        park(centre(rx), FIRE);
+        expect(open()).toContain(x);
+        const after = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config: SCROLLING, min: SCROLLING.minPaneSizePx, foldOrder: foldOrderToFront(drag.lift.order, x) })!;
+        const [y, ry] = [...paintedSpines(after.lift)].filter(([id]) => id !== held).sort(([, a], [, b]) => a.y - b.y)[0]!;
+        park(centre(ry), FIRE);
+        expect(open()).toContain(y);
+        release(centre(GEOMETRY.get(held)!));
+        expect(laidOrders().at(-1)!.order.slice(0, 3)).toEqual([held, y, x]);
+      });
+    });
+
+    it("a drag that ends 1 ms before the fire leaves nothing behind: the next drag's first read on that strip opens nothing for 500 ms", (): void => {
+      onSide((): void => {
+        const { paintedAt } = sideRail();
+        const [x, rx] = [...paintedAt(0)].sort(([, a], [, b]) => a.y - b.y)[1]!;
+        park(centre(rx), FIRE - 1);
+        expect(spines()).toContain(x);
+        act((): void => pointer(window, "pointerup", centre(rx)));
+        advance(800);
+        expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+        // The next drag: pressed on the held pane's title bar and flicked straight onto x's strip as the drag draws it
+        // with nothing held (the base), so its first read is there.
+        const drag = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config: SCROLLING, min: SCROLLING.minPaneSizePx, foldOrder: [held] })!;
+        const onX = centre(paintedSpines(drag.base).get(x)!);
+        const box = GEOMETRY.get(held)!;
+        const header: HTMLElement = document.querySelector<HTMLElement>(`[data-hpt-leaf="${held}"] article header`)!;
+        act((): void => pointer(header, "pointerdown", { x: box.x + box.width / 2, y: box.y + 10 }));
+        advance(20);
+        park(onX, 1);
+        expect([reading()[1], spines().includes(x)]).toEqual([x, true]);
+        advance(FIRE - 2);
+        expect(spines().includes(x)).toBe(true);
+        // Its own full dwell opens it: x is read no more as a strip.
+        advance(1);
+        expect(reading()[1]).not.toBe(x);
+      });
+    });
+
+    it("an end zone with room scrolls the rail by the ramp, each step within 0.5 px, and the pane read is the one painted there", (): void => {
+      onSide((): void => {
+        const { rail, fold, paintedAt, max } = sideRail();
+        expect(max).toBeGreaterThan(0);
+        const zone = Math.min(24, fold.rail.height / 4);
+        const point = downIn(fold.rail, fold.rail.height - 10);
+        const depth = (point.y - (fold.rail.y + fold.rail.height - zone)) / zone;
+        sample(point);
+        let last = performance.now();
+        let offset = rail.scrollTop;
+        let steps = 0;
+        while (offset < max && steps < 200) {
+          act((): void => {
+            jest.advanceTimersToNextFrame();
+          });
+          const now = performance.now();
+          const expected = Math.min(max, offset + (800 * depth * (now - last)) / 1000);
+          expect(Math.abs(rail.scrollTop - expected)).toBeLessThanOrEqual(0.5);
+          offset = rail.scrollTop;
+          last = now;
+          steps++;
+          const named = [...paintedAt(offset)].find(([, r]) => point.y >= r.y && point.y <= r.y + r.height)?.[0] ?? null;
+          expect(reading()[1]).toBe(named);
+        }
+        expect(steps).toBeGreaterThan(3);
+        // At the clamp it stays; the end zone then dwells like a segment.
+        expect(rail.scrollTop).toBe(max);
+        const named = reading()[1];
+        expect(named).not.toBeNull();
+        advance(FIRE + 40);
+        expect(rail.scrollTop).toBe(max);
+        expect(open()).toContain(named);
+      });
+    });
+
+    it("nowhere else: the middle of the rail and off the rail leave the offset where it is; a rail that shrinks never scrolls", (): void => {
+      onSide((): void => {
+        const { rail, fold } = sideRail();
+        rail.scrollTop = 20;
+        for (const point of [downIn(fold.rail, fold.rail.height / 2), { x: fold.rail.x + fold.rail.width + 40, y: fold.rail.y + fold.rail.height - 6 }]) {
+          sample(point);
+          for (let i = 0; i < 5; i++) {
+            act((): void => {
+              jest.advanceTimersToNextFrame();
+            });
+          }
+          expect(rail.scrollTop).toBe(20);
+        }
+        escape();
+        cleanup();
+        RAIL_SCROLL.clear();
+        const shrink = sideRail("indicator", PHONE);
+        expect(shrink.max).toBeLessThanOrEqual(0);
+        sample(downIn(shrink.fold.rail, shrink.fold.rail.height - 6));
+        advance(100);
+        expect(shrink.rail.scrollTop).toBe(0);
+      });
+    });
   });
 });
