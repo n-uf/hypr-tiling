@@ -23,7 +23,8 @@ rail with many panes can scroll (`spineSegments: "scroll"`); dragging over a
 pane's strip drawn on screen no longer drops onto a pane hidden under it: the
 dragged pane stays where it was held, and a release there puts it back or
 commits the preview shown (requires `@n-uf/placement` 26.12.9); the default
-tile's header controls draw a focus ring on keyboard focus;
+tile's header controls draw a focus ring on keyboard focus, and under forced
+colors header controls, tabs and dividers draw an outline there;
 **BREAKING (behaviour):** a mouse or a pen picks up a pane while the layout
 folds (a phone cannot yet), and a carried pane may be held as a strip;
 **BREAKING (behaviour):** a pane carried into a maximized workspace by a
@@ -240,6 +241,15 @@ pressed unpins the pane.
   taken, nor a ring behind a hover or press (`hover:focus-visible:`). A theme
   whose `controlIdle` has no `focus-visible:` class draws none. Resting and
   hover looks are unchanged.
+- **Keyboard focus shows under forced colors.** Forced colors (Windows High
+  Contrast and the like) drop every `box-shadow`, so a `focus-visible:ring-*`
+  draws nothing there, and the chrome stylesheet removes the browser's outline:
+  a header control, a tab or a divider reached with Tab showed no focus at
+  all. With `chromeFocusOutline: "suppress"` (the default) they now draw a
+  2 px outline in the system's `Highlight` colour on keyboard focus under
+  `@media (forced-colors: active)`. Pane roots keep their focus frame, and
+  nothing changes outside forced colors. With `"native"` the browser's own
+  outline shows, as before.
 - **BREAKING (behaviour): the default tile draws no collapse button on a pane
   inside a tab group.** A group member cannot collapse, so the button never did
   anything there; this holds for each tab of the group, a hidden tab shown

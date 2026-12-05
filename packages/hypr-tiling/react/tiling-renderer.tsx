@@ -3924,6 +3924,14 @@ const TILING_CHROME_CURSOR_CSS: string = `
  * keyboard modality and would otherwise paint a bright `:focus-visible` ring on
  * the already-focused pane — that is not our focus frame.
  *
+ * Under forced colors (Windows High Contrast and the like) the browser drops
+ * every `box-shadow`, so the themes' `focus-visible:ring-*` draws nothing
+ * there. Header controls, tabs and dividers then get an outline in the
+ * system's `Highlight` colour on keyboard focus instead. Its
+ * `:not([data-leaf-id])` keeps pane roots out (their focus is the frame) and
+ * makes it more specific than the rule above, whose `:is()` counts as its
+ * heaviest argument, `article[data-leaf-id]`: (0,4,0) against (0,3,1).
+ *
  * SDK-controlled: emitted only when `chromeFocusOutline` resolves to
  * `"suppress"` (the default); a consumer can opt out with `"native"` to keep
  * the browser focus ring. Scoped to `.hpt-root` so app chrome is never touched.
@@ -3936,6 +3944,12 @@ const TILING_CHROME_FOCUS_CSS: string = `
 }
 .hpt-root :is(button, [role="tab"], a, summary, article[data-leaf-id], [data-leaf-id]) {
   -webkit-tap-highlight-color: transparent;
+}
+@media (forced-colors: active) {
+  .hpt-root :is(button, [role="tab"], [role="separator"], a, summary):not([data-leaf-id]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
 }
 `;
 
