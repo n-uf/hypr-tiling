@@ -173,7 +173,8 @@ import {
   storedRatio,
   type TilingRect,
 } from "../engine/leaf-geometry";
-import { resolveFoldPlan, TILING_FOLD_RAIL_SEGMENT_GAP_PX, type TilingFold, type TilingFoldPlan, type TilingFoldSide, type TilingKeptSplit } from "../engine/fold-plan";
+import type { TilingFold, TilingFoldPlan, TilingFoldSide, TilingKeptSplit } from "../engine/fold-plan";
+import { resolveFoldLayout } from "../engine/fold-layout";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
@@ -4485,7 +4486,7 @@ const TilingRendererComponent = React.forwardRef<
       Boolean(config.fold) &&
       viewportSize.width > 1 &&
       viewportSize.height > 1 &&
-      resolveFoldPlan(
+      resolveFoldLayout(
         layout,
         { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height },
         config,
@@ -5253,7 +5254,7 @@ const TilingRendererComponent = React.forwardRef<
       const recentLeafIds: ReadonlyArray<string> = [
         ...controller.getFocusHistory().entries,
       ].reverse();
-      return resolveFoldPlan(
+      return resolveFoldLayout(
         tree,
         { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height },
         config,
@@ -5743,21 +5744,10 @@ const TilingRendererComponent = React.forwardRef<
   // ratios), and each sideways fold's preview: its folded side is drawn from
   // the plan once it has turned, so the pane a swipe pulls in is already laid
   // out as it will be open. One plan per sideways fold, none where nothing
-  // folds.
+  // folds; each is the drawn plan's layout with the fold's target first.
   const displayFoldLookup: FoldLookup = React.useMemo(
-    (): FoldLookup =>
-      foldLookupOf(
-        displayFoldPlan,
-        foldPreviewsOf(
-          displayFoldPlan,
-          displayLayout,
-          { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height },
-          config,
-          controller.getFocusHistory(),
-        ),
-      ),
-    // The focus history is read, not tracked: a focus change gives a new plan.
-    [config, controller, displayFoldPlan, displayLayout, viewportSize.height, viewportSize.width],
+    (): FoldLookup => foldLookupOf(displayFoldPlan, foldPreviewsOf(displayFoldPlan)),
+    [displayFoldPlan],
   );
   // While a pane is maximized nothing folds (the plan is off), yet what it
   // covers keeps its box at rest: the tree is drawn from the plan it has at
@@ -5774,14 +5764,14 @@ const TilingRendererComponent = React.forwardRef<
         return null;
       }
       const viewport: TilingRect = { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height };
-      const plan: TilingFoldPlan = resolveFoldPlan(
+      const plan: TilingFoldPlan = resolveFoldLayout(
         displayLayout,
         viewport,
         config,
         foldFocusLeafId,
         [...controller.getFocusHistory().entries].reverse(),
       );
-      return foldLookupOf(plan, foldPreviewsOf(plan, displayLayout, viewport, config, controller.getFocusHistory()));
+      return foldLookupOf(plan, foldPreviewsOf(plan));
     },
     // The focus history is read, not tracked: a focus change gives a new plan.
     [activeMaximizedLeafId, config, controller, displayLayout, foldFocusLeafId, viewportSize.height, viewportSize.width],
@@ -9284,6 +9274,7 @@ const TilingRendererComponent = React.forwardRef<
           ? (railMembersBySplitId?.get(fold.splitId) ?? [fold])
           : null;
       const railThicknessPx: number = isHorizontal ? fold.railRect.width : fold.railRect.height;
+      const spineByLeafId: FoldLookup["spineByLeafId"] = lookup.spineByLeafId;
       const overflowClass: string = overflowVisible
         ? "overflow-visible"
         : LEAF_MOTION_OVERFLOW_CLASS;
@@ -9368,27 +9359,18 @@ const TilingRendererComponent = React.forwardRef<
             <div
               data-hpt-fold-rail={node.id}
               data-hpt-spine-edge={fold.spineEdge}
-              // Scrolls (no bar) rather than clip when the labels together
-              // outgrow the rail.
-              // Only along the rail: across it the thickness is fixed.
-              className={cn(
-                "flex shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-                isHorizontal
-                  ? "overflow-y-auto overflow-x-hidden"
-                  : "overflow-x-auto overflow-y-hidden",
-              )}
+              // The rail is the layout's rail rect; each segment sits at its
+              // spine rect inside it (below).
+              className="relative shrink-0 overflow-hidden"
               style={{
                 order: spineFirst ? 0 : 2,
-                gap: TILING_FOLD_RAIL_SEGMENT_GAP_PX,
                 ...(isHorizontal
                   ? {
-                      flexDirection: "column",
                       width: fold.railRect.width,
                       height: "100%",
                       [spineFirst ? "marginRight" : "marginLeft"]: gapPx,
                     }
                   : {
-                      flexDirection: "row",
                       height: fold.railRect.height,
                       width: "100%",
                       [spineFirst ? "marginBottom" : "marginTop"]: gapPx,
@@ -9399,66 +9381,70 @@ const TilingRendererComponent = React.forwardRef<
                 const titles: ReadonlyArray<string> = titlesOf(member);
                 // One segment per pane: a fold's spine is as many segments as
                 // the panes it hides, each opening its own pane.
-                return member.leafIds.map((leafId: string, index: number): React.ReactElement => (
-                  <button
-                    key={`${member.splitId}:${leafId}`}
-                    type="button"
-                    data-hpt-fold-spine={member.splitId}
-                    data-hpt-fold-spine-leaf={leafId}
-                    data-hpt-spine-edge={member.spineEdge}
-                    aria-label={`Show ${titles[index]}`}
-                    title={titles[index]}
-                    // A segment opens by focusing its pane: with focus
-                    // selection off there is no way to open it.
-                    disabled={!isFocusSelectionEnabled}
-                    onClick={(): void => {
-                      setFocusedLeaf(leafId);
-                    }}
-                    className={cn(
-                      theme.paneShell.surface,
-                      // ring-inset: the rail clips what is drawn outside a segment.
-                      "flex cursor-pointer items-center justify-center p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
-                      // Undo the shell's min-size 0, overflow clip and full
-                      // length along the rail (see below).
-                      "min-h-[auto] min-w-[auto] overflow-visible",
-                      isHorizontal ? "h-auto" : "w-auto",
-                    )}
-                    // Segments share the rail equally, but never get shorter
-                    // than their label: no min-size override and no overflow
-                    // clip, so a flex item's automatic minimum size (its
-                    // content) holds. The button itself runs vertically on a
-                    // side rail, so the label isn't an orthogonal flow inside
-                    // it (WebKit sized that one too short and cut the label).
-                    style={{
-                      flexGrow: 1,
-                      flexShrink: 1,
-                      flexBasis: 0,
-                      ...(isHorizontal ? { writingMode: "vertical-rl" } : {}),
-                    }}
-                  >
-                    <span
-                      // The theme's title type, never truncated: a spine shows
-                      // its whole label.
+                return member.leafIds.flatMap((leafId: string, index: number): React.ReactElement[] => {
+                  // The tap target is the layout's own segment, even where it
+                  // falls under 44 px (many panes on one phone rail): what is
+                  // painted is what is hit, and the rail never scrolls.
+                  const segment: TilingRect | undefined = spineByLeafId?.get(leafId);
+                  if (segment == null) return [];
+                  return [
+                    <button
+                      key={`${member.splitId}:${leafId}`}
+                      type="button"
+                      data-hpt-fold-spine={member.splitId}
+                      data-hpt-fold-spine-leaf={leafId}
+                      data-hpt-spine-edge={member.spineEdge}
+                      aria-label={`Show ${titles[index]}`}
+                      title={titles[index]}
+                      // A segment opens by focusing its pane: with focus
+                      // selection off there is no way to open it.
+                      disabled={!isFocusSelectionEnabled}
+                      onClick={(): void => {
+                        setFocusedLeaf(leafId);
+                      }}
                       className={cn(
-                        theme.paneHeader.titleText,
-                        "block !overflow-visible whitespace-nowrap",
+                        theme.paneShell.surface,
+                        // ring-inset: the rail clips what is drawn outside a segment.
+                        "absolute flex cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
                       )}
-                      // One line, tight: the rail clips across its thickness,
-                      // so a thin rail (14px or less) also scales the type
-                      // down to fit it, 4px under the thickness. Only down:
-                      // at 14px that's 10px, no bigger than a theme's title.
+                      // At the layout's rect, relative to the rail. The button
+                      // itself runs vertically on a side rail, so the label
+                      // isn't an orthogonal flow inside it (WebKit sized that
+                      // one too short and cut the label).
                       style={{
-                        lineHeight: 1,
-                        ...(railThicknessPx < 15
-                          ? { fontSize: Math.max(6, railThicknessPx - 4) }
-                          : {}),
-                        ...(isHorizontal && spineFirst ? { transform: "rotate(180deg)" } : {}),
+                        left: segment.x - fold.railRect.x,
+                        top: segment.y - fold.railRect.y,
+                        width: segment.width,
+                        height: segment.height,
+                        ...(isHorizontal ? { writingMode: "vertical-rl" } : {}),
                       }}
                     >
-                      {titles[index]}
-                    </span>
-                  </button>
-                ));
+                      <span
+                        // The theme's title type on one line; a label longer
+                        // than its segment ends in an ellipsis (the whole
+                        // title is the button's tooltip and name).
+                        className={cn(
+                          theme.paneHeader.titleText,
+                          "block overflow-hidden text-ellipsis whitespace-nowrap",
+                        )}
+                        // One line, tight: the rail clips across its thickness,
+                        // so a thin rail (14px or less) also scales the type
+                        // down to fit it, 4px under the thickness. Only down:
+                        // at 14px that's 10px, no bigger than a theme's title.
+                        style={{
+                          lineHeight: 1,
+                          maxInlineSize: "100%",
+                          ...(railThicknessPx < 15
+                            ? { fontSize: Math.max(6, railThicknessPx - 4) }
+                            : {}),
+                          ...(isHorizontal && spineFirst ? { transform: "rotate(180deg)" } : {}),
+                        }}
+                      >
+                        {titles[index]}
+                      </span>
+                    </button>,
+                  ];
+                });
               })}
             </div>
           )}

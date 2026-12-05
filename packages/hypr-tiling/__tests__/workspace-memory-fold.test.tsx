@@ -12,7 +12,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
-import type * as FoldPlanModule from "../engine/fold-plan";
+import type * as FoldLayoutModule from "../engine/fold-layout";
 import type { TilingFoldPlan } from "../engine/fold-plan";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
@@ -41,16 +41,16 @@ function shapeOf(plan: TilingFoldPlan): string {
   });
 }
 
-jest.mock("../engine/fold-plan", () => {
-  const actual: typeof FoldPlanModule = jest.requireActual<typeof FoldPlanModule>("../engine/fold-plan");
+jest.mock("../engine/fold-layout", () => {
+  const actual: typeof FoldLayoutModule = jest.requireActual<typeof FoldLayoutModule>("../engine/fold-layout");
   return {
     ...actual,
-    resolveFoldPlan: (...args: Parameters<typeof actual.resolveFoldPlan>): TilingFoldPlan => {
+    resolveFoldLayout: (...args: Parameters<typeof actual.resolveFoldLayout>): TilingFoldPlan => {
       const mock: FoldMock = foldMock();
       const [layout, container, config, focus, recent] = args;
       const plan: TilingFoldPlan = mock.standIn
-        ? actual.resolveFoldPlan(layout, container, config, null, [])
-        : actual.resolveFoldPlan(layout, container, config, focus, recent);
+        ? actual.resolveFoldLayout(layout, container, config, null, [])
+        : actual.resolveFoldLayout(layout, container, config, focus, recent);
       if (recent !== undefined) {
         mock.calls.push({ layout, focus, shape: shapeOf(plan) });
       }

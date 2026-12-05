@@ -26,6 +26,9 @@ const SPLIT_FIT = `${PKG}/engine/split-fit.ts`;
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
 const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
 const FOLD_PLAN = `${PKG}/engine/fold-plan.ts`;
+const FOLD_LAYOUT = `${PKG}/engine/fold-layout.ts`;
+const FOLD_LAYOUT_TEST = "__tests__/fold-layout.test.ts";
+const FOLD_RENDERER = "__tests__/fold-renderer.test.tsx";
 const KEPT_ORDER = `${PKG}/react/use-kept-order-keys.ts`;
 const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
 const UNDRAWN = "__tests__/stable-pane-undrawn.test.tsx";
@@ -292,18 +295,18 @@ export const MUTANTS = [
   {
     name: "one floor: the fold chain's asked floor alone",
     package: PKG,
-    file: SPLIT_FIT,
+    file: FOLD_LAYOUT,
     find: "return Math.max(asked, drawable, 1);",
     replace: "return Math.max(asked, 1);",
-    tests: [FOLD_FLOOR],
+    tests: [FOLD_LAYOUT_TEST],
   },
   {
     name: "one floor: the resize floor alone",
     package: PKG,
-    file: SPLIT_FIT,
+    file: FOLD_LAYOUT,
     find: "return Math.max(asked, drawable, 1);",
     replace: "return Math.max(drawable, 1);",
-    tests: [FOLD_FLOOR],
+    tests: [FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: a collapsed pane's title bar is not exact",
@@ -311,7 +314,7 @@ export const MUTANTS = [
     file: PANE_SIZING,
     find: '  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;\n',
     replace: "",
-    tests: [FOLD_PIN],
+    tests: [FOLD_PIN, FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: a collapsed pane's pin is exact in its other dimension too",
@@ -319,7 +322,7 @@ export const MUTANTS = [
     file: PANE_SIZING,
     find: '  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;\n',
     replace: '  if (node.kind === "leaf" && node.collapsed === true) return pin;\n',
-    tests: [FOLD_PIN],
+    tests: [FOLD_PIN, FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: a pin is counted in full",
@@ -327,7 +330,7 @@ export const MUTANTS = [
     file: PANE_SIZING,
     find: "return Math.min(pin, floorPx);",
     replace: "return pin;",
-    tests: [FOLD_PIN, FOLD_FLOOR],
+    tests: [FOLD_PIN, FOLD_FLOOR, FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: a pin under 1 px sets a floor",
@@ -335,7 +338,7 @@ export const MUTANTS = [
     file: PANE_SIZING,
     find: "return pin != null && pin >= 1 ? pin : null;",
     replace: "return pin;",
-    tests: ["__tests__/fold-plan.test.ts"],
+    tests: ["__tests__/fold-plan.test.ts", FOLD_LAYOUT_TEST],
   },
   {
     name: "pin rule: the geometry's floor ignores the pin",
@@ -344,6 +347,71 @@ export const MUTANTS = [
     find: "return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor), net: !resolved.isChromeFloor };",
     replace: "return { min: floor, net: !resolved.isChromeFloor };",
     tests: [FOLD_PIN, REPAIR],
+  },
+  // The folded layout's adapter: placement's layout mapped back to the fold plan the renderer draws.
+  {
+    name: "adapter: a spine's target chosen among panes a group hides",
+    package: PKG,
+    file: FOLD_LAYOUT,
+    find: "    if (facts.shown.has(leafId)) targetOrder.push(key);\n",
+    replace: "    targetOrder.push(key);\n",
+    tests: [FOLD_LAYOUT_TEST],
+  },
+  {
+    name: "adapter: a group showing nothing counts a pane",
+    package: PKG,
+    file: FOLD_LAYOUT,
+    find: "weight: empty.size === 0 ? undefined : (pane: string): 0 | 1 => (empty.has(pane) ? 0 : 1),",
+    replace: "weight: undefined,",
+    tests: [FOLD_LAYOUT_TEST],
+  },
+  {
+    name: "adapter: a flip preview without the drawn order after the open panes",
+    package: PKG,
+    file: FOLD_LAYOUT,
+    find: "[key, ...open, ...inputs.order]",
+    replace: "[key, ...open]",
+    tests: [FOLD_LAYOUT_TEST],
+  },
+  {
+    name: "adapter: an open leaf's enclosing folds lose the fold it sits in",
+    package: PKG,
+    file: FOLD_LAYOUT,
+    find: "walk(node[folded.openSide], [...enclosing, node.id]);",
+    replace: "walk(node[folded.openSide], enclosing);",
+    tests: [FOLD_LAYOUT_TEST],
+  },
+  {
+    name: "adapter: a kept split's sides without the needs the fold chose",
+    package: PKG,
+    file: FOLD_LAYOUT,
+    find: "kept.set(node.id, { a: { ...sides.a, need: geometry.needs[0] }, b: { ...sides.b, need: geometry.needs[1] } });",
+    replace: "kept.set(node.id, { a: { ...sides.a, need: geometry.needs[1] }, b: { ...sides.b, need: geometry.needs[0] } });",
+    tests: [FOLD_LAYOUT_TEST],
+  },
+  {
+    name: "adapter: no spine segments",
+    package: PKG,
+    file: FOLD_LAYOUT,
+    find: "for (const [key, rect] of laid.spines) {",
+    replace: "for (const [key, rect] of new Map<string, TilingRect>()) {",
+    tests: [FOLD_LAYOUT_TEST, FOLD_RENDERER],
+  },
+  {
+    name: "rail: a segment drawn at the rail's start, not at its own rect",
+    package: PKG,
+    file: RENDERER,
+    find: "top: segment.y - fold.railRect.y,",
+    replace: "top: 0,",
+    tests: [FOLD_RENDERER],
+  },
+  {
+    name: "rail: a long label overflows its segment instead of ending in an ellipsis",
+    package: PKG,
+    file: RENDERER,
+    find: '"block overflow-hidden text-ellipsis whitespace-nowrap",',
+    replace: '"block !overflow-visible whitespace-nowrap",',
+    tests: [FOLD_RENDERER],
   },
   {
     name: "fold chain: a pinned split shorter than its least step is counted at its pin",

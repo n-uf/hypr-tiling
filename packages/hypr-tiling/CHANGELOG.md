@@ -332,6 +332,25 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
 - hypr-tiling now uses motion 26.12.6, which adds `LayoutMotion.rebase`: the
   frame the panes are measured in moved, and no pane moved on screen.
 
+### Folds
+
+- **The folded layout is placement's.** The renderer draws a layout with
+  `config.fold` from placement's `layoutSplitTree` with its fold, the same
+  function that lays out the tree everywhere else, instead of a planner of
+  its own. What folds, which side opens and where every pane sits are
+  unchanged at every size (checked case by case against the recorded plans
+  of the previous release, flip previews included). `resolveFoldPlan` and
+  its types keep their shape. With `config.fold` off nothing changes.
+- **BREAKING (behaviour), look: spine segments share the rail as the layout
+  cuts it, and a long label is cut.** A rail is cut by the panes each fold on
+  it hides, 2 px apart, and each segment is drawn at that rect: a rail with
+  three panes on it gives each a third. A segment no longer grows to fit its
+  label and the rail no longer scrolls; a label longer than its segment ends
+  in an ellipsis, and the whole title stays the segment's tooltip and
+  accessible name. Where many panes share a short rail a segment can be
+  under 44 px: it keeps the layout's rect, so what is painted is what a tap
+  or a pointer hits.
+
 ## 26.12.3 — 2026-12-04
 
 A pane never glides from a place that was never painted: not after a
