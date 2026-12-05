@@ -191,9 +191,10 @@ pressed unpins the pane.
   router's, the one `canRun` gives for `{ kind: "acquire-space", leafId,
   direction }`, so the arrows follow the layout as panes move. The arrows draw
   none of the theme's resting classes, only their own, so the dimmed look is
-  all a dimmed arrow gets. A collapse button on a pane outside a tab group is
-  dimmed the same way where the router would change nothing, and it draws the
-  theme's resting classes: a dimmed collapse drops every one that carries a
+  all a dimmed arrow gets. A collapse button on a pane outside a tab group
+  follows the same answer; the router runs every collapse of such a pane (see
+  Collapse beside a pinned pane), so it is drawn live. A collapse button drawn
+  dimmed keeps the theme's resting classes: a dimmed collapse drops every one that carries a
   `hover` or `active` variant, reached directly or through `group-`, `peer-`,
   `in-`, `has-` or `not-` (also named, `group-hover/item:`), or as `:hover` or
   `:active` in a bracketed variant (`[&:hover]:`, `has-[:hover]:`), in any
