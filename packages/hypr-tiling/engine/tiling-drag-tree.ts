@@ -343,7 +343,7 @@ export interface LayoutTilingDragParams {
    * renderer draws `layout` with, so the lift is the drawn layout. Default none.
    */
   readonly foldOrder?: ReadonlyArray<string>;
-  /** With `config.fold` on, each rail's scroll offset on the lift (`TilingDragOptions.railOffset`). Default 0. */
+  /** With `config.fold` on, each rail's scroll offset in the frame drawn for the hold, keyed by the fold's `id` (`TilingDragOptions.railOffset`). Default 0. */
   readonly railOffset?: RailOffset<string>;
 }
 

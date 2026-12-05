@@ -19,9 +19,10 @@ mounted out of sight its last drawn props, through a render React throws away;
 a maximize that shows or hides the tab strip glides
 again; a pane held still with the button down stays held; a pane carried into
 a folded layout drops on the panes drawn open, where the preview showed, and a
-rail with many panes can scroll (`spineSegments: "scroll"`); a drag over a
-folding layout keeps its hold over a painted strip, and the strip is read as the
-pane painted there (requires `@n-uf/placement` 26.12.9);
+rail with many panes can scroll (`spineSegments: "scroll"`); dragging over a
+pane's strip drawn on screen no longer drops onto a pane hidden under it: the
+dragged pane stays where it was held, and a release there puts it back or
+commits the preview shown (requires `@n-uf/placement` 26.12.9);
 **BREAKING (behaviour):** a mouse or a pen picks up a pane while the layout
 folds (a phone cannot yet), and a carried pane may be held as a strip;
 **BREAKING (behaviour):** a pane carried into a maximized workspace by a
