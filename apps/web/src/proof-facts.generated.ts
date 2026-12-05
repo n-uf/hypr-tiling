@@ -22,8 +22,8 @@ export const PROOF_FACTS: ProofFacts = {
   version: "26.12.3",
   testSuites: 156,
   tests: 2851,
-  gzipIndexBytes: 169191,
-  gzipIndexWithLibrariesBytes: 247140,
+  gzipIndexBytes: 169115,
+  gzipIndexWithLibrariesBytes: 247064,
   gzipEngineBytes: 32370,
   runtimeDependencyCount: 4,
   runtimeDependencies: [
