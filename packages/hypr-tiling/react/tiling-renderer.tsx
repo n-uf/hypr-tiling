@@ -3926,11 +3926,14 @@ const TILING_CHROME_CURSOR_CSS: string = `
  *
  * Under forced colors (Windows High Contrast and the like) the browser drops
  * every `box-shadow`, so the themes' `focus-visible:ring-*` draws nothing
- * there. Header controls, tabs and dividers then get an outline in the
- * system's `Highlight` colour on keyboard focus instead. Its
- * `:not([data-leaf-id])` keeps pane roots out (their focus is the frame) and
- * makes it more specific than the rule above, whose `:is()` counts as its
- * heaviest argument, `article[data-leaf-id]`: (0,4,0) against (0,3,1).
+ * there, and a frame drawn as a border colour is flattened to one system
+ * colour. Every element the rule above strips (and a divider) then gets an
+ * outline in the system's `Highlight` colour on keyboard focus instead: header
+ * controls, tabs, dividers, pane roots, and a button or link a pane draws
+ * inside the root. The outline is drawn inside the element (a negative
+ * offset), so a rail or tab strip that clips its overflow does not hide it.
+ * It lists the same elements as the rule above, so its `:is()` weighs the same
+ * (its heaviest argument, `article[data-leaf-id]`), and comes later, so it wins.
  *
  * SDK-controlled: emitted only when `chromeFocusOutline` resolves to
  * `"suppress"` (the default); a consumer can opt out with `"native"` to keep
@@ -3946,9 +3949,9 @@ const TILING_CHROME_FOCUS_CSS: string = `
   -webkit-tap-highlight-color: transparent;
 }
 @media (forced-colors: active) {
-  .hpt-root :is(button, [role="tab"], [role="separator"], a, summary):not([data-leaf-id]):focus-visible {
+  .hpt-root :is(button, [role="tab"], [role="separator"], a, summary, article[data-leaf-id], [data-leaf-id]):focus-visible {
     outline: 2px solid Highlight;
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 }
 `;

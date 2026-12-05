@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/glob
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import * as React from "react";
+import { renderToString } from "react-dom/server";
 import { cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type {
@@ -94,10 +95,24 @@ const INTERACTION: TilingInteractionCapabilities = {
   paneTitleBarControls: { sizing: true, acquireSpace: true, collapse: true },
 };
 
-/** The default tile, with the chrome stylesheet as the renderer emits it by default. */
-function mount(): HTMLElement {
+/** At 390 × 844 with a fold floor the side-by-side split folds: one side open, the other a spine segment. */
+const FOLDED: TilingLayoutConfig = { ...CONFIG, fold: { minPanePx: { width: 220, height: 200 } } };
+
+/** The default tile, with the chrome stylesheet as the renderer emits it by default (or as asked). */
+function mount(
+  options: { readonly config?: TilingLayoutConfig; readonly viewport?: { width: number; height: number }; readonly native?: boolean } = {},
+): HTMLElement {
+  VIEWPORT.width = options.viewport?.width ?? 1440;
+  VIEWPORT.height = options.viewport?.height ?? 900;
   const { container } = render(
-    <TilingRenderer tiles={TILES} config={CONFIG} interaction={INTERACTION} layout={LAYOUT} onLayoutChange={(): void => undefined} />,
+    <TilingRenderer
+      tiles={TILES}
+      config={options.config ?? CONFIG}
+      interaction={INTERACTION}
+      layout={LAYOUT}
+      onLayoutChange={(): void => undefined}
+      {...(options.native === true ? { chromeFocusOutline: "native" as const } : {})}
+    />,
   );
   return container;
 }
@@ -206,6 +221,9 @@ describe("under forced colors every focusable chrome element shows keyboard focu
     const [width, style, colour] = outline!.split(/\s+/);
     expect(parseFloat(width!)).toBeGreaterThan(0);
     expect(style).toBe("solid");
+    // Drawn inside the element, so a rail or tab strip that clips its overflow does not hide it.
+    const offset: string | undefined = forced[0]!.rule.nodes?.find((node: CssNode): boolean => node.prop === "outline-offset")?.value;
+    expect(parseFloat(offset ?? "0")).toBeLessThanOrEqual(-parseFloat(width!));
     // A system colour keeps its meaning under forced colors; an author colour is replaced.
     expect(["Highlight", "CanvasText", "ButtonText", "LinkText"]).toContain(colour);
     expect(forced[0]!.rule.selector!.endsWith(":focus-visible")).toBe(true);
@@ -225,22 +243,47 @@ describe("under forced colors every focusable chrome element shows keyboard focu
     }
   });
 
-  it("every focusable element the renderer draws, but the pane roots, is one the rule reaches", () => {
-    const container: HTMLElement = mount();
+  it.each([
+    ["open at 1440 × 900", {}],
+    ["folded at 390 × 844", { config: FOLDED, viewport: { width: 390, height: 844 } }],
+  ] as const)("%s: every focusable element the renderer draws is one the rule reaches", (_name, options) => {
+    const container: HTMLElement = mount(options);
     const rules = chromeFocusRules();
     const forced = rules.find(({ media }): boolean => media != null && /forced-colors:\s*active/.test(media))!;
     const reached: string = forced.rule.selector!.replace(/:focus-visible$/, "");
     const root: HTMLElement = container.querySelector<HTMLElement>(".hpt-root")!;
     const focusable: HTMLElement[] = [...root.querySelectorAll<HTMLElement>("*")].filter(
-      (element: HTMLElement): boolean =>
-        element.tabIndex >= 0 && !element.hasAttribute("data-leaf-id") && element.getAttribute("aria-hidden") !== "true",
+      (element: HTMLElement): boolean => element.tabIndex >= 0 && element.getAttribute("aria-hidden") !== "true",
     );
-    const kinds: Set<string> = new Set(focusable.map((element: HTMLElement): string => element.getAttribute("role") ?? element.tagName.toLowerCase()));
-    // The layout draws all three kinds the rule is for.
-    expect(["button", "tab", "separator"].filter((kind: string): boolean => !kinds.has(kind))).toEqual([]);
+    const kinds: Set<string> = new Set(
+      focusable.map((element: HTMLElement): string =>
+        element.hasAttribute("data-leaf-id") ? "pane" : (element.getAttribute("role") ?? element.tagName.toLowerCase()),
+      ),
+    );
+    // The layout draws every kind the rule is for: header controls, tabs, dividers and pane roots.
+    expect(["button", "tab", "separator", "pane"].filter((kind: string): boolean => !kinds.has(kind))).toEqual([]);
+    // Folded, the spine segments (buttons on a rail that clips its overflow) are among them.
+    if ("config" in options) expect(root.querySelectorAll("[data-hpt-fold-spine-leaf]").length).toBeGreaterThan(0);
     const missed: string[] = focusable
       .filter((element: HTMLElement): boolean => !element.matches(reached))
       .map((element: HTMLElement): string => element.getAttribute("aria-label") ?? element.outerHTML.slice(0, 80));
     expect(missed).toEqual([]);
+  });
+
+  it("with the browser's own outline kept, no forced-colors rule is emitted", () => {
+    // Server-rendered, so styles hoisted into this document by earlier mounts do not count.
+    const markup = (native: boolean): string =>
+      renderToString(
+        <TilingRenderer
+          tiles={TILES}
+          config={CONFIG}
+          interaction={INTERACTION}
+          layout={LAYOUT}
+          onLayoutChange={(): void => undefined}
+          {...(native ? { chromeFocusOutline: "native" as const } : {})}
+        />,
+      );
+    expect(markup(false)).toMatch(/forced-colors:\s*active/);
+    expect(markup(true)).not.toMatch(/forced-colors/);
   });
 });
