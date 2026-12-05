@@ -130,6 +130,25 @@ current pane tab or switcher card no longer calls `onMaximizedLeafChange`.
   already did with their capability off. Both default to on, so only a host
   that turned one off and still calls it from its own chrome is affected: turn
   the capability on to keep the control.
+- **The default tile dims an acquire-space arrow that would do nothing.** An
+  arrow toward an edge the pane already reaches stays where it is, dimmed
+  (`cursor-not-allowed opacity-[0.38]`, in place of its hover classes) and
+  `aria-disabled="true"`, not `disabled`: it keeps its place in the tab order,
+  and a press on it is swallowed (no drag starts, the layout does not change
+  and `onLayoutChange` is not called). The answer is the router's, the one
+  `canRun` gives for `{ kind: "acquire-space", leafId, direction }`, so the
+  arrows follow the layout as panes move. A collapse button on a pane outside a
+  tab group is dimmed the same way where the router would change nothing. With
+  `paneTitleBarControls.acquireSpace` off the whole group is still not drawn. A
+  custom `renderTile` asks `handle.canRun(command)` for the same answer.
+- **Added `TilingThemePaneHeaderTokens.controlDisabled`:** an optional theme
+  token with the classes of a dimmed header control. The three built-in themes
+  set it; a theme that omits it gets `cursor-not-allowed opacity-[0.38]`.
+- **BREAKING (behaviour): the default tile draws no collapse button on a pane
+  inside a tab group.** A group member cannot collapse, so the button never did
+  anything there; this holds for each tab of the group, a hidden tab shown
+  maximized included. A pane outside a group keeps its button, and
+  `paneTitleBarControls.collapse` still turns the button off for all.
 - **BREAKING (behaviour): a key is consumed only when its command changes
   something.** A key whose command would do nothing (`Alt+digit` for the pane
   or workspace already shown, `Alt+[` / `Alt+]` with one pane, an arrow at the

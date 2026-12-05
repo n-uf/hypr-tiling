@@ -214,7 +214,12 @@ import {
   paneNumberOf,
   readNumberedPaneIds,
 } from "../engine/pane-switching";
-import { paneControlCommand } from "../engine/pane-controls";
+import {
+  paneControlCommand,
+  paneControlsAvailability,
+  type TilingPaneControlAvailability,
+  type TilingPaneControlsAvailability,
+} from "../engine/pane-controls";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
 import { resolveProjectedLandingOverlays } from "../engine/drag-landing";
 import type { SchedulerPort } from "../engine/scheduler-port";
@@ -375,6 +380,7 @@ import { TILING_TILE_ACCENT_SWATCHES } from "../engine/accent-hues";
 import {
   TILING_THEMES,
   TilingThemeProvider,
+  resolveControlDisabled,
   resolveDragChrome,
   resolvePaneDropAffordanceClasses,
   resolveTilingTheme,
@@ -2466,10 +2472,37 @@ const TITLE_BAR_ACQUIRE_BUTTONS: ReadonlyArray<TitleBarAcquireButton> = [
   },
 ];
 
+/**
+ * The attribute of a control the router refuses. It is `aria-disabled`, never the `disabled` attribute: the control
+ * keeps its place in the tab order and keeps keyboard focus when the arrow just pressed turns dead, and browsers
+ * differ on tooltips and on the events a `disabled` button gets. A press on it is swallowed like any title-bar
+ * button's (it never reaches the header, so no drag arms), and its click dispatches a command the router refuses.
+ */
+function disabledControlProps(
+  availability: TilingPaneControlAvailability,
+): React.ButtonHTMLAttributes<HTMLButtonElement> {
+  return availability === "disabled" ? { "aria-disabled": true } : {};
+}
+
+/**
+ * The classes of a control the router refuses: its base classes with every hover variant removed, then the theme's
+ * disabled look, so a dead control never lights up whatever the theme's resting classes carry. Used by the arrows
+ * (no base classes of their own to strip) and by collapse (the theme's idle or active classes).
+ */
+function deadControlClasses(theme: TilingTheme, base: string): string {
+  return cn(
+    base
+      .split(/\s+/)
+      .filter((token: string): boolean => token !== "" && !token.includes("hover:"))
+      .join(" "),
+    resolveControlDisabled(theme),
+  );
+}
+
 function PaneTitleBarControls({
   leafId,
   isSizingEnabled,
-  isAcquireSpaceEnabled,
+  acquireSpace,
   activeSizingMode,
   compact,
   onSetSizingMode,
@@ -2477,12 +2510,21 @@ function PaneTitleBarControls({
 }: {
   leafId: string;
   isSizingEnabled: boolean;
-  isAcquireSpaceEnabled: boolean;
+  /**
+   * How each acquire-space arrow is drawn, from the router's verdict. `hidden` is a capability refusal, which hides
+   * all four, the group included. An arrow the router refuses for what the layout says (an edge already reached)
+   * stays in place, dimmed: the arrows must not move when a pane reaches an edge, which the Group control may.
+   */
+  acquireSpace: Readonly<Record<TilingFocusDirection, TilingPaneControlAvailability>>;
   activeSizingMode: TilingTitleBarSizingMode;
   compact: boolean;
   onSetSizingMode: (mode: TilingTitleBarSizingMode) => void;
   onAcquireSpace: (direction: TilingFocusDirection) => void;
 }): React.ReactElement | null {
+  const theme: TilingTheme = useTilingTheme();
+  const isAcquireSpaceEnabled: boolean = TITLE_BAR_ACQUIRE_BUTTONS.some(
+    (button: TitleBarAcquireButton): boolean => acquireSpace[button.direction] !== "hidden",
+  );
   if (!isSizingEnabled && !isAcquireSpaceEnabled) {
     return null;
   }
@@ -2549,6 +2591,7 @@ function PaneTitleBarControls({
                 draggable={false}
                 title={button.title}
                 aria-label={`${button.title} (pane ${leafId})`}
+                {...disabledControlProps(acquireSpace[button.direction])}
                 onPointerDown={(
                   event: React.PointerEvent<HTMLButtonElement>,
                 ): void => {
@@ -2559,7 +2602,10 @@ function PaneTitleBarControls({
                   onAcquireSpace(button.direction);
                 }}
                 className={cn(
-                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",
+                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",
+                  acquireSpace[button.direction] === "disabled"
+                    ? deadControlClasses(theme, "")
+                    : "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",
                   compact ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
                 )}
               >
@@ -2586,13 +2632,12 @@ function DefaultTilingTile({
   isMaximizeEnabled,
   onToggleMaximize,
   isTitleBarSizingEnabled,
-  isTitleBarAcquireSpaceEnabled,
+  paneControls,
   widthSizingMode,
   heightSizingMode,
   onSetSizingMode,
   onAcquireSpace,
   isCollapsed,
-  isCollapseEnabled,
   onToggleCollapse,
   dropZone,
   preview,
@@ -2929,11 +2974,12 @@ function DefaultTilingTile({
               {isNarrowHeader ? "GRP" : "GROUP"}
             </button>
           ) : null}
-          {isCollapseEnabled ? (
+          {paneControls.collapse !== "hidden" ? (
             <button
               type="button"
               draggable={false}
               aria-pressed={isCollapsed}
+              {...disabledControlProps(paneControls.collapse)}
               title={
                 isCollapsed
                   ? "expand pane (restore from titlebar-only)"
@@ -2956,9 +3002,16 @@ function DefaultTilingTile({
               className={cn(
                 "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none transition-colors",
                 isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
-                isCollapsed
-                  ? theme.paneHeader.controlActive
-                  : theme.paneHeader.controlIdle,
+                paneControls.collapse === "disabled"
+                  ? deadControlClasses(
+                      theme,
+                      isCollapsed
+                        ? theme.paneHeader.controlActive
+                        : theme.paneHeader.controlIdle,
+                    )
+                  : isCollapsed
+                    ? theme.paneHeader.controlActive
+                    : theme.paneHeader.controlIdle,
               )}
             >
               <span aria-hidden>{isCollapsed ? "\u25B8" : "\u25BE"}</span>
@@ -3000,7 +3053,7 @@ function DefaultTilingTile({
           <PaneTitleBarControls
             leafId={leafId}
             isSizingEnabled={isTitleBarSizingEnabled}
-            isAcquireSpaceEnabled={isTitleBarAcquireSpaceEnabled}
+            acquireSpace={paneControls.acquireSpace}
             activeSizingMode={titleBarSizingModeId(
               widthSizingMode,
               heightSizingMode,
@@ -7637,6 +7690,33 @@ const TilingRendererComponent = React.forwardRef<
     viewportSize,
   ]);
 
+  // How the default tile draws the controls that follow the router's verdict (the acquire-space arrows, collapse):
+  // the verdict of each pane's command, asked in render. Keyed on what the answer reads and nothing else (the
+  // layout, the gates, the gap and minimum pane size, the collapsed extent, the viewport), so a focus or maximize
+  // change and every frame of a drag recompute nothing. The drag frame's tree is not an input: this is the
+  // committed layout.
+  const paneControlsByLeafId: ReadonlyMap<string, TilingPaneControlsAvailability> = React.useMemo(
+    (): ReadonlyMap<string, TilingPaneControlsAvailability> =>
+      paneControlsAvailability({
+        layout,
+        gates: commandGates,
+        gapPx: config.gapPx,
+        minPaneSizePx: config.minPaneSizePx,
+        collapsedExtentPx: resolvedCollapsedExtentPx,
+        viewport: isViewportMeasured ? { width: viewportSize.width, height: viewportSize.height } : null,
+      }),
+    [
+      commandGates,
+      config.gapPx,
+      config.minPaneSizePx,
+      isViewportMeasured,
+      layout,
+      resolvedCollapsedExtentPx,
+      viewportSize.height,
+      viewportSize.width,
+    ],
+  );
+
   // Fold the multi-selection into one group via the EXISTING `group-leaves`
   // command, then clear the selection — but ONLY on a successful group (the
   // router returns `true`). Reuses the SAME router as the keyboard `Alt+G` /
@@ -9789,6 +9869,17 @@ const TilingRendererComponent = React.forwardRef<
         // `renderTile` receives only `tileArgs` — these never leak to it.
         const defaultTileArgs: TilingDefaultTileProps = {
           ...tileArgs,
+          // The map holds every leaf of the committed layout, a group's tabs too. A pane it lacks (none today) has no
+          // verdict: it draws no collapse, and its arrows follow their capability alone.
+          paneControls: paneControlsByLeafId.get(node.id) ?? {
+            collapse: "hidden",
+            acquireSpace: {
+              left: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
+              up: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
+              down: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
+              right: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
+            },
+          },
           dropIntentDebugPath:
             dropState?.leafId === node.id
               ? dropIntentAxisPathLabel(dropState.axisPath)
@@ -10802,6 +10893,7 @@ const TilingRendererComponent = React.forwardRef<
       isMultiSelectGroupingEnabled,
       multiSelectedLeafIds,
       canGroupMultiSelectionNow,
+      paneControlsByLeafId,
       toggleMultiSelect,
       groupMultiSelection,
       clearMultiSelection,
