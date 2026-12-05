@@ -87,7 +87,6 @@ import {
 } from "../engine/drop-intent-resolver";
 import { createDragIntent, edgeScrollDepth, edgeScrollStep, type DragIntent } from "@n-uf/motion/drag";
 import {
-  TILING_HIT_DEFAULTS,
   decideSplit,
   paintedSpines,
   paneRegion,
@@ -808,14 +807,12 @@ export interface DragSettle {
 
 /**
  * Whether `point` is still in the settle's box: the box grown by the margin a held place lets go at (the hit's edge
- * measure, at most its share of the box's extent on each axis, as placement's hold has it). The share is
- * `TILING_HIT_DEFAULTS.cap`, the default the hold uses, since this renderer passes the hit no `cap` of its own; if it
- * ever does, the settle must read the session's value instead.
+ * measure, at most `cap` of the box's extent on each axis, as placement's hold has it). Both come from the session's hit.
  */
-function settleKeeps(settle: DragSettle, point: DragMachinePoint, edge: number): boolean {
+function settleKeeps(settle: DragSettle, point: DragMachinePoint, edge: number, cap: number): boolean {
   const { box } = settle;
-  const mx: number = Math.min(edge, box.width * TILING_HIT_DEFAULTS.cap);
-  const my: number = Math.min(edge, box.height * TILING_HIT_DEFAULTS.cap);
+  const mx: number = Math.min(edge, box.width * cap);
+  const my: number = Math.min(edge, box.height * cap);
   return point.x >= box.x - mx && point.x <= box.x + box.width + mx && point.y >= box.y - my && point.y <= box.y + box.height + my;
 }
 
@@ -1225,7 +1222,7 @@ function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePix
   // there is still named, for the viewport's mark only.
   const settle: DragSettle | null = session.settle;
   if (settle != null) {
-    if (settleKeeps(settle, point, session.hit.intent.tuning.band)) {
+    if (settleKeeps(settle, point, session.hit.intent.tuning.band, session.hit.cap)) {
       session.atHome = false;
       session.folded = session.hit.foldedAt(point)?.pane ?? null;
       session.frame = session.basis === "lift" ? session.drag.lift : session.drag.base;
