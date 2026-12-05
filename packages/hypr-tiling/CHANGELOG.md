@@ -7,6 +7,44 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+Holding a dragged pane on a strip for half a second opens that pane, and a
+scrolling rail scrolls near its ends while a pane is held (`fold.springLoad`,
+on by default); **BREAKING (behaviour):** a pane drawn folded takes no drop
+until it is drawn open.
+
+### Folds
+
+- **Added: holding a dragged pane on a strip opens that pane
+  (`fold.springLoad`, on by default, 500 ms).** While a pane is held in a
+  folded layout, keeping the pointer on a pane's spine segment for
+  `fold.springLoad.dwellMs` opens that pane, as a click on the segment would:
+  the drag is laid out again with the pane first in the fold order, and it
+  stays open for the rest of the drag (another segment may fold it again).
+  Another segment restarts the wait; a gap, the rail's end, leaving the rail
+  and the held pane's own segment stop it. A drop lands with the held pane
+  first and the opened pane second. A release that places nothing (on its own
+  place, a refused place, or nothing held) keeps what was drawn; Escape undoes
+  every open (a carried pane still ends open, on the layout it arrived in).
+  `fold.springLoad` takes the workspace tab's shape: `{ dwellMs }` (nullish
+  fields keep 500, a negative one reads 0), or `false` / `null` for off.
+- **Added: a scrolling rail scrolls near its ends while a pane is held.**
+  Under `spineSegments: "scroll"`, the held pointer within 24 px (a quarter of
+  the rail at most) of a rail's end moves its content, faster the deeper it
+  is (up to 800 px a second), until the content's end; then that end waits
+  like a segment. Under `"shrink"` no rail scrolls. Off with
+  `fold.springLoad: false`. Uses `edgeScrollStep` from `@n-uf/motion/drag`
+  (requires the `@n-uf/motion` release that adds it).
+- **BREAKING (behaviour): a pane drawn folded takes no drop until it is drawn
+  open** (requires the `@n-uf/placement` release that adds the rule). Near a
+  pane's strip no place of that pane is taken while the frame on screen draws
+  it folded: the hold stays where it was. The drop below such a pane is no
+  longer reachable from the pane's own place: a release in the gap above its
+  strip puts the pane back, where it used to commit that drop. With
+  `fold.springLoad: false`, a pane drawn folded is reached only through a
+  frame that draws it open.
+
 ## 26.12.4 — 2026-12-05
 
 A command bar asks the renderer whether a command would do anything
