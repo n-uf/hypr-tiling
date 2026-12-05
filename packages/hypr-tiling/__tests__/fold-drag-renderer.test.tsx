@@ -43,6 +43,7 @@ jest.mock("../engine/fold-layout", () => {
 });
 
 import { TilingRenderer, railScrollOffsetOf } from "../react/tiling-renderer";
+import { TilingDragHandle } from "../react/tiling-pane-primitives";
 import { foldLayoutOf, resolveFoldLayoutInOrder } from "../engine/fold-layout";
 import { createLayoutTilingDrag } from "../engine/tiling-drag-tree";
 import { findLeafById, readLeafNodeIds } from "../engine/state";
@@ -54,6 +55,7 @@ import type {
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
+  TilingRenderTileProps,
   TilingTile,
 } from "../engine/types";
 
@@ -445,6 +447,60 @@ describe("pickup while folded", (): void => {
       CONTAINER.height = 390;
     }
   });
+
+  it("a custom tile is told a touch picks it up only where nothing folds, and isRearrangeEnabled stays true while folded", (): void => {
+    const seen: Map<string, { rearrange: boolean; touch: boolean | undefined }> = new Map();
+    const tiles: TilingTile[] = ["p", "q", "r", "s"].map((id) => ({ id, title: id }));
+    CONTAINER.width = 1440;
+    CONTAINER.height = 900;
+    try {
+      render(
+        <TilingRenderer
+          layout={ROW}
+          tiles={tiles}
+          config={PHONE}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+          onLayoutChange={(): void => undefined}
+          renderTile={(args: TilingRenderTileProps): React.ReactNode => {
+            seen.set(args.tile.id, { rearrange: args.isRearrangeEnabled, touch: args.isTouchRearrangeEnabled });
+            return <div data-custom-tile={args.tile.id} />;
+          }}
+        />,
+      );
+      advance(40);
+      expect(seen.get("p")).toEqual({ rearrange: true, touch: true });
+      CONTAINER.width = 844;
+      CONTAINER.height = 390;
+      act((): void => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      advance(400);
+      expect(seen.get("p")).toEqual({ rearrange: true, touch: false });
+    } finally {
+      CONTAINER.width = 844;
+      CONTAINER.height = 390;
+    }
+  });
+});
+
+describe("TilingDragHandle and the touch flag", (): void => {
+  /** The handle's style (the handle is a plain function of its props: no hooks). */
+  function handleStyle(isTouchRearrangeEnabled: boolean | undefined): React.CSSProperties | undefined {
+    const pane = {
+      onHandlePointerDown: (): void => undefined,
+      isMultiSelectGroupingEnabled: false,
+      onToggleMultiSelect: (): void => undefined,
+      ...(isTouchRearrangeEnabled === undefined ? {} : { isTouchRearrangeEnabled }),
+    };
+    const element = TilingDragHandle({ pane, style: { color: "red" } }) as React.ReactElement<{ style?: React.CSSProperties }>;
+    return element.props.style;
+  }
+
+  it("sets touch-action: none while a touch picks up and when the flag is absent; while folded the touch is the fold swipe's", (): void => {
+    expect(handleStyle(true)).toEqual({ touchAction: "none", color: "red" });
+    expect(handleStyle(undefined)).toEqual({ touchAction: "none", color: "red" });
+    expect(handleStyle(false)).toEqual({ color: "red" });
+  });
 });
 
 describe("a host that keeps its layout through a drop", (): void => {
@@ -469,7 +525,9 @@ describe("a host that keeps its layout through a drop", (): void => {
     [["s", "r", "q", "p"], "p", "r"],
     [["s", "r", "p", "q"], "r", "s"],
   ] as const) {
-    it(`a drop of ${subject} on ${at} the host does not apply turns no fold`, (): void => {
+    // Both targets are drawn open: a drop on a spine target turns a fold through the focus that follows the drop,
+    // which is the focus's doing, not the order's.
+    it(`a drop of ${subject} on ${at} (drawn open) the host does not apply stores no order that turns a fold`, (): void => {
       const reported: TilingLayoutNode[] = [];
       const run: Run = { handle: React.createRef<TilingCommandHandle | null>(), host: { set: setOf(false), maximized: null } };
       render(<Vetoing handle={run.handle} reported={reported} />);
