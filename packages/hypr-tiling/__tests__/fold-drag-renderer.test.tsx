@@ -1353,6 +1353,17 @@ describe("a held pane parked on a spine", (): void => {
       });
     });
 
+    it("a pointer cancel during the settle is an Escape: the pick-up comes back", (): void => {
+      upright((): void => {
+        const { at, pickedUp } = openE();
+        expect(open()).toContain("E");
+        act((): void => pointer(window, "pointercancel", at));
+        advance(800);
+        expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+        expect([open(), spines()]).toEqual(pickedUp);
+      });
+    });
+
     it("the first read after leaving the box is the hit's own read from nothing held there; inside the margin it still settles", (): void => {
       upright((): void => {
         const { box } = openE();
