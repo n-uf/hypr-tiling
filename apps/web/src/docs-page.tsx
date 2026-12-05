@@ -210,7 +210,14 @@ function ReferenceLinks({
 // A "How do I…" recipe: goal sentence → compiled snippet (+ optional live demo)
 // → the knobs → related reference links. Outcome-framed, never API enumeration.
 // Each recipe is a page of its own: the page's h1 carries the title, and the
-// wrapper keeps the recipe's old anchor id.
+// wrapper keeps the recipe's old anchor id. `sections` adds short titled
+// sections after the knobs, each with its own anchor.
+interface HowToSection {
+  readonly id: string;
+  readonly title: string;
+  readonly body: React.ReactNode;
+}
+
 function HowTo({
   id,
   goal,
@@ -218,6 +225,7 @@ function HowTo({
   demo,
   demoHeight,
   knobs,
+  sections,
   symbols,
 }: {
   id: string;
@@ -228,6 +236,7 @@ function HowTo({
   demo?: React.ReactNode;
   demoHeight?: number;
   knobs: React.ReactNode;
+  sections?: ReadonlyArray<HowToSection>;
   symbols: ReadonlyArray<string>;
 }): React.ReactElement {
   return (
@@ -238,6 +247,14 @@ function HowTo({
       <p className="max-w-[62ch] text-[12px] leading-[1.7] text-stone-400">
         {knobs}
       </p>
+      {sections?.map(
+        (section: HowToSection): React.ReactElement => (
+          <section key={section.id} id={section.id} className="flex flex-col gap-2.5 scroll-mt-24">
+            <h2 className="font-display text-[17px] font-medium text-stone-100">{section.title}</h2>
+            <p className="max-w-[62ch] text-[12px] leading-[1.7] text-stone-400">{section.body}</p>
+          </section>
+        ),
+      )}
       <ReferenceLinks symbols={symbols} />
     </div>
   );
@@ -2221,6 +2238,37 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Link href="/docs/server-rendering">Render on the server</Link>.
                 </>
               }
+              sections={[
+                {
+                  id: "howto-phone-drag-open",
+                  title: "Open a fold during a drag",
+                  body: (
+                    <>
+                      Hold a dragged pane on another pane&apos;s strip for half
+                      a second and that pane opens, as a click on the strip
+                      would; it stays open for the rest of the drag. Until the
+                      pointer leaves that strip, no drop is offered and no new
+                      wait starts: a release there places nothing, and Escape
+                      puts the pane back. A drop then lands with the held pane
+                      first and the opened pane second. The switch is{" "}
+                      <Code>fold.springLoad</Code>, on by default as{" "}
+                      <Code>{"{ dwellMs: 500 }"}</Code>; pass{" "}
+                      <Code>{"{ dwellMs }"}</Code> to change the wait, or{" "}
+                      <Code>false</Code> (or <Code>null</Code>) to turn it
+                      off. Under <Code>spineSegments: &quot;scroll&quot;</Code>,
+                      a held pane within 24 px of either end of a rail (a
+                      quarter of the rail at most) scrolls the rail, faster the
+                      nearer the end, up to 800 px a second; the switch turns
+                      this off too. A drag takes no place of a pane drawn
+                      folded, near its strip or away from it, until that pane
+                      is drawn open; with the switch off, such a pane is
+                      reached only where the layout as drawn shows it open. A
+                      drag starts at the pane&apos;s own place, and a release
+                      there puts the layout back.
+                    </>
+                  ),
+                },
+              ]}
               symbols={["TilingLayoutConfig", "TilingFoldConfig", "TilingFoldMinPanePx"]}
             />
   ),
