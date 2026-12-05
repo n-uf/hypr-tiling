@@ -864,8 +864,8 @@ export const MUTANTS = [
     name: "folded drag: a held drag over a fold resolves nothing",
     package: PKG,
     file: RENDERER,
-    find: "      if (!isRearrangeEnabled) {\n        markDragSpine(viewportRef.current, null);\n        return null;\n      }\n      const live: DragMachineState",
-    replace: "      if (!isRearrangeEnabled || isLayoutFolded) {\n        markDragSpine(viewportRef.current, null);\n        return null;\n      }\n      const live: DragMachineState",
+    find: "      if (!isRearrangeEnabled) {\n        markDragSpine(viewportRef.current, null);\n        stopSpineDwell();\n        return null;\n      }\n      const live: DragMachineState",
+    replace: "      if (!isRearrangeEnabled || isLayoutFolded) {\n        markDragSpine(viewportRef.current, null);\n        stopSpineDwell();\n        return null;\n      }\n      const live: DragMachineState",
     tests: [FOLD_DRAG],
   },
   {
