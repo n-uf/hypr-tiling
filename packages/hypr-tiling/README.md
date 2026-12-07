@@ -299,23 +299,24 @@ panes, a statically sized pane).
 join all move the pane with its own floor (`minBBoxPx`), its `resizeFloor`,
 its pin and whether it is collapsed. What belongs to the place stays: each
 split keeps its ratios. A collapsed pane stays collapsed where it lands, along
-its new parent's axis. A pin is read along the axis it was set for; under a
-parent of the other axis it waits.
+its new parent's axis. A pin keeps its own dimension. Along the split it takes
+that room; across the split the pane is drawn at that size, cut to its place.
+A swap never reads a height as a width.
 
 - The leaf goes whole, so its id goes with the pane too: after a swap each
   pane keeps its leaf id, and the two ids trade places in the tree.
-- A pin keeps its dimension: a height pin stays a height wherever the pane
-  goes, and is never read as a width. Swapped back, it applies along the split
-  again.
 - A collapsed pane expands to what it would have had if it had been swapped
   while open: its own pin for that axis if it has one, else its new place's
   share.
-- A tab group is one slot: a pane that joins one, or is swapped into one,
-  keeps its floors there but gives up its pin and its collapse, which are the
-  group's to have.
-- A pane that lands beside a pane pinned along the same split gives up its own
-  pin along the split (its pin across stays), as an expand beside one does:
-  the two pins cannot both hold, and the pane already there keeps its own.
+- A group is one place. A pane that enters a group, by a swap or a join, takes
+  the group's pin and collapsed state and gives up its own. It keeps its
+  floors there.
+- The resident keeps its pin when a pane arrives beside a pane pinned on the
+  same axis: the arriving pane gives up its own pin along the split (its pin
+  across stays), as an expand beside one does.
+- Collapse and swap commute, and a double swap returns home, wherever the open
+  pane gets its least size both ways and no pane enters a group or arrives
+  beside a pane pinned on the same axis.
 
 For complete generated API signatures, see
 [`etc/hypr-tiling.engine.api.md`](https://github.com/n-uf/hypr-tiling/blob/main/packages/hypr-tiling/etc/hypr-tiling.engine.api.md)
