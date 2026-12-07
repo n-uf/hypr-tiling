@@ -100,7 +100,6 @@ import {
   type TilingAfter,
   type TilingBasis,
   type TilingDrag,
-  type TilingFit,
   type TilingHeld,
   type TilingHit,
   type TilingHitRead,
@@ -336,6 +335,7 @@ import type {
   TilingPaneBodyRenderMode,
   TilingPaneCollapsedChangeEvent,
   TilingPaneIdentityMode,
+  TilingPaneFit,
   TilingPaneShortEvent,
   TilingPaneTab,
   ResolvedTilingPaneTabStripOptions,
@@ -956,8 +956,8 @@ export interface DragHitSession {
   readonly arrival: DragLiftOrder;
   /** Whether the drag ended by a release (not Escape or another cancel): set as the release is dispatched. */
   released: boolean;
-  /** The last read's refusal for want of room (placement's fit: the pane it would squeeze), else null. Reported on a release only. */
-  refusedFit: TilingFit<string> | null;
+  /** The last read's refusal for want of room (the pane it would squeeze), else null. Reported on a release only. */
+  refusedFit: TilingPaneFit | null;
   /** The settle after this session's open, until the pointer leaves its box; else null. */
   settle: DragSettle | null;
 }
@@ -1361,6 +1361,7 @@ export function readDragHit(session: DragHitSession, point: DragMachinePoint, de
   }
   if (read.refused != null && read.refused.kind !== "home") {
     const refusal: TilingRefusal<string> | null = session.drag.after(read.refused).refusal;
+    // The one hand-over of placement's fit to hypr-tiling's own type: assigned with no cast, so a change in placement's shape fails here.
     session.refusedFit = refusal?.code === "fit" ? refusal : null;
     return tilingRefusedDropStateOf(lift, read.refused, refusal?.code ?? "refused", devicePixelRatio);
   }
@@ -9267,7 +9268,7 @@ const TilingRendererComponent = React.forwardRef<
       dispatchDrag({ type: "POINTER_UP", pointerId: owningPointerId });
       // A release refused for want of room changes nothing, and says so: once, on the release, never per frame.
       const released: DragMachineState = controller.getState().drag;
-      const refusedFit: TilingFit<string> | null = releasedHold?.session.refusedFit ?? null;
+      const refusedFit: TilingPaneFit | null =releasedHold?.session.refusedFit ?? null;
       if (refusedFit != null && released.phase === "settling" && released.outcome === "cancel") {
         reportPaneShort([{ cause: "drop", leafId: releasedHold!.session.sourceLeafId, applied: false, short: refusedFit }]);
       }

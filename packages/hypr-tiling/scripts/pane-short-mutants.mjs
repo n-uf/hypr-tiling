@@ -65,7 +65,7 @@ export const MUTANTS = [
     package: PKG,
     file: RENDERER,
     find: '    session.refusedFit = refusal?.code === "fit" ? refusal : null;\n',
-    replace: "    session.refusedFit = refusal != null ? (refusal as TilingFit<string>) : null;\n",
+    replace: "    session.refusedFit = refusal != null ? (refusal as TilingPaneFit) : null;\n",
     tests: [DROP_TEST],
     grep: "a drop refused for a reason other than room keeps nothing to report on its release",
   },

@@ -85,8 +85,9 @@ the version number alone does not flag them.
   it collapsed (the title-bar control, a key, a `dispatch`, the divider
   between two collapsed panes), and a drop released where it is refused for
   want of room, call `onPaneShort(event)` once per request
-  (`TilingPaneShortEvent`: `cause`, `leafId`, `applied`, `short`, which is
-  placement's `TilingFit`, now re-exported). The renderer also says it in
+  (`TilingPaneShortEvent`: `cause`, `leafId`, `applied`, `short`, which is a
+  `TilingPaneFit`: `code: "fit"`, `pane` (the short pane's tile id),
+  `dimension`, `needs` and `gets`, in px). The renderer also says it in
   words by the short pane, never over its title or controls, in one polite
   `role="status"` element,
   until the next press or key or a few seconds: "Not enough height to open
