@@ -8958,6 +8958,10 @@ const TilingRendererComponent = React.forwardRef<
       // A drag that is live keeps its targets, folded or not: the hit reads
       // the layout as drawn, rails included.
       if (!isRearrangeEnabled) {
+        // No hit is read, so a refusal kept from an earlier sample no longer applies: the release must not report it.
+        if (dragHitRef.current != null) {
+          dragHitRef.current.session.refusedFit = null;
+        }
         markDragSpine(viewportRef.current, null);
         stopSpineDwell();
         return null;
@@ -8969,6 +8973,9 @@ const TilingRendererComponent = React.forwardRef<
         live.phase === "armed" || live.phase === "dragging" ? live.anchorFootprint : null,
       );
       if (session == null) {
+        if (dragHitRef.current != null) {
+          dragHitRef.current.session.refusedFit = null;
+        }
         markDragSpine(viewportRef.current, null);
         stopSpineDwell();
         return null;
@@ -9268,7 +9275,7 @@ const TilingRendererComponent = React.forwardRef<
       dispatchDrag({ type: "POINTER_UP", pointerId: owningPointerId });
       // A release refused for want of room changes nothing, and says so: once, on the release, never per frame.
       const released: DragMachineState = controller.getState().drag;
-      const refusedFit: TilingPaneFit | null =releasedHold?.session.refusedFit ?? null;
+      const refusedFit: TilingPaneFit | null = releasedHold?.session.refusedFit ?? null;
       if (refusedFit != null && released.phase === "settling" && released.outcome === "cancel") {
         reportPaneShort([{ cause: "drop", leafId: releasedHold!.session.sourceLeafId, applied: false, short: refusedFit }]);
       }

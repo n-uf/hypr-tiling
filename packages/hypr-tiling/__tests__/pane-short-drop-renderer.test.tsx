@@ -196,10 +196,15 @@ async function escape(): Promise<void> {
   });
 }
 
-function mount(): { container: HTMLElement; events: TilingPaneShortEvent[]; changes: TilingLayoutNode[] } {
+function mount(): {
+  container: HTMLElement;
+  events: TilingPaneShortEvent[];
+  changes: TilingLayoutNode[];
+  setRearrange: (on: boolean) => void;
+} {
   const events: TilingPaneShortEvent[] = [];
   const changes: TilingLayoutNode[] = [];
-  const { container } = render(
+  const tree = (rearrange: boolean): React.ReactElement => (
     <TilingRenderer
       layout={LAYOUT}
       tiles={TILES}
@@ -207,16 +212,22 @@ function mount(): { container: HTMLElement; events: TilingPaneShortEvent[]; chan
       paneIdentity="stable"
       dragPreview="indicator"
       heldLook="none"
-      interaction={{ dragRecovery: { enable: false }, customCursor: false, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+      interaction={{
+        rearrange,
+        dragRecovery: { enable: false },
+        customCursor: false,
+        paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
+      }}
       onLayoutChange={(next: TilingLayoutNode): void => {
         changes.push(next);
       }}
       onPaneShort={(event: TilingPaneShortEvent): void => {
         events.push(event);
       }}
-    />,
+    />
   );
-  return { container, events, changes };
+  const { container, rerender } = render(tree(true));
+  return { container, events, changes, setRearrange: (on: boolean): void => rerender(tree(on)) };
 }
 
 /** Press c's header and carry it over a's left edge, frame after frame: a place refused for want of room. */
@@ -308,6 +319,20 @@ describe("A pane that comes up short says so, once: a drop", () => {
     const fit: DragHitSession = refusedOf(short);
     readDragHit(fit, { x: 10, y: 300 }, 1);
     expect(fit.refusedFit).toEqual(short);
+  });
+
+  it("rearranging switched off after a refused hover: the release reports nothing, the refusal no longer applies", async () => {
+    restGeometry();
+    const { container, events, setRearrange } = mount();
+    await holdCOverAsLeftEdge(container);
+    expect(container.querySelector("[data-hpt-viewport]")!.getAttribute("data-hpt-drag-held")).toMatch(/fit/);
+    await act(async (): Promise<void> => {
+      setRearrange(false);
+      await wait(5);
+    });
+    await moveTo(12, 300);
+    await release(12, 300);
+    expect(events).toHaveLength(0);
   });
 
   it("Escape reports nothing", async () => {
