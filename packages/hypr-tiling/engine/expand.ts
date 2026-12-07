@@ -55,6 +55,12 @@ function withPin(layout: TilingLayoutNode, leafId: string, dimension: TilingDime
  *
  * A leaf that is not collapsed, or not in `layout`, comes back as it is, with no report. A drop never looks ahead to
  * an expand: in a drop a collapsed pane is owed its title bar and nothing more.
+ *
+ * The shortfall is computed, not yet public: the command router commits `layout` and drops `short` (the person sees
+ * the pane open cramped, or stay collapsed). `short` has placement's fit shape (`TilingFit`), so a host surface can
+ * carry it unchanged once a host needs one. Not exported from the package entries.
+ *
+ * @internal
  */
 export function expandLeafToFit(layout: TilingLayoutNode, leafId: string, area: Rect, config: TilingLayoutConfig, collapsedExtentPx: number): TilingExpand {
   const leaf: TilingLeafNode | null = findLeafById(layout, leafId);
