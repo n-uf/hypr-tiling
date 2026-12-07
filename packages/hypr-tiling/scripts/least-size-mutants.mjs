@@ -94,6 +94,15 @@ export const MUTANTS = [
     tests: [EXPAND_TEST],
     grep: "stays collapsed where it would get no more than its title bar",
   },
+  {
+    name: "an expanding pane is owed only the bar it is drawn at (only the panes beside it give way)",
+    package: PKG,
+    file: EXPAND,
+    find: "  beforeOpen.delete(tile);\n",
+    replace: "",
+    tests: [EXPAND_TEST],
+    grep: "panes up the tree give way too, not only those beside it",
+  },
 ];
 
 if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
