@@ -150,7 +150,7 @@ When floating panels and pop-out windows are central to the screen, not an extra
 - **FlexLayout.** A React layout manager that "arranges components in multiple tabsets"; tabs dock to tabsets or to the edges of the frame, and can pop out into floating panels or new browser windows. package.json says 0.11.2, MIT, React 18 or 19, ESM only.
 - **rc-dock.** A dock layout for React with a `dockbox` for docked panels and a `floatbox` for floating ones, and a README image of a panel popped out as a new browser window. Apache-2.0. Its master branch's package.json says `5.0.0-alpha.4`, so check which release you install.
 
-The [dockable panels in React](/use-cases/react-dockable-panels) page shows what docking looks like inside a tiled tree, and where floating windows need another library. {{live:/blog/dockview-alternatives}}If dockview is the one you're weighing, the [dockview alternatives](/blog/dockview-alternatives) article sets it against the rest.{{/live}}
+The [dockable panels in React](/use-cases/react-dockable-panels) page shows what docking looks like inside a tiled tree, and where floating windows need another library. {{live:/blog/dockview-react-alternatives}}If dockview is the one you're weighing, the [dockview React alternatives](/blog/dockview-react-alternatives) article sets it against the rest.{{/live}}
 
 ## Tiling: react-mosaic and hypr-tiling
 
