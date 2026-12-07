@@ -34,11 +34,20 @@ function collapsedBarPx(leaf: TilingLeafNode, config: TilingLayoutConfig): numbe
   return positivePx(pinned) ?? titleBarPx(config);
 }
 
-/** The host's floor along `dimension` where the pane declares none: the boundary split's `minPaneSizePx` (0 included), then the config's. */
-function chainPx(boundary: TilingSplitNode | null, config: TilingLayoutConfig): number {
+/** The fold config's own floor along `dimension` while folding is on, if it sets one (`fold.minPanePx`). */
+function foldFloorPx(config: TilingLayoutConfig, dimension: TilingDimension): number | undefined {
+  const min = config.fold ? config.fold.minPanePx : undefined;
+  return min == null ? undefined : positivePx(typeof min === "number" ? min : min[dimension]);
+}
+
+/**
+ * The host's floor along `dimension` where the pane declares none, as the drawn floor reads it: the boundary split's
+ * `minPaneSizePx` (0 included), then while folding is on the fold config's `minPanePx`, then the config's.
+ */
+function chainPx(boundary: TilingSplitNode | null, config: TilingLayoutConfig, dimension: TilingDimension): number {
   const split: number | undefined = boundary?.minPaneSizePx;
   if (split != null && Number.isFinite(split) && split >= 0) return split;
-  return Math.max(0, Number.isFinite(config.minPaneSizePx) ? config.minPaneSizePx : 0);
+  return foldFloorPx(config, dimension) ?? Math.max(0, Number.isFinite(config.minPaneSizePx) ? config.minPaneSizePx : 0);
 }
 
 /**
@@ -53,8 +62,8 @@ function leafLeastPx(leaf: TilingLeafNode, boundaries: Boundaries, config: Tilin
     return { width: bar, height: bar };
   }
   return {
-    width: positivePx(leaf.minBBoxPx?.widthPx) ?? chainPx(boundaries.width, config),
-    height: positivePx(leaf.minBBoxPx?.heightPx) ?? chainPx(boundaries.height, config),
+    width: positivePx(leaf.minBBoxPx?.widthPx) ?? chainPx(boundaries.width, config, "width"),
+    height: positivePx(leaf.minBBoxPx?.heightPx) ?? chainPx(boundaries.height, config, "height"),
   };
 }
 
@@ -80,7 +89,8 @@ function shownTileOf(slot: TilingLeafNode | TilingGroupNode): string {
  * Each pane's least size in `layout` under `config`, keyed as the drag keys panes (the tile a slot is drawn as), for
  * `@n-uf/placement/tiling`'s `min`:
  * - its `minBBoxPx`, both dimensions; where it declares none in a dimension, the floor the host already gives, by the
- *   chain: the nearest split along that dimension's `minPaneSizePx`, then the config's `minPaneSizePx`;
+ *   chain: the nearest split along that dimension's `minPaneSizePx`, then while folding is on the fold config's
+ *   `minPanePx`, then the config's `minPaneSizePx` (the order the drawn fold floor reads);
  * - a collapsed pane: its title bar (the extent it was collapsed to, else `collapsedExtentPx`);
  * - a tab group: the largest of its members' in each dimension, under the tile it is drawn as; each other member
  *   under its own tile, as a pane of its own once torn off.
