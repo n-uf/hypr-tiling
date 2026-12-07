@@ -172,12 +172,14 @@ function mount(
 const status = (root: HTMLElement): HTMLElement => {
   const elements: HTMLElement[] = Array.from(root.querySelectorAll<HTMLElement>('[role="status"]'));
   expect(elements).toHaveLength(1);
+  // The live region itself is never hidden, or a reader would miss the words put in it; only its card comes and goes.
+  expect([elements[0]!.style.visibility, elements[0]!.style.display]).toEqual(["", ""]);
   return elements[0]!;
 };
-/** The words shown, or null where the status element shows none. */
+/** The words shown, or null where the status element holds no card. */
 const shown = (root: HTMLElement): string | null => {
   const element: HTMLElement = status(root);
-  return element.style.visibility === "hidden" || element.textContent === "" ? null : element.textContent;
+  return element.childNodes.length === 0 ? null : element.textContent;
 };
 const pressExpand = (root: HTMLElement, leafId: string): void => {
   const button: HTMLElement | null = root.querySelector<HTMLElement>(`[aria-label="expand pane ${leafId}"]`);
