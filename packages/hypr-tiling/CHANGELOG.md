@@ -7,6 +7,37 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### Swap
+
+- **Fixed: a swap carries the pane.** A swap traded only the tiles, so a
+  pane's floor, pin, resize floor and collapsed state stayed behind in the old
+  place, against what the docs say of `minBBoxPx`. They now go with the pane,
+  as on a drop beside and a join. Ratios stay with the split. If you re-applied
+  floors after a swap, you can stop.
+- **BREAKING (behaviour): leaf ids move with the pane.** A swap now trades the
+  two leaves whole, so each leaf id goes with its tile (before, each id stayed
+  in its place and named the other tile afterwards). Code that kept a leaf id
+  to name a place, or that read the tile under a leaf id after a swap, now
+  follows the pane instead. After a drag swap the focus is on the dragged
+  pane's leaf; `landingLeafId` still names the slot the pane arrived in.
+- A collapsed pane swapped under a split of the other axis stays collapsed,
+  now along the new split's axis (`collapsedDimension` is read from the place).
+  Expanding it there gives what it would have had if swapped while open.
+- A static pin is a size along one axis. Under a split of the other axis it
+  waits, and it applies again when the pane is swapped back.
+- An arriving pane yields its along pin when the pane beside it already pins
+  the same axis, as a drop beside does; the resident keeps its pin.
+- A join keeps the pane's `minBBoxPx` and `resizeFloor`. A pane entering a
+  group, by a swap or a join, gives up its pin and its collapsed state: the
+  group is the slot.
+- Some drop verdicts change, because a pane's floor and pin now travel with it:
+  a drop the old place's floor refused may now fit, and the other way round.
+  The fit rule itself is unchanged. In 26.12.5, under the defaults, every drag
+  of a collapsed pane was refused (its 40 px strip is under the 96 px
+  `minPaneSizePx`); that is still so in this release.
+
 ## 26.12.5 — 2026-12-05
 
 Holding a dragged pane on a strip for half a second opens that pane, drawn

@@ -1719,8 +1719,9 @@ export interface TilingLeafNode {
   sizing?: TilingPaneSizing;
   /**
    * Leaf-scoped resize floor (CSS px) — a per-pane along-axis minimum that
-   * TRAVELS WITH the pane across rearrange, because it is stored on the leaf
-   * node itself rather than on a split boundary. When this leaf sits as a
+   * TRAVELS WITH the pane across rearrange (a swap, a drop beside and a join
+   * all move the leaf whole), because it is stored on the leaf node itself
+   * rather than on a split boundary. When this leaf sits as a
    * DIRECT child of a split, the component that runs ALONG that split's axis
    * (`widthPx` for a `"horizontal"` split, `heightPx` for a `"vertical"`
    * split) is the effective floor for that boundary — resolved with this
@@ -1769,12 +1770,17 @@ export interface TilingLeafNode {
    * is collapsed and restored verbatim on expand (so the leaf returns to its
    * exact prior flexible/static contribution). Undefined when the leaf was
    * flexible before collapse (expand then clears the pin → flexible) or when the
-   * leaf is not collapsed. Only meaningful while `collapsed === true`.
+   * leaf is not collapsed. Only meaningful while `collapsed === true`. It goes
+   * with the pane: a collapsed pane swapped or dropped elsewhere expands to
+   * its own snapshot there (each pin read along the split it lies along), and
+   * the place gives the rest by its ratio.
    */
   collapsedRestore?: TilingPaneSizing;
   /**
    * Which dimension `collapsed` pinned — the along-axis dimension of the
-   * immediate parent split AT THE MOMENT this leaf collapsed. Recorded
+   * immediate parent split: set when this leaf collapses, and set again when
+   * the collapsed pane moves (a swap, a drop beside) under a split of the
+   * other axis, where it stays collapsed along that split. Recorded
    * explicitly (rather than re-derived from `sizing` at read time) so a
    * consumer can render axis-appropriate chrome
    * (e.g. a narrow vertical titlebar for a `"width"` collapse vs. a short
