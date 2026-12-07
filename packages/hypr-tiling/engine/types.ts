@@ -1070,9 +1070,12 @@ export interface TilingDropHitZoneGeometryCapability {
    */
   centerRatioY?: number;
   /**
-   * Floor (CSS px) for the center rectangle's extent on each axis so tiny panes
-   * keep a usable swap target even when `width * centerRatio` would collapse it.
-   * Default `24`.
+   * Floor (CSS px) for the center rectangle's extent on each axis, so tiny panes
+   * keep a swap zone of at least that size even when `width * centerRatio`
+   * would collapse it. It sizes the zone of the pane body only: a group tab
+   * strip or a title bar's drop element is a join target that wins over the
+   * body, so on a tiny pane the point of the centre such a part covers reads
+   * as a join, not a swap, whatever this floor is. Default `24`.
    */
   centerMinPx?: number;
 }
@@ -2313,7 +2316,10 @@ export interface TilingRenderTileProps {
    * the centre swap and over any edge band the element overlaps — the same
    * way the built-in strip wins over the group body. Pixels the element does
    * not cover keep the body partition (edge bands stay `edge-insert`, the
-   * centre stays `swap`). The built-in strip is checked first when both
+   * centre stays `swap`). One exception: an element that is a title bar (it
+   * starts within 4 px of the pane's top and spans at least 60 % of its width)
+   * declares the whole head row, full width, from the pane's top to the
+   * element's bottom. The built-in strip is checked first when both
    * contain the point. Ineligible hits (this pane is the drag source, or the
    * source is already a member of this pane's group) fall through to that
    * body partition.

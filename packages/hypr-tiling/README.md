@@ -519,14 +519,26 @@ validity and the committed layout are the same in every look.
 `heldLookForPreview(look, preview)` gives the look a pane gets under a
 preview, so a settings menu can offer only the looks that apply.
 
-A pane draws a title bar when the element its drag was picked up by (the one
-wired to `onHandlePointerDown`: the built-in pane's header, a
-`TilingDragHandle`, a group's tab strip) is a strip across the top of what is
-held: it starts at the top edge (or at the pane's top under a group's tab
-strip), spans at least 60 % of the width and ends above the middle. A custom
-pane dragged by its whole body or by a small grip has none, so `"auto"` (and
-`"title-bar"`) give it a thumbnail. A drag continued on another workspace
-(spring-loaded tab drop) measures that handle again on the pane's new seat.
+**What a title bar is.** The library reads one definition, here: a title bar is
+a strip across the top of a pane (or of a held group's frame). It **starts
+within 4 px of the top edge** (or of the pane's top, under a group's tab strip)
+and **spans at least 60 % of the width**. A small grip, a strip that starts
+lower and a strip under 60 % of the width are not one. Two places read it, and
+each adds nothing to the test but its own clause:
+
+- the held look (below): the handle the drag was picked up by must also **end
+  above the middle** of what is held, because the pane folds to its title bar
+  and has to leave the pane something to fold;
+- the group drop target (`groupDropTargetRef`, see Grouping): a title bar
+  declares the whole head row; no further clause.
+
+A pane draws a title bar, for the held look, when the element its drag was
+picked up by (the one wired to `onHandlePointerDown`: the built-in pane's
+header, a `TilingDragHandle`, a group's tab strip) is a title bar by that
+definition and ends above the middle of what is held. A custom pane dragged by
+its whole body or by a small grip has none, so `"auto"` (and `"title-bar"`)
+give it a thumbnail. A drag continued on another workspace (spring-loaded tab
+drop) measures that handle again on the pane's new seat.
 
 A tile can choose its own look; when set, it beats the renderer's prop for
 that pane (its `"auto"` included):
@@ -1560,6 +1572,15 @@ drag mode still suppresses the per-tile preview.
 Precedence, highest first: the built-in strip, then the host element (it wins
 over the centre swap and over any edge band the element covers), then
 uncovered edge bands (`edge-insert`), then the pane centre (`swap`).
+
+The element claims its own rect, and nothing else: pixels it does not cover
+keep the body partition. One exception: an element that is a title bar ("What a
+title bar is", under the held pane's look: it starts within 4 px of the pane's
+top and spans at least 60 % of its width) declares the whole head row, full
+width, from the pane's top to the element's bottom. A small corner grip claims
+only its own square, so on a short pane the centre stays a swap. A title bar
+that is tall as well as wide takes the full width for all its height, which cuts
+into a side's edge band: the host declared that part of the pane a drop target.
 
 ```tsx
 const { groupDropTargetRef } = args;
