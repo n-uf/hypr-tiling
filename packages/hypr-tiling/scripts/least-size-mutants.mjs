@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Red controls for each pane's least size, "a drop breaks no pane" and "an expand breaks no pane"
-// (`__tests__/least-size.test.ts`, `__tests__/expand-to-fit.test.ts`): each mutant is one way to get a rule wrong, and
+// (`__tests__/least-size.test.ts`, `__tests__/expand-to-fit.test.ts`, `__tests__/void-expand-renderer.test.tsx`): each
+// mutant is one way to get a rule wrong, and
 // the clause named in its `grep` must fail on it, by name.
 //
 // The list is read by the repo's runner, which applies each mutant, runs the named test and puts the file back:
@@ -15,8 +16,10 @@ const PKG = "packages/hypr-tiling";
 const LEAST = `${PKG}/engine/least-size.ts`;
 const DRAG = `${PKG}/engine/tiling-drag-tree.ts`;
 const EXPAND = `${PKG}/engine/expand.ts`;
+const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 const LEAST_TEST = "__tests__/least-size.test.ts";
 const EXPAND_TEST = "__tests__/expand-to-fit.test.ts";
+const VOID_TEST = "__tests__/void-expand-renderer.test.tsx";
 
 const COLLAPSED = "  if (leaf.collapsed === true) {\n    const bar: number = collapsedBarPx(leaf, config);\n    return { width: bar, height: bar };\n  }\n";
 
@@ -111,6 +114,15 @@ export const MUTANTS = [
     replace: "  if (pinned == null && gets < 0) {\n",
     tests: [EXPAND_TEST],
     grep: "short of room, it opens at what is left once the panes up the tree are at what they are owed too",
+  },
+  {
+    name: "the divider that opens two collapsed panes lays them out by itself again (each simply opened, nothing judged)",
+    package: PKG,
+    file: RENDERER,
+    find: "        { x: 0, y: 0, width: stage.width, height: stage.height },\n",
+    replace: "        { x: 0, y: 0, width: 0, height: 0 },\n",
+    tests: [VOID_TEST],
+    grep: "opens both through the one expand",
   },
 ];
 
