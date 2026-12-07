@@ -22,6 +22,7 @@
  */
 import { describe, expect, it } from "@jest/globals";
 import { seeded } from "./golden/cases";
+import { paneLeastSize } from "../engine/least-size";
 import { resolveLayoutGeometry, type TilingRect } from "../engine/leaf-geometry";
 import { splitAxisDimension } from "../engine/pane-sizing";
 import {
@@ -40,7 +41,6 @@ import {
 import { resolveTilingMove } from "../engine/tiling-drag-tree";
 import { resolveDragCommitFocusLeafId } from "../engine/drag-machine";
 import type {
-  TilingDimension,
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
@@ -159,17 +159,12 @@ const ratios = (tree: TilingLayoutNode): ReadonlyArray<readonly [string, number,
 const expand = (tree: TilingLayoutNode, id: string): TilingLayoutNode => setLeafCollapsed(tree, id, false, EXTENT);
 const collapse = (tree: TilingLayoutNode, id: string): TilingLayoutNode => setLeafCollapsed(tree, id, true, EXTENT);
 
-/** The open pane's least size in `dim` today: its own floor, else the config's. */
-function leastOf(leaf: TilingLeafNode, dim: TilingDimension): number {
-  const own = dim === "width" ? leaf.minBBoxPx?.widthPx : leaf.minBBoxPx?.heightPx;
-  return own != null && own > 0 ? own : CONFIG.minPaneSizePx;
-}
-
-/** Whether the open pane `id` gets its least size in both dimensions in `tree` laid out in `area`. */
+/** Whether the open pane `id` gets its least size (the one every move reads, `paneLeastSize`) in both dimensions in `tree` laid out in `area`. */
 function getsLeastSize(tree: TilingLayoutNode, id: string, area: TilingRect): boolean {
   const leaf = findLeafById(tree, id)!;
+  const least = paneLeastSize(tree, CONFIG)(leaf.tileId);
   const rect = resolveLayoutGeometry(tree, area, CONFIG).leaves.get(id);
-  return rect != null && rect.width + 1e-6 >= leastOf(leaf, "width") && rect.height + 1e-6 >= leastOf(leaf, "height");
+  return rect != null && rect.width + 1e-6 >= least.width && rect.height + 1e-6 >= least.height;
 }
 
 const SCENES: readonly Scene[] = Array.from({ length: 600 }, (_, i) => scene(7001 + i));
