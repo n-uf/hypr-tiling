@@ -65,6 +65,19 @@ describe("an expand short of room", () => {
     expect(short).toBeNull();
   });
 
+  it("panes up the tree give way too, not only those beside it", () => {
+    // band over (A over log): 400 px, a half each. log's box is 150 high, so beside it A has 50 px left; the band,
+    // up the tree, has 104 px past its 96 px least height. A opens at its least size, with no report.
+    const log: TilingLeafNode = { kind: "leaf", id: "log", tileId: "log", minBBoxPx: { heightPx: 150 } };
+    const before = setLeafCollapsed(v("root", 0.5, leaf("band"), v("pair", 0.5, leaf("A"), log)), "A", true, BAR);
+    const { layout, short } = expandLeafToFit(before, "A", area(400), CONFIG, BAR);
+    expect(short).toBeNull();
+    expect(findLeafById(layout, "A")?.collapsed).toBeUndefined();
+    expect(heightOf(layout, "A", 400)).toBeGreaterThanOrEqual(96 - 1e-6);
+    expect(heightOf(layout, "log", 400)).toBeGreaterThanOrEqual(150 - 1e-6);
+    expect(heightOf(layout, "band", 400)).toBeGreaterThanOrEqual(96 - 1e-6);
+  });
+
   it("never opens or collapses another pane", () => {
     const two = setLeafCollapsed(stack(), "C", true, BAR);
     const { layout } = expandLeafToFit(two, "A", area(250), CONFIG, BAR);

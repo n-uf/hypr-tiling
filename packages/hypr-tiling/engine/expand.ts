@@ -74,9 +74,36 @@ export function expandLeafToFit(layout: TilingLayoutNode, leafId: string, area: 
   const laid = foldDragLayoutOf(layout, config, []);
   const options = { ...laid.options, ...(laid.fold != null ? { fold: laid.fold } : {}) };
   const before: ReadonlyMap<string, Rect> = layoutSplitTree(foldSplitOf(layout), area, options).panes;
-  const change = (tree: TilingLayoutNode): TilingChange<TilingDragTree, string> =>
-    layOutChange<TilingDragTree, string>({ layout: tree }, before, { ...options, ops: createTilingDragOps(), area, min: paneLeastSize(tree, config) }, { first: [tile] });
+  // Judged open, the pane is owed its least size (a pane not in `before`), not the bar it is drawn at now: so the panes
+  // anywhere up the tree give way to it, not only those beside it.
+  const beforeOpen = new Map<string, Rect>(before);
+  beforeOpen.delete(tile);
+  const change = (tree: TilingLayoutNode, prior: ReadonlyMap<string, Rect> = before): TilingChange<TilingDragTree, string> =>
+    layOutChange<TilingDragTree, string>({ layout: tree }, prior, { ...options, ops: createTilingDragOps(), area, min: paneLeastSize(tree, config) }, { first: [tile] });
+  /** Whether `laidOut` leaves some pane other than the expanding one under what it is owed. */
+  const breaksAnother = (laidOut: TilingChange<TilingDragTree, string>, tree: TilingLayoutNode): boolean => {
+    const leastOf = paneLeastSize(tree, config);
+    for (const [pane, rect] of laidOut.panes) {
+      if (pane === tile) continue;
+      const least = leastOf(pane);
+      const now: Rect | undefined = before.get(pane);
+      const owedWidth: number = now != null ? Math.min(least.width, now.width) : least.width;
+      const owedHeight: number = now != null ? Math.min(least.height, now.height) : least.height;
+      if (rect.width < owedWidth - EPS || rect.height < owedHeight - EPS) return true;
+    }
+    return false;
+  };
 
+  const aimed: TilingChange<TilingDragTree, string> = change(expanded, beforeOpen);
+  if (!breaksAnother(aimed, expanded)) {
+    const gets: number = aimed.panes.get(tile)?.[dimension] ?? 0;
+    if (gets > bar + EPS) {
+      const short: TilingFit<string> | null = gets < least - EPS ? { code: "fit", pane: tile, dimension, needs: least, gets } : null;
+      return { layout: aimed.tree.layout ?? expanded, short };
+    }
+  }
+
+  // Opened to its least size it breaks another pane: it is owed no more than the bar it is drawn at now.
   let laidOut: TilingChange<TilingDragTree, string> = change(expanded);
   const opened: TilingLeafNode | null = findLeafById(expanded, leafId);
   const pinKey = dimension === "width" ? "widthPx" : "heightPx";
