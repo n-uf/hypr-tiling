@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+// Red controls for "A pane that comes up short says so, once" (`onPaneShort` and its words:
+// `__tests__/pane-short-renderer.test.tsx`, `__tests__/pane-short-drop-renderer.test.tsx`): each mutant is one way to
+// get the rule wrong, and the clause named in its `grep` must fail on it, by name.
+//
+// The first control has two halves: the title-bar control and an imperative `dispatch` share the renderer's one
+// command path (both dispatch as "command"), so "fire only from the title-bar control" is one mutant per other path:
+// the keys silenced, the divider silenced.
+//
+// The list is read by the repo's runner, which applies each mutant, runs the named test and puts the file back:
+//   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/pane-short-mutants.mjs   (from the repo root)
+// Run this file directly to do the same: `node packages/hypr-tiling/scripts/pane-short-mutants.mjs [runner flags]`.
+
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PKG = "packages/hypr-tiling";
+const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const ROUTER = `${PKG}/engine/command-router.ts`;
+const EXPAND_TEST = "__tests__/pane-short-renderer.test.tsx";
+const DROP_TEST = "__tests__/pane-short-drop-renderer.test.tsx";
+
+export const MUTANTS = [
+  {
+    name: "fire only from the title-bar control: the keys silent",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (verdict.step.paneShort !== undefined) {\n",
+    replace: '      if (verdict.step.paneShort !== undefined && via !== "key") {\n',
+    tests: [EXPAND_TEST],
+    grep: "a key bound to the expand reports once too",
+  },
+  {
+    name: "fire only from the title-bar control: the divider silent",
+    package: PKG,
+    file: RENDERER,
+    find: "      reportPaneShort(\n        short.map(",
+    replace: "      void (\n        short.map(",
+    tests: [EXPAND_TEST],
+    grep: "the divider between two collapsed panes reports each pane that opens cramped",
+  },
+  {
+    name: "fire on every refused drag frame",
+    package: PKG,
+    file: RENDERER,
+    find: "      feedSpineDwell(session, point);\n",
+    replace:
+      '      feedSpineDwell(session, point);\n      if (session.refusedFit != null) reportPaneShort([{ cause: "drop", leafId: session.sourceLeafId, applied: false, short: session.refusedFit }]);\n',
+    tests: [DROP_TEST],
+    grep: "is refused for room while held, and says nothing until the release",
+  },
+  {
+    name: "drop the event when the pane stays collapsed",
+    package: PKG,
+    file: RENDERER,
+    find: "          reportPaneShort([verdict.paneShort]);\n",
+    replace: "",
+    tests: [EXPAND_TEST],
+    grep: "a pane that would get no more than its title bar stays collapsed, still live, and reports once",
+  },
+  {
+    name: "fire for an expand that gets its least size",
+    package: PKG,
+    file: ROUTER,
+    find: "  if (short == null) {\n    return { layout: next };\n  }\n",
+    replace:
+      '  if (short == null) {\n    return { layout: next, paneShort: { cause: "expand", leafId: id, applied: true, short: { code: "fit", pane: id, dimension: "height", needs: 0, gets: 0 } } };\n  }\n',
+    tests: [EXPAND_TEST],
+    grep: "an expand that gets its least size reports nothing and shows nothing",
+  },
+  {
+    name: "show the words on the pane acted on, not the pane that is short",
+    package: PKG,
+    file: RENDERER,
+    find: "        const pane: string = event.short.pane;\n",
+    replace: "        const pane: string = findLeafById(readLayout(), event.leafId)?.tileId ?? event.short.pane;\n",
+    tests: [DROP_TEST],
+    grep: "the words sit on that pane, not the one dragged",
+  },
+];
+
+if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const run = spawnSync(
+    process.execPath,
+    [resolve(root, "scripts/mutants.mjs"), "--list-file", `${PKG}/scripts/pane-short-mutants.mjs`, ...process.argv.slice(2)],
+    { cwd: root, stdio: "inherit" },
+  );
+  process.exit(run.status ?? 1);
+}
