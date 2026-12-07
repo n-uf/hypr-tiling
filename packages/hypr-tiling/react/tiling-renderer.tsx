@@ -1045,17 +1045,21 @@ export function measureDragPartGeometry(
       const list = bands.get(tile) ?? [];
       const top: number = v.y - slot.top;
       // An element claims its own rect. Only a title bar (`isTitleBarStrip`, the one definition) widens to the head
-      // row, full width from the pane's top to its bottom.
+      // row, full width from the pane's top to its bottom. Under a group's tab strip drawn across the top, the pane's
+      // own top is the strip's bottom (`leafTop`), as the held look reads it.
       const paneRect: TilingRect = { x: slot.left, y: slot.top, width: slot.width, height: slot.height };
+      const group: TilingGroupNode | null = findGroupContainingLeaf(inputs.layout, leafId);
+      const groupStrip: NonNullable<TilingDragPartGeometry["strip"]> | undefined = group != null ? strips.get(group.id) : undefined;
+      const leafTop: number =
+        groupStrip != null && groupStrip.top + groupStrip.height / 2 <= slot.height / 2 ? groupStrip.top + groupStrip.height : 0;
       list.push(
-        isTitleBarStrip(paneRect, v)
+        isTitleBarStrip(paneRect, v, leafTop)
           ? { left: 0, top: 0, right: 0, height: top + v.height }
           : { left: v.x - slot.left, top, right: slot.left + slot.width - (v.x + v.width), height: v.height },
       );
       bands.set(tile, list);
       // A group's drawn member's element stands for the group, so whichever member it draws later (after a torn
       // tab, the next one) keeps the title bar.
-      const group: TilingGroupNode | null = findGroupContainingLeaf(inputs.layout, leafId);
       if (group != null && group.activeMemberId === leafId) {
         bands.set(group.id, list);
       }
