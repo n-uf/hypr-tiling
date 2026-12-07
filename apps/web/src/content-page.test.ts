@@ -1,7 +1,8 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "@jest/globals";
-import { ArticlePage, SectionIndexPage } from "./content-page";
+import { ArticlePage, NotFoundPage, SectionIndexPage } from "./content-page";
+import { renderNotFoundHead } from "./content-head";
 import { HOME_MAIN_KEYWORD } from "./content/constants";
 import { checkContentFiles } from "./content/site";
 import type { ContentSite } from "./content/types";
@@ -113,5 +114,24 @@ describe("the section index page", (): void => {
     expect(html).toContain('href="/blog/sample"');
     expect(html).toContain("A sample keyword description");
     expect(html).not.toContain("<script");
+  });
+});
+
+describe("the 404 page", (): void => {
+  const html: string = renderToStaticMarkup(React.createElement(NotFoundPage, { site: site() }));
+
+  it("has one h1, a link home and no script", (): void => {
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toMatch(/<h1[^>]*>Page not found<\/h1>/);
+    expect(html).toContain('href="/"');
+    expect(html).not.toContain("<script");
+  });
+
+  it("is kept out of search: noindex, no canonical, no structured data", (): void => {
+    const head: string = renderNotFoundHead();
+    expect(head).toContain("<title>Page not found | hypr-tiling</title>");
+    expect(head).toContain('<meta name="robots" content="noindex" />');
+    expect(head).not.toContain("canonical");
+    expect(head).not.toContain("ld+json");
   });
 });

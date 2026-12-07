@@ -29,6 +29,8 @@ const {
   renderContentPageHead,
   renderSectionIndex,
   renderSectionIndexHead,
+  renderNotFound,
+  renderNotFoundHead,
 } = await import(serverEntry);
 
 // The home ships both layouts (desktop, then mobile); the inline style shows
@@ -174,6 +176,17 @@ for (const section of sections) {
 for (const page of site.pages) {
   writeStaticPage(page.path, renderContentPageHead(page), renderContentPage(page, site));
 }
+
+// dist/404.html: Vercel serves a top-level 404.html, with a 404 status, for any
+// path that has no file (vercel.json has no rewrite that would catch them). The
+// page is noindex, has no canonical and uses the same template as the guides.
+writeFileSync(
+  resolve(distDir, "404.html"),
+  staticTemplate
+    .replace("<!--app-head-->", () => renderNotFoundHead())
+    .replace("<!--app-html-->", () => renderNotFound(site)),
+  "utf8",
+);
 
 console.log(
   `prerender: wrote dist/index.html (${finalHtml.length} bytes), ${docsFinalHtmlByPath.size} docs page(s) (largest ${Math.max(...[...docsFinalHtmlByPath.values()].map((html) => html.length))} bytes), ${site.pages.length} content page(s) (${site.hidden.length} draft(s) left out) and ${sections.length} section index(es), llms.txt, robots.txt, sitemap.xml, social image, and the site icons`,
