@@ -32,6 +32,11 @@
  * - `repair`: a `normalize` or `edits` case whose stored ratio changed for a split whose step is `ratio`, or `squeezed`
  *   with a divider, or a master split (a fixed or kept length decides the others, and the repair keeps their stored
  *   ratio).
+ * - `swap carries`: a case whose only change is which leaf shows each tile: the old answer, with every leaf replaced
+ *   by the leaf that shows its tile in the new answer (a group's active member by the leaf that shows the same tile),
+ *   is the new answer, and every other field is unchanged. A swap used to trade the tiles between two leaves that
+ *   stayed put; it now trades the leaves whole, so each tile keeps its own leaf (id, floors, pin, collapse) and every
+ *   place and split is where it was ({@link swapCarries}).
  *
  * How strong the match is depends on what the fixture records, and every case says which it got (`basis`):
  * - `rects`: the old fixture holds rects (`layouts`; `drag-stage` through the `layouts` entry of the same tree and
@@ -44,6 +49,7 @@
  * - `ratios`: `normalize` and `edits` record shapes: the old stored ratios are compared with the new ones, split by
  *   split, and the new layout (or for the grow reducer its own extent, gutter and pane minimum) says what the split
  *   is and where each side lands.
+ * - `relabel`: `swap carries` alone: the whole old answer, relabelled, is the new one, field for field. Exact.
  * - `facts only` (WEAKER): `drag-home`, `drag-home-return`, `drop-boundary`'s drop verdicts, `drops`' verdicts and the
  *   `focus` cases record ids and verdict codes, not rects, so there are no old rects to compare. They are matched on the
  *   new layout's facts alone: the tag stands if the new layout of the case shows its condition (a split squeezed, a
@@ -64,17 +70,17 @@
 import { layoutSplitTree, type Split } from "@n-uf/placement/tiling";
 import { layoutDecisions, resolveLayoutGeometry, type TilingRect } from "../../engine/leaf-geometry";
 import { findLeafByTileId } from "../../engine/drag-landing";
-import { findLeafById, growLeafToward, readLeafNodeIds, removeLeafTile } from "../../engine/state";
+import { TILING_GROUP_MEMBER_DROPPED_FIELDS, findLeafById, growLeafToward, readLeafNodeIds, removeLeafTile } from "../../engine/state";
 import { resolveAlongAxisFloor } from "../../engine/pane-sizing";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../../engine/types";
 import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
 
-export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "pin need" | "unit square" | "1 px guard" | "repair";
+export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "pin need" | "unit square" | "1 px guard" | "repair" | "swap carries";
 
-export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "pin need", "unit square", "1 px guard", "repair"];
+export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "pin need", "unit square", "1 px guard", "repair", "swap carries"];
 
 /** How a case was matched; see the header. */
-export type GoldenBasis = "rects" | "landing" | "ratios" | "facts only";
+export type GoldenBasis = "rects" | "landing" | "ratios" | "facts only" | "relabel";
 
 export interface ClassifiedCase {
   readonly fixture: string;
@@ -116,6 +122,104 @@ function differs(a: Json, b: Json): boolean {
     return false;
   }
   return a !== b;
+}
+
+// ---------------------------------------------------------------- a swap carries the pane
+
+/** A leaf in a `shape` print: `L[id:tile|fields]` (no leaf field holds a `]`). */
+const LEAF_TOKEN = /L\[([^:\]]+):([^|\]]+)((?:\|[^\]]*)?)\]/g;
+/** A group's head in a `shape` print: `G[id|active|`. */
+const GROUP_HEAD = /G\[([^|\]]+)\|([^|\]]*)\|/g;
+
+/**
+ * Whether the tree print `next` is `old` with every leaf replaced by the leaf that shows the same tile in `next`, and a
+ * group's active member by the leaf that shows its old active member's tile. Null when a tile shows in more than one
+ * leaf (nothing to say which went where).
+ */
+function relabelsTo(old: string, next: string): boolean | null {
+  const leafOfTile = new Map<string, string>();
+  const idOfTile = new Map<string, string>();
+  const fieldsOfId = new Map<string, string>();
+  for (const [token, id, tile, fields] of next.matchAll(LEAF_TOKEN)) {
+    if (leafOfTile.has(tile!)) return null;
+    leafOfTile.set(tile!, token);
+    idOfTile.set(tile!, id!);
+    fieldsOfId.set(id!, fields ?? "");
+  }
+  const members = groupMemberIds(next);
+  const tileOfOldId = new Map<string, string>();
+  for (const [, id, tile, fields] of old.matchAll(LEAF_TOKEN)) {
+    tileOfOldId.set(id!, tile!);
+    // The leaf keeps its own fields wherever it went; a collapsed pane's dimension and title-bar pin are its place's,
+    // and a pane in a group gives up its slot state there.
+    const now = fieldsOfId.get(id!);
+    const was = fields ?? "";
+    const kept = now == null || now === was || (members.has(id!) && now === memberFields(was)) || (placeFree(now) === placeFree(was) && now.includes("collapsed=true"));
+    if (!kept) return false;
+  }
+  const relabelled = old
+    .replace(LEAF_TOKEN, (token: string, _id: string, tile: string): string => leafOfTile.get(tile) ?? token)
+    .replace(GROUP_HEAD, (head: string, id: string, active: string): string => {
+      const tile = tileOfOldId.get(active);
+      const now = tile == null ? undefined : idOfTile.get(tile);
+      return now == null ? head : `G[${id}|${now}|`;
+    });
+  return relabelled === next;
+}
+
+/** The ids of the leaves that are group members in a tree print (a group's members hold no parentheses). */
+function groupMemberIds(print: string): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const [, body] of print.matchAll(/G\[[^\]]*\]\(([^()]*)\)/g)) {
+    for (const [, id] of body!.matchAll(LEAF_TOKEN)) ids.add(id!);
+  }
+  return ids;
+}
+
+/** A leaf's printed fields as a group member keeps them: without `TILING_GROUP_MEMBER_DROPPED_FIELDS`. */
+const memberFields = (fields: string): string =>
+  fields
+    .split("|")
+    .filter((field) => !TILING_GROUP_MEMBER_DROPPED_FIELDS.some((dropped) => field.startsWith(`${dropped}=`)))
+    .join("|");
+
+/** Whether a leaf that changed place between two tree prints carries a field the layout reads (a pin or a floor). */
+function movedPaneSizes(old: string, next: string): boolean {
+  const order = (print: string): string[] => [...print.matchAll(LEAF_TOKEN)].map((m) => m[1]!);
+  const before = order(old);
+  const after = order(next);
+  return [...old.matchAll(LEAF_TOKEN)].some(([, id, , fields]) => before.indexOf(id!) !== after.indexOf(id!) && /\|(sizing|minBBoxPx|resizeFloor)=/.test(fields ?? ""));
+}
+
+/** A leaf's printed fields without the ones a collapsed pane's place decides (`collapsedDimension`, `sizing`). */
+const placeFree = (fields: string): string =>
+  fields
+    .split("|")
+    .filter((field) => !field.startsWith("collapsedDimension=") && !field.startsWith("sizing="))
+    .join("|");
+
+/**
+ * Whether every difference between `old` and `next` is a tree print that {@link relabelsTo} explains, at least one
+ * such difference exists, and nothing else (a number, a verdict, a key) moved.
+ */
+export function swapCarries(old: Json, next: Json): boolean {
+  let explained = 0;
+  const walk = (a: Json, b: Json): boolean => {
+    if (!differs(a, b)) return true;
+    if (typeof a === "string" && typeof b === "string") {
+      if (relabelsTo(a, b) !== true) return false;
+      explained++;
+      return true;
+    }
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => walk(x, b[i]));
+    if (a != null && b != null && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+      const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+      for (const k of keys) if (!walk((a as Record<string, Json>)[k], (b as Record<string, Json>)[k])) return false;
+      return true;
+    }
+    return false;
+  };
+  return walk(old, next) && explained > 0;
 }
 
 // ---------------------------------------------------------------- old rects
@@ -727,6 +831,55 @@ function classifyDragHome(key: string): Verdict | null {
   return { tags: [...tagsOf(findings)], basis: "facts only", facts: factsOf(findings) };
 }
 
+/** Whether a leaf carries a field the layout reads: a pin, a floor or a resize floor. */
+const sizes = (leaf: { sizing?: unknown; minBBoxPx?: unknown; resizeFloor?: unknown } | null | undefined): boolean =>
+  leaf != null && (leaf.sizing != null || leaf.minBBoxPx != null || leaf.resizeFloor != null);
+
+/**
+ * A swap's verdict that flipped because a pane now takes its own pin or floor to the place it swaps into, which the
+ * fit rule's laid-out change reads: a `drops` centre place (a swap), or a `drag-home` / `drag-home-return` step that
+ * swaps (`swap X` or `refused swap X <code>` on both sides, the same partner), where the dragged pane or its partner
+ * carries a pin, a floor or a resize floor in the case's tree. Facts only: the old half (the pin left behind) is not
+ * recomputed. Null when the case is not such a swap.
+ */
+function sizedSwapFlip(fixture: string, key: string, old: Json, next: Json): string | null {
+  if (fixture === "drops") {
+    const [name, pair, zone] = key.split("/");
+    const [s, t] = (pair ?? "").split(">");
+    const tree = dropTrees().find((x) => x.name === name)?.tree;
+    if (zone !== "center" || tree == null || s == null || t == null) return null;
+    const moved = [findLeafById(tree, s), findLeafById(tree, t)].filter(sizes).map((leaf) => leaf!.id);
+    return moved.length > 0 ? `a swap whose pane ${moved.join(" and ")} takes its own pin or floor along; the fit rule judges it there` : null;
+  }
+  if (fixture !== "drag-home" && fixture !== "drag-home-return") return null;
+  const [name, leafId] = key.split("/");
+  const tree = goldenTree(name ?? "");
+  if (tree == null || leafId == null) return null;
+  const partners = new Set<string>();
+  let swapDiffers = false;
+  const walk = (a: Json, b: Json): boolean => {
+    if (!differs(a, b)) return true;
+    if (typeof a === "string" && typeof b === "string") {
+      const step = /^(\w+): (?:refused )?swap (\S+)/;
+      const ma = step.exec(a);
+      const mb = step.exec(b);
+      if (ma == null || mb == null || ma[1] !== mb[1] || ma[2] !== mb[2]) return false;
+      partners.add(ma[2]!);
+      swapDiffers = true;
+      return true;
+    }
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => walk(x, b[i]));
+    if (a != null && b != null && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+      return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => walk((a as Record<string, Json>)[k], (b as Record<string, Json>)[k]));
+    }
+    return false;
+  };
+  if (!walk(old, next) || !swapDiffers || partners.size !== 1) return null;
+  const partner = findLeafByTileId(tree, [...partners][0]!);
+  const moved = [findLeafById(tree, leafId), partner].filter(sizes).map((leaf) => leaf!.id);
+  return moved.length > 0 ? `a swap whose pane ${moved.join(" and ")} takes its own pin or floor along; the fit rule judges it there` : null;
+}
+
 // ---------------------------------------------------------------- the whole answer
 
 /** Classifies every changed case of every section in `next` against `old`. */
@@ -738,6 +891,25 @@ export function classifyGolden(old: Sections, next: Sections): GoldenClassificat
     for (const key of new Set([...Object.keys(o), ...Object.keys(n)])) {
       if (!differs(o[key], n[key])) continue;
       let verdict: Verdict | null = null;
+      if (swapCarries(o[key], n[key])) {
+        cases.push({ fixture, key, tags: ["swap carries"], basis: "relabel", facts: "each tile keeps its own leaf; places, splits and verdicts unchanged" });
+        continue;
+      }
+      const flip = sizedSwapFlip(fixture, key, o[key], n[key]);
+      if (flip != null) {
+        cases.push({ fixture, key, tags: ["swap carries"], basis: "facts only", facts: flip });
+        continue;
+      }
+      if (fixture === "drops") {
+        // The tree relabels, the verdicts hold, and the dropped pane's landing moved because a pane that changed place
+        // took its own pin or floor with it.
+        const oe = o[key] as { landing: number[] | null; valid: number[]; tree: string } | undefined;
+        const ne = n[key] as { landing: number[] | null; valid: number[]; tree: string } | undefined;
+        if (oe != null && ne != null && !differs(oe.valid, ne.valid) && relabelsTo(oe.tree, ne.tree) === true && movedPaneSizes(oe.tree, ne.tree)) {
+          cases.push({ fixture, key, tags: ["swap carries"], basis: "facts only", facts: "each tile keeps its own leaf; the landing moved with a pane's own pin or floor" });
+          continue;
+        }
+      }
       switch (fixture) {
         case "layouts":
           verdict = classifyLayouts(key, o[key]);
