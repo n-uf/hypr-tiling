@@ -3,9 +3,9 @@
 // `__tests__/pane-short-renderer.test.tsx`, `__tests__/pane-short-drop-renderer.test.tsx`): each mutant is one way to
 // get the rule wrong, and the clause named in its `grep` must fail on it, by name.
 //
-// The first control has two halves: the title-bar control and an imperative `dispatch` share the renderer's one
+// The first control has three parts: the title-bar control and an imperative `dispatch` share the renderer's one
 // command path (both dispatch as "command"), so "fire only from the title-bar control" is one mutant per other path:
-// the keys silenced, the divider silenced.
+// the keys silenced, the divider silenced, and the handle routing on its own and skipping the report.
 //
 // The list is read by the repo's runner, which applies each mutant, runs the named test and puts the file back:
 //   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/pane-short-mutants.mjs   (from the repo root)
@@ -39,6 +39,16 @@ export const MUTANTS = [
     replace: "      void (\n        short.map(",
     tests: [EXPAND_TEST],
     grep: "the divider between two collapsed panes reports each pane that opens cramped",
+  },
+  {
+    name: "fire only from the title-bar control: the imperative dispatch silent",
+    package: PKG,
+    file: RENDERER,
+    find: "      dispatch: (command: TilingCommand): void => {\n        dispatchCommand(command);\n      },\n",
+    replace:
+      '      dispatch: (command: TilingCommand): void => {\n        const verdict: TilingCommandVerdict = routeTilingCommandVerdict(requested.read(readCommandState()), command);\n        if ("step" in verdict) applyCommandStep(verdict.step, "command");\n      },\n',
+    tests: [EXPAND_TEST],
+    grep: "an imperative dispatch reports once too",
   },
   {
     name: "fire on every refused drag frame",

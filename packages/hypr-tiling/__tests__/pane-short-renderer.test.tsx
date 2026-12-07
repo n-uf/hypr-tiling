@@ -125,6 +125,26 @@ const VOID: TilingLayoutNode = setLeafCollapsed(
   BAR,
 );
 
+/** VOID with leaf ids that are not their tile ids (lx shows X, ly shows Y), so an event names the leaf, found by tile. */
+const VOID_IDS: TilingLayoutNode = setLeafCollapsed(
+  setLeafCollapsed(
+    {
+      kind: "split",
+      id: "root",
+      axis: "vertical",
+      ratio: 0.9,
+      first: leaf("B"),
+      second: { kind: "split", id: "pair", axis: "horizontal", ratio: 0.5, first: { kind: "leaf", id: "lx", tileId: "X" }, second: { kind: "leaf", id: "ly", tileId: "Y" } },
+    },
+    "lx",
+    true,
+    BAR,
+  ),
+  "ly",
+  true,
+  BAR,
+);
+
 const EXPAND_CHORD = { code: "KeyE", alt: true };
 const INTERACTION: TilingInteractionCapabilities = {
   dragRecovery: { enable: false },
@@ -267,6 +287,25 @@ describe("A pane that comes up short says so, once", () => {
     );
     expect(events).toHaveLength(2);
     expect(shown(container)).toBe("Left opened smaller than it needs. Right opened smaller than it needs.");
+  });
+
+  it("the divider between two collapsed panes with no room for either: both stay collapsed, each reported by its leaf", () => {
+    // 56 px holds the two title bars and nothing more: neither opens, and nothing is committed.
+    VIEWPORT.width = 2 * BAR;
+    VIEWPORT.height = 844;
+    const { container, events, committed } = mount(VOID_IDS);
+    act((): void => {
+      fireEvent.pointerDown(separator(container, "pair"), { pointerId: 3, pointerType: "mouse", isPrimary: true, clientX: BAR, clientY: 800, button: 0 });
+    });
+    expect(committed).toHaveLength(0);
+    expect(events.map((event) => [event.cause, event.leafId, event.short.pane, event.applied])).toEqual(
+      expect.arrayContaining([
+        ["expand", "lx", "X", false],
+        ["expand", "ly", "Y", false],
+      ]),
+    );
+    expect(events).toHaveLength(2);
+    expect(shown(container)).toBe("Not enough width to open Left. Not enough width to open Right.");
   });
 
   it("an expand that gets its least size reports nothing and shows nothing", () => {
