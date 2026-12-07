@@ -1,4 +1,5 @@
 import { createSettle, type FrameInfo, type FrameLoop, type Settle } from "@n-uf/motion";
+import { isTitleBarStrip } from "./title-bar-strip";
 import type { TilingDragPreview, TilingHeldLook } from "./types";
 
 /**
@@ -67,43 +68,29 @@ export interface HeldLookRect {
   readonly height: number;
 }
 
-/** How far below the top edge (of the held frame, or of the pane in it) a title bar may start, px. */
-export const HELD_TITLE_BAR_TOP_SLACK_PX: number = 4;
-
-/** The least share of the held frame's width a title bar spans. */
-export const HELD_TITLE_BAR_MIN_WIDTH_SHARE: number = 0.6;
-
 /**
  * The one source of "this pane draws a title bar": the element the drag was
  * picked up by (the drag handle), measured at the press (or the rearm of a
  * continued drag) against what is held (the pane, or a group's frame). It is
- * the title bar when it is a strip across the top: it starts within
- * {@link HELD_TITLE_BAR_TOP_SLACK_PX} of the frame's top edge, or of the
- * pane's top edge inside it (`leafTop`: a pane under a group's tab strip),
- * spans at least {@link HELD_TITLE_BAR_MIN_WIDTH_SHARE} of the frame's width,
- * and ends above the frame's middle. Returns where the title bar ends, px from
- * the held frame's top, or `null`: no title bar (the handle is the whole pane,
- * a small grip, sits lower, or is outside it, like a tab torn off a group).
+ * the title bar when it is a strip across the top by the library's one
+ * definition ({@link isTitleBarStrip}: it starts within 4 px of the frame's
+ * top edge, or of the pane's top edge inside it (`leafTop`: a pane under a
+ * group's tab strip), and spans at least 60 % of the frame's width) and, the
+ * held look's own clause, it ends above the frame's middle: the title bar a
+ * pane folds to has to leave the pane something to fold. Returns where the
+ * title bar ends, px from the held frame's top, or `null`: no title bar (the
+ * handle is the whole pane, a small grip, sits lower, or is outside it, like a
+ * tab torn off a group).
  */
 export function measureHeldTitleBar(
   frame: HeldLookRect,
   handle: HeldLookRect,
   leafTop: number = 0,
 ): number | null {
-  if (frame.height <= 0 || frame.width <= 0 || handle.height <= 0 || handle.width <= 0) {
+  if (!isTitleBarStrip(frame, handle, leafTop)) {
     return null;
   }
-  const top: number = handle.y - frame.y;
-  const bottom: number = top + handle.height;
-  const startsAtTop: boolean =
-    (top >= -0.5 && top <= HELD_TITLE_BAR_TOP_SLACK_PX) ||
-    (top >= leafTop - 0.5 && top <= leafTop + HELD_TITLE_BAR_TOP_SLACK_PX);
-  if (!startsAtTop || bottom <= 0) {
-    return null;
-  }
-  if (handle.width < frame.width * HELD_TITLE_BAR_MIN_WIDTH_SHARE) {
-    return null;
-  }
+  const bottom: number = handle.y - frame.y + handle.height;
   if (handle.height >= frame.height / 2 || bottom > frame.height / 2) {
     return null;
   }
