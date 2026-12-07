@@ -126,6 +126,7 @@ import {
   type HeldLookGeometry,
   type HeldLookMotion,
 } from "../engine/held-look";
+import { isTitleBarStrip } from "../engine/title-bar-strip";
 import {
   pruneFocusHistory,
   pushFocusHistory,
@@ -1043,11 +1044,11 @@ export function measureDragPartGeometry(
       const v: TilingRect = viewportRectOf(frame, r);
       const list = bands.get(tile) ?? [];
       const top: number = v.y - slot.top;
-      // An element in the pane's title bar (its top lies within its own height
-      // of the slot's top) declares the whole title bar: the full width, from
-      // the pane's top edge to the element's bottom, so no side band wraps it.
+      // An element claims its own rect. Only a title bar (`isTitleBarStrip`, the one definition) widens to the head
+      // row, full width from the pane's top to its bottom.
+      const paneRect: TilingRect = { x: slot.left, y: slot.top, width: slot.width, height: slot.height };
       list.push(
-        top <= v.height
+        isTitleBarStrip(paneRect, v)
           ? { left: 0, top: 0, right: 0, height: top + v.height }
           : { left: v.x - slot.left, top, right: slot.left + slot.width - (v.x + v.width), height: v.height },
       );
