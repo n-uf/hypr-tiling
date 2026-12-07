@@ -6,7 +6,7 @@ mainKeyword: "react resizable panels alternative"
 kind: comparison
 draft: false
 published: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-07
 author: n-uf
 takeaways:
   - "If users only drag dividers, react-resizable-panels is already the right tool: its README covers groups, grids and a Workspace of tabsets, and its package.json lists React 18 and 19."
@@ -83,6 +83,9 @@ sources:
   - title: "rc-dock package.json (version, licence, React peer range)"
     url: "https://raw.githubusercontent.com/ticlo/rc-dock/master/package.json"
     checked: 2026-11-30
+  - title: "rc-dock on npm (latest 5.0.0, published 3 December 2026)"
+    url: "https://www.npmjs.com/package/rc-dock"
+    checked: 2026-12-07
   - title: "react-mosaic README (GitHub)"
     url: "https://github.com/nomcopter/react-mosaic"
     checked: 2026-11-30
@@ -148,7 +151,7 @@ When floating panels and pop-out windows are central to the screen, not an extra
 
 - **dockview.** Its home page calls it "The docking layout manager for React" and lists tabs, groups, drag and drop, floating panels and popout windows. The README adds grids, split views and layout serialization. `dockview-react` lists React 16.8 to 19. Most of the repository is MIT; `dockview-enterprise` is a separate commercial package. Its licensing page puts floating groups and popout windows in both editions, and lists keyboard docking among the enterprise-only features.
 - **FlexLayout.** A React layout manager that "arranges components in multiple tabsets"; tabs dock to tabsets or to the edges of the frame, and can pop out into floating panels or new browser windows. package.json says 0.11.2, MIT, React 18 or 19, ESM only.
-- **rc-dock.** A dock layout for React with a `dockbox` for docked panels and a `floatbox` for floating ones, and a README image of a panel popped out as a new browser window. Apache-2.0. Its master branch's package.json says `5.0.0-alpha.4`, so check which release you install.
+- **rc-dock.** A dock layout for React with a `dockbox` for docked panels and a `floatbox` for floating ones, and a README image of a panel popped out as a new browser window. Apache-2.0. npm's `latest` is 5.0.0, published on 3 December 2026.
 
 The [dockable panels in React](/use-cases/react-dockable-panels) page shows what docking looks like inside a tiled tree, and where floating windows need another library. {{live:/blog/dockview-react-alternatives}}If dockview is the one you're weighing, the [dockview React alternatives](/blog/dockview-react-alternatives) article sets it against the rest.{{/live}}
 
@@ -177,7 +180,7 @@ Know the limits first:
 | react-split-pane (3.3.0) | Resize panes; keyboard and touch | Not stated | Not stated | Not stated | 17 to 19 | MIT |
 | dockview | Docking: tabs, groups, grids, split views | Yes, tabs and groups | Yes | Floating groups and popout windows | 16.8 to 19 (`dockview-react`) | MIT; `dockview-enterprise` commercial |
 | FlexLayout (0.11.2) | Docking: tabsets, border tabsets | Yes, tabs and tabsets | Yes | Pop-out to floating panels or new browser windows | 18, 19 | MIT |
-| rc-dock (5.0.0-alpha.4 on master) | Dock box and float box | Drag and drop listed; detail not stated | Yes | Float box; popup as new browser window | 18 or later | Apache-2.0 |
+| rc-dock (5.0.0) | Dock box and float box | Drag and drop listed; detail not stated | Yes | Float box; popup as new browser window | 18 or later | Apache-2.0 |
 | react-mosaic | Tiling tree with tab nodes | Yes, mouse and touch (react-dnd) | Yes | Not stated | 16 to 19 | Apache-2.0 |
 | hypr-tiling (26.11.13) | Tiling tree: swap, insert beside, tab groups | Yes | Yes, tab groups | No | 19 only | PolyForm Perimeter 1.0.1 (source-available) |
 
