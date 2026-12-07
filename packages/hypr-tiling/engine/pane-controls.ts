@@ -83,11 +83,12 @@ const UNMEASURED: TilingCommandMeasure = {
 
 /**
  * How a control is drawn from the router's verdict for its command: `live` where it would change something, `hidden`
- * where its capability is off, else `disabled`. A viewport not measured yet draws nothing disabled: the answer would
- * rest on a 1 px container and could differ between the server's markup and the first client render.
+ * where its capability is off, else `disabled`. An expand with no room for its pane stays `live`: its press changes
+ * nothing but says why (`onPaneShort`). A viewport not measured yet draws nothing disabled: the answer would rest on a
+ * 1 px container and could differ between the server's markup and the first client render.
  */
 function availabilityOf(verdict: TilingCommandVerdict, unmeasured: boolean): TilingPaneControlAvailability {
-  if ("step" in verdict) return "live";
+  if ("step" in verdict || verdict.refused === "fit") return "live";
   if (verdict.refused === "gate") return "hidden";
   return unmeasured ? "live" : "disabled";
 }

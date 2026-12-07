@@ -74,6 +74,7 @@ import type {
   TilingLayoutNode,
   TilingMoveModeState,
   TilingMovePlacement,
+  TilingPaneShortEvent,
   TilingPaneSizing,
   TilingSplitNode,
 } from "./types";
@@ -194,6 +195,8 @@ export interface TilingCommandStep {
   /** The pane that takes document focus. */
   readonly domFocusLeafId?: string;
   readonly workspaces?: TilingWorkspaceStep;
+  /** An expand that opened its pane under its least size: the report the renderer passes to `onPaneShort`. Present only with `layout`. */
+  readonly paneShort?: TilingPaneShortEvent;
 }
 
 /** What an arm proposes before the router keeps only what changes. `undefined` = not touched. */
@@ -204,6 +207,8 @@ interface Candidate {
   readonly focusLeafId?: string;
   readonly maximizedLeafId?: string | null;
   readonly domFocusLeafId?: string;
+  /** An expand that came up short (`applied`: it opened cramped; else it stays collapsed and nothing changes). */
+  readonly paneShort?: TilingPaneShortEvent;
 }
 
 type WorkspaceCommand = Extract<
@@ -244,15 +249,17 @@ export function routeTilingCommand(state: TilingCommandState, command: TilingCom
  * (`folded`); a workspace command in single-layout mode (`no-workspaces`); a pane, split, group, workspace or tile
  * the command names that the state does not have, or a jump number that is no pane or group member (`no-target`);
  * the command's own state rules (`rule`: no neighbour, nothing maximized, a move the move rule refuses, a workspace
- * command that changes nothing); or a proposal equal to the state (`no-change`).
+ * command that changes nothing); a proposal equal to the state (`no-change`); or an expand whose pane would get no
+ * more than its title bar, so it stays collapsed (`fit`, with the report for `onPaneShort`).
  * @internal
  */
-export type TilingCommandRefusal = "gate" | "folded" | "no-workspaces" | "no-target" | "rule" | "no-change";
+export type TilingCommandRefusal = "gate" | "folded" | "no-workspaces" | "no-target" | "rule" | "no-change" | "fit";
 
 /** The router's answer with its reason: the step a command makes, or why it makes none. @internal */
 export type TilingCommandVerdict =
   | { readonly step: TilingCommandStep }
-  | { readonly refused: TilingCommandRefusal };
+  | { readonly refused: Exclude<TilingCommandRefusal, "fit"> }
+  | { readonly refused: "fit"; readonly paneShort: TilingPaneShortEvent };
 
 /**
  * {@link routeTilingCommand} with the reason of a refusal: the same step, or why there is none.
@@ -284,7 +291,13 @@ export function routeTilingCommandVerdict(state: TilingCommandState, command: Ti
     return { refused: refusalFor(state, command, "rule") };
   }
   const step: TilingCommandStep | null = keepChanges(state, candidate);
-  return step == null ? { refused: refusalFor(state, command, "no-change") } : { step };
+  if (step == null) {
+    // An expand that stays collapsed for want of room changes nothing, and says why.
+    return candidate.paneShort != null && !candidate.paneShort.applied
+      ? { refused: "fit", paneShort: candidate.paneShort }
+      : { refused: refusalFor(state, command, "no-change") };
+  }
+  return { step };
 }
 
 /**
@@ -295,7 +308,7 @@ function refusalFor(
   state: TilingCommandState,
   command: TilingCommand,
   reason: "rule" | "no-change",
-): TilingCommandRefusal {
+): "no-target" | "rule" | "no-change" {
   return namesMissingTarget(state, command) ? "no-target" : reason;
 }
 
@@ -535,6 +548,7 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
       : {}),
     ...(maximizedLeafId !== undefined ? { maximizedLeafId } : {}),
     ...(domFocusLeafId !== undefined ? { domFocusLeafId } : {}),
+    ...(layout !== undefined && candidate.paneShort?.applied === true ? { paneShort: candidate.paneShort } : {}),
   };
 }
 
@@ -564,14 +578,19 @@ function changedLayout(state: TilingCommandState, next: TilingLayoutNode): Tilin
 /**
  * `layout` with the leaf `id` collapsed or expanded. An expand on a measured stage is laid out as a change
  * (`expandLeafToFit`): the panes give way no further than they are owed, the pane opens at what is left, and where it
- * would get no more than its title bar it stays collapsed (`layout` comes back as it was: nothing changes).
+ * would get no more than its title bar it stays collapsed (`layout` comes back as it was: nothing changes). Where it
+ * opens under its least size or stays collapsed, the candidate carries the report for `onPaneShort`.
  */
-function collapsedLayout(state: TilingCommandState, layout: TilingLayoutNode, id: string, collapsed: boolean): TilingLayoutNode {
+function collapsedChange(state: TilingCommandState, layout: TilingLayoutNode, id: string, collapsed: boolean): Candidate {
   const stage: TilingCommandSize = state.measure.viewport() ?? state.stage;
   if (collapsed || findLeafById(layout, id)?.collapsed !== true || !(stage.width > 0 && stage.height > 0)) {
-    return setLeafCollapsed(layout, id, collapsed, state.collapsedExtentPx);
+    return { layout: setLeafCollapsed(layout, id, collapsed, state.collapsedExtentPx) };
   }
-  return expandLeafToFit(layout, id, { x: 0, y: 0, width: stage.width, height: stage.height }, state.config, state.collapsedExtentPx).layout;
+  const { layout: next, short } = expandLeafToFit(layout, id, { x: 0, y: 0, width: stage.width, height: stage.height }, state.config, state.collapsedExtentPx);
+  if (short == null) {
+    return { layout: next };
+  }
+  return { layout: next, paneShort: { cause: "expand", leafId: id, applied: findLeafById(next, id)?.collapsed !== true, short } };
 }
 
 /** The leaf a command targets: its own id, or the focused pane; `null` when that is not a leaf of the layout. */
@@ -781,11 +800,11 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
     }
     case "toggle-collapse": {
       const id: string | null = targetLeaf(state, command.leafId);
-      return id == null ? null : { layout: collapsedLayout(state, layout, id, findLeafById(layout, id)?.collapsed !== true) };
+      return id == null ? null : collapsedChange(state, layout, id, findLeafById(layout, id)?.collapsed !== true);
     }
     case "set-collapsed": {
       const id: string | null = targetLeaf(state, command.leafId);
-      return id == null ? null : { layout: collapsedLayout(state, layout, id, command.collapsed) };
+      return id == null ? null : collapsedChange(state, layout, id, command.collapsed);
     }
     case "set-split-ratio": {
       return { layout: updateSplitRatio(layout, command.splitId, command.ratio) };
