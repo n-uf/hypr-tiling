@@ -3502,7 +3502,7 @@ export interface TilingRendererCommonProps {
   onPaneShort?: (event: TilingPaneShortEvent) => void;
   /**
    * The words the renderer shows and announces for a pane that comes up short.
-   * `title` is the short pane's tile title, or `null` where it has none.
+   * `title` is the short pane's tile title, or `null` where it has none or it is blank.
    * Return a string to use it, or `null` to show and announce nothing. Omitted:
    * "Not enough height to open Logs." (an expand that stays collapsed), "Logs
    * opened smaller than it needs." (an expand that opens cramped), "Not enough

@@ -4696,7 +4696,9 @@ const TilingRendererComponent = React.forwardRef<
         onPaneShortRef.current?.(event);
         // The words are about the pane that is short, and sit on it: not the pane acted on (a drop's dragged pane).
         const pane: string = event.short.pane;
-        const title: string | null = resolveTile(paneShortTilesRef.current, pane)?.title ?? null;
+        // A blank title is no title: the label is told `null`, as the default words say "this pane".
+        const named: string | undefined = resolveTile(paneShortTilesRef.current, pane)?.title;
+        const title: string | null = named?.trim() ? named : null;
         const label = paneShortLabelRef.current;
         const text: string | null = label != null ? label(event, title) : paneShortWords(event, title);
         if (text != null && text !== "") {
