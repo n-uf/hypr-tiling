@@ -184,4 +184,42 @@ describe("a drop breaks no pane, over the golden trees, judged on hypr-tiling's 
     const band = createLayoutTilingDrag({ layout: tree, sourceLeafId: "band", container, config })!;
     expect(band.after({ kind: "beside", at: "log", side: "top" }).refusal).toBeNull();
   });
+
+  it("a collapsed pane swapped into a narrow place across the axis keeps only its title bar: its box is not read", () => {
+    const config: TilingLayoutConfig = { gapPx: 6, handleSizePx: 4, minPaneSizePx: 96 };
+    // notes (box 300 wide) collapsed in the wide column; log is 150 px wide. Swapped, notes is collapsed along the width
+    // there, 28 px wide: owed its title bar, not its 300 px box.
+    const open: TilingLayoutNode = {
+      kind: "split",
+      id: "row",
+      axis: "horizontal",
+      ratio: 0.875,
+      first: { kind: "split", id: "col", axis: "vertical", ratio: 0.5, first: leaf("notes", { minBBoxPx: { widthPx: 300, heightPx: 200 } }), second: leaf("editor") },
+      second: leaf("log"),
+    };
+    const tree = setLeafCollapsed(open, "notes", true, 28);
+    const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: "notes", container: { width: 1200, height: 700 }, config })!;
+    expect(drag.after({ kind: "swap", at: "log" }).refusal).toBeNull();
+  });
+});
+
+describe("what can fit, does", () => {
+  it("what can fit, does: a swap that fits once the panes give way is taken, and the tree it commits draws every pane what it is owed", () => {
+    const config: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 96 };
+    // B's box is 300 px high, as high as it is now; swapped into the row's place (200 px), the column gives way.
+    const tree: TilingLayoutNode = {
+      kind: "split",
+      id: "col",
+      axis: "vertical",
+      ratio: 0.6,
+      first: leaf("B", { minBBoxPx: { heightPx: 300 } }),
+      second: { kind: "split", id: "row", axis: "horizontal", ratio: 0.5, first: leaf("A"), second: leaf("C") },
+    };
+    const area = { x: 0, y: 0, width: 1000, height: 500 };
+    const after = createLayoutTilingDrag({ layout: tree, sourceLeafId: "B", container: area, config })!.after({ kind: "swap", at: "C" });
+    expect(after.refusal).toBeNull();
+    const drawn = rectsByTile(after.tree.layout!, area, config);
+    expect(drawn.get("B")!.height).toBeGreaterThanOrEqual(300 - EPS);
+    expect(drawn.get("C")!.height).toBeGreaterThanOrEqual(96 - EPS);
+  });
 });

@@ -28,7 +28,7 @@ export const MUTANTS = [
     find: COLLAPSED,
     replace: "",
     tests: [LEAST_TEST],
-    grep: "a collapsed pane is dragged and dropped under the defaults",
+    grep: "a collapsed pane swapped into a narrow place across the axis keeps only its title bar",
   },
   {
     name: "owe a collapsed pane its open box in a drop (its restore size)",
@@ -66,13 +66,15 @@ export const MUTANTS = [
     grep: "one least size: the keyboard move reads the one function the pointer drag reads",
   },
   {
-    name: "judge one layout and commit another: the adapter writes no ratios",
+    // Placement lays the tree the adapter returns out again and judges that, so a tree without its ratios is refused,
+    // not committed: what this breaks is "what can fit, does".
+    name: "the adapter writes no ratios: nothing gives way",
     package: PKG,
     file: DRAG,
     find: "      const layout: TilingLayoutNode = withSplitRatios(tree.layout, byId);\n",
     replace: "      const layout: TilingLayoutNode = tree.layout;\n",
     tests: [LEAST_TEST],
-    grep: "a place taken leaves every pane what it is owed",
+    grep: "what can fit, does: a swap that fits once the panes give way is taken",
   },
   {
     name: "an expand takes room another pane is owed (a pinned pane opens at its whole pin)",
