@@ -846,6 +846,8 @@ interface PaneShortPlace {
   readonly bottom: number | null;
   readonly maxWidth: number;
   readonly caret: "none" | "up" | "down" | "left";
+  /** The card's least height, px: the title band of the pane below that it lies on, so no line of it peeks out. */
+  readonly minHeight: number | null;
 }
 
 /** Gap between the words and the pane's edge or title bar, px. */
@@ -864,25 +866,35 @@ const PANE_SHORT_LINE_PX = 28;
  * 3. just under its title bar, the caret pointing up at it (a collapsed bar or a cramped pane at the top).
  * A spine (a pane too narrow to hold them) has them beside it, level with its top, on the side with more room.
  */
-function paneShortPlace(rect: Rect, barPx: number, viewport: { width: number; height: number }): Omit<PaneShortPlace, "note"> {
+function paneShortPlace(
+  rect: Rect,
+  barPx: number,
+  viewport: { width: number; height: number },
+  below: { readonly top: number; readonly band: number } | null,
+): Omit<PaneShortPlace, "note"> {
   if (rect.width < PANE_SHORT_MIN_ROOM_PX) {
     const right: number = viewport.width - (rect.x + rect.width);
     const top: number = rect.y + PANE_SHORT_INSET_PX;
     return right >= rect.x
-      ? { left: rect.x + rect.width + PANE_SHORT_INSET_PX, top, bottom: null, maxWidth: Math.max(0, right - 2 * PANE_SHORT_INSET_PX), caret: "left" }
-      : { left: PANE_SHORT_INSET_PX, top, bottom: null, maxWidth: Math.max(0, rect.x - 2 * PANE_SHORT_INSET_PX), caret: "left" };
+      ? { left: rect.x + rect.width + PANE_SHORT_INSET_PX, top, bottom: null, maxWidth: Math.max(0, right - 2 * PANE_SHORT_INSET_PX), caret: "left", minHeight: null }
+      : { left: PANE_SHORT_INSET_PX, top, bottom: null, maxWidth: Math.max(0, rect.x - 2 * PANE_SHORT_INSET_PX), caret: "left", minHeight: null };
   }
   const left: number = rect.x + PANE_SHORT_INSET_PX;
   const maxWidth: number = rect.width - 2 * PANE_SHORT_INSET_PX;
   const under: number = rect.y + Math.min(barPx, rect.height) + PANE_SHORT_INSET_PX;
   const room: number = PANE_SHORT_LINE_PX + PANE_SHORT_INSET_PX;
   if (under + room <= rect.y + rect.height) {
-    return { left, top: under, bottom: null, maxWidth, caret: "none" };
+    return { left, top: under, bottom: null, maxWidth, caret: "none", minHeight: null };
   }
   if (rect.y >= room) {
-    return { left, top: null, bottom: viewport.height - rect.y + PANE_SHORT_INSET_PX, maxWidth, caret: "down" };
+    return { left, top: null, bottom: viewport.height - rect.y + PANE_SHORT_INSET_PX, maxWidth, caret: "down", minHeight: null };
   }
-  return { left, top: under, bottom: null, maxWidth, caret: "up" };
+  // Under its bar the words lie on the title band of the pane below: they cover that band whole, top to bottom, so
+  // no clipped line of it shows at their edges.
+  if (below != null && below.band > 0) {
+    return { left, top: below.top, bottom: null, maxWidth, caret: "up", minHeight: below.band };
+  }
+  return { left, top: under, bottom: null, maxWidth, caret: "up", minHeight: null };
 }
 
 /** The caret's size (a square turned a quarter, half of it shown), px. */
@@ -12141,7 +12153,21 @@ const TilingRendererComponent = React.forwardRef<
     const rect: Rect | null = viewport != null && wrapper != null ? measureLeafLayoutRect(wrapper, viewport) : null;
     // The pane's title bar, as drawn: the words hang under it, never over its title or controls.
     const barPx: number = wrapper?.querySelector<HTMLElement>("header")?.offsetHeight ?? resolvedCollapsedExtentPx;
-    setPaneShortAt({ note: paneShortNote, ...paneShortPlace(rect ?? { x: 0, y: 0, width: size.width, height: 0 }, barPx, size) });
+    // The pane right below it, under the words' left edge, and its title band as drawn (a header taller than a
+    // collapsed bar is cut at the bar): where the words fall under the bar, they cover that band whole.
+    let below: { top: number; band: number } | null = null;
+    if (viewport != null && rect != null) {
+      const bottom: number = rect.y + rect.height;
+      const x: number = rect.x + PANE_SHORT_INSET_PX;
+      for (const [tile, other] of leafWrappersRef.current) {
+        const at: Rect | null = tile === paneShortNote.tile ? null : measureLeafLayoutRect(other, viewport);
+        if (at == null || at.y < bottom - 1 || at.y > bottom + PANE_SHORT_LINE_PX || x < at.x || x > at.x + at.width) continue;
+        if (below == null || at.y < below.top) {
+          below = { top: at.y, band: Math.min(other.querySelector<HTMLElement>("header")?.offsetHeight ?? 0, at.height) };
+        }
+      }
+    }
+    setPaneShortAt({ note: paneShortNote, ...paneShortPlace(rect ?? { x: 0, y: 0, width: size.width, height: 0 }, barPx, size, below) });
   }, [paneShortNote, resolvedCollapsedExtentPx]);
   React.useEffect((): (() => void) | undefined => {
     if (paneShortNote == null) {
@@ -12306,7 +12332,19 @@ const TilingRendererComponent = React.forwardRef<
               <div
                 className={theme.topBar.switcherCard}
                 // Blurred behind, so what the card lies over (another pane's title) never ghosts through the words.
-                style={{ position: "relative", padding: "5px 10px", maxWidth: "100%", fontSize: 12, lineHeight: "16px", pointerEvents: "none", boxSizing: "border-box", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}
+                style={{
+                  position: "relative",
+                  padding: "5px 10px",
+                  maxWidth: "100%",
+                  fontSize: 12,
+                  lineHeight: "16px",
+                  pointerEvents: "none",
+                  boxSizing: "border-box",
+                  backdropFilter: "blur(8px)",
+                  WebkitBackdropFilter: "blur(8px)",
+                  // Over another pane's title band: as tall as the band, the words centred in it.
+                  ...(paneShortShown.minHeight != null ? { minHeight: paneShortShown.minHeight, display: "flex", alignItems: "center" } : {}),
+                }}
               >
                 {paneShortShown.caret !== "none" ? (
                   <div aria-hidden="true" className={theme.topBar.switcherCard} style={paneShortCaretStyle(paneShortShown.caret)} />
