@@ -295,6 +295,49 @@ describe("normalizeLayout", (): void => {
     ).toBe(false);
   });
 
+  it("a rebuilt layout keeps every field the pane owns", (): void => {
+    // Every field of a leaf, set: `Required` makes a new leaf field fail to compile here until it is listed.
+    const owned: Required<TilingLeafNode> = {
+      kind: "leaf",
+      id: "leaf-review",
+      tileId: "review",
+      sizing: { height: "static", heightPx: 40 },
+      minBBoxPx: { widthPx: 210, heightPx: 130 },
+      resizeFloor: "body",
+      collapsed: true,
+      collapsedRestore: { width: "static", widthPx: 384 },
+      collapsedDimension: "height",
+    };
+    const input: TilingSplitNode = {
+      kind: "split",
+      id: "root",
+      axis: "vertical",
+      ratio: 0.5,
+      first: leaf("leaf-cases", "cases"),
+      // "document" is missing: the layout is rebuilt.
+      second: owned,
+    };
+    expect(assessLayoutTileIntegrity(input, { expectedTileIds: EXPECTED_ANNOTATE_TILES }).requiresRebuild).toBe(true);
+    const normalized: TilingLayoutNode = normalizeLayout(input, {
+      containerWidthPx: 1400,
+      containerHeightPx: 900,
+      config: CONFIG,
+      expectedTileIds: EXPECTED_ANNOTATE_TILES,
+    });
+    const find = (node: TilingLayoutNode): TilingLeafNode | null =>
+      node.kind === "leaf" ? (node.tileId === "review" ? node : null) : node.kind === "group" ? (node.members.find((m) => m.tileId === "review") ?? null) : (find(node.first) ?? find(node.second));
+    const out: TilingLeafNode = find(normalized)!;
+    const fields = Object.keys(owned).filter((k) => k !== "kind" && k !== "id" && k !== "tileId") as (keyof TilingLeafNode)[];
+    expect(fields.filter((k) => out[k] === undefined)).toEqual([]);
+    // What normalize does not derive from the new place comes out as it went in.
+    expect({ minBBoxPx: out.minBBoxPx, resizeFloor: out.resizeFloor, collapsed: out.collapsed, collapsedRestore: out.collapsedRestore }).toEqual({
+      minBBoxPx: owned.minBBoxPx,
+      resizeFloor: owned.resizeFloor,
+      collapsed: owned.collapsed,
+      collapsedRestore: owned.collapsedRestore,
+    });
+  });
+
   it("rebuilds via fallbackLayout when an expected tile is missing", (): void => {
     const input: TilingSplitNode = {
       kind: "split",

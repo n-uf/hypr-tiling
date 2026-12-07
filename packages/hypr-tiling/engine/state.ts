@@ -661,6 +661,18 @@ export function paneOwnState(leaf: TilingLeafNode): TilingLeafNode {
   return leaf.collapsedRestore != null ? { ...rest, sizing: leaf.collapsedRestore } : rest;
 }
 
+/**
+ * The fields that name a leaf rather than belong to its pane. Every other field of a leaf is the pane's own
+ * ({@link paneOwnedFields}) and goes where the pane goes: a swap, a join, and a layout that normalize rebuilds.
+ * @internal
+ */
+export const TILING_LEAF_IDENTITY_FIELDS = ["kind", "id", "tileId"] as const;
+
+/** The pane-owned fields `leaf` sets: every field but {@link TILING_LEAF_IDENTITY_FIELDS}. @internal */
+export function paneOwnedFields(leaf: TilingLeafNode): Partial<TilingLeafNode> {
+  return withoutFields(leaf, TILING_LEAF_IDENTITY_FIELDS);
+}
+
 /** `leaf` without `fields`. */
 function withoutFields(leaf: TilingLeafNode, fields: ReadonlyArray<keyof TilingLeafNode>): TilingLeafNode {
   return Object.fromEntries(
