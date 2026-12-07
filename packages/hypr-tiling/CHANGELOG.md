@@ -42,9 +42,44 @@ the version number alone does not flag them.
   beside a pane pinned on the same axis.
 - Some drop verdicts change, because a pane's floor and pin now travel with it:
   a drop the old place's floor refused may now fit, and the other way round.
-  The fit rule itself is unchanged. In 26.12.5, under the defaults, every drag
-  of a collapsed pane was refused (its 40 px strip is under the 96 px
-  `minPaneSizePx`); that is still so in this release.
+  The fit rule changes too in this release (see Moves).
+
+### Moves
+
+- **Changed: each pane has its own least size, read by every move.** Its
+  `minBBoxPx` in both dimensions, else the floor you already give (the nearest
+  split along that dimension's `minPaneSizePx`, then the config's); a
+  collapsed pane its title bar; a tab group the largest of its members'.
+  `minBBoxPx`'s cross dimension is now live, not reserved: a move reads it, a
+  resize does not. Under `resizeFloor: "chrome"` (the default) the box is read
+  by a move; only a person's own resize may take a pane past it.
+- **BREAKING (behaviour): a move is refused only for a pane it would break.**
+  A drag, a keyboard move or a `swap-panes` / `insert-adjacent` command is
+  refused for fit only where it would leave some pane under its least size
+  and smaller than it is now. Every pane the move touches is judged, not only
+  the dragged pane and its target. A pane already under its least size (a
+  small window, a resize down to its title bar) no longer blocks a move that
+  does not make it smaller. In 26.12.5, under the defaults, every drag of a
+  collapsed pane was refused (its strip is under the 96 px `minPaneSizePx`);
+  it is now owed only its title bar, so it can be dragged and dropped onto.
+- **BREAKING (behaviour): the room rule is withdrawn.** A drop beside a pane
+  is no longer refused for want of room for two panes of `minPaneSizePx`
+  (`room-along`, `room-across` are gone); the one fit rule decides.
+- **Added: what can fit, does.** Where the plain layout of a move leaves a
+  pane short, the other panes give way, each no further than it is owed,
+  through nested splits and in both dimensions. The committed tree carries
+  the ratios they gave way to, so what is drawn is what was judged.
+- **Changed: a refused move names the pane:**
+  `{ code: "fit", pane, dimension, needs, gets }`, the first pane short (the
+  dragged pane, then the target, then the others in order).
+- **Changed: expanding a collapsed pane is laid out like a move.** It is never
+  refused over its own size: it aims for its pin along the axis it was
+  collapsed on, else its place's share; the other panes give way no further
+  than they are owed; short of room it opens at what is left, and where it
+  would get no more than its title bar it stays collapsed. A move never looks
+  ahead to an expand.
+- Requires `@n-uf/placement` with each pane's least size (`min` as a
+  function of the pane) and `layOutChange`.
 
 ## 26.12.5 — 2026-12-05
 

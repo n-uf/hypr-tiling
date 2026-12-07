@@ -1732,10 +1732,16 @@ export interface TilingLeafNode {
    * 3. {@link TilingLayoutConfig.minPaneSizePx} — the library-wide default.
    *
    * An undefined or non-positive per-dimension value falls through to the
-   * next precedence level. The cross-axis component is reserved for a future
-   * cross-axis floor; today's clamp pipeline only bounds the split-axis ratio,
-   * so only the along-axis component is consulted. Persisted alongside
-   * `sizing` so `createPersistedTilingLayout` round-trips it.
+   * next precedence level.
+   *
+   * Both components are the pane's least size, which every move (a drag, a
+   * keyboard move, an expand) reads: a move is refused only where it would
+   * leave the pane under this box and smaller than it is now, and the other
+   * panes give way so that it fits where it can. The cross-axis component is
+   * read by moves, not by a resize. Under `resizeFloor: "chrome"` a person's
+   * own resize may still take the pane past the box; a move does not.
+   * Persisted alongside `sizing` so `createPersistedTilingLayout` round-trips
+   * it.
    */
   minBBoxPx?: TilingMinBBoxPx;
   /**
