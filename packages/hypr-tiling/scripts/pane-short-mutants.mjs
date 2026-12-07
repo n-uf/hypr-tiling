@@ -79,6 +79,15 @@ export const MUTANTS = [
     grep: "a pane that would get no more than its title bar stays collapsed, still live, and reports once",
   },
   {
+    name: "keep a stale refusal when the hit is not read (rearranging switched off mid-drag)",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (!isRearrangeEnabled) {\n        // No hit is read, so a refusal kept from an earlier sample no longer applies: the release must not report it.\n        if (dragHitRef.current != null) {\n          dragHitRef.current.session.refusedFit = null;\n        }\n",
+    replace: "      if (!isRearrangeEnabled) {\n",
+    tests: [DROP_TEST],
+    grep: "rearranging switched off after a refused hover: the release reports nothing",
+  },
+  {
     name: "fire for an expand that gets its least size",
     package: PKG,
     file: ROUTER,
