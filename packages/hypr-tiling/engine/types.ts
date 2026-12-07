@@ -692,7 +692,8 @@ export interface TilingCommandHandle {
    * pane, keyboard move mode, the pane holding document focus or the
    * workspace set. It asks the same router `dispatch` runs, with the state of
    * the renderer's last commit and, inside a handler, what the commands before
-   * it asked for.
+   * it asked for. It is `false` for an expand with no room for its pane, and
+   * `dispatch` of that expand still reports it through `onPaneShort`.
    */
   canRun: (command: TilingCommand) => boolean;
   /**
