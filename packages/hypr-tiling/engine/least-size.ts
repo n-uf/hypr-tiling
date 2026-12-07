@@ -28,6 +28,12 @@ export function titleBarPx(config: TilingLayoutConfig): number {
   return positivePx(config.collapsedExtentPx) ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
 }
 
+/** A collapsed leaf's title bar: the pin it was collapsed to, along the dimension it is collapsed on, else {@link titleBarPx}. */
+function collapsedBarPx(leaf: TilingLeafNode, config: TilingLayoutConfig): number {
+  const pinned: number | undefined = leaf.collapsedDimension === "width" ? leaf.sizing?.widthPx : leaf.collapsedDimension === "height" ? leaf.sizing?.heightPx : undefined;
+  return positivePx(pinned) ?? titleBarPx(config);
+}
+
 /** The host's floor along `dimension` where the pane declares none: the boundary split's `minPaneSizePx` (0 included), then the config's. */
 function chainPx(boundary: TilingSplitNode | null, config: TilingLayoutConfig): number {
   const split: number | undefined = boundary?.minPaneSizePx;
@@ -43,7 +49,7 @@ function chainPx(boundary: TilingSplitNode | null, config: TilingLayoutConfig): 
  */
 function leafLeastPx(leaf: TilingLeafNode, boundaries: Boundaries, config: TilingLayoutConfig): LeastPx {
   if (leaf.collapsed === true) {
-    const bar: number = titleBarPx(config);
+    const bar: number = collapsedBarPx(leaf, config);
     return { width: bar, height: bar };
   }
   return {
@@ -75,7 +81,7 @@ function shownTileOf(slot: TilingLeafNode | TilingGroupNode): string {
  * `@n-uf/placement/tiling`'s `min`:
  * - its `minBBoxPx`, both dimensions; where it declares none in a dimension, the floor the host already gives, by the
  *   chain: the nearest split along that dimension's `minPaneSizePx`, then the config's `minPaneSizePx`;
- * - a collapsed pane: its title bar (`collapsedExtentPx`);
+ * - a collapsed pane: its title bar (the extent it was collapsed to, else `collapsedExtentPx`);
  * - a tab group: the largest of its members' in each dimension, under the tile it is drawn as; each other member
  *   under its own tile, as a pane of its own once torn off.
  *
