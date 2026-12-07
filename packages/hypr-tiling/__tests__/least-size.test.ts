@@ -201,6 +201,33 @@ describe("a drop breaks no pane, over the golden trees, judged on hypr-tiling's 
     const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: "notes", container: { width: 1200, height: 700 }, config })!;
     expect(drag.after({ kind: "swap", at: "log" }).refusal).toBeNull();
   });
+
+  it("a swap that re-axes a collapsed pane is taken, and the pane's least size is its title bar in both dimensions, before and after", () => {
+    const config: TilingLayoutConfig = { gapPx: 6, handleSizePx: 4, minPaneSizePx: 96 };
+    // notes is collapsed in a column (along the height); swapped into the row, it is collapsed along the width.
+    const open: TilingLayoutNode = {
+      kind: "split",
+      id: "row",
+      axis: "horizontal",
+      ratio: 0.6,
+      first: { kind: "split", id: "col", axis: "vertical", ratio: 0.5, first: leaf("notes", { minBBoxPx: { widthPx: 300, heightPx: 200 } }), second: leaf("editor") },
+      second: leaf("log"),
+    };
+    const tree = setLeafCollapsed(open, "notes", true, 28);
+    expect(findLeafById(tree, "notes")!.collapsedDimension).toBe("height");
+    expect(paneLeastSize(tree, config)("notes")).toEqual({ width: 28, height: 28 });
+    const area = { x: 0, y: 0, width: 1200, height: 700 };
+    const after = createLayoutTilingDrag({ layout: tree, sourceLeafId: "notes", container: area, config })!.after({ kind: "swap", at: "log" });
+    expect(after.refusal).toBeNull();
+    const committed = after.tree.layout!;
+    const notes = findLeafById(committed, "notes")!;
+    expect(notes.collapsed).toBe(true);
+    expect(notes.collapsedDimension).toBe("width");
+    expect(paneLeastSize(committed, config)("notes")).toEqual({ width: 28, height: 28 });
+    const drawn = resolveLeafRects(committed, area, config).get("notes")!;
+    expect(drawn.width).toBeCloseTo(28, 6);
+    expect(drawn.height).toBeGreaterThan(28);
+  });
 });
 
 describe("what can fit, does", () => {
