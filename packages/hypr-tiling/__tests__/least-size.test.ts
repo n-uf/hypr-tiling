@@ -42,6 +42,25 @@ describe("one least size", () => {
     expect(least("absent")).toEqual({ width: 0, height: 0 });
   });
 
+  it("while folding is on, the fold config's floor sits in the chain where the drawn floor reads it: after the split's, before the config's", () => {
+    const tree: TilingLayoutNode = {
+      kind: "split",
+      id: "row",
+      axis: "horizontal",
+      ratio: 0.5,
+      minPaneSizePx: 70,
+      first: leaf("left"),
+      second: { kind: "split", id: "col", axis: "vertical", ratio: 0.5, first: leaf("top"), second: leaf("bottom", { minBBoxPx: { heightPx: 50 } }) },
+    };
+    const folding: TilingLayoutConfig = { ...config, fold: { minPanePx: { width: 140, height: 60 } } };
+    const least = paneLeastSize(tree, folding);
+    // Width: the row's own floor wins. Height: no height split sets one, so the fold's, not the config's 96.
+    expect(least("top")).toEqual({ width: 70, height: 60 });
+    expect(least("bottom")).toEqual({ width: 70, height: 50 });
+    expect(paneLeastSize(tree, { ...folding, fold: false })("top")).toEqual({ width: 70, height: 96 });
+    expect(paneLeastSize(tree, { ...config, fold: { minPanePx: 40 } })("left")).toEqual({ width: 70, height: 40 });
+  });
+
   it("a collapsed pane needs its title bar, in both dimensions, whatever its box or restore size", () => {
     const tree = setLeafCollapsed(
       { kind: "split", id: "col", axis: "vertical", ratio: 0.5, first: leaf("bar", { minBBoxPx: { widthPx: 400, heightPx: 300 } }), second: leaf("rest") },

@@ -300,7 +300,8 @@ work, read the same way by every move:
 
 - its `minBBoxPx`, both dimensions;
 - where it declares none in a dimension, the floor you already give: the
-  nearest split along that dimension's `minPaneSizePx`, then the config's;
+  nearest split along that dimension's `minPaneSizePx`, then while folding is
+  on `fold.minPanePx`, then the config's;
 - a collapsed pane: its title bar;
 - a tab group: the largest of its members' in each dimension.
 

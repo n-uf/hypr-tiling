@@ -48,8 +48,9 @@ the version number alone does not flag them.
 
 - **Changed: each pane has its own least size, read by every move.** Its
   `minBBoxPx` in both dimensions, else the floor you already give (the nearest
-  split along that dimension's `minPaneSizePx`, then the config's); a
-  collapsed pane its title bar; a tab group the largest of its members'.
+  split along that dimension's `minPaneSizePx`, then while folding is on
+  `fold.minPanePx`, then the config's); a collapsed pane its title bar; a tab
+  group the largest of its members'.
   `minBBoxPx`'s cross dimension is now live, not reserved: a move reads it, a
   resize does not. Under `resizeFloor: "chrome"` (the default) the box is read
   by a move; only a person's own resize may take a pane past it.
