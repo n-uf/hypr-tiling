@@ -93,6 +93,7 @@ the version number alone does not flag them.
   here." `paneShortLabel(event, title)` returns other words, or `null` for
   none; the event fires either way. The collapse control of a pane with no
   room to open stays live: pressing it says why.
+- A pinned pane expanded where its pin does not fit keeps the smaller size it opened at.
 - Requires `@n-uf/placement` with each pane's least size (`min` as a
   function of the pane) and `layOutChange`.
 
