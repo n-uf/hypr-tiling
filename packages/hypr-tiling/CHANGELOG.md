@@ -62,6 +62,7 @@ the version number alone does not flag them.
   does not make it smaller. In 26.12.5, under the defaults, every drag of a
   collapsed pane was refused (its strip is under the 96 px `minPaneSizePx`);
   it is now owed only its title bar, so it can be dragged and dropped onto.
+- Under `resizeFloor: "body"`, in a window too small for its panes' boxes, some swaps and joins that were accepted are now refused, naming the pane that would be squeezed.
 - **BREAKING (behaviour): the room rule is withdrawn.** A drop beside a pane
   is no longer refused for want of room for two panes of `minPaneSizePx`
   (`room-along`, `room-across` are gone); the one fit rule decides.
