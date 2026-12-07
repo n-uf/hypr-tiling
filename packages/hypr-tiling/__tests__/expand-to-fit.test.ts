@@ -4,7 +4,9 @@
  * **An expand breaks no pane and wastes no room.** After an expand, no other pane is under what it was owed; the pane
  * has the smaller of the size it aimed for and the room left when every other pane is at what it is owed; where that
  * is under its least size the report names it with those two numbers; where it is no more than its title bar the pane
- * is still collapsed. Changing a collapsed pane's restore size changes no drop's refusal.
+ * is still collapsed. Changing a collapsed pane's restore size changes no drop's refusal. The golden sweep checks the
+ * first half on every tree; the room used is checked case by case (room beside the pane, up the tree, cramped, and
+ * several panes opened as one change), where the room left is known.
  */
 import { describe, expect, it } from "@jest/globals";
 import { expandLeafToFit, expandLeavesToFit } from "../engine/expand";
@@ -33,6 +35,21 @@ describe("an expand with room opens the pane at the size it aims for", () => {
     expect(short).toBeNull();
     expect(findLeafById(layout, "A")?.collapsed).toBeUndefined();
     expect(heightOf(layout, "A", 800)).toBeCloseTo(800 / 3, 6);
+  });
+});
+
+describe("collapse then expand is home", () => {
+  it("with nothing changed between, the layout comes back as it was: a 180 px pane opens at 180, not at its 96 px least size", () => {
+    const at: TilingRect = area(540);
+    const byRatio = v("s0", 1 / 3, leaf("A"), v("s1", 0.5, leaf("B"), leaf("C")));
+    const pinned = v("s0", 1 / 3, leaf("A", { height: "static", heightPx: 180 }), v("s1", 0.5, leaf("B"), leaf("C")));
+    for (const home of [byRatio, pinned]) {
+      expect(heightOf(home, "A", 540)).toBeCloseTo(180, 6);
+      const { layout, short } = expandLeafToFit(setLeafCollapsed(home, "A", true, BAR), "A", at, CONFIG, BAR);
+      expect(short).toBeNull();
+      expect(layout).toEqual(home);
+      expect(heightOf(layout, "A", 540)).toBeCloseTo(180, 6);
+    }
   });
 });
 
@@ -111,6 +128,21 @@ describe("an expand short of room", () => {
     expect(resolveLeafRects(byHand, at, config).get("X")!.height).toBeLessThan(96 - 1);
   });
 
+  it("two panes opened as one change are judged open together: with room for one, both open at the same share", () => {
+    // X beside Y, both collapsed along the width, on 124 px: room for one at 96 beside the other's 28 bar. Judged
+    // together, each gets 62 and both open (two expands in a row would open X at 96 and leave Y collapsed).
+    const pair: TilingLayoutNode = { kind: "split", id: "pair", axis: "horizontal", ratio: 0.5, first: leaf("X"), second: leaf("Y") };
+    const both = setLeafCollapsed(setLeafCollapsed(pair, "X", true, BAR), "Y", true, BAR);
+    const at: TilingRect = { x: 0, y: 0, width: 124, height: 300 };
+    const { layout, short } = expandLeavesToFit(both, ["X", "Y"], at, CONFIG, BAR);
+    expect(findLeafById(layout, "X")?.collapsed).toBeUndefined();
+    expect(findLeafById(layout, "Y")?.collapsed).toBeUndefined();
+    const drawn = resolveLeafRects(layout, at, CONFIG);
+    expect(drawn.get("X")!.width).toBeCloseTo(62, 0);
+    expect(drawn.get("Y")!.width).toBeCloseTo(62, 0);
+    expect(short.map((s) => s.pane).sort()).toEqual(["X", "Y"]);
+  });
+
   it("on a stage not measured yet, the panes simply open", () => {
     const both = setLeafCollapsed(setLeafCollapsed(stack(), "B", true, BAR), "C", true, BAR);
     const { layout } = expandLeavesToFit(both, ["B", "C"], { x: 0, y: 0, width: 0, height: 0 }, CONFIG, BAR);
@@ -139,8 +171,8 @@ function* expands(): Generator<{ before: TilingLayoutNode; id: string; area: Til
   }
 }
 
-describe("an expand breaks no pane and wastes no room, over the golden trees", () => {
-  it("no other pane ends under what it was owed; the pane is collapsed exactly where it gets no more than its title bar; the report holds what it gets", () => {
+describe("an expand breaks no pane, over the golden trees", () => {
+  it("no other pane ends under what it was owed; an open pane gets more than its title bar, and its least size unless the report says what it gets; a pane that stays collapsed is reported", () => {
     let checked = 0;
     let cramped = 0;
     let stayed = 0;
@@ -164,11 +196,19 @@ describe("an expand breaks no pane and wastes no room, over the golden trees", (
         stayed++;
         expect(layout).toBe(before);
         expect(short).not.toBeNull();
-      } else if (short != null) {
-        cramped++;
-        const r = now.get(id)!;
-        expect(r[short.dimension]).toBeCloseTo(short.gets, 6);
-        expect(short.gets).toBeLessThan(short.needs);
+      } else {
+        const tile: string = findLeafById(before, id)!.tileId;
+        const leafBefore = findLeafById(before, id)!;
+        const dimension = leafBefore.collapsedDimension ?? "height";
+        const gets: number = now.get(id)![dimension];
+        expect(gets).toBeGreaterThan(least(tile)[dimension] + 1e-6);
+        if (short != null) {
+          cramped++;
+          expect(gets).toBeCloseTo(short.gets, 6);
+          expect(short.gets).toBeLessThan(short.needs);
+        } else {
+          expect(gets).toBeGreaterThanOrEqual(paneLeastSize(layout, config)(tile)[dimension] - 1e-6);
+        }
       }
       checked++;
     }
