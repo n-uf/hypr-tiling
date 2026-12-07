@@ -834,32 +834,46 @@ interface PaneShortNote {
   readonly tile: string;
 }
 
-/** Where a note sits in the viewport: px from its top-left, at that pane's title bar or beside its spine. */
+/**
+ * Where a note sits in the viewport, px: hung just under the short pane's title bar (`top`), or, where there is no
+ * room below, just over the pane (`bottom`, from the viewport's bottom edge); beside a spine.
+ */
 interface PaneShortPlace {
   readonly note: PaneShortNote;
   readonly left: number;
-  readonly top: number;
+  readonly top: number | null;
+  readonly bottom: number | null;
   readonly maxWidth: number;
 }
 
-/** Inset of the words from the short pane's corner, px. */
+/** Gap between the words and the pane's edge or title bar, px. */
 const PANE_SHORT_INSET_PX = 6;
 /** A pane narrower than this is a spine: the words sit beside it, not on it, px. */
 const PANE_SHORT_MIN_ROOM_PX = 120;
+/** The height the words take on one line (padding, line, border), px: what must fit under the title bar. */
+const PANE_SHORT_LINE_PX = 28;
 
 /**
- * Where the words for `tile` sit in a viewport of `viewportWidth`: at the top-left of the pane's layout rect `rect`
- * (its title bar), inset; beside it where the pane is too narrow to hold them (a spine), on the side with more room.
+ * Where the words for a pane sit, so they never cover its title or its controls: in a viewport of `viewport`, under
+ * the title bar (`barPx` high) of the pane's layout rect `rect`, inset from its left edge; over the pane where the
+ * words would run past the viewport's bottom (a pane at the bottom, a collapsed bar there); beside a spine (a pane too
+ * narrow to hold them), on the side with more room, level with its top.
  */
-function paneShortPlace(rect: Rect, viewportWidth: number): { left: number; top: number; maxWidth: number } {
-  const top: number = rect.y + PANE_SHORT_INSET_PX / 2;
-  if (rect.width >= PANE_SHORT_MIN_ROOM_PX) {
-    return { left: rect.x + PANE_SHORT_INSET_PX, top, maxWidth: rect.width - 2 * PANE_SHORT_INSET_PX };
+function paneShortPlace(rect: Rect, barPx: number, viewport: { width: number; height: number }): Omit<PaneShortPlace, "note"> {
+  if (rect.width < PANE_SHORT_MIN_ROOM_PX) {
+    const right: number = viewport.width - (rect.x + rect.width);
+    const top: number = rect.y + PANE_SHORT_INSET_PX;
+    return right >= rect.x
+      ? { left: rect.x + rect.width + PANE_SHORT_INSET_PX, top, bottom: null, maxWidth: Math.max(0, right - 2 * PANE_SHORT_INSET_PX) }
+      : { left: PANE_SHORT_INSET_PX, top, bottom: null, maxWidth: Math.max(0, rect.x - 2 * PANE_SHORT_INSET_PX) };
   }
-  const right: number = viewportWidth - (rect.x + rect.width);
-  return right >= rect.x
-    ? { left: rect.x + rect.width + PANE_SHORT_INSET_PX, top, maxWidth: Math.max(0, right - 2 * PANE_SHORT_INSET_PX) }
-    : { left: PANE_SHORT_INSET_PX, top, maxWidth: Math.max(0, rect.x - 2 * PANE_SHORT_INSET_PX) };
+  const left: number = rect.x + PANE_SHORT_INSET_PX;
+  const maxWidth: number = rect.width - 2 * PANE_SHORT_INSET_PX;
+  const below: number = rect.y + Math.min(barPx, rect.height) + PANE_SHORT_INSET_PX;
+  if (below + PANE_SHORT_LINE_PX <= viewport.height || rect.y < PANE_SHORT_LINE_PX + PANE_SHORT_INSET_PX) {
+    return { left, top: below, bottom: null, maxWidth };
+  }
+  return { left, top: null, bottom: viewport.height - rect.y + PANE_SHORT_INSET_PX, maxWidth };
 }
 
 /** One drag's hit: built at the lift, with the intent the pointer goes through, and whether it holds home now. @internal */
@@ -12087,11 +12101,13 @@ const TilingRendererComponent = React.forwardRef<
       return;
     }
     const viewport: HTMLDivElement | null = viewportRef.current;
-    const width: number = viewport?.clientWidth ?? 0;
+    const size = { width: viewport?.clientWidth ?? 0, height: viewport?.clientHeight ?? 0 };
     const wrapper: HTMLElement | undefined = leafWrappersRef.current.get(paneShortNote.tile);
     const rect: Rect | null = viewport != null && wrapper != null ? measureLeafLayoutRect(wrapper, viewport) : null;
-    setPaneShortAt({ note: paneShortNote, ...paneShortPlace(rect ?? { x: 0, y: 0, width, height: 0 }, width) });
-  }, [paneShortNote]);
+    // The pane's title bar, as drawn: the words hang under it, never over its title or controls.
+    const barPx: number = wrapper?.querySelector<HTMLElement>("header")?.offsetHeight ?? resolvedCollapsedExtentPx;
+    setPaneShortAt({ note: paneShortNote, ...paneShortPlace(rect ?? { x: 0, y: 0, width: size.width, height: 0 }, barPx, size) });
+  }, [paneShortNote, resolvedCollapsedExtentPx]);
   React.useEffect((): (() => void) | undefined => {
     if (paneShortNote == null) {
       return undefined;
@@ -12244,7 +12260,7 @@ const TilingRendererComponent = React.forwardRef<
             style={{
               position: "absolute",
               left: paneShortShown?.left ?? 0,
-              top: paneShortShown?.top ?? 0,
+              ...(paneShortShown?.bottom != null ? { bottom: paneShortShown.bottom } : { top: paneShortShown?.top ?? 0 }),
               maxWidth: paneShortShown != null ? paneShortShown.maxWidth : undefined,
               zIndex: PANE_SWITCHER_OVERLAY_Z_INDEX,
               pointerEvents: "none",
