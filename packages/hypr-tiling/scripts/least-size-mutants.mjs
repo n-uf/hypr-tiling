@@ -101,7 +101,7 @@ export const MUTANTS = [
     name: "an expand opens a pane that gets no more than its title bar",
     package: PKG,
     file: EXPAND,
-    find: "  const stays: Opening[] = openings.filter((o) => getsOf(result, o) <= o.bar + EPS);\n",
+    find: "  const stays: Opening[] = openings.filter((o) => noneFits || getsOf(result, o) <= o.bar + EPS);\n",
     replace: "  const stays: Opening[] = openings.filter((o) => getsOf(result, o) <= 0);\n",
     tests: [EXPAND_TEST],
     grep: "stays collapsed where it would get no more than its title bar",
