@@ -12305,7 +12305,8 @@ const TilingRendererComponent = React.forwardRef<
             {paneShortShown != null ? (
               <div
                 className={theme.topBar.switcherCard}
-                style={{ position: "relative", padding: "5px 10px", maxWidth: "100%", fontSize: 12, lineHeight: "16px", pointerEvents: "none", boxSizing: "border-box" }}
+                // Blurred behind, so what the card lies over (another pane's title) never ghosts through the words.
+                style={{ position: "relative", padding: "5px 10px", maxWidth: "100%", fontSize: 12, lineHeight: "16px", pointerEvents: "none", boxSizing: "border-box", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}
               >
                 {paneShortShown.caret !== "none" ? (
                   <div aria-hidden="true" className={theme.topBar.switcherCard} style={paneShortCaretStyle(paneShortShown.caret)} />
