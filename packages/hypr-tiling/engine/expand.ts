@@ -125,6 +125,8 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
   const open = new Map<string, Rect>(before);
   for (const tile of tiles) open.delete(tile);
   let result: TilingChange<TilingDragTree, string> = change(expanded, open);
+  /** Even at their title bars the panes leave another pane short. */
+  let noneFits = false;
 
   if (breaksAnother(result, expanded) || openings.some((o) => getsOf(result, o) <= o.bar + EPS)) {
     // Short of room: the panes are owed a share `t` of the way from their title bar to their aim (a pinned pane is
@@ -162,13 +164,12 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
     const total = (laidOut: TilingChange<TilingDragTree, string>): number => openings.reduce((sum, o) => sum + getsOf(laidOut, o), 0);
     const barFits: boolean = fits(atBar);
     result = best != null && (!barFits || total(best) > total(atBar.laidOut) + EPS) ? best : atBar.laidOut;
-    if (best == null && !barFits) {
-      // Even its title bar leaves another pane short: none opens.
-      return { layout, short: openings.map((o) => ({ code: "fit", pane: o.tile, dimension: o.dimension, needs: o.least, gets: o.bar })) };
-    }
+    noneFits = best == null && !barFits;
   }
 
-  const stays: Opening[] = openings.filter((o) => getsOf(result, o) <= o.bar + EPS);
+  // One decision: a pane stays collapsed where it would get no more than its title bar, or where even the title bars
+  // leave another pane short (then none opens).
+  const stays: Opening[] = openings.filter((o) => noneFits || getsOf(result, o) <= o.bar + EPS);
   if (stays.length > 0) {
     const shut: TilingFit<string>[] = stays.map((o) => ({ code: "fit", pane: o.tile, dimension: o.dimension, needs: o.least, gets: o.bar }));
     if (stays.length === openings.length) return { layout, short: shut };
