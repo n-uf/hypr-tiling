@@ -324,6 +324,27 @@ owed; short of room it opens at what is left (cramped), and where it would get
 no more than its title bar it stays collapsed. A move never looks ahead to an
 expand: in a move a collapsed pane is owed its title bar and nothing more.
 
+**A pane that comes up short says so, once.** An expand that opens a pane
+cramped or leaves it collapsed, and a drop released where it is refused for
+want of room, call `onPaneShort` once per request with a
+`TilingPaneShortEvent`: the `cause` (`"expand"` or `"drop"`), the `leafId`
+acted on, whether the change was `applied`, and `short`, the pane that comes
+up short with the `dimension`, what it `needs` and what it `gets`. The
+renderer shows the words at that pane's title bar in one polite
+`role="status"` element, and they go on the next press or key or after a few
+seconds. `paneShortLabel(event, title)` gives other words, or `null` for
+none.
+
+```tsx
+<TilingRenderer
+  {...props}
+  onPaneShort={(event) => log("pane short", event.short)}
+  paneShortLabel={(event, title) =>
+    event.cause === "drop" ? `No room for ${title ?? "this pane"} here` : null
+  }
+/>
+```
+
 **What belongs to the pane goes with the pane.** A swap, a drop beside and a
 join all move the pane with its own floor (`minBBoxPx`), its `resizeFloor`,
 its pin and whether it is collapsed. What belongs to the place stays: each

@@ -80,6 +80,19 @@ the version number alone does not flag them.
   than they are owed; short of room it opens at what is left, and where it
   would get no more than its title bar it stays collapsed. A move never looks
   ahead to an expand.
+- **Added: `onPaneShort` and `paneShortLabel`. A pane that comes up short
+  says so, once.** An expand that opens a pane under its least size or leaves
+  it collapsed (the title-bar control, a key, a `dispatch`, the divider
+  between two collapsed panes), and a drop released where it is refused for
+  want of room, call `onPaneShort(event)` once per request
+  (`TilingPaneShortEvent`: `cause`, `leafId`, `applied`, `short`, which is
+  placement's `TilingFit`, now re-exported). The renderer also says it in
+  words at the short pane's title bar, in one polite `role="status"` element,
+  until the next press or key or a few seconds: "Not enough height to open
+  Logs.", "Logs opened smaller than it needs.", "Not enough width for Logs
+  here." `paneShortLabel(event, title)` returns other words, or `null` for
+  none; the event fires either way. The collapse control of a pane with no
+  room to open stays live: pressing it says why.
 - Requires `@n-uf/placement` with each pane's least size (`min` as a
   function of the pane) and `layOutChange`.
 
