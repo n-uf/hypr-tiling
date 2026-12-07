@@ -59,13 +59,13 @@ import {
   setSplitLayoutMode,
   setSplitMasterCount,
   setSplitMasterOrientation,
-  toggleLeafCollapsed,
   toggleSplitAxis,
   ungroupNode,
   updateSplitRatio,
   type TilingGrowConstraints,
 } from "./state";
 import { collectStaticGatedLeafIds, resolveTilingMove, type TilingKeyboardMove } from "./tiling-drag-tree";
+import { expandLeafToFit } from "./expand";
 import type {
   TilingCommand,
   TilingFocusDirection,
@@ -561,6 +561,19 @@ function changedLayout(state: TilingCommandState, next: TilingLayoutNode): Tilin
   return layoutsEqual(next, state.layout) ? null : next;
 }
 
+/**
+ * `layout` with the leaf `id` collapsed or expanded. An expand on a measured stage is laid out as a change
+ * (`expandLeafToFit`): the panes give way no further than they are owed, the pane opens at what is left, and where it
+ * would get no more than its title bar it stays collapsed (`layout` comes back as it was: nothing changes).
+ */
+function collapsedLayout(state: TilingCommandState, layout: TilingLayoutNode, id: string, collapsed: boolean): TilingLayoutNode {
+  const stage: TilingCommandSize = state.measure.viewport() ?? state.stage;
+  if (collapsed || findLeafById(layout, id)?.collapsed !== true || !(stage.width > 0 && stage.height > 0)) {
+    return setLeafCollapsed(layout, id, collapsed, state.collapsedExtentPx);
+  }
+  return expandLeafToFit(layout, id, { x: 0, y: 0, width: stage.width, height: stage.height }, state.config, state.collapsedExtentPx).layout;
+}
+
 /** The leaf a command targets: its own id, or the focused pane; `null` when that is not a leaf of the layout. */
 function targetLeaf(state: TilingCommandState, leafId: string | undefined): string | null {
   const id: string | null = leafId ?? state.focusedLeafId;
@@ -768,11 +781,11 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
     }
     case "toggle-collapse": {
       const id: string | null = targetLeaf(state, command.leafId);
-      return id == null ? null : { layout: toggleLeafCollapsed(layout, id, state.collapsedExtentPx) };
+      return id == null ? null : { layout: collapsedLayout(state, layout, id, findLeafById(layout, id)?.collapsed !== true) };
     }
     case "set-collapsed": {
       const id: string | null = targetLeaf(state, command.leafId);
-      return id == null ? null : { layout: setLeafCollapsed(layout, id, command.collapsed, state.collapsedExtentPx) };
+      return id == null ? null : { layout: collapsedLayout(state, layout, id, command.collapsed) };
     }
     case "set-split-ratio": {
       return { layout: updateSplitRatio(layout, command.splitId, command.ratio) };
