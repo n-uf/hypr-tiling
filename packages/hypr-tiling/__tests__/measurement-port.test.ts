@@ -59,7 +59,6 @@ describe("the drag hit on synthetic geometry — characterization", (): void => 
       sourceLeafId: "A",
       container: STAGE,
       config: CONFIG,
-      min: CONFIG.minPaneSizePx,
       still: (tile: string): boolean => tile === "tile-b",
     })!;
     const run = hitRun(drag, "lift");
@@ -111,7 +110,6 @@ describe("the drag hit on synthetic geometry — characterization", (): void => 
       sourceLeafId: "A",
       container: STAGE,
       config: CONFIG,
-      min: CONFIG.minPaneSizePx,
       parts: tilingDragParts({ bands: new Map([["tile-b", [TOP_ELEMENT]]]) }),
     })!;
     // The group is drawn on the right half as tile-b; A is a tab torn off it.

@@ -486,12 +486,11 @@ describe("held look — kept for the whole drag, every look (snapping: no animat
 
   it("over a refused place the look holds", async (): Promise<void> => {
     restGeometry();
-    // b (1000 px once a is lifted) cannot be split into two panes of 600 px:
-    // an edge insert beside it is refused.
+    // b is 600 px high, its least height: a drop below it would halve it, so that edge insert is refused.
     const { container } = render(<Host heldLook="thumbnail" config={{ ...CONFIG, minPaneSizePx: 600 }} />);
     await liftA(container);
     liftedGeometry();
-    await moveTo(960, 300);
+    await moveTo(500, 590);
     expect(container.querySelector("[data-hpt-drop-indicator]")).toBeNull();
     expect(seen(container)).toMatchObject({ look: "thumbnail", transform: `scale(${HELD_THUMBNAIL_SCALE})` });
     await escape();

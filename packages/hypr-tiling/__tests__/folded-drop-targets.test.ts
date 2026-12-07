@@ -110,7 +110,7 @@ describe("every rect the drag hit-tests is the rect drawn, every frame", () => {
         for (const area of SIZES) {
           for (const order of [[], tiles, [...tiles].reverse()]) {
             for (const leafId of readLeafNodeIds(tree).slice(0, 2)) {
-              const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container: area, config, min: config.minPaneSizePx, foldOrder: order });
+              const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container: area, config, foldOrder: order });
               if (drag == null) continue;
               expect([leafId, offDrawn(drag.lift, area, config)]).toEqual([leafId, 0]);
               expect(offDrawn(drag.base, area, config)).toBe(0);
@@ -148,7 +148,7 @@ describe("every rect the drag hit-tests is the rect drawn, every frame", () => {
 describe("Home on the phone config at 844 × 390", () => {
   const order = leavesOf(HOME).map((l) => l.tileId);
   const drag = (): NonNullable<ReturnType<typeof createLayoutTilingDrag>> =>
-    createLayoutTilingDrag({ layout: HOME, sourceLeafId: "features", container: SIDEWAYS, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: order })!;
+    createLayoutTilingDrag({ layout: HOME, sourceLeafId: "features", container: SIDEWAYS, config: PHONE, foldOrder: order })!;
 
   it("the drag's rects are the drawn ones, x = 700 is install as drawn, and its after is the drawn layout of its tree", () => {
     const d = drag();
@@ -185,7 +185,7 @@ describe("the named case: a pane open at the lift that the base folds", () => {
   it("is refused folded, and keeps its target on the lift basis", () => {
     const tree = goldenTrees().find((g) => g.name === "rich-104")!.tree;
     const area: Rect = { x: 0, y: 0, width: 740, height: 360 };
-    const d = createLayoutTilingDrag({ layout: tree, sourceLeafId: "L-G", container: area, config: PHONE, min: PHONE.minPaneSizePx })!;
+    const d = createLayoutTilingDrag({ layout: tree, sourceLeafId: "L-G", container: area, config: PHONE })!;
     const named = [...d.lift.layout.keys()].filter((k) => d.base.spines.has(k));
     expect(named).toEqual(["H"]);
     expect(d.after({ kind: "swap", at: "H" }).refusal?.code).toBe("folded");

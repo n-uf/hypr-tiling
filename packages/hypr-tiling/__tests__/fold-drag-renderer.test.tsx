@@ -375,7 +375,7 @@ function escape(): void {
 
 /** Where a drop of `id` on `at` is: the base's rect of `at` for the snap preview (the renderer's default). */
 function dropPoint(layout: TilingLayoutNode, id: string, order: ReadonlyArray<string>, at: string): TilingClientPoint {
-  const drag = createLayoutTilingDrag({ layout, sourceLeafId: id, container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: order })!;
+  const drag = createLayoutTilingDrag({ layout, sourceLeafId: id, container: CONTAINER, config: PHONE, foldOrder: order })!;
   const r = drag.base.layout.get(at)!;
   const point = { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
   expect(drag.hit("base").placeAt(point)).toBe(`swap:${at}`);
@@ -640,7 +640,7 @@ describe("a drop in a folded layout lands where the preview showed", (): void =>
     const plan = resolveFoldLayoutInOrder(before, AREA, PHONE, ["p", "q", "r", "s"]);
     const rail = plan.folds[0]!.railRect;
     const onSpine: TilingClientPoint = { x: Math.round(rail.x + rail.width / 2), y: 200 };
-    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["p", "q", "r", "s"] })!;
+    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, foldOrder: ["p", "q", "r", "s"] })!;
     // With nothing held that point is a place on q: the base opens it.
     expect(drag.hit("base").placeAt(onSpine)).toMatch(/q$/);
     const viewport: HTMLElement = document.querySelector<HTMLElement>("[data-hpt-viewport]")!;
@@ -658,7 +658,7 @@ describe("a drop in a folded layout lands where the preview showed", (): void =>
     const before = activeLayout(run);
     expect(lift(run, "r")).toBe(true);
     const order = ["p", "q", "r", "s"];
-    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: order })!;
+    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, foldOrder: order })!;
     const hit = drag.hit("base");
     // r beside p, on its left: the layout it draws then folds p, and p's spine is painted at x = 242..256.
     const take: TilingClientPoint = { x: 24, y: 195 };
@@ -822,7 +822,7 @@ describe("a pane carried in on a spring-loaded tab reads at once", (): void => {
     expect(spines()).toEqual([]);
     // The first read at the carry's point: from nothing held, and from home (a pickup's start), on that tree.
     const firstRead = (start?: "home"): unknown => {
-      const drag = createLayoutTilingDrag({ layout, sourceLeafId: pane, container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx })!;
+      const drag = createLayoutTilingDrag({ layout, sourceLeafId: pane, container: CONTAINER, config: PHONE })!;
       const hit = drag.hit("base", start == null ? {} : { start });
       return hit.read({ shown: hit.targets.find((t) => hit.placeOf(t, AT) !== null) ?? null }, AT).held;
     };
@@ -1047,7 +1047,7 @@ function pointUnder(
   point: TilingClientPoint,
   held: string | null,
 ): { open: boolean; under: boolean } {
-  const opened = createLayoutTilingDrag({ layout, sourceLeafId: "intro", container: CONTAINER, config, min: config.minPaneSizePx, foldOrder: foldOrderToFront(liftOrder, pane) })!;
+  const opened = createLayoutTilingDrag({ layout, sourceLeafId: "intro", container: CONTAINER, config, foldOrder: foldOrderToFront(liftOrder, pane) })!;
   const hit = opened.hit("base");
   const place = held == null || held === "home" || held === "none" || held.startsWith("refused") ? null : hit.heldOf(placeKeyOf(held));
   const frame = held === "home" ? opened.lift : place == null ? opened.base : opened.after(place);
@@ -1065,7 +1065,7 @@ describe("a held pane parked on a spine", (): void => {
 
   /** The strip `pane` is painted at while `subject` is held at home in `layout`, laid out with `order`. */
   function stripAt(layout: TilingLayoutNode, subject: string, order: ReadonlyArray<string>, pane: string, config: TilingLayoutConfig = PHONE): Box {
-    const drag = createLayoutTilingDrag({ layout, sourceLeafId: subject, container: CONTAINER, config, min: config.minPaneSizePx, foldOrder: order })!;
+    const drag = createLayoutTilingDrag({ layout, sourceLeafId: subject, container: CONTAINER, config, foldOrder: order })!;
     const strip: Box | undefined = paintedSpines(drag.lift).get(pane);
     if (strip == null) throw new Error(`${pane} is no strip at the lift`);
     return strip;
@@ -1124,7 +1124,7 @@ describe("a held pane parked on a spine", (): void => {
       // b is drawn open, and a (held) is a spine on its edge.
       expect([open(), spines()]).toEqual([["b"], ["a"]]);
       // A drop beside b, on its left: the drop's order puts the held pane first, the opened pane second.
-      const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "a", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["b", "a"] })!;
+      const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "a", container: CONTAINER, config: PHONE, foldOrder: ["b", "a"] })!;
       // The indicator's hit is on the lift's basis.
       const hit = drag.hit("lift");
       const b = drag.lift.layout.get("b")!;
@@ -1199,7 +1199,7 @@ describe("a held pane parked on a spine", (): void => {
     park(onQ, FIRE);
     park(centre(stripAt(before, "r", ["q", "p", "r", "s"], "p")), FIRE);
     expect([open(), spines()]).toEqual([["p", "s"], ["q"]]);
-    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["p", "q", "r", "s"] })!;
+    const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, foldOrder: ["p", "q", "r", "s"] })!;
     const onS = centre(drag.lift.layout.get("s")!);
     expect(drag.hit("lift").placeAt(onS)).toBe("swap:s");
     sample(onS);
@@ -1344,7 +1344,7 @@ describe("a held pane parked on a spine", (): void => {
       );
       advance(40);
       const pickedUp: [string[], string[]] = [open(), spines()];
-      const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
+      const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE })!;
       for (const [id, rect] of resolveFoldLayoutInOrder(TREE, { x: 0, y: 0, ...CONTAINER }, PHONE, drag.lift.order).leaves) GEOMETRY.set(tileOf(id), { ...rect });
       const a = GEOMETRY.get("A")!;
       const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="A"] article header')!;
@@ -1359,8 +1359,8 @@ describe("a held pane parked on a spine", (): void => {
     }
     /** The held label of the hit's own read at `p` from nothing held, on the drag laid out with E first. */
     function ordinaryAt(p: TilingClientPoint): string {
-      const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
-      const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
+      const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE })!;
+      const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
       const hit = opened.hit("base");
       hit.read({ shown: null }, { x: -1e5, y: -1e5 });
       const held = hit.read({ shown: hit.targets.find((t) => hit.placeOf(t, p) !== null) ?? null }, p).held;
@@ -1397,8 +1397,8 @@ describe("a held pane parked on a spine", (): void => {
       it(`${preview}: during the settle the frame drawn is the one for nothing held (${preview === "snap" ? "the rebuilt base" : "the rebuilt lift"})`, (): void => {
         upright((): void => {
           const { box, at } = openE(preview);
-          const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
-          const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
+          const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE })!;
+          const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
           const size = (width: number, height: number): string => `${Math.round(width * 10) / 10} x ${Math.round(height * 10) / 10}`;
           /** Each strip a frame paints, by tile, with its size (the held pane is drawn lifted, not in the frame). */
           const stripsOf = (frame: typeof opened.base): string[] =>
@@ -1467,8 +1467,8 @@ describe("a held pane parked on a spine", (): void => {
     it("the box is the segment, not the rail: along the rail onto another strip, that strip's own dwell opens it", (): void => {
       upright((): void => {
         const { box } = openE();
-        const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180 })!;
-        const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, min: 180, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
+        const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE })!;
+        const opened = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE, foldOrder: foldOrderToFront(drag.lift.order, "E") })!;
         // The rebuilt base draws F's strip along the whole rail E's box lay on: a point of it far from the box.
         const [pane, rect] = [...paintedSpines(opened.base)].find(([, r]) => r.x <= box.x && r.x + r.width >= box.x + box.width && r.height > box.height + 200)!;
         expect(pane).toBe("F");
@@ -1580,7 +1580,7 @@ describe("a held pane parked on a spine", (): void => {
       const before = activeLayout(run);
       const onQ: TilingClientPoint = centre(stripAt(before, "r", ["p", "q", "r", "s"], "q"));
       // From nothing held that point is a place on q: the base draws q open there.
-      const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, min: PHONE.minPaneSizePx, foldOrder: ["p", "q", "r", "s"] })!;
+      const drag = createLayoutTilingDrag({ layout: before, sourceLeafId: "r", container: CONTAINER, config: PHONE, foldOrder: ["p", "q", "r", "s"] })!;
       expect(drag.hit("base").placeAt(onQ)).toMatch(/q$/);
       layOutDrawn(before);
       const r: Box = GEOMETRY.get("r")!;
@@ -1705,7 +1705,7 @@ describe("a held pane parked on a spine", (): void => {
         try {
           render(<Home />);
           advance(40);
-          const drawn = createLayoutTilingDrag({ layout: HOME, sourceLeafId: "intro", container: CONTAINER, config: WIDE, min: 180 })!;
+          const drawn = createLayoutTilingDrag({ layout: HOME, sourceLeafId: "intro", container: CONTAINER, config: WIDE })!;
           const plan = resolveFoldLayoutInOrder(HOME, { x: 0, y: 0, ...CONTAINER }, WIDE, drawn.lift.order);
           for (const [id, rect] of plan.leaves) GEOMETRY.set(id, { ...rect });
           expect(paintedSpines(drawn.lift).get("discoverability")).toEqual({ x: 0, y: 254, width: expect.closeTo(202.2, 1), height: 20 });
@@ -1824,7 +1824,7 @@ describe("a held pane parked on a spine", (): void => {
       advance(40);
       const rail: HTMLElement = [...document.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]")].find(isDrawn)!;
       held = open()[0]!;
-      const drag = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config, min: config.minPaneSizePx, foldOrder: [held] })!;
+      const drag = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config, foldOrder: [held] })!;
       for (const [id, rect] of drag.lift.layout) GEOMETRY.set(id, { ...rect });
       const head: number = drag.lift.folds.findIndex((f, i) => f.railOf === i && f.id === rail.getAttribute("data-hpt-fold-rail"));
       const fold = drag.lift.folds[head]!;
@@ -1913,7 +1913,7 @@ describe("a held pane parked on a spine", (): void => {
         const [x, rx] = painted[2]!;
         park(centre(rx), FIRE);
         expect(open()).toContain(x);
-        const after = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config: SCROLLING, min: SCROLLING.minPaneSizePx, foldOrder: foldOrderToFront(drag.lift.order, x) })!;
+        const after = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config: SCROLLING, foldOrder: foldOrderToFront(drag.lift.order, x) })!;
         const [y, ry] = [...paintedSpines(after.lift)].filter(([id]) => id !== held).sort(([, a], [, b]) => a.y - b.y)[0]!;
         park(centre(ry), FIRE);
         expect(open()).toContain(y);
@@ -1933,7 +1933,7 @@ describe("a held pane parked on a spine", (): void => {
         expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
         // The next drag: pressed on the held pane's title bar and flicked straight onto x's strip as the drag draws it
         // with nothing held (the base), so its first read is there.
-        const drag = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config: SCROLLING, min: SCROLLING.minPaneSizePx, foldOrder: [held] })!;
+        const drag = createLayoutTilingDrag({ layout: SIDE, sourceLeafId: held, container: CONTAINER, config: SCROLLING, foldOrder: [held] })!;
         const onX = centre(paintedSpines(drag.base).get(x)!);
         const box = GEOMETRY.get(held)!;
         const header: HTMLElement = document.querySelector<HTMLElement>(`[data-hpt-leaf="${held}"] article header`)!;

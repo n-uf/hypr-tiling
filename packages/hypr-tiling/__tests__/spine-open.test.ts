@@ -144,11 +144,11 @@ describe("the open is the click's", () => {
         for (const container of sizes) {
           const area: Rect = { x: 0, y: 0, ...container };
           for (const leafId of readLeafNodeIds(tree).slice(0, 3)) {
-            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180 });
+            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config });
             if (drag == null) continue;
             for (const pane of drag.lift.spines.keys()) {
               const order = spineOpenOrder(drag.lift.order, pane);
-              const opened = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180, foldOrder: order })!;
+              const opened = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, foldOrder: order })!;
               const click = drawnOf(tree, area, config, foldOrderToFront(drag.lift.order, pane));
               const worst = Math.max(diffOf(opened.lift.layout, click.panes), diffOf(opened.lift.spines, click.spines));
               opens++;

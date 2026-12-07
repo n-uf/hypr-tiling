@@ -50,7 +50,7 @@ function record(withOrder: boolean): Record<string, string> {
   const out: Record<string, string> = {};
   for (const { name, tree } of goldenTrees()) {
     for (const leafId of readLeafNodeIds(tree).slice(0, 2)) {
-      const params: Parameters<typeof createLayoutTilingDrag>[0] = { layout: tree, sourceLeafId: leafId, container: AREA, config: CONFIG, min: CONFIG.minPaneSizePx };
+      const params: Parameters<typeof createLayoutTilingDrag>[0] = { layout: tree, sourceLeafId: leafId, container: AREA, config: CONFIG };
       const order: { foldOrder: string[] } = { foldOrder: ["x", ...tilesOf(tree)] };
       const drag = createLayoutTilingDrag(withOrder ? Object.assign({}, params, order) : params);
       if (drag == null) continue;

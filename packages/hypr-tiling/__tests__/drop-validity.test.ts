@@ -141,12 +141,11 @@ describe("collectStaticGatedLeafIds — per-subtree drag gate", (): void => {
 });
 
 /**
- * What a place takes, in the drag's own terms: `tilingDrag(...).after(place).refusal`, placement's room rule
- * (`canSplitPane`: two minimums plus the gutter along the split, one across it, on the pane as the base draws it) and
- * its fit rule (`dropFits`, on the layout the release makes), over hypr-tiling's layout. The subject A is lifted from
- * A | B, so B fills the stage in the base: the stage is the target.
+ * What a place takes, in the drag's own terms: `tilingDrag(...).after(place).refusal`, placement's one fit rule over
+ * hypr-tiling's layout: a place is refused only when the layout it makes leaves some pane under its least size and
+ * smaller than it is now (its size in the lift). The subject A is lifted from A | B.
  */
-describe("a place's refusal — span + min-pane validity", (): void => {
+describe("a place's refusal — a drop breaks no pane", (): void => {
   const layout: TilingLayoutNode = hsplit(0.5, leaf("A"), leaf("B"));
   const refusal = (side: "left" | "top", stage: { width: number; height: number }, config: TilingLayoutConfig = CONFIG) =>
     layoutDrag(layout, "A", stage, config)!.after({ kind: "beside", at: "tile-B", side }).refusal;
@@ -155,13 +154,14 @@ describe("a place's refusal — span + min-pane validity", (): void => {
     expect(refusal("left", { width: 500, height: 400 })).toBeNull();
   });
 
-  it("refuses when the target axis span cannot fit two panes + the splitter, with the span it has and needs", (): void => {
-    // Two minimums (2 × 40) plus the gutter (8 gap + 4 handle).
-    expect(refusal("left", { width: 50, height: 400 })).toEqual({ code: "room-along", need: 92, have: 50 });
+  it("accepts a drop that leaves every pane as large as it is now, even under its least size", (): void => {
+    // 50 px wide: A and B are each 19 px in the lift, under the 40 px least width, and the drop gives them that back.
+    expect(refusal("left", { width: 50, height: 400 })).toBeNull();
   });
 
-  it("refuses when the target cross span is below the per-pane minimum", (): void => {
-    expect(refusal("top", { width: 20, height: 400 })).toEqual({ code: "room-across", need: 40, have: 20 });
+  it("refuses a drop that leaves a pane under its least size and smaller than it is now, naming it with what it needs and gets", (): void => {
+    // 60 px high: a drop on B's top halves the height (24 px each), under the 40 px least height both panes have now.
+    expect(refusal("top", { width: 1000, height: 60 })).toEqual({ code: "fit", pane: "tile-A", dimension: "height", needs: 40, gets: 24 });
   });
 
   it("judges the layout the release makes against the min pane: the subject and its target fit when both clear it", (): void => {
@@ -176,20 +176,19 @@ describe("a place's refusal — span + min-pane validity", (): void => {
   });
 });
 
-describe("a place's refusal — span boundary", (): void => {
-  const layout: TilingLayoutNode = hsplit(0.5, leaf("A"), vsplit(0.5, leaf("B"), leaf("C")));
-  // No gutter, a 4 px minimum: the target needs 8 px along the split exactly.
+describe("a place's refusal — the fit boundary", (): void => {
+  const layout: TilingLayoutNode = hsplit(0.5, leaf("A"), leaf("B"));
+  // No gutter, a 4 px least size: a drop on B's top leaves each pane half the stage's height.
   const exact: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 4 };
-  const left = (stage: { width: number; height: number }) =>
-    layoutDrag(layout, "A", stage, exact)!.after({ kind: "beside", at: "tile-B", side: "left" }).refusal;
+  const top = (stage: { width: number; height: number }) =>
+    layoutDrag(layout, "A", stage, exact)!.after({ kind: "beside", at: "tile-B", side: "top" }).refusal;
 
-  it("accepts a target exactly two minimums wide", (): void => {
-    // B and C stacked in the base: B is as wide as the stage.
-    expect(left({ width: 8, height: 300 })).toBeNull();
+  it("accepts a stage exactly two least heights high", (): void => {
+    expect(top({ width: 300, height: 8 })).toBeNull();
   });
 
-  it("refuses a hair under it, with the axis-span code", (): void => {
-    expect(left({ width: 8 - 1e-9, height: 300 })?.code).toBe("room-along");
+  it("refuses a hair under it, as a fit", (): void => {
+    expect(top({ width: 300, height: 8 - 1e-3 })?.code).toBe("fit");
   });
 });
 

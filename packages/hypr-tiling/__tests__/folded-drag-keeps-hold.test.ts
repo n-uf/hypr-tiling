@@ -157,7 +157,7 @@ describe("Home on the desktop config in its 820 × 274 stage: the intro lifted, 
     ["a plain intro pane lifted", false, "pane"],
   ] as const) {
     it(`${label}: over the strip the hold stays home, the strip is read, and a release commits nothing`, () => {
-      const drag = createLayoutTilingDrag({ layout: homeTree(introGroup), sourceLeafId: "intro", subject, container: HOME_STAGE, config: DESKTOP, min: 180, foldOrder: ORDER })!;
+      const drag = createLayoutTilingDrag({ layout: homeTree(introGroup), sourceLeafId: "intro", subject, container: HOME_STAGE, config: DESKTOP, foldOrder: ORDER })!;
       // Painted at home: the lift, with discoverability on a strip under intro.
       const strip = drag.lift.spines.get("discoverability")!;
       expect(strip).toEqual({ x: 0, y: 254, width: expect.closeTo(202.2, 1), height: 20 });
@@ -189,7 +189,7 @@ describe("Home on the desktop config in its 820 × 274 stage: the intro lifted, 
     });
 
     it(`${label}: a second read 0.5 px along the strip, after the frame for the first read's hold is drawn, equals the first`, () => {
-      const drag = createLayoutTilingDrag({ layout: homeTree(introGroup), sourceLeafId: "intro", subject, container: HOME_STAGE, config: DESKTOP, min: 180, foldOrder: ORDER })!;
+      const drag = createLayoutTilingDrag({ layout: homeTree(introGroup), sourceLeafId: "intro", subject, container: HOME_STAGE, config: DESKTOP, foldOrder: ORDER })!;
       const hit = drag.hit("base");
       const strip = drag.lift.spines.get("discoverability")!;
       const starts = startsOf(drag, hit);
@@ -212,7 +212,7 @@ describe("Home on the desktop config in its 820 × 274 stage: the intro lifted, 
   }
 
   it("with another pane lifted (features), the same strip is read from home too: the base keeps it folded", () => {
-    const drag = createLayoutTilingDrag({ layout: homeTree(true), sourceLeafId: "features", container: HOME_STAGE, config: DESKTOP, min: 180, foldOrder: ORDER })!;
+    const drag = createLayoutTilingDrag({ layout: homeTree(true), sourceLeafId: "features", container: HOME_STAGE, config: DESKTOP, foldOrder: ORDER })!;
     const hit = drag.hit("base");
     expect(drag.base.spines.has("discoverability")).toBe(true);
     const home = startsOf(drag, hit).find((s) => s.state.place === "home")!;
@@ -223,7 +223,7 @@ describe("Home on the desktop config in its 820 × 274 stage: the intro lifted, 
 
   it("at 390 × 844 every strip painted at home is read from home, on the phone and the desktop config", () => {
     for (const config of [PHONE, DESKTOP]) {
-      const drag = createLayoutTilingDrag({ layout: homeTree(true), sourceLeafId: "intro", subject: "group", container: { width: 390, height: 844 }, config, min: 180, foldOrder: ORDER })!;
+      const drag = createLayoutTilingDrag({ layout: homeTree(true), sourceLeafId: "intro", subject: "group", container: { width: 390, height: 844 }, config, foldOrder: ORDER })!;
       const hit = drag.hit("base");
       const home = startsOf(drag, hit).find((s) => s.state.place === "home")!;
       expect(drag.lift.spines.size).toBeGreaterThan(0);
@@ -252,7 +252,7 @@ describe("the golden trees: over a painted strip the hold stays, read twice", ()
       for (const { name, tree } of goldenTrees()) {
         for (const container of sizes) {
           for (const leafId of readLeafNodeIds(tree).slice(0, 3)) {
-            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180 });
+            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config });
             if (drag == null || (drag.lift.folds.length === 0 && drag.base.folds.length === 0)) continue;
             const hit = drag.hit("base");
             for (const start of startsOf(drag, hit)) {

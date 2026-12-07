@@ -394,7 +394,7 @@ describe('dragMode "preview": the overlays draw after(held).layout, the layout a
   it("02 over 03: each projected overlay is where after(swap) lays its leaf out, and the release commits that tree", async (): Promise<void> => {
     const changes: TilingLayoutNode[] = [];
     const { container } = await holdTwoOverThree({ preview: "indicator", heldLook: "title-bar", changes, dragMode: "preview" });
-    const after = createLayoutTilingDrag({ layout: LAYOUT, sourceLeafId: "L2", container: CONTAINER, config: CONFIG, min: CONFIG.minPaneSizePx })!.after({ kind: "swap", at: "three" });
+    const after = createLayoutTilingDrag({ layout: LAYOUT, sourceLeafId: "L2", container: CONTAINER, config: CONFIG })!.after({ kind: "swap", at: "three" });
     const overlays: HTMLElement[] = [...container.querySelectorAll<HTMLElement>("[data-hpt-projected-leaf]")];
     expect(overlays.length).toBeGreaterThan(0);
     for (const overlay of overlays) {
