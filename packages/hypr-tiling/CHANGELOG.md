@@ -87,7 +87,8 @@ the version number alone does not flag them.
   want of room, call `onPaneShort(event)` once per request
   (`TilingPaneShortEvent`: `cause`, `leafId`, `applied`, `short`, which is
   placement's `TilingFit`, now re-exported). The renderer also says it in
-  words at the short pane's title bar, in one polite `role="status"` element,
+  words by the short pane, never over its title or controls, in one polite
+  `role="status"` element,
   until the next press or key or a few seconds: "Not enough height to open
   Logs.", "Logs opened smaller than it needs.", "Not enough width for Logs
   here." `paneShortLabel(event, title)` returns other words, or `null` for

@@ -4663,8 +4663,8 @@ const TilingRendererComponent = React.forwardRef<
   const onPaneShortRef = useLatestRef(onPaneShort);
   const paneShortLabelRef = useLatestRef(paneShortLabel);
   const paneShortTilesRef = useLatestRef(tiles);
-  // The words for a pane that came up short (`onPaneShort`), shown at that
-  // pane's title bar in the one status element, until the next action or
+  // The words for a pane that came up short (`onPaneShort`), shown by that
+  // pane in the one status element, until the next action or
   // `TILING_PANE_SHORT_MESSAGE_MS`.
   const [paneShortNote, setPaneShortNote] = React.useState<PaneShortNote | null>(null);
   // Once per request: `onPaneShort` for each report, then the words of those
@@ -12125,8 +12125,8 @@ const TilingRendererComponent = React.forwardRef<
     }
   });
 
-  // The words for a pane that came up short: placed at that pane's title bar
-  // once it is laid out (its layout rect, so a glide in flight never moves
+  // The words for a pane that came up short: placed by that pane
+  // (`paneShortPlace`) once it is laid out (its layout rect, so a glide in flight never moves
   // them), and gone on the next action (a press or a key anywhere, caught
   // before the renderer's own handlers so the action's own words replace
   // them) or after `TILING_PANE_SHORT_MESSAGE_MS`.
@@ -12287,7 +12287,7 @@ const TilingRendererComponent = React.forwardRef<
               }}
             />
           ) : null}
-          {/* The one status element: the words for a pane that came up short, at its title bar (always mounted, so the
+          {/* The one status element: the words for a pane that came up short, by that pane (always mounted, so the
               announcement is heard; empty and unseen otherwise; never takes focus or a press). */}
           <div
             role="status"

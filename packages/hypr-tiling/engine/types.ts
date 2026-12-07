@@ -3494,8 +3494,9 @@ export interface TilingRendererCommonProps {
    * an expand that opens it cramped or leaves it collapsed, or a drop released
    * where it would leave a pane under what it is owed (see
    * {@link TilingPaneShortEvent}). Fired after the change is committed or
-   * refused. The renderer also says so in words, at the title bar (or spine)
-   * of `short.pane`, in one polite `role="status"` element: see
+   * refused. The renderer also says so in words by `short.pane`, never over
+   * its title or controls (in its body, else on the body above it, else under
+   * its bar; beside a spine), in one polite `role="status"` element: see
    * `paneShortLabel`.
    */
   onPaneShort?: (event: TilingPaneShortEvent) => void;

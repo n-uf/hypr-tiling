@@ -330,10 +330,9 @@ want of room, call `onPaneShort` once per request with a
 `TilingPaneShortEvent`: the `cause` (`"expand"` or `"drop"`), the `leafId`
 acted on, whether the change was `applied`, and `short`, the pane that comes
 up short with the `dimension`, what it `needs` and what it `gets`. The
-renderer shows the words at that pane's title bar in one polite
-`role="status"` element, and they go on the next press or key or after a few
-seconds. `paneShortLabel(event, title)` gives other words, or `null` for
-none.
+renderer shows the words by that pane in one polite `role="status"` element,
+and they go on the next press or key or after a few seconds. The words never cover the title or controls of the pane they name: they sit in its body, else on the body above it, else under its bar.
+`paneShortLabel(event, title)` gives other words, or `null` for none.
 
 ```tsx
 <TilingRenderer
