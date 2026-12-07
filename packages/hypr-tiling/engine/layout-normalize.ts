@@ -11,6 +11,7 @@ import { splitGutterPx } from "./fold-layout";
 import {
   demoteAlongAxisStatic,
   normalizeStaticAxisFill,
+  paneOwnedFields,
   reassertCollapsedExtentPins,
 } from "./state";
 import type {
@@ -740,21 +741,17 @@ function findLeafByTileId(
 }
 
 /**
- * A rebuilt leaf keeps what the user set on its tile: its sizing and its collapse (the collapse pin is re-pinned to
- * the axis of its new parent by `normalizeStaticAxisFill`).
+ * A rebuilt leaf keeps everything its pane owns ({@link paneOwnedFields}: its sizing, floors, resize floor and collapse;
+ * every field but the leaf's identity), so a field added to the leaf later is kept too. The collapse pin is re-pinned
+ * to the axis of its new parent by `normalizeStaticAxisFill`.
  */
 function withPriorState(leaf: TilingLeafNode, source: TilingLayoutNode): TilingLeafNode {
   const prior: TilingLeafNode | null = findLeafByTileId(source, leaf.tileId);
-  if (prior == null || (prior.sizing == null && prior.collapsed !== true)) {
+  if (prior == null) {
     return leaf;
   }
-  const next: TilingLeafNode = prior.sizing == null ? { ...leaf } : { ...leaf, sizing: prior.sizing };
-  if (prior.collapsed === true) {
-    next.collapsed = true;
-    if (prior.collapsedDimension != null) next.collapsedDimension = prior.collapsedDimension;
-    if (prior.collapsedRestore != null) next.collapsedRestore = prior.collapsedRestore;
-  }
-  return next;
+  const owned: Partial<TilingLeafNode> = paneOwnedFields(prior);
+  return Object.keys(owned).length === 0 ? leaf : { ...leaf, ...owned };
 }
 
 function preserveLeafSizingByTileId(
