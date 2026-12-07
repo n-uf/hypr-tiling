@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Red controls for each pane's least size, "a drop breaks no pane" and "an expand breaks no pane"
+// (`__tests__/least-size.test.ts`, `__tests__/expand-to-fit.test.ts`): each mutant is one way to get a rule wrong, and
+// the clause named in its `grep` must fail on it, by name.
+//
+// The list is read by the repo's runner, which applies each mutant, runs the named test and puts the file back:
+//   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/least-size-mutants.mjs   (from the repo root)
+// Run this file directly to do the same: `node packages/hypr-tiling/scripts/least-size-mutants.mjs [runner flags]`.
+
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PKG = "packages/hypr-tiling";
+const LEAST = `${PKG}/engine/least-size.ts`;
+const DRAG = `${PKG}/engine/tiling-drag-tree.ts`;
+const EXPAND = `${PKG}/engine/expand.ts`;
+const LEAST_TEST = "__tests__/least-size.test.ts";
+const EXPAND_TEST = "__tests__/expand-to-fit.test.ts";
+
+const COLLAPSED = "  if (leaf.collapsed === true) {\n    const bar: number = collapsedBarPx(leaf, config);\n    return { width: bar, height: bar };\n  }\n";
+
+export const MUTANTS = [
+  {
+    name: "judge a collapsed pane by its open box",
+    package: PKG,
+    file: LEAST,
+    find: COLLAPSED,
+    replace: "",
+    tests: [LEAST_TEST],
+    grep: "a collapsed pane is dragged and dropped under the defaults",
+  },
+  {
+    name: "owe a collapsed pane its open box in a drop (its restore size)",
+    package: PKG,
+    file: LEAST,
+    find: COLLAPSED,
+    replace: [
+      "  if (leaf.collapsed === true) {",
+      "    return {",
+      "      width: positivePx(leaf.collapsedRestore?.widthPx) ?? positivePx(leaf.minBBoxPx?.widthPx) ?? chainPx(boundaries.width, config),",
+      "      height: positivePx(leaf.collapsedRestore?.heightPx) ?? positivePx(leaf.minBBoxPx?.heightPx) ?? chainPx(boundaries.height, config),",
+      "    };",
+      "  }",
+      "",
+    ].join("\n"),
+    tests: [EXPAND_TEST],
+    grep: "changing a collapsed pane's restore size changes no drop's refusal",
+  },
+  {
+    name: "read the box in one dimension only (its height falls to the floor chain)",
+    package: PKG,
+    file: LEAST,
+    find: "    height: positivePx(leaf.minBBoxPx?.heightPx) ?? chainPx(boundaries.height, config),\n",
+    replace: "    height: chainPx(boundaries.height, config),\n",
+    tests: [LEAST_TEST],
+    grep: "a pane's box in both dimensions",
+  },
+  {
+    name: "a second copy of the least size, with a different fallback, for the keyboard move",
+    package: PKG,
+    file: DRAG,
+    find: "    still: tilingStillTiles(layout, gated),\n",
+    replace: "    still: tilingStillTiles(layout, gated),\n    min: () => ({ width: params.config.minPaneSizePx, height: params.config.minPaneSizePx }),\n",
+    tests: [LEAST_TEST],
+    grep: "one least size: the keyboard move reads the one function the pointer drag reads",
+  },
+  {
+    name: "judge one layout and commit another: the adapter writes no ratios",
+    package: PKG,
+    file: DRAG,
+    find: "      const layout: TilingLayoutNode = withSplitRatios(tree.layout, byId);\n",
+    replace: "      const layout: TilingLayoutNode = tree.layout;\n",
+    tests: [LEAST_TEST],
+    grep: "a place taken leaves every pane what it is owed",
+  },
+  {
+    name: "an expand takes room another pane is owed (a pinned pane opens at its whole pin)",
+    package: PKG,
+    file: EXPAND,
+    find: "  if (laidOut.short != null && pinned != null && pinned > bar) {\n",
+    replace: "  if (laidOut.short != null && pinned != null && pinned > bar && pinned < 0) {\n",
+    tests: [EXPAND_TEST],
+    grep: "a pinned pane opens at the largest pin that leaves the others what they are owed",
+  },
+  {
+    name: "an expand opens a pane that gets no more than its title bar",
+    package: PKG,
+    file: EXPAND,
+    find: "  if (gets <= bar + EPS) {\n",
+    replace: "  if (gets <= 0) {\n",
+    tests: [EXPAND_TEST],
+    grep: "stays collapsed where it would get no more than its title bar",
+  },
+];
+
+if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const run = spawnSync(
+    process.execPath,
+    [resolve(root, "scripts/mutants.mjs"), "--list-file", `${PKG}/scripts/least-size-mutants.mjs`, ...process.argv.slice(2)],
+    { cwd: root, stdio: "inherit" },
+  );
+  process.exit(run.status ?? 1);
+}
