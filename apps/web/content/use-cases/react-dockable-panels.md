@@ -5,7 +5,7 @@ h1: "Dockable panels in React with a tiled layout"
 mainKeyword: "react dockable panels"
 kind: use-case
 published: 2026-11-04
-updated: 2026-12-01
+updated: 2026-12-06
 author: n-uf
 takeaways:
   - "Docking needs a layout tree that records where each panel sits, drop targets while a panel is dragged, and a way to save the result; hypr-tiling gives you the tree and the drag behaviour, and your app owns the state."
@@ -15,15 +15,15 @@ takeaways:
   - "dockview, FlexLayout and rc-dock name floating or pop-out windows on their own pages; hypr-tiling needs React 19 and Tailwind and is source-available, not open source."
 faq:
   - q: "Can users drag a panel out into a floating window?"
-    a: "No. hypr-tiling has no floating, free-positioned or pop-out windows: every pane sits in the tiled tree. For floats or pop-outs in their own browser window, dockview, FlexLayout and rc-dock each describe that on their own pages (read on 4 November 2026). To build in-page floating panels yourself, n-uf's @n-uf/docking holds the state but draws nothing."
+    a: "No. hypr-tiling has no floating, free-positioned or pop-out windows: every pane sits in the tiled tree. For floats or pop-outs in their own browser window, dockview, FlexLayout and rc-dock each describe that on their own pages (read on 6 December 2026). To build in-page floating panels yourself, n-uf's @n-uf/docking holds the state but draws nothing."
   - q: "Can I dock panels into tabs?"
     a: "Yes. Dropping a pane on another pane's tab strip merges it into that group, at the hovered tab or at the end if you drop past the last tab. A loose pane has no strip yet, so users start a group with Alt/Opt+click on pane headers, the Group control or Alt+G; your code can use group-leaves."
   - q: "How do I save where users docked their panels?"
     a: "Docked groups live in the layout tree, so saving the tree saves them. Write it to storage inside onLayoutChange and read it back on load. It is plain JSON and keeps each group's members and active tab. createPersistedTilingLayout does the localStorage version and repairs a damaged tree on load."
-  - q: "Does docking work with the keyboard?"
-    a: "Partly. Alt+M starts keyboard move mode: the arrow keys pick a destination, Enter moves the pane beside it and Escape cancels. Alt+G groups the focused pane with its neighbour, and Alt+J and Alt+K step through a group's tabs. To drop a pane into a chosen group as a tab, use your own button and the add-to-group command."
-  - q: "Does it work on touch screens?"
-    a: "Partly. A touch drag starts with a long press (interaction.touchDrag, on by default, 220 ms). Since 26.11.13, config.fold folds a split that doesn't fit into a spine; a tap, the arrow keys or, for a side spine, a sideways swipe opens it. While folded, a mouse or pen can dock an open pane; a touch turns the fold."
+  - q: "What does a pane keep when a user moves it?"
+    a: "It keeps its React instance, state and scroll offsets, and an iframe keeps its page in browsers with Element.moveBefore (Chrome and Edge 133+, Firefox 144+). The README: “In a browser without moveBefore (Safari, and every browser on iOS, which are all WebKit; older Android Chrome and WebViews) a moved pane is removed and inserted, and an iframe in it reloads.”"
+  - q: "Does docking work with the keyboard or touch?"
+    a: "Partly. Alt+M starts keyboard move mode: the arrow keys pick a destination, Enter moves the pane beside it and Escape cancels. A touch drag starts with a long press (interaction.touchDrag, on by default, 220 ms). While the layout folds, a mouse or pen can dock an open pane; touch and keyboard moves stay off."
 sources:
   - title: "hypr-tiling README (repository root, origin/main)"
     url: "https://github.com/n-uf/hypr-tiling/blob/main/README.md"
@@ -34,6 +34,9 @@ sources:
   - title: "@n-uf/hypr-tiling CHANGELOG, 26.11.13 (config.fold, spines, folded panes can't be moved)"
     url: "https://github.com/n-uf/hypr-tiling/blob/v26.11.13/packages/hypr-tiling/CHANGELOG.md"
     checked: 2026-11-28
+  - title: "@n-uf/hypr-tiling README at v26.12.5 (stable pane identity: what a move keeps; dragging in a folded layout)"
+    url: "https://github.com/n-uf/hypr-tiling/blob/v26.12.5/packages/hypr-tiling/README.md"
+    checked: 2026-12-06
   - title: "hypr-tiling public entry points (index.ts, engine.ts) at origin/main"
     url: "https://github.com/n-uf/hypr-tiling/tree/main/packages/hypr-tiling"
     checked: 2026-11-04
@@ -63,28 +66,28 @@ sources:
     checked: 2026-12-01
   - title: "dockview home page"
     url: "https://dockview.dev/"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "dockview README (GitHub)"
     url: "https://github.com/dockview/dockview"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "dockview docs: floating groups"
     url: "https://dockview.dev/docs/core/groups/floatingGroups"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "dockview docs: popout windows"
     url: "https://dockview.dev/docs/core/groups/popoutGroups"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "dockview docs: licensing (MIT vs Enterprise feature table)"
     url: "https://dockview.dev/docs/overview/licence"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "FlexLayout README (GitHub)"
     url: "https://github.com/caplin/FlexLayout"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "FlexLayout docs: popout windows"
     url: "https://github.com/caplin/FlexLayout/blob/master/docs/popout-windows.md"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "rc-dock README (GitHub)"
     url: "https://github.com/ticlo/rc-dock"
-    checked: 2026-11-04
+    checked: 2026-12-06
   - title: "rc-dock documentation"
     url: "https://ticlo.org/rc-dock/"
     checked: 2026-11-04
@@ -241,7 +244,7 @@ The tree is plain JSON, and group nodes carry their members and `activeMemberId`
 
 ## When do you need floating or pop-out windows?
 
-If a react dock layout to you means IDE-style tabs and splits, hypr-tiling covers it. Most of what comes up for react docking panels or react dockable windows, though, is a docking manager that also lets a panel float over the layout or open in its own browser window. hypr-tiling can't do that, so if your users need it, pick one of these. Each line comes from the project's own pages, read on 4 November 2026. {{live:/use-cases/react-resizable-split-panes}}If your users only resize regions and never dock, a [resizable split panel](/use-cases/react-resizable-split-panes) is the smaller job.{{/live}}
+If a react dock layout to you means IDE-style tabs and splits, hypr-tiling covers it. Most of what comes up for react docking panels or react dockable windows, though, is a docking manager that also lets a panel float over the layout or open in its own browser window. hypr-tiling can't do that, so if your users need it, pick one of these. Each line comes from the project's own pages, read on 6 December 2026. {{live:/use-cases/react-resizable-split-panes}}If your users only resize regions and never dock, a [resizable split panel](/use-cases/react-resizable-split-panes) is the smaller job.{{/live}}
 
 - dockview's home page lists tabs, groups, drag and drop, floating panels and popout windows. Its README says it supports React, Vue, Angular and JavaScript, and that everything in the repository is MIT except `dockview-enterprise`, which has a commercial licence. Its licensing page puts floating groups, popout windows and edge groups in the MIT package; auto-hide edge groups, dock-to-edge groups and keyboard docking are enterprise-only. Popout windows need a blank HTML page on your site (`/popout.html` by default).
 - FlexLayout's README describes a layout manager for React with tabsets, docking to tabsets or the edges of the frame, and popping tabs out into floating panels or new browser windows. Its popout docs say a popout needs a `popout.html` page hosted next to the main page.
