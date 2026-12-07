@@ -21,7 +21,7 @@ faq:
   - q: "Which React layout libraries support pop-out windows?"
     a: "dockview, FlexLayout, Golden Layout and rc-dock each name pop-out or popup windows on their own pages. react-mosaic's README, intro and API pages don't mention them; hypr-tiling has no floating or pop-out windows. FlexLayout's docs add that a pop-out needs a separate popout.html next to your main page, and a blocked pop-up opens as a floating panel."
   - q: "Can I use react-mosaic without Blueprint?"
-    a: "Yes. According to its README, react-mosaic works with or without Blueprint. It ships a default CSS theme and exposes CSS variables that you can override to restyle it. The one thing to remember is that you still import its stylesheet, once, in your app's entry point."
+    a: "Yes. According to its README, react-mosaic works with or without Blueprint. It ships a default CSS theme and exposes CSS variables you can override to restyle it. Even without Blueprint, you still import react-mosaic's stylesheet once, in your app's entry point."
   - q: "Is hypr-tiling open source?"
     a: "No. It's source-available under PolyForm Perimeter 1.0.1: internal and commercial use is allowed, but providing a product that competes with hypr-tiling is not. Its README says this is not OSI open-source licensing, so if you need an OSI-approved licence, pick one of the MIT or Apache-2.0 libraries in this article."
 sources:
