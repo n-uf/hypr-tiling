@@ -163,6 +163,15 @@ export const MUTANTS = [
     tests: [TEST],
     grep: JOIN,
   },
+  {
+    name: "a rebuilt layout leaves one field the pane owns out (resizeFloor)",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: "  const owned: Partial<TilingLeafNode> = paneOwnedFields(prior);\n",
+    replace: "  const { resizeFloor: _left, ...owned }: Partial<TilingLeafNode> = paneOwnedFields(prior);\n",
+    tests: ["__tests__/layout-normalize.test.ts"],
+    grep: "a rebuilt layout keeps every field the pane owns",
+  },
 ];
 
 if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
