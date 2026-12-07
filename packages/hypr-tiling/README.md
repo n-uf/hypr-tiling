@@ -1064,7 +1064,9 @@ something now (the layout, focus, maximize, move mode or the workspace set). It
 runs the same router as `dispatch`, so it covers the capabilities and the
 layout's state alike (a folded layout refuses move commands; a reset needs
 `workspaceDefaults` and a layout that differs from it; a directional focus needs
-a neighbour). `subscribe` and `version` tell you when to ask again; a key
+a neighbour). It is `false` for an expand with no room for its pane, and
+`dispatch` of that expand still reports it through `onPaneShort`. `subscribe`
+and `version` tell you when to ask again; a key
 binding should `preventDefault` only when `canRun` says so, as the renderer's
 own keys do. (`resolveCommandGates` and `isCommandEnabled` still say which
 commands the capabilities allow at all.)
