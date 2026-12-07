@@ -17,7 +17,7 @@ const STRIP = `${PKG}/engine/title-bar-strip.ts`;
 const PROPERTY = "__tests__/group-drop-target-geometry.test.ts";
 const HELD_LOOK = "__tests__/held-look.test.ts";
 
-const BAND_TEST = "        isTitleBarStrip(paneRect, v)\n";
+const BAND_TEST = "        isTitleBarStrip(paneRect, v, leafTop)\n";
 const WIDTH_TEST = "  return strip.width >= frame.width * TITLE_BAR_MIN_WIDTH_SHARE;\n";
 const TOP_TEST =
   "    (top >= -0.5 && top <= TITLE_BAR_TOP_SLACK_PX) ||\n    (top >= leafTop - 0.5 && top <= leafTop + TITLE_BAR_TOP_SLACK_PX);\n";
@@ -62,6 +62,14 @@ export const MUTANTS = [
     file: RENDERER,
     find: OWN_RECT,
     replace: "          : { left: 0, top, right: slot.left + slot.width - (v.x + v.width), height: v.height },\n",
+    tests: [PROPERTY],
+  },
+  {
+    name: "the drop path ignores the group's tab strip (a header under it is not a title bar)",
+    package: PKG,
+    file: RENDERER,
+    find: BAND_TEST,
+    replace: "        isTitleBarStrip(paneRect, v)\n",
     tests: [PROPERTY],
   },
   {
