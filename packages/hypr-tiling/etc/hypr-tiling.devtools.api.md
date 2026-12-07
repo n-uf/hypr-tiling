@@ -5,7 +5,6 @@
 ```ts
 
 import * as React_2 from 'react';
-import { TilingFit } from '@n-uf/placement/tiling';
 
 // @public (undocumented)
 export const ANIMATION_CONTROL_DEFAULTS: AnimationControlDefaults;
