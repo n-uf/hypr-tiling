@@ -1,0 +1,102 @@
+/**
+ * Expanding a collapsed pane: a change like a drop, laid out by `@n-uf/placement/tiling`'s `layOutChange`, never
+ * refused over the pane's own size. See README, "Expanding a collapsed pane".
+ */
+import { layOutChange, layoutSplitTree, type Rect, type TilingChange, type TilingFit } from "@n-uf/placement/tiling";
+import { foldDragLayoutOf, foldSplitOf } from "./fold-layout";
+import { paneLeastSize } from "./least-size";
+import { findLeafById, setLeafCollapsed } from "./state";
+import { createTilingDragOps, type TilingDragTree } from "./tiling-drag-tree";
+import type { TilingDimension, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "./types";
+
+/** Two lengths this close are the same. */
+const EPS = 1e-6;
+/** How finely the room left for a pinned pane is found, px. */
+const PIN_STEP_PX = 0.5;
+
+/** What {@link expandLeafToFit} gives: the layout to commit, and the pane's shortfall when it opens cramped or stays collapsed. */
+export interface TilingExpand {
+  /** The layout with the pane open (and the ratios its panes gave way to written in), or `layout` as it came where it stays collapsed. */
+  readonly layout: TilingLayoutNode;
+  /** The pane's shortfall along the dimension it was collapsed on (a report, not a refusal), or null when it opens at its least size or more. */
+  readonly short: TilingFit<string> | null;
+}
+
+/** The dimension a collapsed leaf is collapsed on: its record, else the one its title bar pin holds. */
+function collapsedDimensionOf(leaf: TilingLeafNode): TilingDimension {
+  if (leaf.collapsedDimension != null) return leaf.collapsedDimension;
+  return leaf.sizing?.width === "static" && leaf.sizing.height !== "static" ? "width" : "height";
+}
+
+/** `layout` with the leaf `leafId` pinned to `px` along `dimension`, its other sizing kept. */
+function withPin(layout: TilingLayoutNode, leafId: string, dimension: TilingDimension, px: number): TilingLayoutNode {
+  const pin = (node: TilingLayoutNode): TilingLayoutNode => {
+    if (node.kind === "leaf") {
+      return node.id !== leafId ? node : { ...node, sizing: { ...node.sizing, [dimension]: "static", [dimension === "width" ? "widthPx" : "heightPx"]: px } };
+    }
+    if (node.kind === "group") return node;
+    const first: TilingLayoutNode = pin(node.first);
+    const second: TilingLayoutNode = pin(node.second);
+    return first === node.first && second === node.second ? node : { ...node, first, second };
+  };
+  return pin(layout);
+}
+
+/**
+ * Expand the collapsed leaf `leafId` of `layout`, laid out on `area` under `config`:
+ * - it aims for the size it would have had open: its pin along the dimension it was collapsed on, else its place's
+ *   share;
+ * - the other panes give way, each no further than what it is owed (its least size, or its size now where that is
+ *   smaller; another collapsed pane is owed its title bar and stays collapsed), up the tree;
+ * - short of room it opens at what is left (a pinned pane at the largest pin that breaks no other pane), and where
+ *   that is under its least size `short` names it with what it `needs` and `gets`;
+ * - where it would get no more than its title bar it stays collapsed (`layout` comes back as it was), with the same
+ *   report.
+ *
+ * A leaf that is not collapsed, or not in `layout`, comes back as it is, with no report. A drop never looks ahead to
+ * an expand: in a drop a collapsed pane is owed its title bar and nothing more.
+ */
+export function expandLeafToFit(layout: TilingLayoutNode, leafId: string, area: Rect, config: TilingLayoutConfig, collapsedExtentPx: number): TilingExpand {
+  const leaf: TilingLeafNode | null = findLeafById(layout, leafId);
+  if (leaf == null || leaf.collapsed !== true) return { layout, short: null };
+  const tile: string = leaf.tileId;
+  const dimension: TilingDimension = collapsedDimensionOf(leaf);
+  const bar: number = paneLeastSize(layout, config)(tile)[dimension];
+  const expanded: TilingLayoutNode = setLeafCollapsed(layout, leafId, false, collapsedExtentPx);
+  const least: number = paneLeastSize(expanded, config)(tile)[dimension];
+
+  const laid = foldDragLayoutOf(layout, config, []);
+  const options = { ...laid.options, ...(laid.fold != null ? { fold: laid.fold } : {}) };
+  const before: ReadonlyMap<string, Rect> = layoutSplitTree(foldSplitOf(layout), area, options).panes;
+  const change = (tree: TilingLayoutNode): TilingChange<TilingDragTree, string> =>
+    layOutChange<TilingDragTree, string>({ layout: tree }, before, { ...options, ops: createTilingDragOps(), area, min: paneLeastSize(tree, config) }, { first: [tile] });
+
+  let laidOut: TilingChange<TilingDragTree, string> = change(expanded);
+  const opened: TilingLeafNode | null = findLeafById(expanded, leafId);
+  const pinKey = dimension === "width" ? "widthPx" : "heightPx";
+  const pinned: number | undefined = opened?.sizing?.[dimension] === "static" ? opened.sizing[pinKey] : undefined;
+  if (laidOut.short != null && pinned != null && pinned > bar) {
+    // Its pin takes room another pane is owed: it opens at the largest pin that breaks none.
+    let lo = bar;
+    let hi = pinned;
+    let best: TilingChange<TilingDragTree, string> | null = null;
+    while (hi - lo > PIN_STEP_PX) {
+      const mid = (lo + hi) / 2;
+      const tried = change(withPin(expanded, leafId, dimension, mid));
+      if (tried.short == null) {
+        best = tried;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    laidOut = best ?? change(withPin(expanded, leafId, dimension, bar));
+  }
+  // Where even its title bar leaves another pane short, it gets no more than that bar.
+  const gets: number = laidOut.short != null ? bar : (laidOut.panes.get(tile)?.[dimension] ?? 0);
+  if (gets <= bar + EPS) {
+    return { layout, short: { code: "fit", pane: tile, dimension, needs: least, gets } };
+  }
+  const short: TilingFit<string> | null = gets < least - EPS ? { code: "fit", pane: tile, dimension, needs: least, gets } : null;
+  return { layout: laidOut.tree.layout ?? expanded, short };
+}

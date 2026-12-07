@@ -1,0 +1,152 @@
+/**
+ * Expanding a collapsed pane is a change like a drop, laid out by placement's `layOutChange` (`expandLeafToFit`):
+ *
+ * **An expand breaks no pane and wastes no room.** After an expand, no other pane is under what it was owed; the pane
+ * has the smaller of the size it aimed for and the room left when every other pane is at what it is owed; where that
+ * is under its least size the report names it with those two numbers; where it is no more than its title bar the pane
+ * is still collapsed. Changing a collapsed pane's restore size changes no drop's refusal.
+ */
+import { describe, expect, it } from "@jest/globals";
+import { expandLeafToFit } from "../engine/expand";
+import { paneLeastSize } from "../engine/least-size";
+import { resolveLeafRects, type TilingRect } from "../engine/leaf-geometry";
+import { findLeafById, readLeafNodeIds, setLeafCollapsed } from "../engine/state";
+import { createLayoutTilingDrag } from "../engine/tiling-drag-tree";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingPaneSizing } from "../engine/types";
+import { AREAS, CONFIGS, goldenTrees } from "./golden/cases";
+
+const BAR = 28;
+const CONFIG: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 96 };
+
+const leaf = (id: string, sizing?: TilingPaneSizing): TilingLeafNode => (sizing == null ? { kind: "leaf", id, tileId: id } : { kind: "leaf", id, tileId: id, sizing });
+const v = (id: string, ratio: number, first: TilingLayoutNode, second: TilingLayoutNode): TilingLayoutNode => ({ kind: "split", id, axis: "vertical", ratio, first, second });
+const area = (height: number): TilingRect => ({ x: 0, y: 0, width: 400, height });
+
+/** A over B over C, a third each, with A collapsed along height. */
+const stack = (aSizing?: TilingPaneSizing): TilingLayoutNode => setLeafCollapsed(v("s0", 1 / 3, leaf("A", aSizing), v("s1", 0.5, leaf("B"), leaf("C"))), "A", true, BAR);
+
+const heightOf = (layout: TilingLayoutNode, id: string, height: number): number => resolveLeafRects(layout, area(height), CONFIG).get(id)!.height;
+
+describe("an expand with room opens the pane at the size it aims for", () => {
+  it("its place's share, with no report", () => {
+    const { layout, short } = expandLeafToFit(stack(), "A", area(800), CONFIG, BAR);
+    expect(short).toBeNull();
+    expect(findLeafById(layout, "A")?.collapsed).toBeUndefined();
+    expect(heightOf(layout, "A", 800)).toBeCloseTo(800 / 3, 6);
+  });
+});
+
+describe("an expand short of room", () => {
+  it("opens at what is left once the others are at what they are owed, and reports what it needs and gets", () => {
+    // 250 px: B and C are owed 96 each, so A gets 58, under its 96 px least height.
+    const { layout, short } = expandLeafToFit(stack(), "A", area(250), CONFIG, BAR);
+    expect(findLeafById(layout, "A")?.collapsed).toBeUndefined();
+    expect(heightOf(layout, "A", 250)).toBeCloseTo(58, 6);
+    expect(heightOf(layout, "B", 250)).toBeGreaterThanOrEqual(96 - 1e-6);
+    expect(heightOf(layout, "C", 250)).toBeGreaterThanOrEqual(96 - 1e-6);
+    expect(short).toEqual({ code: "fit", pane: "A", dimension: "height", needs: 96, gets: expect.closeTo(58, 6) });
+  });
+
+  it("stays collapsed where it would get no more than its title bar, with the same report", () => {
+    // 210 px: B and C are 91 px now, owed that; A would get 28, its title bar.
+    const before = stack();
+    const { layout, short } = expandLeafToFit(before, "A", area(210), CONFIG, BAR);
+    expect(layout).toBe(before);
+    expect(short).toEqual({ code: "fit", pane: "A", dimension: "height", needs: 96, gets: expect.closeTo(BAR, 6) });
+  });
+
+  it("a pinned pane opens at the largest pin that leaves the others what they are owed", () => {
+    // Its 200 px pin would leave B and C 50 px each; it opens at about 300 - 2 × 96 = 108.
+    const { layout, short } = expandLeafToFit(stack({ height: "static", heightPx: 200 }), "A", area(300), CONFIG, BAR);
+    const a = heightOf(layout, "A", 300);
+    expect(a).toBeGreaterThan(108 - 0.5 - 1e-6);
+    expect(a).toBeLessThanOrEqual(108 + 1e-6);
+    expect(heightOf(layout, "B", 300)).toBeGreaterThanOrEqual(96 - 1e-6);
+    expect(short).toBeNull();
+  });
+
+  it("never opens or collapses another pane", () => {
+    const two = setLeafCollapsed(stack(), "C", true, BAR);
+    const { layout } = expandLeafToFit(two, "A", area(250), CONFIG, BAR);
+    expect(findLeafById(layout, "C")?.collapsed).toBe(true);
+    expect(heightOf(layout, "C", 250)).toBeCloseTo(BAR, 6);
+  });
+});
+
+/** Every loose leaf of the golden trees, collapsed, then expanded on each area under each config. */
+function* expands(): Generator<{ before: TilingLayoutNode; id: string; area: TilingRect; config: TilingLayoutConfig }> {
+  for (const { tree } of goldenTrees().slice(0, 40)) {
+    for (const id of readLeafNodeIds(tree)) {
+      const before = setLeafCollapsed(tree, id, true, BAR);
+      if (findLeafById(before, id)?.collapsed !== true) continue;
+      for (const config of [CONFIGS.default!, CONFIGS.body!]) {
+        for (const a of AREAS.slice(0, 3)) yield { before, id, area: { x: 0, y: 0, width: a.width, height: a.height }, config };
+      }
+    }
+  }
+}
+
+describe("an expand breaks no pane and wastes no room, over the golden trees", () => {
+  it("no other pane ends under what it was owed; the pane is collapsed exactly where it gets no more than its title bar; the report holds what it gets", () => {
+    let checked = 0;
+    let cramped = 0;
+    let stayed = 0;
+    for (const { before, id, area: at, config } of expands()) {
+      const { layout, short } = expandLeafToFit(before, id, at, config, BAR);
+      const least = paneLeastSize(before, config);
+      const was = resolveLeafRects(before, at, config);
+      const now = resolveLeafRects(layout, at, config);
+      for (const other of readLeafNodeIds(before)) {
+        if (other === id) continue;
+        const r0 = was.get(other);
+        const r1 = now.get(other);
+        if (r0 == null || r1 == null) continue;
+        const l = least(findLeafById(before, other)!.tileId);
+        expect(r1.width).toBeGreaterThanOrEqual(Math.min(l.width, r0.width) - 1e-6);
+        expect(r1.height).toBeGreaterThanOrEqual(Math.min(l.height, r0.height) - 1e-6);
+        expect(findLeafById(layout, other)?.collapsed).toBe(findLeafById(before, other)?.collapsed);
+      }
+      const open = findLeafById(layout, id)?.collapsed !== true;
+      if (!open) {
+        stayed++;
+        expect(layout).toBe(before);
+        expect(short).not.toBeNull();
+      } else if (short != null) {
+        cramped++;
+        const r = now.get(id)!;
+        expect(r[short.dimension]).toBeCloseTo(short.gets, 6);
+        expect(short.gets).toBeLessThan(short.needs);
+      }
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(500);
+    expect(cramped).toBeGreaterThan(0);
+    expect(stayed).toBeGreaterThan(0);
+  });
+
+  it("changing a collapsed pane's restore size changes no drop's refusal", () => {
+    let checked = 0;
+    for (const { tree } of goldenTrees().slice(0, 30)) {
+      const ids = readLeafNodeIds(tree);
+      const collapsed = ids[0]!;
+      const small = setLeafCollapsed(tree, collapsed, true, BAR);
+      const restore = findLeafById(small, collapsed);
+      if (restore?.collapsed !== true) continue;
+      const dim = restore.collapsedDimension === "width" ? "width" : "height";
+      const big: TilingLayoutNode = JSON.parse(JSON.stringify(small).replace(`"id":"${collapsed}","tileId"`, `"id":"${collapsed}","collapsedRestore":${JSON.stringify({ [dim]: "static", [`${dim}Px`]: 5000 })},"tileId"`)) as TilingLayoutNode;
+      expect(findLeafById(big, collapsed)?.collapsedRestore).toBeDefined();
+      for (const source of ids.slice(1, 3)) {
+        const a = createLayoutTilingDrag({ layout: small, sourceLeafId: source, container: AREAS[2]!, config: CONFIGS.default! });
+        const b = createLayoutTilingDrag({ layout: big, sourceLeafId: source, container: AREAS[2]!, config: CONFIGS.default! });
+        if (a == null || b == null) continue;
+        for (const at of a.base.layout.keys()) {
+          for (const place of [{ kind: "swap" as const, at }, { kind: "beside" as const, at, side: "top" as const }]) {
+            expect(b.after(place).refusal).toEqual(a.after(place).refusal);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+});
