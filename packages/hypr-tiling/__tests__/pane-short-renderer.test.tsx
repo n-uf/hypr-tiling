@@ -378,6 +378,16 @@ describe("paneShortLabel", () => {
     expect(shown(container)).toBe("Logs: no room (height)");
   });
 
+  it("a pane with a blank title: the label is told null", () => {
+    VIEWPORT.height = 210;
+    const label = jest.fn((_event: TilingPaneShortEvent, title: string | null): string => (title === null ? "untitled" : `titled "${title}"`));
+    const { container } = mount(STACK_C, { paneShortLabel: label });
+    pressExpand(container, "C");
+    expect(label).toHaveBeenCalledTimes(1);
+    expect(label.mock.calls[0]![1]).toBeNull();
+    expect(shown(container)).toBe("untitled");
+  });
+
   it("null: nothing shown or announced, and onPaneShort still fires", () => {
     VIEWPORT.height = 210;
     const { container, events } = mount(STACK, { paneShortLabel: (): null => null });
