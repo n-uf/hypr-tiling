@@ -682,7 +682,8 @@ export interface TilingCommandHandle {
    * Route a {@link TilingCommand} through the renderer's command router. A
    * command that would change nothing (its capability is off, the layout is
    * folded for a move, no neighbour, nothing maximized, an unknown id) does
-   * nothing and reports nothing.
+   * nothing and reports nothing, except an expand with no room for its pane:
+   * that changes nothing and reports it through `onPaneShort`.
    */
   dispatch: (command: TilingCommand) => void;
   /**

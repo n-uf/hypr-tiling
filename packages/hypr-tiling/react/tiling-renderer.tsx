@@ -4629,12 +4629,14 @@ const TilingRendererComponent = React.forwardRef<
       let tile: string | null = null;
       for (const event of events) {
         onPaneShortRef.current?.(event);
-        const title: string | null = resolveTile(paneShortTilesRef.current, event.short.pane)?.title ?? null;
+        // The words are about the pane that is short, and sit on it: not the pane acted on (a drop's dragged pane).
+        const pane: string = event.short.pane;
+        const title: string | null = resolveTile(paneShortTilesRef.current, pane)?.title ?? null;
         const label = paneShortLabelRef.current;
         const text: string | null = label != null ? label(event, title) : paneShortWords(event, title);
         if (text != null && text !== "") {
           words.push(text);
-          tile ??= event.short.pane;
+          tile ??= pane;
         }
       }
       setPaneShortNote(tile == null ? null : { text: words.join(" "), tile });
