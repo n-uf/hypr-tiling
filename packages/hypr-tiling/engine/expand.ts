@@ -11,7 +11,7 @@ import type { TilingDimension, TilingLayoutConfig, TilingLayoutNode, TilingLeafN
 
 /** Two lengths this close are the same. */
 const EPS = 1e-6;
-/** How finely the room left for a pinned pane is found, px. */
+/** How finely the room left for the pane is found (its pin, or the length it is owed), px. */
 const PIN_STEP_PX = 0.5;
 
 /** What {@link expandLeafToFit} gives: the layout to commit, and the pane's shortfall when it opens cramped or stays collapsed. */
@@ -126,7 +126,34 @@ export function expandLeafToFit(layout: TilingLayoutNode, leafId: string, area: 
     laidOut = best ?? change(withPin(expanded, leafId, dimension, bar));
   }
   // Where even its title bar leaves another pane short, it gets no more than that bar.
-  const gets: number = laidOut.short != null ? bar : (laidOut.panes.get(tile)?.[dimension] ?? 0);
+  let gets: number = laidOut.short != null ? bar : (laidOut.panes.get(tile)?.[dimension] ?? 0);
+  if (pinned == null && gets < least - EPS) {
+    // Short of room: it opens at what is left once every other pane, up the tree too, is at what it is owed. The
+    // largest length it can be owed that breaks no other pane (owed that much, the panes up the tree give way to it).
+    const now: Rect = before.get(tile) ?? { x: 0, y: 0, width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY };
+    const owing = (length: number): TilingChange<TilingDragTree, string> => {
+      const prior = new Map<string, Rect>(before);
+      prior.set(tile, { ...now, [dimension]: length });
+      return change(expanded, prior);
+    };
+    let lo = Math.max(gets, bar);
+    let hi = least;
+    let best: TilingChange<TilingDragTree, string> | null = null;
+    while (hi - lo > PIN_STEP_PX) {
+      const mid = (lo + hi) / 2;
+      const tried = owing(mid);
+      if (!breaksAnother(tried, expanded) && (tried.panes.get(tile)?.[dimension] ?? 0) >= mid - EPS) {
+        best = tried;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    if (best != null) {
+      laidOut = best;
+      gets = best.panes.get(tile)?.[dimension] ?? 0;
+    }
+  }
   if (gets <= bar + EPS) {
     return { layout, short: { code: "fit", pane: tile, dimension, needs: least, gets } };
   }
