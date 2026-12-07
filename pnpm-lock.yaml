@@ -91,11 +91,11 @@ importers:
   packages/hypr-tiling:
     dependencies:
       '@n-uf/motion':
-        specifier: 26.12.11
-        version: 26.12.11
+        specifier: 26.12.15
+        version: 26.12.15
       '@n-uf/placement':
-        specifier: 26.12.11
-        version: 26.12.11
+        specifier: 26.12.15
+        version: 26.12.15
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -755,11 +755,11 @@ packages:
   '@microsoft/tsdoc@0.16.0':
     resolution: {integrity: sha512-xgAyonlVVS+q7Vc7qLW0UrJU7rSFcETRWsqdXZtjzRU8dF+6CkozTK4V4y1LwOX7j8r/vHphjDeMeGI4tNGeGA==}
 
-  '@n-uf/motion@26.12.11':
-    resolution: {integrity: sha512-PHkelGCs1mxyJkXgMk4JvjrmgnO0LVbUFRcLURKk74wrD816uu1zwEKW2qgdytamDMdP9O+R4kdWVAzFHxashQ==}
+  '@n-uf/motion@26.12.15':
+    resolution: {integrity: sha512-zdA07YlNO9ES85WiYk1u/TXp7tABcvSc003Cr0EHOlWTft8+ZqzLiQqKzlaV8FnD5PF9GCvxHVt7+K/2N/E7Ww==}
 
-  '@n-uf/placement@26.12.11':
-    resolution: {integrity: sha512-y7lc0dNlV/8tEsN2/3Ku5EeKYZrp9BO6oGLLimNP4z9TtaRZaRfXzm0VDu6bjMAIvamIf6ldWOS7zhRTDTr8SA==}
+  '@n-uf/placement@26.12.15':
+    resolution: {integrity: sha512-m+CvUVnIA1c3Gle6C7fO7KQsgucpOeZUVzaAULXdzcuym8ITkj20NnhIKGE2kzMeRei9v5+zwdgin2+oH17KmQ==}
 
   '@napi-rs/wasm-runtime@1.1.6':
     resolution: {integrity: sha512-ZLv/JdUfkvOy9eCnnBaGfiO+XimbjebAeO+MRQqD/B+FR1tnRN0tpKSJHRbE8sFfS6aqsXZ67TQjfwfsxULVbg==}
@@ -3843,11 +3843,11 @@ snapshots:
 
   '@microsoft/tsdoc@0.16.0': {}
 
-  '@n-uf/motion@26.12.11':
+  '@n-uf/motion@26.12.15':
     dependencies:
       alien-signals: 3.2.1
 
-  '@n-uf/placement@26.12.11': {}
+  '@n-uf/placement@26.12.15': {}
 
   '@napi-rs/wasm-runtime@1.1.6(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)':
     dependencies:
