@@ -12314,7 +12314,8 @@ const TilingRendererComponent = React.forwardRef<
             />
           ) : null}
           {/* The one status element: the words for a pane that came up short, by that pane (always mounted, so the
-              announcement is heard; empty and unseen otherwise; never takes focus or a press). */}
+              announcement is heard; always visible, so empty means zero size with nothing in it; only the card inside
+              comes and goes; never takes focus or a press). */}
           <div
             role="status"
             data-hpt-pane-short={paneShortShown != null ? paneShortShown.note.tile : undefined}
@@ -12325,7 +12326,6 @@ const TilingRendererComponent = React.forwardRef<
               maxWidth: paneShortShown != null ? paneShortShown.maxWidth : undefined,
               zIndex: PANE_SWITCHER_OVERLAY_Z_INDEX,
               pointerEvents: "none",
-              visibility: paneShortShown != null ? "visible" : "hidden",
             }}
           >
             {paneShortShown != null ? (
