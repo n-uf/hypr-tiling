@@ -23,7 +23,7 @@ faq:
   - q: "Is there a react-grid-layout alternative without a grid?"
     a: "Yes: tiling and docking layouts. hypr-tiling and react-mosaic arrange panes as a tree of splits and tab groups that fills the space. dockview is a docking manager with tabs, groups, floating panels and popout windows. In hypr-tiling there are no empty cells and no breakpoint layouts."
   - q: "Is hypr-tiling a drop-in replacement for react-grid-layout?"
-    a: "No. react-grid-layout positions widgets by x, y, w and h in grid cells and keeps a separate layout per breakpoint. hypr-tiling's layout is a tree of leaf, split and group nodes, with no empty cells and no breakpoints, and it needs React 19 and Tailwind. A grid layout can't be passed to it as it is, and the screen behaves differently."
+    a: "No. react-grid-layout positions widgets by x, y, w and h in grid cells, with a separate layout per breakpoint. hypr-tiling's layout is a tree of leaf, split and group nodes with no empty cells or breakpoints, and it needs React 19 and Tailwind. A grid layout can't be passed in as is, and the screen behaves differently."
 sources:
   - title: "react-grid-layout README (GitHub)"
     url: "https://github.com/react-grid-layout/react-grid-layout#readme"
