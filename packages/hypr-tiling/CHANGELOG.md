@@ -25,10 +25,11 @@ the version number alone does not flag them.
   corner grip, a short chip strip) now claims only its own rect, not the
   full-width band, so the pixels beside it read as the pane body does (edge
   bands and the centre). A drop beside such an element, in the same top row,
-  now inserts above the pane (the pane's top edge), or swaps on a short pane
-  where that row reaches the centre. Before, it joined. If a host relied on a
-  narrow element taking the whole head row, make the element span at least 60 %
-  of the pane's width.
+  now lands as the pane body reads there: an edge insert by the band it falls
+  in (above the pane, or at its left or right side near the corners), or a swap
+  on a short pane where that row reaches the centre. Before, it joined. If a
+  host relied on a narrow element taking the whole head row, make the element
+  span at least 60 % of the pane's width.
 - **Docs: one definition of a title bar,** and `centerMinPx` says what is
   true: it sizes the body's swap zone, and a group tab strip or a title bar's
   drop element that covers the centre of a tiny pane still wins there.
