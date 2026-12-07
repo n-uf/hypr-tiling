@@ -76,9 +76,8 @@ interface Opening {
  * not measured yet) there is nothing to judge: each pane simply opens. A drop never looks ahead to an expand: in a
  * drop a collapsed pane is owed its title bar and nothing more.
  *
- * The shortfall is computed, not yet public: the callers commit `layout` and drop `short` (the person sees the pane
- * open cramped, or stay collapsed). `short` has placement's fit shape (`TilingFit`), so a host surface can carry it
- * unchanged once a host needs one. Not exported from the package entries.
+ * The callers commit `layout` and report `short` through `onPaneShort` (each entry is placement's `TilingFit`, carried
+ * unchanged in `TilingPaneShortEvent.short`). Not exported from the package entries.
  *
  * @internal
  */
