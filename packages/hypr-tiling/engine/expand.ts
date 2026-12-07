@@ -160,3 +160,32 @@ export function expandLeafToFit(layout: TilingLayoutNode, leafId: string, area: 
   const short: TilingFit<string> | null = gets < least - EPS ? { code: "fit", pane: tile, dimension, needs: least, gets } : null;
   return { layout: laidOut.tree.layout ?? expanded, short };
 }
+
+/** What {@link expandLeavesToFit} gives: the layout to commit, and each pane's shortfall, in the order expanded. */
+export interface TilingExpandMany {
+  readonly layout: TilingLayoutNode;
+  readonly short: readonly TilingFit<string>[];
+}
+
+/**
+ * Expand several collapsed leaves of `layout` as one change (the divider gesture that opens two collapsed panes
+ * side by side): each is expanded by {@link expandLeafToFit} in turn, on the layout the one before left, so a pane
+ * opened first is owed what it opened at while the next opens. The result is committed once; `short` holds the
+ * shortfall of each pane that opened cramped or stayed collapsed. On an `area` with no width or no height (a stage not
+ * measured yet) there is nothing to judge: each pane simply opens. @internal
+ */
+export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly string[], area: Rect, config: TilingLayoutConfig, collapsedExtentPx: number): TilingExpandMany {
+  const measured: boolean = area.width > 0 && area.height > 0;
+  let next: TilingLayoutNode = layout;
+  const short: TilingFit<string>[] = [];
+  for (const id of leafIds) {
+    if (!measured) {
+      next = setLeafCollapsed(next, id, false, collapsedExtentPx);
+      continue;
+    }
+    const one: TilingExpand = expandLeafToFit(next, id, area, config, collapsedExtentPx);
+    next = one.layout;
+    if (one.short != null) short.push(one.short);
+  }
+  return { layout: next, short };
+}

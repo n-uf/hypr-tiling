@@ -145,6 +145,7 @@ import {
   type TilingWorkspaceMemoryEntry,
 } from "../engine/workspace-memory";
 import { heldLeafIdsOf, liftEndOf, liftGiveBack, type TilingLiftEnd, type TilingLiftRecord } from "../engine/maximize-lift";
+import { expandLeavesToFit } from "../engine/expand";
 import { settleStaleFocusAndMaximize, type TilingStaleSettle } from "../engine/command-step";
 import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
 import { createCommandNotice, sameData, type TilingCommandNotice } from "../engine/command-notice";
@@ -265,7 +266,6 @@ import {
   isStructurallyValidLayout,
   layoutWithMaximizedGroupMember,
   readLeafNodeIds,
-  setLeafCollapsed,
   updateSplitRatio,
 } from "../engine/state";
 import {
@@ -7533,13 +7533,13 @@ const TilingRendererComponent = React.forwardRef<
   // below) specifically so pressing/nudging it can un-collapse BOTH — a ratio
   // drag has no live geometry effect while both sides are pinned to their
   // collapse extent, so the escape action IS the expand, not a resize. Both
-  // expands are composed against the SAME base `layout` and committed with ONE
-  // `commitLayoutChange` (two sequential single-leaf collapse calls would each
-  // read the same pre-update `layout` from this render's closure and the
-  // second call would clobber the first) — `commitLayoutChange`'s diff reports
-  // both leaves' collapse flips, no explicit event needed here. It stays off
-  // the command router: it is the outcome of a divider gesture, and two
-  // `set-collapsed` commands would report a half-expanded layout in between.
+  // expands are laid out by the engine's one expand (`expandLeavesToFit`, each
+  // pane through `expandLeafToFit`, as a drag's change is laid out: the panes
+  // give way no further than they are owed) and committed with ONE
+  // `commitLayoutChange` — `commitLayoutChange`'s diff reports both leaves'
+  // collapse flips, no explicit event needed here. It stays off the command
+  // router: it is the outcome of a divider gesture, and two `set-collapsed`
+  // commands would report a half-expanded layout in between.
   const expandBothCollapsedVoidSiblings = React.useCallback(
     (firstLeafId: string, secondLeafId: string): void => {
       if (!isCollapseEnabled) {
@@ -7548,18 +7548,21 @@ const TilingRendererComponent = React.forwardRef<
       const collapsedExtentPx: number =
         config.collapsedExtentPx ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
       const current: TilingLayoutNode = readLayout();
-      const next: TilingLayoutNode = setLeafCollapsed(
-        setLeafCollapsed(current, firstLeafId, false, collapsedExtentPx),
-        secondLeafId,
-        false,
+      const viewport: DOMRect | null = measurementPort.measureViewportRect();
+      const stage = viewport ?? viewportSizeRef.current;
+      const next: TilingLayoutNode = expandLeavesToFit(
+        current,
+        [firstLeafId, secondLeafId],
+        { x: 0, y: 0, width: stage.width, height: stage.height },
+        config,
         collapsedExtentPx,
-      );
+      ).layout;
       if (next === current) {
         return;
       }
       commitLayoutChange(next);
     },
-    [config.collapsedExtentPx, isCollapseEnabled, readLayout, commitLayoutChange],
+    [config, isCollapseEnabled, readLayout, commitLayoutChange, measurementPort, viewportSizeRef],
   );
 
   const beginResize = React.useCallback(

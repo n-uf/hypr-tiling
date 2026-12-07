@@ -7,7 +7,7 @@
  * is still collapsed. Changing a collapsed pane's restore size changes no drop's refusal.
  */
 import { describe, expect, it } from "@jest/globals";
-import { expandLeafToFit } from "../engine/expand";
+import { expandLeafToFit, expandLeavesToFit } from "../engine/expand";
 import { paneLeastSize } from "../engine/least-size";
 import { resolveLeafRects, type TilingRect } from "../engine/leaf-geometry";
 import { findLeafById, readLeafNodeIds, setLeafCollapsed } from "../engine/state";
@@ -91,6 +91,31 @@ describe("an expand short of room", () => {
     expect(heightOf(layout, "band", 400)).toBeGreaterThanOrEqual(170 - 1e-6);
     expect(heightOf(layout, "log", 400)).toBeGreaterThanOrEqual(170 - 1e-6);
     expect(short).toEqual({ code: "fit", pane: "A", dimension: "height", needs: 96, gets: expect.closeTo(a, 6) });
+  });
+
+  it("two collapsed panes opened as one change are laid out by the one expand: the pane above gives way to both", () => {
+    // B over (X beside Y), both collapsed along the width; the pair is 79 px high, under its 96 px floor. Opened
+    // together, the pair takes 96 from B (owed its floor, and far above it); opening them by hand leaves 79.
+    const config: TilingLayoutConfig = { gapPx: 6, handleSizePx: 4, minPaneSizePx: 96 };
+    const at: TilingRect = { x: 0, y: 0, width: 390, height: 844 };
+    const pair: TilingLayoutNode = { kind: "split", id: "pair", axis: "horizontal", ratio: 0.5, first: leaf("X"), second: leaf("Y") };
+    const both = setLeafCollapsed(setLeafCollapsed(v("root", 0.9, leaf("B"), pair), "X", true, BAR), "Y", true, BAR);
+    const { layout, short } = expandLeavesToFit(both, ["X", "Y"], at, config, BAR);
+    expect(short).toEqual([]);
+    expect(findLeafById(layout, "X")?.collapsed).toBeUndefined();
+    expect(findLeafById(layout, "Y")?.collapsed).toBeUndefined();
+    const drawn = resolveLeafRects(layout, at, config);
+    expect(drawn.get("X")!.height).toBeGreaterThanOrEqual(96 - 1e-6);
+    expect(drawn.get("Y")!.height).toBeGreaterThanOrEqual(96 - 1e-6);
+    const byHand = setLeafCollapsed(setLeafCollapsed(both, "X", false, BAR), "Y", false, BAR);
+    expect(resolveLeafRects(byHand, at, config).get("X")!.height).toBeLessThan(96 - 1);
+  });
+
+  it("on a stage not measured yet, the panes simply open", () => {
+    const both = setLeafCollapsed(setLeafCollapsed(stack(), "B", true, BAR), "C", true, BAR);
+    const { layout } = expandLeavesToFit(both, ["B", "C"], { x: 0, y: 0, width: 0, height: 0 }, CONFIG, BAR);
+    expect(findLeafById(layout, "B")?.collapsed).toBeUndefined();
+    expect(findLeafById(layout, "C")?.collapsed).toBeUndefined();
   });
 
   it("never opens or collapses another pane", () => {
