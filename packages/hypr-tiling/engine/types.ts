@@ -1,5 +1,5 @@
 import type * as React from "react";
-import type { SplitSide, TilingFit } from "@n-uf/placement/tiling";
+import type { SplitSide } from "@n-uf/placement/tiling";
 // Type-only edge (erased at build): `TilingTheme` is the react-layer theme
 // contract surfaced on `TilingRendererProps.theme`. No runtime engine→react
 // coupling (see check-guardrails.mjs rule 1).
@@ -2939,6 +2939,23 @@ export interface TilingPaneCollapsedChangeEvent {
 }
 
 /**
+ * A pane that comes up smaller than what it is owed: its least size, or its size before the change where that is
+ * smaller. Reported by {@link TilingPaneShortEvent}.
+ */
+export interface TilingPaneFit {
+  /** Always `"fit"`: the shortfall is one of room. */
+  readonly code: "fit";
+  /** The pane that comes up short: its tile id (`TilingLeafNode.tileId`), not its leaf id. */
+  readonly pane: string;
+  /** `"width"` or `"height"`: the dimension it is short along, width first where both fall short. */
+  readonly dimension: "width" | "height";
+  /** What the pane is owed in that dimension, px. */
+  readonly needs: number;
+  /** What the change's layout gives it there, px. */
+  readonly gets: number;
+}
+
+/**
  * The payload of {@link TilingRendererCommonProps.onPaneShort}: a pane came up
  * short of its least size, once per request.
  *
@@ -2964,7 +2981,7 @@ export interface TilingPaneShortEvent {
   /** `true` where the change was made and the pane is cramped; `false` where nothing changed. */
   readonly applied: boolean;
   /** The pane that comes up short (a tile id), along which dimension, and by how much. */
-  readonly short: TilingFit<string>;
+  readonly short: TilingPaneFit;
 }
 
 /**

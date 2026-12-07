@@ -133,7 +133,7 @@ export const MUTANTS = [
       "  if (ids.length === 0) return { layout, short: [] };",
       "  if (ids.length > 1) {",
       "    let one: TilingLayoutNode = layout;",
-      "    const all: TilingFit<string>[] = [];",
+      "    const all: TilingPaneFit[] = [];",
       "    for (const id of ids) {",
       "      const step: TilingExpandMany = expandLeavesToFit(one, [id], area, config, collapsedExtentPx);",
       "      one = step.layout;",

@@ -3,12 +3,12 @@
  * refused over the panes' own sizes. One change opens one pane (the title-bar control, a command) or several at once
  * (the divider between two collapsed panes). See README, "Expanding a collapsed pane".
  */
-import { layOutChange, layoutSplitTree, type Rect, type TilingChange, type TilingFit } from "@n-uf/placement/tiling";
+import { layOutChange, layoutSplitTree, type Rect, type TilingChange } from "@n-uf/placement/tiling";
 import { foldDragLayoutOf, foldSplitOf } from "./fold-layout";
 import { paneLeastSize } from "./least-size";
 import { findLeafById, setLeafCollapsed } from "./state";
 import { createTilingDragOps, type TilingDragTree } from "./tiling-drag-tree";
-import type { TilingDimension, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "./types";
+import type { TilingDimension, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingPaneFit } from "./types";
 
 /** Two lengths this close are the same. */
 const EPS = 1e-6;
@@ -20,13 +20,13 @@ export interface TilingExpand {
   /** The layout with the pane open (and the ratios its panes gave way to written in), or `layout` as it came where it stays collapsed. */
   readonly layout: TilingLayoutNode;
   /** The pane's shortfall along the dimension it was collapsed on (a report, not a refusal), or null when it opens at its least size or more. */
-  readonly short: TilingFit<string> | null;
+  readonly short: TilingPaneFit | null;
 }
 
 /** What {@link expandLeavesToFit} gives: the layout to commit, and the shortfall of each pane that opened cramped or stayed collapsed. */
 export interface TilingExpandMany {
   readonly layout: TilingLayoutNode;
-  readonly short: readonly TilingFit<string>[];
+  readonly short: readonly TilingPaneFit[];
 }
 
 /** The dimension a collapsed leaf is collapsed on: its record, else the one its title bar pin holds. */
@@ -76,7 +76,7 @@ interface Opening {
  * not measured yet) there is nothing to judge: each pane simply opens. A drop never looks ahead to an expand: in a
  * drop a collapsed pane is owed its title bar and nothing more.
  *
- * The callers commit `layout` and report `short` through `onPaneShort` (each entry is placement's `TilingFit`, carried
+ * The callers commit `layout` and report `short` through `onPaneShort` (each entry is a `TilingPaneFit`, carried
  * unchanged in `TilingPaneShortEvent.short`). Not exported from the package entries.
  *
  * @internal
@@ -170,13 +170,13 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
   // leave another pane short (then none opens).
   const stays: Opening[] = openings.filter((o) => noneFits || getsOf(result, o) <= o.bar + EPS);
   if (stays.length > 0) {
-    const shut: TilingFit<string>[] = stays.map((o) => ({ code: "fit", pane: o.tile, dimension: o.dimension, needs: o.least, gets: o.bar }));
+    const shut: TilingPaneFit[] = stays.map((o) => ({ code: "fit", pane: o.tile, dimension: o.dimension, needs: o.least, gets: o.bar }));
     if (stays.length === openings.length) return { layout, short: shut };
     // Those that get no more than their bar stay collapsed; the others open, as one change, without them.
     const rest: TilingExpandMany = expandLeavesToFit(layout, openings.filter((o) => !stays.includes(o)).map((o) => o.leafId), area, config, collapsedExtentPx);
     return { layout: rest.layout, short: [...rest.short, ...shut] };
   }
-  const short: TilingFit<string>[] = [];
+  const short: TilingPaneFit[] = [];
   for (const o of openings) {
     const gets: number = getsOf(result, o);
     if (gets < o.least - EPS) short.push({ code: "fit", pane: o.tile, dimension: o.dimension, needs: o.least, gets });
