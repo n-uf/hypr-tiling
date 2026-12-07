@@ -19,13 +19,16 @@ const config: TilingLayoutConfig = { gapPx: 0, minPaneSizePx: 20, handleSizePx: 
 const leaf = (id: string, tileId: string): TilingLayoutNode => ({ kind: "leaf", id, tileId }) as TilingLayoutNode;
 
 /** A pane "needs" on top (`needsH` tall, the stage's whole width), two panes below it; "l-next" is the one dragged. */
-const treeOf = (needsH: number): TilingLayoutNode =>
+const treeOf = (needsH: number, grouped: boolean = false): TilingLayoutNode =>
   ({
     kind: "split",
     id: "root",
     axis: "vertical",
     ratio: needsH / STAGE_H,
-    first: leaf("l-needs", "needs"),
+    // With `grouped`, the pane is the active member of a two-member group (a tab strip over it).
+    first: grouped
+      ? { kind: "group", id: "g", members: [leaf("l-needs", "needs"), leaf("l-m2", "m2")], activeMemberId: "l-needs" }
+      : leaf("l-needs", "needs"),
     second: { kind: "split", id: "low", axis: "horizontal", ratio: 0.5, first: leaf("l-a", "a"), second: leaf("l-next", "next") },
   }) as TilingLayoutNode;
 
@@ -53,17 +56,22 @@ interface Box {
   readonly height: number;
 }
 
-/** The pane "needs" at `width` x `height`, with a host element at `element` (pane px), or none. */
-function paneWith(width: number, height: number, element: Box | null) {
-  const layout: TilingLayoutNode = treeOf(height);
+/**
+ * The pane "needs" at `width` x `height`, with a host element at `element` (pane px), or none. With `stripPx` the pane
+ * is the active member of a group whose tab strip (that tall, across the pane's top) is drawn over it, and the
+ * element's px are still from the group's top edge.
+ */
+function paneWith(width: number, height: number, element: Box | null, stripPx: number | null = null) {
+  const layout: TilingLayoutNode = treeOf(height, stripPx != null);
   const probe = nextDragHitSession(null, inputsOf(layout, width, new Map()), "l-next", undefined, () => ({}))!;
   const lift = probe.drag.lift.layout;
-  const toId = (tile: string): string => (tile === "needs" ? "l-needs" : tile === "a" ? "l-a" : "l-next");
+  const toId = (tile: string): string => (tile === "needs" ? "l-needs" : tile === "m2" ? "l-m2" : tile === "a" ? "l-a" : "l-next");
   const footprints = new Map([...lift].map(([tile, r]) => [toId(tile), { left: r.x, top: r.y, width: r.width, height: r.height }]));
   const slot = footprints.get("l-needs")!;
   const rect: DOMRect | null = element == null ? null : domRect(slot.left + element.x, slot.top + element.y, element.width, element.height);
+  const strip: DOMRect | null = stripPx == null ? null : domRect(slot.left, slot.top, slot.width, stripPx);
   const port = {
-    measureGroupTabStripRect: () => null,
+    measureGroupTabStripRect: (): DOMRect | null => strip,
     measureGroupTabMemberRects: () => [],
     measureGroupDropTargetRects: (leafId: string): DOMRect[] => (leafId === "l-needs" && rect != null ? [rect] : []),
   };
@@ -230,7 +238,7 @@ describe("a host's drop element claims its own rect, and the head row only as a 
       expect(kindOf(pane.placeAt({ x: 20, y: top + 14 }))).toBe(kind);
     });
 
-    it("a wide element 60 px tall at the top takes the full width for its whole height (accepted: the host declared most of the pane)", (): void => {
+    it("a wide element 90 px tall at the top takes the full width for its whole height (accepted: the host declared most of the pane)", (): void => {
       const pane = paneWith(W, H, bar(700, 0, 90));
       expect(kindOf(pane.placeAt({ x: 20, y: 80 }))).toBe("join");
       expect(kindOf(pane.placeAt({ x: W - 20, y: 80 }))).toBe("join");
@@ -250,6 +258,31 @@ describe("a host's drop element claims its own rect, and the head row only as a 
       expect(pane.placeAt({ x: 720, y: 12 })).toBe("join:needs:");
       expect(kindOf(pane.placeAt({ x: 5, y: 12 }))).toBe("join");
       expect(kindOf(pane.placeAt({ x: 1435, y: 12 }))).toBe("join");
+    });
+
+    describe("a grouped pane: the pane's own top lies under the group's tab strip (28 px) and its header starts there", (): void => {
+      const STRIP = 28;
+      const header = (width: number): Box => ({ x: (W - width) / 2, y: STRIP, width, height: 28 });
+
+      it("a header with side margins (900 of 1000 px) under the strip is a title bar: it takes the head row, full width", (): void => {
+        const pane = paneWith(W, 160, header(900), STRIP);
+        // Left of the header, in its row: the head row's, not a side band.
+        expect(kindOf(pane.placeAt({ x: 20, y: STRIP + 14 }))).toBe("join");
+        expect(kindOf(pane.placeAt({ x: W - 20, y: STRIP + 14 }))).toBe("join");
+        // Under the header: nobody's claim.
+        expect(kindOf(pane.placeAt({ x: 20, y: STRIP + 60 }))).not.toBe("join");
+      });
+
+      it("a header that is too narrow (500 of 1000 px) is not: its side reads as the pane body does", (): void => {
+        const pane = paneWith(W, 160, header(500), STRIP);
+        expect(kindOf(pane.placeAt({ x: 20, y: STRIP + 14 }))).not.toBe("join");
+        expect(kindOf(pane.placeAt({ x: 500, y: STRIP + 14 }))).toBe("join");
+      });
+
+      it("a header that starts 5 px under the strip is not a title bar either", (): void => {
+        const pane = paneWith(W, 160, { ...header(900), y: STRIP + 5 }, STRIP);
+        expect(kindOf(pane.placeAt({ x: 20, y: STRIP + 5 + 14 }))).not.toBe("join");
+      });
     });
   });
 });
