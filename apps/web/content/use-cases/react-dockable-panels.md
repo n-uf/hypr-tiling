@@ -23,7 +23,7 @@ faq:
   - q: "Does docking work with the keyboard?"
     a: "Partly. Alt+M starts keyboard move mode: the arrow keys pick a destination, Enter moves the pane beside it and Escape cancels. Alt+G groups the focused pane with its neighbour, and Alt+J and Alt+K step through a group's tabs. To drop a pane into a chosen group as a tab, use your own button and the add-to-group command."
   - q: "Does it work on touch screens?"
-    a: "Partly. A touch drag starts with a long press (interaction.touchDrag, on by default, 220 ms). Since 26.11.13, config.fold folds a split that doesn't fit into a spine; a tap, the arrow keys or, for a side spine, a sideways swipe opens it. Folded, a mouse or pen can dock an open pane; a touch turns the fold."
+    a: "Partly. A touch drag starts with a long press (interaction.touchDrag, on by default, 220 ms). Since 26.11.13, config.fold folds a split that doesn't fit into a spine; a tap, the arrow keys or, for a side spine, a sideways swipe opens it. While folded, a mouse or pen can dock an open pane; a touch turns the fold."
 sources:
   - title: "hypr-tiling README (repository root, origin/main)"
     url: "https://github.com/n-uf/hypr-tiling/blob/main/README.md"

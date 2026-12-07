@@ -550,8 +550,8 @@ export function NotFoundPage({ site }: { site: ContentSite }): React.ReactElemen
                   label: SECTION_LABELS[section].plural,
                   note:
                     section === "blog"
-                      ? "Comparisons and explainers about React layout libraries."
-                      : "Dashboards, dockable panels and split panes built with hypr-tiling.",
+                      ? "Comparisons of React layout libraries."
+                      : "Dashboards and dockable panels built with hypr-tiling.",
                 }),
               ),
             ].map(

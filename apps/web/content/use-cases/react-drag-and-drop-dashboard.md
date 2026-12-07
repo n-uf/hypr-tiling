@@ -19,7 +19,7 @@ faq:
   - q: "Can users add and remove widgets?"
     a: "Yes, through buttons you write. Add a tile to your tiles array and seat a leaf for it with insertLeafInto, or take a pane out with removeLeafTile. Both come from @n-uf/hypr-tiling/engine, which the package README marks beta, so pin the version."
   - q: "Does a hypr-tiling dashboard work on phones?"
-    a: "Yes, with config.fold (added in 26.11.13). If a split can't fit both sides at minimum size, the focused side stays open and the other folds into a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. Folded, a mouse or pen can move an open pane and resize; a touch turns the fold."
+    a: "Yes, with config.fold, since 26.11.13. If a split can't fit both sides at minimum size, the focused side stays open and the other becomes a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. While folded, a mouse or pen can move an open pane, a touch turns the fold and resizing still works."
   - q: "Do I need Tailwind?"
     a: "Yes. The package ships no stylesheet to import: the renderer emits Tailwind utility classes, so your Tailwind build has to scan the package's dist folder (a content glob in v3, an @source line in v4). Without that the panes render unstyled."
   - q: "Can I use hypr-tiling in a commercial dashboard?"
