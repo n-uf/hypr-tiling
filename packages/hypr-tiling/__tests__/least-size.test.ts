@@ -1,0 +1,187 @@
+/**
+ * Each pane's least size, and the two rules every move reads it by (placement's `tilingDrag` and `layOutChange`):
+ *
+ * - **One least size.** A pane's width and height under which it does not work: its `minBBoxPx` in both dimensions,
+ *   else the host's floor chain (the nearest split along that dimension's `minPaneSizePx`, then the config's); a
+ *   collapsed pane its title bar; a tab group the largest of its members'. The pointer drag, the drop commit and the
+ *   keyboard move read this one function.
+ * - **A drop breaks no pane.** A place is refused only when the layout it makes leaves some pane under its least size
+ *   and smaller than it is now; a place taken commits a tree whose drawn layout (hypr-tiling's own geometry) leaves
+ *   every pane at least what it is owed: its least size, or its size now where that is smaller.
+ */
+import { describe, expect, it } from "@jest/globals";
+import { paneLeastSize } from "../engine/least-size";
+import { resolveLeafRects, type TilingRect } from "../engine/leaf-geometry";
+import { findGroupContainingLeaf, findLeafById, readLeafNodeIds, setLeafCollapsed } from "../engine/state";
+import { createLayoutTilingDrag, resolveTilingMove } from "../engine/tiling-drag-tree";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "../engine/types";
+import { AREAS, CONFIGS, goldenTrees } from "./golden/cases";
+
+const EPS = 1e-6;
+const leaf = (id: string, more: Partial<TilingLeafNode> = {}): TilingLeafNode => ({ kind: "leaf", id, tileId: id, ...more });
+
+describe("one least size", () => {
+  const config: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 96, collapsedExtentPx: 30 };
+
+  it("a pane's box in both dimensions, else the floor chain: the nearest split along that dimension, then the config", () => {
+    const tree: TilingLayoutNode = {
+      kind: "split",
+      id: "row",
+      axis: "horizontal",
+      ratio: 0.5,
+      minPaneSizePx: 70,
+      first: leaf("boxed", { minBBoxPx: { widthPx: 300, heightPx: 62 } }),
+      second: { kind: "split", id: "col", axis: "vertical", ratio: 0.5, first: leaf("half", { minBBoxPx: { heightPx: 50 } }), second: leaf("plain") },
+    };
+    const least = paneLeastSize(tree, config);
+    expect(least("boxed")).toEqual({ width: 300, height: 62 });
+    // No width of its own: the row's floor, the split along the width.
+    expect(least("half")).toEqual({ width: 70, height: 50 });
+    // No height split's floor: the config's.
+    expect(least("plain")).toEqual({ width: 70, height: 96 });
+    expect(least("absent")).toEqual({ width: 0, height: 0 });
+  });
+
+  it("a collapsed pane needs its title bar, in both dimensions, whatever its box or restore size", () => {
+    const tree = setLeafCollapsed(
+      { kind: "split", id: "col", axis: "vertical", ratio: 0.5, first: leaf("bar", { minBBoxPx: { widthPx: 400, heightPx: 300 } }), second: leaf("rest") },
+      "bar",
+      true,
+      30,
+    );
+    expect(paneLeastSize(tree, config)("bar")).toEqual({ width: 30, height: 30 });
+  });
+
+  it("a tab group: the largest of its members' in each dimension; a member, torn off, its own", () => {
+    const tree: TilingLayoutNode = {
+      kind: "group",
+      id: "g",
+      activeMemberId: "a",
+      members: [leaf("a", { minBBoxPx: { widthPx: 120 } }), leaf("b", { minBBoxPx: { heightPx: 200 } })],
+    };
+    const least = paneLeastSize(tree, config);
+    expect(least("a")).toEqual({ width: 120, height: 200 });
+    expect(least("b")).toEqual({ width: 96, height: 200 });
+  });
+
+  it("one least size: the keyboard move reads the one function the pointer drag reads", () => {
+    // B's box is 950 px wide, as wide as it is now: swapped into the row beside A (owed 96), it would get at most
+    // 904. Refused by both.
+    const tree: TilingLayoutNode = {
+      kind: "split",
+      id: "col",
+      axis: "vertical",
+      ratio: 0.6,
+      first: leaf("B", { minBBoxPx: { widthPx: 950 } }),
+      second: { kind: "split", id: "row", axis: "horizontal", ratio: 0.5, first: leaf("A"), second: leaf("C") },
+    };
+    const container = { width: 1000, height: 500 };
+    const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: "A", container, config });
+    const pointer = drag!.after({ kind: "beside", at: "C", side: "top" }).refusal;
+    const keyboard = resolveTilingMove({ layout: tree, move: { kind: "insert-adjacent", sourceLeafId: "A", targetLeafId: "C", placement: "top" }, container, config }).refusal;
+    expect(pointer).toEqual(keyboard);
+    const boxed = resolveTilingMove({ layout: tree, move: { kind: "swap-panes", sourceLeafId: "B", targetLeafId: "C" }, container, config });
+    expect(boxed.refusal).toEqual(createLayoutTilingDrag({ layout: tree, sourceLeafId: "B", container, config })!.after({ kind: "swap", at: "C" }).refusal);
+    expect(boxed.refusal).toMatchObject({ code: "fit", pane: "B", dimension: "width", needs: 950 });
+  });
+});
+
+/** Each golden tree as it is and with its last leaf collapsed, on two areas under two configs, dragging its first two panes. */
+function* drags(): Generator<{ tree: TilingLayoutNode; source: string; area: TilingRect; config: TilingLayoutConfig }> {
+  for (const { tree: plain } of goldenTrees()) {
+    const ids = readLeafNodeIds(plain);
+    const collapsed = setLeafCollapsed(plain, ids[ids.length - 1]!, true, 28);
+    for (const tree of collapsed === plain ? [plain] : [plain, collapsed]) {
+      for (const config of [CONFIGS.default!, CONFIGS.body!]) {
+        for (const a of [AREAS[0]!, AREAS[2]!]) {
+          for (const source of ids.slice(0, 2)) yield { tree, source, area: { x: 0, y: 0, width: a.width, height: a.height }, config };
+        }
+      }
+    }
+  }
+}
+
+/** Each drawn pane's rect by tile, as hypr-tiling's geometry lays `tree` out. */
+function rectsByTile(tree: TilingLayoutNode, area: TilingRect, config: TilingLayoutConfig): Map<string, TilingRect> {
+  const out = new Map<string, TilingRect>();
+  for (const [id, r] of resolveLeafRects(tree, area, config)) {
+    const tile = findLeafById(tree, id)?.tileId;
+    if (tile != null) out.set(tile, r);
+  }
+  return out;
+}
+
+/** Each pane's size now: its drawn rect, a tab not shown its group's (the place it is in). */
+function nowByTile(tree: TilingLayoutNode, area: TilingRect, config: TilingLayoutConfig): Map<string, TilingRect> {
+  const out = rectsByTile(tree, area, config);
+  for (const [id, r] of resolveLeafRects(tree, area, config)) {
+    for (const member of findGroupContainingLeaf(tree, id)?.members ?? []) if (!out.has(member.tileId)) out.set(member.tileId, r);
+  }
+  return out;
+}
+
+describe("a drop breaks no pane, over the golden trees, judged on hypr-tiling's own layout", () => {
+  it("a place taken leaves every pane what it is owed; a place refused for fit names a pane the plain change leaves short, with what it is owed", () => {
+    let taken = 0;
+    let refused = 0;
+    for (const { tree, source, area, config } of drags()) {
+      const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: area, config });
+      if (drag == null) continue;
+      const plainDrag = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: area, config, min: () => ({ width: 0, height: 0 }) })!;
+      const least = paneLeastSize(tree, config);
+      const now = nowByTile(tree, area, config);
+      const owed = (tile: string): { width: number; height: number } => {
+        const l = least(tile);
+        const r = now.get(tile);
+        return r == null ? l : { width: Math.min(l.width, r.width), height: Math.min(l.height, r.height) };
+      };
+      for (const at of drag.base.layout.keys()) {
+        for (const place of [{ kind: "swap" as const, at }, { kind: "beside" as const, at, side: "left" as const }, { kind: "beside" as const, at, side: "bottom" as const }]) {
+          const after = drag.after(place);
+          if (after.refusal == null && after.tree.layout != null) {
+            for (const [tile, r] of rectsByTile(after.tree.layout, area, config)) {
+              const o = owed(tile);
+              expect(r.width).toBeGreaterThanOrEqual(o.width - EPS);
+              expect(r.height).toBeGreaterThanOrEqual(o.height - EPS);
+            }
+            taken++;
+          } else if (after.refusal?.code === "fit") {
+            const { pane, dimension, needs, gets } = after.refusal;
+            expect(needs).toBeCloseTo(owed(pane)[dimension], 6);
+            expect(gets).toBeLessThan(needs - EPS);
+            // The change as plainly laid out (no pane giving way) leaves some pane short of what it is owed, or folds one.
+            const plain = plainDrag.after(place).tree.layout;
+            if (plain != null) {
+              const drawn = rectsByTile(plain, area, config);
+              const short = [...drawn].some(([tile, r]) => r.width < owed(tile).width - EPS || r.height < owed(tile).height - EPS);
+              expect(short || drawn.size < rectsByTile(tree, area, config).size).toBe(true);
+            }
+            refused++;
+          }
+        }
+      }
+    }
+    expect(taken).toBeGreaterThan(5000);
+    expect(refused).toBeGreaterThan(200);
+  });
+
+  it("a collapsed pane is dragged and dropped under the defaults: it is owed its title bar, not its open box", () => {
+    const config: TilingLayoutConfig = { gapPx: 6, handleSizePx: 4, minPaneSizePx: 96 };
+    // A 62 px band (its box) over an editor, a collapsed pane beside them.
+    const open: TilingLayoutNode = {
+      kind: "split",
+      id: "row",
+      axis: "horizontal",
+      ratio: 0.7,
+      first: { kind: "split", id: "col", axis: "vertical", ratio: 0.1, first: leaf("band", { minBBoxPx: { heightPx: 62 } }), second: leaf("editor") },
+      second: { kind: "split", id: "side", axis: "vertical", ratio: 0.5, first: leaf("notes", { minBBoxPx: { widthPx: 300, heightPx: 400 } }), second: leaf("log") },
+    };
+    const tree = setLeafCollapsed(open, "notes", true, 28);
+    const container = { width: 1200, height: 700 };
+    const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: "notes", container, config })!;
+    expect(drag.after({ kind: "swap", at: "band" }).refusal).toBeNull();
+    expect(drag.after({ kind: "beside", at: "editor", side: "bottom" }).refusal).toBeNull();
+    const band = createLayoutTilingDrag({ layout: tree, sourceLeafId: "band", container, config })!;
+    expect(band.after({ kind: "beside", at: "log", side: "top" }).refusal).toBeNull();
+  });
+});
