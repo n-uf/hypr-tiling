@@ -78,6 +78,21 @@ describe("an expand short of room", () => {
     expect(heightOf(layout, "band", 400)).toBeGreaterThanOrEqual(96 - 1e-6);
   });
 
+  it("short of room, it opens at what is left once the panes up the tree are at what they are owed too", () => {
+    // band over (A over log): 400 px, a half each. Both boxes are 170 high: beside it A has 30 px left; with the band
+    // giving way its 30 px past its box, A gets about 60, under its 96 px least height, and the report says so.
+    const box = (id: string): TilingLeafNode => ({ kind: "leaf", id, tileId: id, minBBoxPx: { heightPx: 170 } });
+    const before = setLeafCollapsed(v("root", 0.5, box("band"), v("pair", 0.5, leaf("A"), box("log"))), "A", true, BAR);
+    const { layout, short } = expandLeafToFit(before, "A", area(400), CONFIG, BAR);
+    expect(findLeafById(layout, "A")?.collapsed).toBeUndefined();
+    const a = heightOf(layout, "A", 400);
+    expect(a).toBeGreaterThan(60 - 0.5 - 1e-6);
+    expect(a).toBeLessThanOrEqual(60 + 1e-6);
+    expect(heightOf(layout, "band", 400)).toBeGreaterThanOrEqual(170 - 1e-6);
+    expect(heightOf(layout, "log", 400)).toBeGreaterThanOrEqual(170 - 1e-6);
+    expect(short).toEqual({ code: "fit", pane: "A", dimension: "height", needs: 96, gets: expect.closeTo(a, 6) });
+  });
+
   it("never opens or collapses another pane", () => {
     const two = setLeafCollapsed(stack(), "C", true, BAR);
     const { layout } = expandLeafToFit(two, "A", area(250), CONFIG, BAR);
