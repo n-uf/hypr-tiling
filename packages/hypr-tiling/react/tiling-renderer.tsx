@@ -11,12 +11,13 @@ import {
 } from "../engine/commands";
 import {
   canRunTilingCommand,
-  routeTilingCommand,
+  routeTilingCommandVerdict,
   routeWorkspaceCommand,
   type TilingCommandMeasure,
   type TilingCommandSize,
   type TilingCommandState,
   type TilingCommandStep,
+  type TilingCommandVerdict,
   type TilingWorkspaceCommandState,
   type TilingWorkspaceStep,
 } from "../engine/command-router";
@@ -92,17 +93,20 @@ import {
   paneRegion,
   type PaneRegionOptions,
   type RailOffset,
+  type Rect,
   type SplitDecision,
   type SplitFoldGeometry,
   type SplitSide,
   type TilingAfter,
   type TilingBasis,
   type TilingDrag,
+  type TilingFit,
   type TilingHeld,
   type TilingHit,
   type TilingHitRead,
   type TilingHitTarget,
   type TilingLaidOut,
+  type TilingRefusal,
 } from "@n-uf/placement/tiling";
 import { SETTLE_TEMPO } from "@n-uf/motion";
 import { prefersReducedMotion as readPrefersReducedMotion } from "@n-uf/motion/browser";
@@ -146,6 +150,7 @@ import {
 } from "../engine/workspace-memory";
 import { heldLeafIdsOf, liftEndOf, liftGiveBack, type TilingLiftEnd, type TilingLiftRecord } from "../engine/maximize-lift";
 import { expandLeavesToFit } from "../engine/expand";
+import { paneShortWords, TILING_PANE_SHORT_MESSAGE_MS } from "../engine/pane-short";
 import { settleStaleFocusAndMaximize, type TilingStaleSettle } from "../engine/command-step";
 import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
 import { createCommandNotice, sameData, type TilingCommandNotice } from "../engine/command-notice";
@@ -331,6 +336,7 @@ import type {
   TilingPaneBodyRenderMode,
   TilingPaneCollapsedChangeEvent,
   TilingPaneIdentityMode,
+  TilingPaneShortEvent,
   TilingPaneTab,
   ResolvedTilingPaneTabStripOptions,
   TilingPaneFootprint,
@@ -822,6 +828,40 @@ function settleKeeps(settle: DragSettle, point: DragMachinePoint, edge: number, 
   return point.x >= box.x - mx && point.x <= box.x + box.width + mx && point.y >= box.y - my && point.y <= box.y + box.height + my;
 }
 
+/** The words for a pane that came up short (`onPaneShort`) and the tile they are about: a new object per request. */
+interface PaneShortNote {
+  readonly text: string;
+  readonly tile: string;
+}
+
+/** Where a note sits in the viewport: px from its top-left, at that pane's title bar or beside its spine. */
+interface PaneShortPlace {
+  readonly note: PaneShortNote;
+  readonly left: number;
+  readonly top: number;
+  readonly maxWidth: number;
+}
+
+/** Inset of the words from the short pane's corner, px. */
+const PANE_SHORT_INSET_PX = 6;
+/** A pane narrower than this is a spine: the words sit beside it, not on it, px. */
+const PANE_SHORT_MIN_ROOM_PX = 120;
+
+/**
+ * Where the words for `tile` sit in a viewport of `viewportWidth`: at the top-left of the pane's layout rect `rect`
+ * (its title bar), inset; beside it where the pane is too narrow to hold them (a spine), on the side with more room.
+ */
+function paneShortPlace(rect: Rect, viewportWidth: number): { left: number; top: number; maxWidth: number } {
+  const top: number = rect.y + PANE_SHORT_INSET_PX / 2;
+  if (rect.width >= PANE_SHORT_MIN_ROOM_PX) {
+    return { left: rect.x + PANE_SHORT_INSET_PX, top, maxWidth: rect.width - 2 * PANE_SHORT_INSET_PX };
+  }
+  const right: number = viewportWidth - (rect.x + rect.width);
+  return right >= rect.x
+    ? { left: rect.x + rect.width + PANE_SHORT_INSET_PX, top, maxWidth: Math.max(0, right - 2 * PANE_SHORT_INSET_PX) }
+    : { left: PANE_SHORT_INSET_PX, top, maxWidth: Math.max(0, rect.x - 2 * PANE_SHORT_INSET_PX) };
+}
+
 /** One drag's hit: built at the lift, with the intent the pointer goes through, and whether it holds home now. @internal */
 export interface DragHitSession {
   readonly layout: TilingLayoutNode;
@@ -855,6 +895,8 @@ export interface DragHitSession {
   readonly arrival: DragLiftOrder;
   /** Whether the drag ended by a release (not Escape or another cancel): set as the release is dispatched. */
   released: boolean;
+  /** The last read's refusal for want of room (placement's fit: the pane it would squeeze), else null. Reported on a release only. */
+  refusedFit: TilingFit<string> | null;
   /** The settle after this session's open, until the pointer leaves its box; else null. */
   settle: DragSettle | null;
 }
@@ -1143,6 +1185,7 @@ function createDragHitSession(
     opens: inputs.opens ?? 0,
     arrival: inputs.arrival ?? { order: drag.lift.order, open: new Set<string>(drag.lift.layout.keys()) },
     released: false,
+    refusedFit: null,
     settle: inputs.settle ?? null,
   };
 }
@@ -1234,6 +1277,7 @@ function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePix
   if (settle != null) {
     if (settleKeeps(settle, point, session.hit.intent.tuning.band, session.hit.cap)) {
       session.atHome = false;
+      session.refusedFit = null;
       session.folded = session.hit.foldedAt(point)?.pane ?? null;
       session.frame = session.basis === "lift" ? session.drag.lift : session.drag.base;
       return null;
@@ -1246,11 +1290,14 @@ function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePix
   session.folded = read.folded?.pane ?? null;
   session.frame = session.hit.drawn(read);
   const lift: TilingLayoutNode = session.drag.lift.tree.layout ?? session.layout;
+  session.refusedFit = null;
   if (read.held != null && read.held.kind !== "home") {
     return tilingDropStateOf(lift, read.held, read.mark, devicePixelRatio);
   }
   if (read.refused != null && read.refused.kind !== "home") {
-    return tilingRefusedDropStateOf(lift, read.refused, session.drag.after(read.refused).refusal?.code ?? "refused", devicePixelRatio);
+    const refusal: TilingRefusal<string> | null = session.drag.after(read.refused).refusal;
+    session.refusedFit = refusal?.code === "fit" ? refusal : null;
+    return tilingRefusedDropStateOf(lift, read.refused, refusal?.code ?? "refused", devicePixelRatio);
   }
   return null;
 }
@@ -4463,6 +4510,8 @@ const TilingRendererComponent = React.forwardRef<
     maximizedLeafId,
     onMaximizedLeafChange,
     onPaneCollapsedChange,
+    onPaneShort,
+    paneShortLabel,
     onProjectedOverlayCountChange,
     showDropPreviewOverlays = true,
     observabilityColors = TILING_OBSERVABILITY_COLOR_DEFAULTS,
@@ -4562,6 +4611,36 @@ const TilingRendererComponent = React.forwardRef<
   );
   const onLayoutChangeRef = useLatestRef(onLayoutChange);
   const onPaneCollapsedChangeRef = useLatestRef(onPaneCollapsedChange);
+  const onPaneShortRef = useLatestRef(onPaneShort);
+  const paneShortLabelRef = useLatestRef(paneShortLabel);
+  const paneShortTilesRef = useLatestRef(tiles);
+  // The words for a pane that came up short (`onPaneShort`), shown at that
+  // pane's title bar in the one status element, until the next action or
+  // `TILING_PANE_SHORT_MESSAGE_MS`.
+  const [paneShortNote, setPaneShortNote] = React.useState<PaneShortNote | null>(null);
+  // Once per request: `onPaneShort` for each report, then the words of those
+  // the label gives words for (one request may report two panes: the divider).
+  const reportPaneShort = React.useCallback(
+    (events: ReadonlyArray<TilingPaneShortEvent>): void => {
+      if (events.length === 0) {
+        return;
+      }
+      const words: string[] = [];
+      let tile: string | null = null;
+      for (const event of events) {
+        onPaneShortRef.current?.(event);
+        const title: string | null = resolveTile(paneShortTilesRef.current, event.short.pane)?.title ?? null;
+        const label = paneShortLabelRef.current;
+        const text: string | null = label != null ? label(event, title) : paneShortWords(event, title);
+        if (text != null && text !== "") {
+          words.push(text);
+          tile ??= event.short.pane;
+        }
+      }
+      setPaneShortNote(tile == null ? null : { text: words.join(" "), tile });
+    },
+    [onPaneShortRef, paneShortLabelRef, paneShortTilesRef],
+  );
   // Engine-resolved external hover (`resolveExternalDragHover`): a ref for the
   // synchronous release-time claim. A host-supplied `externalDragHover` prop
   // takes precedence over it.
@@ -7550,19 +7629,25 @@ const TilingRendererComponent = React.forwardRef<
       const current: TilingLayoutNode = readLayout();
       const viewport: DOMRect | null = measurementPort.measureViewportRect();
       const stage = viewport ?? viewportSizeRef.current;
-      const next: TilingLayoutNode = expandLeavesToFit(
+      const { layout: next, short } = expandLeavesToFit(
         current,
         [firstLeafId, secondLeafId],
         { x: 0, y: 0, width: stage.width, height: stage.height },
         config,
         collapsedExtentPx,
-      ).layout;
-      if (next === current) {
-        return;
+      );
+      if (next !== current) {
+        commitLayoutChange(next);
       }
-      commitLayoutChange(next);
+      // One request: each pane that opened cramped or stayed collapsed, reported once.
+      reportPaneShort(
+        short.map((fit): TilingPaneShortEvent => {
+          const leafId: string = fit.pane === findLeafById(current, firstLeafId)?.tileId ? firstLeafId : secondLeafId;
+          return { cause: "expand", leafId, applied: findLeafById(next, leafId)?.collapsed !== true, short: fit };
+        }),
+      );
     },
-    [config, isCollapseEnabled, readLayout, commitLayoutChange, measurementPort, viewportSizeRef],
+    [config, isCollapseEnabled, readLayout, commitLayoutChange, measurementPort, reportPaneShort, viewportSizeRef],
   );
 
   const beginResize = React.useCallback(
@@ -8026,14 +8111,21 @@ const TilingRendererComponent = React.forwardRef<
     ): boolean => {
       // The state this handler has asked for so far, laid over the commit.
       const state: TilingCommandState = requested.read(readCommandState());
-      const step: TilingCommandStep | null = routeTilingCommand(state, command);
-      if (step == null) {
+      const verdict: TilingCommandVerdict = routeTilingCommandVerdict(state, command);
+      if (!("step" in verdict)) {
+        // An expand that stays collapsed for want of room changes nothing, and says so.
+        if (verdict.refused === "fit") {
+          reportPaneShort([verdict.paneShort]);
+        }
         return false;
       }
-      applyCommandStep(step, via);
+      applyCommandStep(verdict.step, via);
+      if (verdict.step.paneShort !== undefined) {
+        reportPaneShort([verdict.step.paneShort]);
+      }
       return true;
     },
-    [applyCommandStep, readCommandState, requested],
+    [applyCommandStep, readCommandState, reportPaneShort, requested],
   );
   // The dispatch of the last commit, for the pane title-bar callbacks: a tile
   // may hold a callback across renders (a memoized handler, a timer), and its
@@ -9104,6 +9196,12 @@ const TilingRendererComponent = React.forwardRef<
         releasedHold.session.released = true;
       }
       dispatchDrag({ type: "POINTER_UP", pointerId: owningPointerId });
+      // A release refused for want of room changes nothing, and says so: once, on the release, never per frame.
+      const released: DragMachineState = controller.getState().drag;
+      const refusedFit: TilingFit<string> | null = releasedHold?.session.refusedFit ?? null;
+      if (refusedFit != null && released.phase === "settling" && released.outcome === "cancel") {
+        reportPaneShort([{ cause: "drop", leafId: releasedHold!.session.sourceLeafId, applied: false, short: refusedFit }]);
+      }
     };
     const handlePointerCancel = (event: PointerEvent): void => {
       if (event.pointerId !== owningPointerId) {
@@ -9232,6 +9330,7 @@ const TilingRendererComponent = React.forwardRef<
     onLiveHitLogChange,
     placeHeldPane,
     placeLiftedLayer,
+    reportPaneShort,
   ]);
 
   // The single teardown path. On `settling` the renderer runs the commit OR the
@@ -11975,6 +12074,40 @@ const TilingRendererComponent = React.forwardRef<
     }
   });
 
+  // The words for a pane that came up short: placed at that pane's title bar
+  // once it is laid out (its layout rect, so a glide in flight never moves
+  // them), and gone on the next action (a press or a key anywhere, caught
+  // before the renderer's own handlers so the action's own words replace
+  // them) or after `TILING_PANE_SHORT_MESSAGE_MS`.
+  const [paneShortAt, setPaneShortAt] = React.useState<PaneShortPlace | null>(null);
+  React.useLayoutEffect((): void => {
+    if (paneShortNote == null) {
+      return;
+    }
+    const viewport: HTMLDivElement | null = viewportRef.current;
+    const width: number = viewport?.clientWidth ?? 0;
+    const wrapper: HTMLElement | undefined = leafWrappersRef.current.get(paneShortNote.tile);
+    const rect: Rect | null = viewport != null && wrapper != null ? measureLeafLayoutRect(wrapper, viewport) : null;
+    setPaneShortAt({ note: paneShortNote, ...paneShortPlace(rect ?? { x: 0, y: 0, width, height: 0 }, width) });
+  }, [paneShortNote]);
+  React.useEffect((): (() => void) | undefined => {
+    if (paneShortNote == null) {
+      return undefined;
+    }
+    const clear = (): void => {
+      setPaneShortNote(null);
+    };
+    const timer: ReturnType<typeof setTimeout> = setTimeout(clear, TILING_PANE_SHORT_MESSAGE_MS);
+    document.addEventListener("pointerdown", clear, true);
+    document.addEventListener("keydown", clear, true);
+    return (): void => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", clear, true);
+      document.removeEventListener("keydown", clear, true);
+    };
+  }, [paneShortNote]);
+  const paneShortShown: PaneShortPlace | null = paneShortNote != null && paneShortAt?.note === paneShortNote ? paneShortAt : null;
+
   return (
     <OverlayPortalContainerContext.Provider value={overlayPortalContainer}>
     <TilingThemeProvider theme={theme}>
@@ -12101,6 +12234,30 @@ const TilingRendererComponent = React.forwardRef<
               }}
             />
           ) : null}
+          {/* The one status element: the words for a pane that came up short, at its title bar (always mounted, so the
+              announcement is heard; empty and unseen otherwise; never takes focus or a press). */}
+          <div
+            role="status"
+            data-hpt-pane-short={paneShortShown != null ? paneShortShown.note.tile : undefined}
+            style={{
+              position: "absolute",
+              left: paneShortShown?.left ?? 0,
+              top: paneShortShown?.top ?? 0,
+              maxWidth: paneShortShown != null ? paneShortShown.maxWidth : undefined,
+              zIndex: PANE_SWITCHER_OVERLAY_Z_INDEX,
+              pointerEvents: "none",
+              visibility: paneShortShown != null ? "visible" : "hidden",
+            }}
+          >
+            {paneShortShown != null ? (
+              <div
+                className={theme.topBar.switcherCard}
+                style={{ padding: "5px 10px", maxWidth: "100%", fontSize: 12, lineHeight: "16px", pointerEvents: "none", boxSizing: "border-box" }}
+              >
+                <span className="text-slate-100">{paneShortShown.note.text}</span>
+              </div>
+            ) : null}
+          </div>
         </div>
         {showPaneTabStrip && paneTabStripOptions.placement === "bottom" ? (
           <div className="mt-1.5 shrink-0">
