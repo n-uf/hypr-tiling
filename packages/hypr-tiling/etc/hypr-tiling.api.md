@@ -5,6 +5,7 @@
 ```ts
 
 import * as React_2 from 'react';
+import { TilingFit } from '@n-uf/placement/tiling';
 
 // @public
 export function activeWorkspace(set: TilingWorkspaceSet): TilingWorkspace | null;
@@ -837,6 +838,8 @@ export type TilingExternalDropSubject = {
     readonly activeLeafId: string;
 };
 
+export { TilingFit }
+
 // @public
 export type TilingFocusDirection = "left" | "right" | "up" | "down";
 
@@ -1165,6 +1168,14 @@ export interface TilingPaneRootProps extends Omit<React_2.HTMLAttributes<HTMLEle
 }
 
 // @public
+export interface TilingPaneShortEvent {
+    readonly applied: boolean;
+    readonly cause: "expand" | "drop";
+    readonly leafId: string;
+    readonly short: TilingFit<string>;
+}
+
+// @public
 export interface TilingPaneSizing {
     height?: TilingPaneSizingMode;
     heightPx?: number;
@@ -1242,10 +1253,12 @@ export interface TilingRendererCommonProps {
     onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
     onMaximizedLeafChange?: (leafId: string | null, reason: TilingControlledChangeReason) => void;
     onPaneCollapsedChange?: (event: TilingPaneCollapsedChangeEvent) => void;
+    onPaneShort?: (event: TilingPaneShortEvent) => void;
     onThemeChange?: (themeId: TilingThemeId) => void;
     onTileAccentChange?: (tileId: string, accent: TilingTileAccent) => void;
     overlayPortalContainer?: TilingOverlayPortalContainer;
     paneIdentity?: TilingPaneIdentityMode;
+    paneShortLabel?: (event: TilingPaneShortEvent, title: string | null) => string | null;
     projectedOverlayBackgroundAlpha?: number;
     renderTile?: (args: TilingRenderTileProps) => React_2.ReactNode;
     resolveExternalDragHover?: TilingExternalDragHoverResolver;
