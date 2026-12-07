@@ -312,6 +312,7 @@ export type {
   TilingExternalDropSubject,
   TilingExternalDragHoverResolver,
   TilingPaneCollapsedChangeEvent,
+  TilingPaneShortEvent,
   TilingChromeFocusOutline,
   TilingOverlayPortalContainer,
   TilingPaneIdentityMode,
@@ -328,6 +329,8 @@ export type {
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- still exported until a major release removes it
   TilingDropActionSplitContainerInsert,
 } from "./engine/types";
+// The shortfall in `TilingPaneShortEvent.short`: placement's fit shape, unchanged.
+export type { TilingFit } from "@n-uf/placement/tiling";
 
 // H8 — workspace commands, gate, keymap fragment
 export { isWorkspaceNavigationCommand } from "./engine/commands";

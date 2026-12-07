@@ -1,5 +1,5 @@
 import type * as React from "react";
-import type { SplitSide } from "@n-uf/placement/tiling";
+import type { SplitSide, TilingFit } from "@n-uf/placement/tiling";
 // Type-only edge (erased at build): `TilingTheme` is the react-layer theme
 // contract surfaced on `TilingRendererProps.theme`. No runtime engine→react
 // coupling (see check-guardrails.mjs rule 1).
@@ -2935,6 +2935,35 @@ export interface TilingPaneCollapsedChangeEvent {
 }
 
 /**
+ * The payload of {@link TilingRendererCommonProps.onPaneShort}: a pane came up
+ * short of its least size, once per request.
+ *
+ * - `cause: "expand"`: an expand (the title-bar control, a key, a `dispatch`,
+ *   or the divider between two collapsed panes, which may report both) where
+ *   the pane opened under its least size (`applied: true`) or stayed collapsed
+ *   because it would get no more than its title bar (`applied: false`).
+ * - `cause: "drop"`: a drop released where it would leave a pane under what it
+ *   is owed, so nothing changed (`applied` is always `false`). Reported on the
+ *   release only, never while the pane is held.
+ *
+ * `leafId` is the pane acted on (the one expanded, or the one dragged);
+ * `short.pane` is the tile that comes up short, with the `dimension` it is
+ * short along, what it `needs` and what it `gets` (px). Never reported for an
+ * expand that gets its least size, an accepted drop, or a drop refused for a
+ * reason other than room.
+ */
+export interface TilingPaneShortEvent {
+  /** What asked for the change. */
+  readonly cause: "expand" | "drop";
+  /** The leaf acted on: the one expanded, or the one dragged. */
+  readonly leafId: string;
+  /** `true` where the change was made and the pane is cramped; `false` where nothing changed. */
+  readonly applied: boolean;
+  /** The pane that comes up short (a tile id), along which dimension, and by how much. */
+  readonly short: TilingFit<string>;
+}
+
+/**
  * Props for the {@link TilingRenderer} component in SINGLE-LAYOUT mode — the
  * full controlled-component surface. `layout` + `tiles` + `config` +
  * `onLayoutChange` are the four required props; everything else is optional
@@ -3458,6 +3487,26 @@ export interface TilingRendererCommonProps {
    * notification alongside it.
    */
   onPaneCollapsedChange?: (event: TilingPaneCollapsedChangeEvent) => void;
+  /**
+   * Notified once per request when a pane comes up short of its least size:
+   * an expand that opens it cramped or leaves it collapsed, or a drop released
+   * where it would leave a pane under what it is owed (see
+   * {@link TilingPaneShortEvent}). Fired after the change is committed or
+   * refused. The renderer also says so in words, at the title bar (or spine)
+   * of `short.pane`, in one polite `role="status"` element: see
+   * `paneShortLabel`.
+   */
+  onPaneShort?: (event: TilingPaneShortEvent) => void;
+  /**
+   * The words the renderer shows and announces for a pane that comes up short.
+   * `title` is the short pane's tile title, or `null` where it has none.
+   * Return a string to use it, or `null` to show and announce nothing. Omitted:
+   * "Not enough height to open Logs." (an expand that stays collapsed), "Logs
+   * opened smaller than it needs." (an expand that opens cramped), "Not enough
+   * width for Logs here." (a drop), with "this pane" where there is no title.
+   * `onPaneShort` fires either way.
+   */
+  paneShortLabel?: (event: TilingPaneShortEvent, title: string | null) => string | null;
   /** Whether translucent projected landing overlays are shown during a drag. */
   showDropPreviewOverlays?: boolean;
   /** Background opacity `[0, 1]` for the projected landing overlays. */
