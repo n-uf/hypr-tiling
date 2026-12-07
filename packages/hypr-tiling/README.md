@@ -292,8 +292,36 @@ The reducers are your own edits to your own tree: they are never refused. A
 move the user makes is judged instead. A pointer drag, keyboard move mode and
 the `swap-panes` and `insert-adjacent` commands all commit through one rule:
 the tree `@n-uf/placement`'s tiling drag gives for that place, refused where a
-drag to the same place is (a pane left under `minPaneSizePx`, no room for two
-panes, a statically sized pane).
+drag to the same place is: a statically sized pane, or a pane the move would
+leave under its least size **and** smaller than it is now.
+
+**Each pane's least size** is the width and height under which it does not
+work, read the same way by every move:
+
+- its `minBBoxPx`, both dimensions;
+- where it declares none in a dimension, the floor you already give: the
+  nearest split along that dimension's `minPaneSizePx`, then the config's;
+- a collapsed pane: its title bar;
+- a tab group: the largest of its members' in each dimension.
+
+Under `resizeFloor: "chrome"` (the default) the box is still read by a move;
+only a person's own resize may take a pane past it. A pane already smaller
+than its least size (a small window, or a resize down to its title bar) is
+never the reason a move is refused unless the move makes it smaller still.
+
+**What can fit, does.** Where the plain layout of a move leaves a pane short,
+the panes give way, each no further than it is owed (its least size, or its
+size now where that is smaller), through nested splits and in both
+dimensions; the tree a release commits carries the ratios they gave way to,
+so what is drawn is what was judged. A refused move names the first pane
+short: `{ code: "fit", pane, dimension, needs, gets }`.
+
+**Expanding a collapsed pane** is laid out the same way, and is never refused
+over the pane's own size. It aims for its pin along the axis it was collapsed
+on, else its place's share; the other panes give way no further than they are
+owed; short of room it opens at what is left (cramped), and where it would get
+no more than its title bar it stays collapsed. A move never looks ahead to an
+expand: in a move a collapsed pane is owed its title bar and nothing more.
 
 **What belongs to the pane goes with the pane.** A swap, a drop beside and a
 join all move the pane with its own floor (`minBBoxPx`), its `resizeFloor`,
