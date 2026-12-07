@@ -2610,7 +2610,11 @@ export interface TilingLiveHitLogState {
   edgeDiagnostics: ReadonlyArray<TilingLiveHitEdgeDebugState>;
   /** The full resolved drop-intent snapshot, or `null`. */
   intent: TilingDropIntentDebugState | null;
-  /** Leaf whose slot the dragged pane lands in (swap target or edge-insert source). */
+  /**
+   * The leaf at the place the drop lands on, as it was before the drop (swap target or edge-insert source). After a
+   * swap that leaf has moved to the dragged pane's old place; the pane that landed is the dragged pane's leaf, which
+   * takes the focus.
+   */
   landingLeafId?: string | null;
   /** Resolved drop action for the active hover target (observability). */
   presentationDropAction?: TilingDropAction | null;

@@ -21,17 +21,25 @@ the version number alone does not flag them.
   in its place and named the other tile afterwards). Code that kept a leaf id
   to name a place, or that read the tile under a leaf id after a swap, now
   follows the pane instead. After a drag swap the focus is on the dragged
-  pane's leaf; `landingLeafId` still names the slot the pane arrived in.
+  pane's leaf. `landingLeafId` names the leaf at the place the drop lands on,
+  as it was before the drop. After a swap that leaf has moved to the dragged
+  pane's old place; the pane that landed is the dragged pane's leaf, which
+  takes the focus.
 - A collapsed pane swapped under a split of the other axis stays collapsed,
   now along the new split's axis (`collapsedDimension` is read from the place).
   Expanding it there gives what it would have had if swapped while open.
-- A static pin is a size along one axis. Under a split of the other axis it
-  waits, and it applies again when the pane is swapped back.
-- An arriving pane yields its along pin when the pane beside it already pins
-  the same axis, as a drop beside does; the resident keeps its pin.
-- A join keeps the pane's `minBBoxPx` and `resizeFloor`. A pane entering a
-  group, by a swap or a join, gives up its pin and its collapsed state: the
-  group is the slot.
+- A pin keeps its own dimension. Along the split it takes that room; across
+  the split the pane is drawn at that size, cut to its place. A swap never
+  reads a height as a width.
+- The resident keeps its pin when a pane arrives beside a pane pinned on the
+  same axis; the arriving pane yields its pin along the split, as a drop
+  beside does.
+- A join keeps the pane's `minBBoxPx` and `resizeFloor`. A group is one place.
+  A pane that enters a group, by a swap or a join, takes the group's pin and
+  collapsed state and gives up its own.
+- Collapse and swap commute, and a double swap returns home, wherever the open
+  pane gets its least size both ways and no pane enters a group or arrives
+  beside a pane pinned on the same axis.
 - Some drop verdicts change, because a pane's floor and pin now travel with it:
   a drop the old place's floor refused may now fit, and the other way round.
   The fit rule itself is unchanged. In 26.12.5, under the defaults, every drag
