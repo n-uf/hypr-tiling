@@ -187,7 +187,7 @@ On upkeep, GitHub's release list ends at 2.6.0 in September 2022. The `master` b
 
 ## What else can you use in React?
 
-Pick by what the layout must do. Facts here are from each project's own page, read on 30 November 2026. {{live:/blog/dockview-alternatives}}To compare the docking managers side by side, see our [dockview alternatives](/blog/dockview-alternatives) article.{{/live}}
+Pick by what the layout must do. Facts here are from each project's own page, read on 6 December 2026. {{live:/blog/dockview-react-alternatives}}To compare the docking managers side by side, see our [dockview React alternatives](/blog/dockview-react-alternatives) article.{{/live}}
 
 - **[FlexLayout](https://github.com/caplin/FlexLayout)** describes itself as a layout manager for React that arranges components in multiple tabsets. It has docking to tabsets or the frame's edges, tabs that pop out into floating panels or new browser windows, and a JSON model (`Model.fromJson`, `model.toJson()`). MIT, React 18 or 19.
 - **[dockview](https://dockview.dev/)** has tabs, groups, floating groups and popout windows, serialisation and zero dependencies, with React, Vue and Angular packages. `dockview-react` accepts React 16.8 to 19. It's MIT except `dockview-enterprise`, which is commercial.

@@ -132,7 +132,7 @@ Docking libraries treat panels as tabs in tab groups that users drop beside othe
 - **rc-dock** has a dock box and a float box, panels that open as new browser windows, and saved layouts. Apache-2.0.
 - **Golden Layout** is a JavaScript layout manager with native popup windows. Its version 2 notes list React support as dropped and recommend FlexLayout for React. MIT.
 
-{{live:/blog/dockview-alternatives}}Our [dockview alternatives](/blog/dockview-alternatives) article compares the docking managers by floating, pop-out, tabs and licence.{{/live}} {{live:/blog/golden-layout-react}}If Golden Layout is already on your shortlist, [Golden Layout in React](/blog/golden-layout-react) covers its two versions and what React support it has.{{/live}}
+{{live:/blog/dockview-react-alternatives}}Our [dockview React alternatives](/blog/dockview-react-alternatives) article compares the docking managers by floating, pop-out, tabs and licence.{{/live}} {{live:/blog/golden-layout-react}}If Golden Layout is already on your shortlist, [Golden Layout in React](/blog/golden-layout-react) covers its two versions and what React support it has.{{/live}}
 
 Use docking when users must pop panels out into their own windows, or when your product is an IDE.
 
