@@ -5,7 +5,6 @@
 ```ts
 
 import * as React_2 from 'react';
-import { TilingFit } from '@n-uf/placement/tiling';
 
 // @public
 export function activeWorkspace(set: TilingWorkspaceSet): TilingWorkspace | null;
@@ -838,8 +837,6 @@ export type TilingExternalDropSubject = {
     readonly activeLeafId: string;
 };
 
-export { TilingFit }
-
 // @public
 export type TilingFocusDirection = "left" | "right" | "up" | "down";
 
@@ -1157,6 +1154,15 @@ export interface TilingPaneCollapsedChangeEvent {
 export type TilingPaneCycleDirection = "next" | "previous";
 
 // @public
+export interface TilingPaneFit {
+    readonly code: "fit";
+    readonly dimension: "width" | "height";
+    readonly gets: number;
+    readonly needs: number;
+    readonly pane: string;
+}
+
+// @public
 export type TilingPaneIdentityMode = "auto" | "stable" | "slot";
 
 // @public
@@ -1172,7 +1178,7 @@ export interface TilingPaneShortEvent {
     readonly applied: boolean;
     readonly cause: "expand" | "drop";
     readonly leafId: string;
-    readonly short: TilingFit<string>;
+    readonly short: TilingPaneFit;
 }
 
 // @public
