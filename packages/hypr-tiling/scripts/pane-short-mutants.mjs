@@ -51,6 +51,15 @@ export const MUTANTS = [
     grep: "is refused for room while held, and says nothing until the release",
   },
   {
+    name: "report a drop refused for any reason, not only for room",
+    package: PKG,
+    file: RENDERER,
+    find: '    session.refusedFit = refusal?.code === "fit" ? refusal : null;\n',
+    replace: "    session.refusedFit = refusal != null ? (refusal as TilingFit<string>) : null;\n",
+    tests: [DROP_TEST],
+    grep: "a drop refused for a reason other than room keeps nothing to report on its release",
+  },
+  {
     name: "drop the event when the pane stays collapsed",
     package: PKG,
     file: RENDERER,

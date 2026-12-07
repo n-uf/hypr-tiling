@@ -1329,8 +1329,12 @@ export function nextDragHitSession(
   );
 }
 
-/** One pointer sample (viewport layout px) through the session's intent, read by its hit, as the drop state the drag machine keeps. */
-function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePixelRatio: number): TilingDropState | null {
+/**
+ * One pointer sample (viewport layout px) through the session's intent, read by its hit, as the drop state the drag
+ * machine keeps. A refused place keeps its refusal on the session (`refusedFit`) only where it is for want of room.
+ * @internal
+ */
+export function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePixelRatio: number): TilingDropState | null {
   // After an open nothing counts until the pointer leaves the segment it parked on: nothing held, the rebuilt
   // basis's frame drawn (the opened pane open: the base under snap, the lift under the indicator). The strip painted
   // there is still named, for the viewport's mark only.

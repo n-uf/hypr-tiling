@@ -3,8 +3,8 @@
  *
  * A pane that comes up short says so, once: the drop's half. A drag held over a place refused for want of room
  * reports nothing while it is held; its release reports once (`cause: "drop"`, never applied), naming the pane that
- * would be squeezed, and the words sit on that pane, not on the one dragged. Escape and an accepted drop report
- * nothing. The expand's half is pane-short-renderer.test.tsx.
+ * would be squeezed, and the words sit on that pane, not on the one dragged. Escape, an accepted drop and a place
+ * refused for another reason report nothing. The expand's half is pane-short-renderer.test.tsx.
  *
  * jsdom has no layout: every leaf wrapper (`[data-hpt-leaf]`, keyed by tile id) reports the rect the test puts in
  * `GEOMETRY` (offsets and client rect alike), the viewport is 1000×600 at the origin.
@@ -12,8 +12,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
+import type { TilingRefusal } from "@n-uf/placement/tiling";
 import type { TilingLayoutNode, TilingLeafNode, TilingPaneShortEvent, TilingTile } from "../engine/types";
-import { TilingRenderer } from "../react/tiling-renderer";
+import { TILING_INTERACTION_CAPABILITY_DEFAULTS } from "../engine/interaction-capabilities";
+import { nextDragHitSession, readDragHit, TilingRenderer, type DragHitSession } from "../react/tiling-renderer";
 
 interface Box {
   x: number;
@@ -259,6 +261,53 @@ describe("A pane that comes up short says so, once: a drop", () => {
     expect(events[0]!.short.gets).toBeLessThan(480);
     expect(status(container).textContent).toBe("Not enough width for Logs here.");
     expect(status(container).getAttribute("data-hpt-pane-short")).toBe("a");
+  });
+
+  /*
+   * Through the renderer no refused place has another code today: static panes and joins with grouping off are never
+   * offered, and with a least size per pane the split check never refuses before the fit check does. So the read
+   * itself is driven: the hit reads a refused place, and the drag answers it with the refusal under test.
+   */
+  it("a drop refused for a reason other than room keeps nothing to report on its release", () => {
+    const session: DragHitSession | null = nextDragHitSession(
+      null,
+      {
+        layout: LAYOUT,
+        config: CONFIG,
+        width: 1000,
+        height: 600,
+        basis: "lift",
+        geometry: TILING_INTERACTION_CAPABILITY_DEFAULTS.dropHitZoneGeometry,
+        gated: new Set<string>(),
+        grouping: false,
+        footprints: new Map(),
+        foldOrder: [],
+      },
+      "C",
+      undefined,
+      () => ({ bands: new Map() }),
+    );
+    expect(session).not.toBeNull();
+    const refusedOf = (refusal: TilingRefusal<string>): DragHitSession => ({
+      ...session!,
+      hit: {
+        ...session!.hit,
+        read: () => ({ held: null, refused: { kind: "beside", at: "a", side: "left" }, mark: null, folded: null }),
+        drawn: () => session!.drag.lift,
+      },
+      drag: {
+        ...session!.drag,
+        after: (held) => ({ ...session!.drag.lift, held, refusal, landing: null, moved: [], opened: [], closed: [] }),
+      },
+    });
+    const still: DragHitSession = refusedOf({ code: "still" });
+    readDragHit(still, { x: 10, y: 300 }, 1);
+    expect(still.refusedFit).toBeNull();
+    // The control: the same read refused for room keeps its refusal, which the release reports.
+    const short: TilingRefusal<string> = { code: "fit", pane: "a", dimension: "width", needs: 480, gets: 460 };
+    const fit: DragHitSession = refusedOf(short);
+    readDragHit(fit, { x: 10, y: 300 }, 1);
+    expect(fit.refusedFit).toEqual(short);
   });
 
   it("Escape reports nothing", async () => {
