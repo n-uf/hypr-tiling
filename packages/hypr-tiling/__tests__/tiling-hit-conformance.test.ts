@@ -42,7 +42,7 @@ const options: TilingDragOptions<TilingDragTree, string> = {
   ...tilingDragSplitOptions(config),
   ops: createTilingDragOps({ parts }),
   area: { x: 0, y: 0, width: 1408, height: 868 },
-  min: config.minPaneSizePx,
+  min: () => ({ width: config.minPaneSizePx, height: config.minPaneSizePx }),
 };
 
 /** The properties checked only under a fold. */
@@ -71,7 +71,7 @@ describe("the drag's hit on hypr-tiling's adapter: the seven properties", () => 
         fold: laid.fold!,
         ops: createTilingDragOps({ parts }),
         area,
-        min: 0,
+        min: () => ({ width: 0, height: 0 }),
       });
       expect(run.failures).toEqual([]);
       expect(run.counts["spine-no-place"].checked).toBeGreaterThan(0);

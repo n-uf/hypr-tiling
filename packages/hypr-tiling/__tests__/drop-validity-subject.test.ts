@@ -47,7 +47,7 @@ export function column(subject: DragSubject, ratio: number): TilingLayoutNode {
 
 /** Whether the tree fits: every leaf at least the minimum along both axes. */
 function fits(tree: TilingLayoutNode): boolean {
-  return dropFits(resolveLeafRects(tree, AREA, CONFIG), "A", "B", AREA, { min: CONFIG.minPaneSizePx, side: "bottom" }).ok;
+  return dropFits(resolveLeafRects(tree, AREA, CONFIG), "A", "B", AREA, { min: () => ({ width: CONFIG.minPaneSizePx, height: CONFIG.minPaneSizePx }), side: "bottom" }).ok;
 }
 
 /**

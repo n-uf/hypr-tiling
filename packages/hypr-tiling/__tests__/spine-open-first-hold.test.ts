@@ -53,7 +53,7 @@ describe("the first hold after an open (recorded, no guard)", () => {
       for (const { name, tree } of goldenTrees()) {
         for (const container of SIZES) {
           for (const leafId of readLeafNodeIds(tree).slice(0, 3)) {
-            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180 });
+            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config });
             if (drag == null) continue;
             const subjectPanes = new Set(drag.subject.kind === "pane" ? [drag.subject.pane] : drag.subject.stack.members);
             for (const [pane, strip] of paintedSpines(drag.lift)) {
@@ -66,7 +66,7 @@ describe("the first hold after an open (recorded, no guard)", () => {
               if (home.held?.kind !== "home") continue;
               const there = before.read({ shown: before.targets.find((t) => before.placeOf(t, p) !== null) ?? null }, p);
               if (there.folded?.pane !== pane) continue;
-              const opened = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180, foldOrder: foldOrderToFront(drag.lift.order, pane) })!;
+              const opened = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, foldOrder: foldOrderToFront(drag.lift.order, pane) })!;
               const read = readFresh(opened.hit("base"), p);
               const held: TilingHeld<string> | null = read.held;
               const frame: TilingLaidOut<TilingDragTree, string> = held == null ? opened.base : held.kind === "home" ? opened.lift : opened.after(held);
@@ -106,7 +106,7 @@ describe("the first hold after an open (recorded, no guard)", () => {
       for (const { tree } of goldenTrees()) {
         for (const container of SIZES) {
           for (const leafId of readLeafNodeIds(tree).slice(0, 3)) {
-            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180 });
+            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config });
             if (drag == null) continue;
             const subjectPanes = new Set(drag.subject.kind === "pane" ? [drag.subject.pane] : drag.subject.stack.members);
             for (const [pane, strip] of paintedSpines(drag.lift)) {
@@ -118,7 +118,7 @@ describe("the first hold after an open (recorded, no guard)", () => {
               if (home.held?.kind !== "home") continue;
               const there = before.read({ shown: before.targets.find((t) => before.placeOf(t, p) !== null) ?? null }, p);
               if (there.folded?.pane !== pane) continue;
-              const opened = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180, foldOrder: foldOrderToFront(drag.lift.order, pane) })!;
+              const opened = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, foldOrder: foldOrderToFront(drag.lift.order, pane) })!;
               const frame: TilingLaidOut<TilingDragTree, string> = opened.base;
               const key = `nothing | ${inRect(frame.layout.get(pane), p) ? "under the pointer" : frame.layout.has(pane) ? "open, not under the pointer" : "folded again"}`;
               tally.set(key, (tally.get(key) ?? 0) + 1);
@@ -144,7 +144,7 @@ describe("the first hold after an open (recorded, no guard)", () => {
       for (const { name, tree } of goldenTrees()) {
         for (const container of SIZES) {
           for (const leafId of readLeafNodeIds(tree).slice(0, 3)) {
-            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180 });
+            const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config });
             if (drag == null) continue;
             const subjectPanes = new Set(drag.subject.kind === "pane" ? [drag.subject.pane] : drag.subject.stack.members);
             for (const [pane, strip] of paintedSpines(drag.lift)) {
@@ -161,7 +161,7 @@ describe("the first hold after an open (recorded, no guard)", () => {
               const opened: string[] = [pane];
               // Fires at 500, 1000, 1500 and 2000 ms after the first.
               for (let fire = 1; fire <= 4; fire++) {
-                const now = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, min: 180, foldOrder: order })!;
+                const now = createLayoutTilingDrag({ layout: tree, sourceLeafId: leafId, container, config, foldOrder: order })!;
                 const next = readFresh(now.hit("base"), p).folded?.pane ?? null;
                 if (next == null || subjectPanes.has(next)) break;
                 opened.push(next);

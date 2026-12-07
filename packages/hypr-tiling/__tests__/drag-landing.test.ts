@@ -31,7 +31,7 @@ const LAYOUT: TilingLayoutNode = {
 };
 
 describe("the landing: after(place).landing, the pane's rect in the tree the commit applies", (): void => {
-  const drag = createLayoutTilingDrag({ layout: LAYOUT, sourceLeafId: "A", container: CONTAINER, config: CONFIG, min: CONFIG.minPaneSizePx })!;
+  const drag = createLayoutTilingDrag({ layout: LAYOUT, sourceLeafId: "A", container: CONTAINER, config: CONFIG })!;
 
   it("a side: the bottom half of B's slot, as the committed tree lays A out", (): void => {
     const after = drag.after({ kind: "beside", at: "b", side: "bottom" });

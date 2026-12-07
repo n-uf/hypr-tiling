@@ -72,6 +72,9 @@ function rendererRectsByTile(layout: TilingLayoutNode, area: Rect, config: Tilin
 const near = (a: Rect | undefined, b: Rect | undefined, by = 1e-6): boolean =>
   !!a && !!b && Math.abs(a.x - b.x) <= by && Math.abs(a.y - b.y) <= by && Math.abs(a.width - b.width) <= by && Math.abs(a.height - b.height) <= by;
 
+/** No pane has a least size: nothing is refused for fit. */
+const NO_LEAST = (): { width: number; height: number } => ({ width: 0, height: 0 });
+
 describe("the adapter conforms to the library's tiling drag", () => {
   for (const [name, config] of Object.entries(CONFIGS)) {
     it(`holds every property over the golden trees (${name}, the renderer's sizing and floors)`, () => {
@@ -79,7 +82,7 @@ describe("the adapter conforms to the library's tiling drag", () => {
         ...tilingDragSplitOptions(config),
         ops: createTilingDragOps(),
         area: AREA,
-        min: config.minPaneSizePx,
+        min: () => ({ width: config.minPaneSizePx, height: config.minPaneSizePx }),
       };
       const trees = treesFor(config);
       expect(trees.length).toBeGreaterThan(50);
@@ -96,8 +99,8 @@ describe("the adapter conforms to the library's tiling drag", () => {
     const plain: TilingDragTree[] = goldenTrees()
       .filter(({ name }) => name.startsWith("plain-"))
       .map(({ tree }) => ({ layout: tree }));
-    const run = tilingConformance(plain, { gap: CONFIG.gapPx, handle: CONFIG.handleSizePx, ops: createTilingDragOps(), area: AREA, min: 0 }, 10);
-    expect(run.failures).toEqual([]);
+    const run = tilingConformance(plain, { gap: CONFIG.gapPx, handle: CONFIG.handleSizePx, ops: createTilingDragOps(), area: AREA, min: NO_LEAST }, 10);
+expect(run.failures).toEqual([]);
     expect(run.counts["swap-exchanges"].checked).toBeGreaterThan(0);
   });
 
@@ -108,8 +111,8 @@ describe("the adapter conforms to the library's tiling drag", () => {
     const committed: TilingDragTree[] = goldenTrees()
       .filter(({ name }) => name.startsWith("plain-"))
       .map(({ tree }) => ({ layout: normalize(tree) }));
-    const run = tilingConformance(committed, { ...tilingDragSplitOptions(CONFIG), ops: createTilingDragOps({ normalize }), area: AREA, min: 0 }, 10);
-    expect(run.failures).toEqual([]);
+    const run = tilingConformance(committed, { ...tilingDragSplitOptions(CONFIG), ops: createTilingDragOps({ normalize }), area: AREA, min: NO_LEAST }, 10);
+expect(run.failures).toEqual([]);
   });
 });
 
@@ -145,8 +148,12 @@ describe("a held place's layout is the renderer's geometry of its tree", () => {
 });
 
 describe("a swap commits the tree the swap reducers make", () => {
-  it("after(swap).tree is the swap reducers' tree, for a pane and a whole group, onto every drawn pane", () => {
+  it("after(swap).tree is the swap reducers' tree, for a pane and a whole group, onto every drawn pane, apart from the ratios its panes gave way to", () => {
+    /** `node` with every split's ratio left out: what the change may write (`layOutChange`) aside. */
+    const apartFromRatios = (node: TilingLayoutNode | null): unknown =>
+      node == null || node.kind !== "split" ? node : { ...node, ratio: undefined, first: apartFromRatios(node.first), second: apartFromRatios(node.second) };
     let checked = 0;
+    let gaveWay = 0;
     for (const { tree } of goldenTrees()) {
       for (const source of readLeafNodeIds(tree)) {
         for (const subject of ["pane", "group"] as const) {
@@ -155,13 +162,18 @@ describe("a swap commits the tree the swap reducers make", () => {
             if (target === source) continue;
             const preview = resolveTilingSwapPreview(drag, target);
             if (preview == null) continue;
-            expect(preview.layout).toEqual(reducerSwap(tree, source, target, subject));
+            const reducer = reducerSwap(tree, source, target, subject);
+            expect(apartFromRatios(preview.layout)).toEqual(apartFromRatios(reducer));
+            if (JSON.stringify(preview.layout) !== JSON.stringify(reducer)) gaveWay++;
             checked++;
           }
         }
       }
     }
     expect(checked).toBeGreaterThan(500);
+    // Most swaps fit as the reducers lay them out; a few have their panes give way.
+    expect(gaveWay).toBeGreaterThan(0);
+    expect(gaveWay).toBeLessThan(checked / 2);
   });
 
   it("the swap is refused (null) only where the library says the place is the subject's own", () => {
@@ -273,7 +285,7 @@ describe("the reported case: 02 held over 03 Install", () => {
   it("is the reference adapter's answer on the same split (the library's own rule, not hypr's)", () => {
     const ops = createTilingDragOps();
     const split = ops.split({ layout })!;
-    const reference = tilingDrag({ split }, { kind: "pane", pane: "features" }, { ...tilingDragSplitOptions(CONFIG), ops: splitTreeOps<string>(), area, min: 0 });
+    const reference = tilingDrag({ split }, { kind: "pane", pane: "features" }, { ...tilingDragSplitOptions(CONFIG), ops: splitTreeOps<string>(), area, min: NO_LEAST });
     const ours = drag.after({ kind: "swap", at: "install" });
     const theirs = reference.after({ kind: "swap", at: "install" });
     expect([...ours.layout.keys()].sort()).toEqual([...theirs.layout.keys()].sort());
@@ -287,7 +299,7 @@ describe("deriveDropCommitTree: a release commits what the frame drew", () => {
       const leaves = readLeafNodeIds(tree);
       if (leaves.length < 2) continue;
       const [source, other] = [leaves[0]!, leaves[1]!];
-      const shown = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: AREA, config: CONFIG, min: CONFIG.minPaneSizePx });
+      const shown = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: AREA, config: CONFIG });
       const tile = (findLeafByIdIn(tree, other) as TilingLeafNode).tileId;
       const after = shown!.after({ kind: "swap", at: tile });
       if (after.refusal || !after.tree.layout) continue;
@@ -303,7 +315,7 @@ describe("deriveDropCommitTree: a release commits what the frame drew", () => {
     const tree = { kind: "split", id: "r", axis: "horizontal", ratio: 0.5, first: leaf("A", "ta"), second: { kind: "split", id: "s", axis: "vertical", ratio: 0.5, first: leaf("B", "tb"), second: leaf("C", "tc") } } as TilingLayoutNode;
     const still = (tile: string): boolean => tile === "tc";
     const parts = tilingDragParts({ bands: new Map([["tb", [{ left: 0, top: 0, right: 0, height: 30 }]]]) });
-    const shown = createLayoutTilingDrag({ layout: tree, sourceLeafId: "A", container: AREA, config: CONFIG, min: CONFIG.minPaneSizePx, still, parts })!;
+    const shown = createLayoutTilingDrag({ layout: tree, sourceLeafId: "A", container: AREA, config: CONFIG, still, parts })!;
     const after = shown.after({ kind: "swap", at: "tb" });
     expect(after.refusal).toBeNull();
     const onB = { leafId: "B", place: { kind: "swap", at: "tb" } } as unknown as DragResolvedTarget;
@@ -313,7 +325,7 @@ describe("deriveDropCommitTree: a release commits what the frame drew", () => {
     // A place on a still pane: the frame's drag refuses it, and so does a drag made here with the same still panes.
     expect(shown.after({ kind: "swap", at: "tc" }).refusal).not.toBeNull();
     const onC = { leafId: "C", place: { kind: "swap", at: "tc" } } as unknown as DragResolvedTarget;
-    const free = createLayoutTilingDrag({ layout: tree, sourceLeafId: "A", container: AREA, config: CONFIG, min: CONFIG.minPaneSizePx })!.after({ kind: "swap", at: "tc" });
+    const free = createLayoutTilingDrag({ layout: tree, sourceLeafId: "A", container: AREA, config: CONFIG })!.after({ kind: "swap", at: "tc" });
     expect(deriveDropCommitTree({ ...base, target: onC })).toEqual(free.tree.layout);
     expect(deriveDropCommitTree({ ...base, target: onC, still })).toBeNull();
   });
@@ -327,10 +339,10 @@ describe("deriveDropCommitTree: a release commits what the frame drew", () => {
     expect(deriveDropCommitTree({ ...base, target: classified })).toBeNull();
     expect(deriveDropCommitTree({ ...base, target: { ...classified, place: { kind: "home" } } as DragResolvedTarget })).toBeNull();
     expect(deriveDropCommitTree({ ...base, target: { ...classified, leafId: "A", place: { kind: "swap", at: "ta" } } as DragResolvedTarget })).toBeNull();
-    // No room: with A released B fills the 1280 px stage, too narrow for two panes of a 700 px minimum.
+    // A drop on B's top halves both panes' height, under the 700 px least height they both have now: refused.
     const tight = { ...base, config: { ...CONFIG, minPaneSizePx: 700 } };
-    const side = { ...classified, place: { kind: "beside", at: "tb", side: "left" } } as DragResolvedTarget;
-    expect(createLayoutTilingDrag({ ...tight, min: 700 })!.after(side.place!).refusal).not.toBeNull();
+    const side = { ...classified, place: { kind: "beside", at: "tb", side: "top" } } as DragResolvedTarget;
+    expect(createLayoutTilingDrag(tight)!.after(side.place!).refusal).not.toBeNull();
     expect(deriveDropCommitTree({ ...tight, target: side })).toBeNull();
   });
 });
@@ -342,7 +354,7 @@ describe("deriveDropPreviewTree: dragMode preview draws the tree a release commi
       const leaves = readLeafNodeIds(tree);
       if (leaves.length < 2) continue;
       const source = leaves[0]!;
-      const shown = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: AREA, config: CONFIG, min: CONFIG.minPaneSizePx });
+      const shown = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: AREA, config: CONFIG });
       if (shown == null) continue;
       for (const other of leaves.slice(1)) {
         const tile = (findLeafByIdIn(tree, other) as TilingLeafNode).tileId;
@@ -370,7 +382,7 @@ describe("tilingHitPaneCenter: the debug overlay's center is the hit's", () => {
 
   it("a run neighbor's swap spans the run's share across it and reaches the edges of its gone sides", () => {
     const layout = { kind: "split", id: "r", axis: "horizontal", ratio: 0.5, first: leaf("A"), second: leaf("B") } as TilingLayoutNode;
-    const hit = createLayoutTilingDrag({ layout, sourceLeafId: "A", container: AREA, config: CONFIG, min: CONFIG.minPaneSizePx })!.hit("lift", regions);
+    const hit = createLayoutTilingDrag({ layout, sourceLeafId: "A", container: AREA, config: CONFIG })!.hit("lift", regions);
     const rect = resolveLeafRects(layout, AREA, CONFIG).get("B")!;
     const center = tilingHitPaneCenter(hit, rect)!;
     const spans = [(center.right - center.left) / rect.width, (center.bottom - center.top) / rect.height].sort((a, b) => a - b);
@@ -387,7 +399,7 @@ describe("tilingHitPaneCenter: the debug overlay's center is the hit's", () => {
       first: leaf("A"),
       second: { kind: "split", id: "s", axis: "vertical", ratio: 0.5, first: leaf("B"), second: { kind: "split", id: "u", axis: "horizontal", ratio: 0.5, first: leaf("C"), second: leaf("D") } },
     } as TilingLayoutNode;
-    const hit = createLayoutTilingDrag({ layout, sourceLeafId: "C", container: AREA, config: CONFIG, min: CONFIG.minPaneSizePx })!.hit("lift", regions);
+    const hit = createLayoutTilingDrag({ layout, sourceLeafId: "C", container: AREA, config: CONFIG })!.hit("lift", regions);
     const rects = resolveLeafRects(layout, AREA, CONFIG);
     const a = rects.get("A")!;
     const center = tilingHitPaneCenter(hit, a)!;

@@ -201,7 +201,6 @@ describe("still panes: only a statically sized pane is still", () => {
                 ...(found.subject != null ? { subject: found.subject } : {}),
                 container: area,
                 config,
-                min: config.minPaneSizePx,
                 still: (tile: string): boolean => [...still].some((id) => findLeafById(tree, id)?.tileId === tile),
               })!;
               const after = drag.after(found.place);

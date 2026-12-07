@@ -283,7 +283,6 @@ export function layoutDrag(
       ...(subject != null ? { subject } : {}),
       container: { width: area.width, height: area.height },
       config,
-      min: config.minPaneSizePx,
       still: (tile: string): boolean => gated.has(tile),
       ...(parts != null ? { parts: tilingDragParts(parts) } : {}),
     });
