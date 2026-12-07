@@ -37,6 +37,12 @@
  *   is the new answer, and every other field is unchanged. A swap used to trade the tiles between two leaves that
  *   stayed put; it now trades the leaves whole, so each tile keeps its own leaf (id, floors, pin, collapse) and every
  *   place and split is where it was ({@link swapCarries}).
+ * - `breaks no pane`: a move case (`drops`, `edits`, `drop-boundary`, the drag fixtures) whose every change is a
+ *   verdict that flipped at the same place, a committed tree equal to the old one apart from its split ratios, a hold
+ *   that follows a flip, or a rect that moved with them ({@link breaksNoPane}). A drop is now refused only where it
+ *   would leave a pane under its least size and smaller than it is now, the room rule is withdrawn, and the panes give
+ *   way so that what can fit does. Facts only: whether each verdict is right is the property "a drop breaks no pane"
+ *   over the golden trees, which judges every place on hypr-tiling's own layout.
  *
  * How strong the match is depends on what the fixture records, and every case says which it got (`basis`):
  * - `rects`: the old fixture holds rects (`layouts`; `drag-stage` through the `layouts` entry of the same tree and
@@ -75,9 +81,9 @@ import { resolveAlongAxisFloor } from "../../engine/pane-sizing";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../../engine/types";
 import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
 
-export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "pin need" | "unit square" | "1 px guard" | "repair" | "swap carries";
+export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "pin need" | "unit square" | "1 px guard" | "repair" | "swap carries" | "breaks no pane";
 
-export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "pin need", "unit square", "1 px guard", "repair", "swap carries"];
+export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "pin need", "unit square", "1 px guard", "repair", "swap carries", "breaks no pane"];
 
 /** How a case was matched; see the header. */
 export type GoldenBasis = "rects" | "landing" | "ratios" | "facts only" | "relabel";
@@ -880,6 +886,146 @@ function sizedSwapFlip(fixture: string, key: string, old: Json, next: Json): str
   return moved.length > 0 ? `a swap whose pane ${moved.join(" and ")} takes its own pin or floor along; the fit rule judges it there` : null;
 }
 
+// ---------------------------------------------------------------- a drop breaks no pane
+
+/** The fixtures that record a move's verdicts and commits. */
+const MOVE_FIXTURES: ReadonlySet<string> = new Set(["drops", "edits", "drop-boundary", "drag-home", "drag-home-return", "drag-home-column", "drag-forward-column"]);
+/** The refusals the fit rule replaced or keeps. */
+const FIT_CODE = /^(room-along|room-across|fit)$/;
+/** A tree print, or the empty tree. */
+const TREE_PRINT = /^(?:[SLG]\[|∅$)/;
+/** A tree print with each split's ratio left out. */
+const ratioFree = (print: string): string => print.replace(/S\[([^|\]]+)\|([hv])\|[^\]]*\]/g, "S[$1|$2]");
+/** A step's head with its verdict left out: "over-b: refused swap b fit" → "over-b: swap b". */
+const placeOfStep = (head: string): string => head.replace(/(^|: )refused (.+) (room-along|room-across|fit)$/, "$1$2");
+
+interface MoveCounts {
+  /** Verdicts that flipped at the same place, by what they were. */
+  room: number;
+  fit: number;
+  refused: number;
+  /** Committed trees equal to the old ones apart from the ratios their panes gave way to. */
+  ratios: number;
+  /** Holds that follow a flip: the hit now holds a place where the old rule held nothing or a refused place. */
+  held: number;
+  /** Rects and other numbers that moved with them. */
+  numbers: number;
+}
+
+/** Whether `a` → `b`, two strings of a move fixture, is a verdict flip at the same place or a change of ratios only. */
+function moveString(a: string, b: string, c: MoveCounts): boolean {
+  if (TREE_PRINT.test(a) && TREE_PRINT.test(b)) {
+    if (a !== "∅" && b !== "∅") {
+      if (ratioFree(a) !== ratioFree(b)) return false;
+      c.ratios++;
+      return true;
+    }
+    if (a === "∅") c.fit++;
+    else c.refused++;
+    return true;
+  }
+  const refusedA = /^refused (\S+)$/.exec(a);
+  const refusedB = /^refused (\S+)$/.exec(b);
+  if (refusedA != null && FIT_CODE.test(refusedA[1]!) && (TREE_PRINT.test(b) || b === "refused fit")) {
+    if (refusedA[1]!.startsWith("room")) c.room++;
+    else c.fit++;
+    return true;
+  }
+  if (refusedB != null && refusedB[1] === "fit" && TREE_PRINT.test(a)) {
+    c.refused++;
+    return true;
+  }
+  if ((a === "valid" || FIT_CODE.test(a)) && (b === "valid" || b === "fit")) {
+    if (a.startsWith("room")) c.room++;
+    else if (a === "fit") c.fit++;
+    else c.refused++;
+    return true;
+  }
+  // A release on a place the old rule refused now commits, or the other way.
+  if ((a === "release: cancel" && b.startsWith("release: commit ")) || (a.startsWith("release: commit ") && b === "release: cancel")) {
+    if (a === "release: cancel") c.fit++;
+    else c.refused++;
+    return true;
+  }
+  const at = a.indexOf(" / ");
+  const bt = b.indexOf(" / ");
+  if (at < 0 || bt < 0) return false;
+  const [headA, frameA, headB, frameB] = [a.slice(0, at), a.slice(at + 3), b.slice(0, bt), b.slice(bt + 3)];
+  if (placeOfStep(headA) !== placeOfStep(headB)) {
+    // The hold that follows a flip: where the old rule held nothing ("-") or a refused place, the hit now holds one.
+    const was = headA.replace(/^[^:]*: /, "");
+    if (was === "-" || / (room-along|room-across|fit)$/.test(was)) {
+      c.held++;
+      return true;
+    }
+    return false;
+  }
+  if (headA === headB) {
+    if (ratioFree(frameA) !== ratioFree(frameB)) return false;
+    c.ratios++;
+    return true;
+  }
+  if (/ room-(along|across)$/.test(headA)) c.room++;
+  else if (headA.startsWith("refused ") || headA.includes(": refused ")) c.fit++;
+  else c.refused++;
+  return true;
+}
+
+/** Whether `a` → `b` changes only verdicts at the same places, the ratios a commit writes, and the numbers that follow. */
+function moveOnly(a: Json, b: Json, c: MoveCounts): boolean {
+  if (!differs(a, b)) return true;
+  if (typeof a === "string" && typeof b === "string") return moveString(a, b, c);
+  if (typeof a === "number" && typeof b === "number") {
+    // A `drops` verdict (`valid`: 1 taken, 0 refused) flips; any other number is a rect that moved with one.
+    if (a === 0 && b === 1) c.fit++;
+    else if (a === 1 && b === 0) c.refused++;
+    else c.numbers++;
+    return true;
+  }
+  // A drop-boundary verdict: a refusal code where a taken place records 1, or the other way.
+  if ((typeof a === "string" && FIT_CODE.test(a) && typeof b === "number") || (typeof a === "number" && b === "fit")) {
+    if (typeof a === "string" && a.startsWith("room")) c.room++;
+    else if (typeof a === "string") c.fit++;
+    else c.refused++;
+    return true;
+  }
+  // A landing that appears or goes with its verdict.
+  if ((a === null && Array.isArray(b)) || (Array.isArray(a) && b === null)) {
+    c.numbers++;
+    return true;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => moveOnly(x, b[i]!, c));
+  if (a != null && b != null && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+    const ra = a as Record<string, Json>;
+    const rb = b as Record<string, Json>;
+    const keys = new Set([...Object.keys(ra), ...Object.keys(rb)]);
+    return [...keys].every((k) => k in ra && k in rb && moveOnly(ra[k]!, rb[k]!, c));
+  }
+  return false;
+}
+
+/**
+ * A move case that changed only because a drop now breaks no pane (placement's fit rule and give-way): every
+ * difference is a verdict that flipped at the same place (a room refusal withdrawn, a fit refusal now taken because
+ * the pane is owed only its size now and the panes give way, or a place now refused for a pane it would make smaller
+ * than it is now and under its least size), a committed tree equal to the old one apart from the ratios its panes
+ * gave way to, or a rect that moved with them. Facts only: the verdicts themselves are checked by the property "a
+ * drop breaks no pane" over the golden trees (`least-size.test.ts`), not here. Null when the case changed anything
+ * else.
+ */
+function breaksNoPane(fixture: string, old: Json, next: Json): string | null {
+  if (!MOVE_FIXTURES.has(fixture)) return null;
+  const c: MoveCounts = { room: 0, fit: 0, refused: 0, ratios: 0, held: 0, numbers: 0 };
+  if (!moveOnly(old, next, c) || c.room + c.fit + c.refused + c.ratios + c.held === 0) return null;
+  const parts: string[] = [];
+  if (c.room > 0) parts.push(`${c.room} room refusal${c.room === 1 ? "" : "s"} withdrawn`);
+  if (c.fit > 0) parts.push(`${c.fit} fit refusal${c.fit === 1 ? "" : "s"} now taken`);
+  if (c.refused > 0) parts.push(`${c.refused} now refused for a pane made smaller than it is now`);
+  if (c.ratios > 0) parts.push(`${c.ratios} commit${c.ratios === 1 ? "" : "s"} with ratios given way`);
+  if (c.held > 0) parts.push(`${c.held} hold${c.held === 1 ? "" : "s"} that follow a flip`);
+  return `at the same places: ${parts.join(", ")}`;
+}
+
 // ---------------------------------------------------------------- the whole answer
 
 /** Classifies every changed case of every section in `next` against `old`. */
@@ -893,6 +1039,11 @@ export function classifyGolden(old: Sections, next: Sections): GoldenClassificat
       let verdict: Verdict | null = null;
       if (swapCarries(o[key], n[key])) {
         cases.push({ fixture, key, tags: ["swap carries"], basis: "relabel", facts: "each tile keeps its own leaf; places, splits and verdicts unchanged" });
+        continue;
+      }
+      const move = o[key] !== undefined && n[key] !== undefined ? breaksNoPane(fixture, o[key], n[key]) : null;
+      if (move != null) {
+        cases.push({ fixture, key, tags: ["breaks no pane"], basis: "facts only", facts: move });
         continue;
       }
       const flip = sizedSwapFlip(fixture, key, o[key], n[key]);
