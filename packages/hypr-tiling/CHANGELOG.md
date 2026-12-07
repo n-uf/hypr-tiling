@@ -95,9 +95,11 @@ the version number alone does not flag them.
   here." `paneShortLabel(event, title)` returns other words, or `null` for
   none; the event fires either way. The collapse control of a pane with no
   room to open stays live: pressing it says why.
+- `canRun` is `false` for an expand with no room; `dispatch` of it still reports through `onPaneShort`, and a key bound to it is not consumed.
 - A pinned pane expanded where its pin does not fit keeps the smaller size it opened at.
-- Requires `@n-uf/placement` with each pane's least size (`min` as a
-  function of the pane) and `layOutChange`.
+- Requires `@n-uf/motion` and `@n-uf/placement` 26.12.15 (pinned): placement
+  with each pane's least size (`min` as a function of the pane) and
+  `layOutChange`.
 
 ## 26.12.5 — 2026-12-05
 
