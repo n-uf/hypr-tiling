@@ -327,8 +327,8 @@ describe("what depends on the place is read again where the pane lands", () => {
         id: "a",
         axis: "vertical",
         ratio: 0.5,
-        first: { kind: "leaf", id: "resident", tileId: "resident", sizing: { height: "static", heightPx: 80 } },
-        second: { kind: "leaf", id: "x", tileId: "x" },
+        first: { kind: "leaf", id: "x", tileId: "x" },
+        second: { kind: "leaf", id: "resident", tileId: "resident", sizing: { height: "static", heightPx: 80 } },
       },
       second: {
         kind: "split",
