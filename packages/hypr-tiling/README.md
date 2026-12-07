@@ -1064,7 +1064,8 @@ runs the same router as `dispatch`, so it covers the capabilities and the
 layout's state alike (a folded layout refuses move commands; a reset needs
 `workspaceDefaults` and a layout that differs from it; a directional focus needs
 a neighbour). It is `false` for an expand with no room for its pane, and
-`dispatch` of that expand still reports it through `onPaneShort`. `subscribe`
+`dispatch` of that expand still reports it through `onPaneShort`; a key bound
+to it is reported and not consumed (no `preventDefault`). `subscribe`
 and `version` tell you when to ask again; a key
 binding should `preventDefault` only when `canRun` says so, as the renderer's
 own keys do. (`resolveCommandGates` and `isCommandEnabled` still say which

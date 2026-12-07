@@ -254,6 +254,20 @@ describe("A pane that comes up short says so, once", () => {
     expect(shown(container)).toBe("Logs opened smaller than it needs.");
   });
 
+  it("a key bound to an expand with no room reports once and is not consumed", () => {
+    VIEWPORT.height = 210;
+    const { container, events } = mount(STACK);
+    const pane: HTMLElement | null = container.querySelector<HTMLElement>("[data-hpt-leaf] article") ?? container.querySelector<HTMLElement>("[tabindex]");
+    let kept = false;
+    act((): void => {
+      pane?.focus();
+      kept = fireEvent.keyDown(document.activeElement ?? document.body, { code: EXPAND_CHORD.code, key: "e", altKey: true });
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]!.applied).toBe(false);
+    expect(kept).toBe(true);
+  });
+
   it("an imperative dispatch reports once too, the cramped and the collapsed alike", () => {
     const cramped = mount(STACK);
     act((): void => {
