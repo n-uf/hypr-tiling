@@ -5,7 +5,7 @@ h1: "Dockable panels in React with a tiled layout"
 mainKeyword: "react dockable panels"
 kind: use-case
 published: 2026-11-04
-updated: 2026-12-06
+updated: 2026-12-07
 author: n-uf
 takeaways:
   - "Docking needs a layout tree that records where each panel sits, drop targets while a panel is dragged, and a way to save the result; hypr-tiling gives you the tree and the drag behaviour, and your app owns the state."
@@ -21,9 +21,9 @@ faq:
   - q: "How do I save where users docked their panels?"
     a: "Docked groups live in the layout tree, so saving the tree saves them. Write it to storage inside onLayoutChange and read it back on load. It is plain JSON and keeps each group's members and active tab. createPersistedTilingLayout does the localStorage version and repairs a damaged tree on load."
   - q: "What does a pane keep when a user moves it?"
-    a: "It keeps its React instance, state and scroll offsets, and an iframe keeps its page in browsers with Element.moveBefore (Chrome and Edge 133+, Firefox 144+). The README: “In a browser without moveBefore (Safari, and every browser on iOS, which are all WebKit; older Android Chrome and WebViews) a moved pane is removed and inserted, and an iframe in it reloads.”"
+    a: "It keeps its React instance, state, scroll offsets and keyboard focus: hypr-tiling moves the pane's DOM node instead of remounting it. An iframe in the pane keeps its page in browsers with Element.moveBefore (Chrome and Edge 133+, Firefox 144+). In Safari, on iOS and in older Android Chrome and WebViews, the pane is removed and reinserted, so an iframe reloads."
   - q: "Does docking work with the keyboard or touch?"
-    a: "Partly. Alt+M starts keyboard move mode: the arrow keys pick a destination, Enter moves the pane beside it and Escape cancels. A touch drag starts with a long press (interaction.touchDrag, on by default, 220 ms). While the layout folds, a mouse or pen can dock an open pane; touch and keyboard moves stay off."
+    a: "Partly. Alt+M starts keyboard move mode: arrow keys pick a destination, Enter moves the pane beside it and Escape cancels. A touch drag starts with a long press (interaction.touchDrag, on by default, 220 ms). When config.fold has folded the layout, only a mouse or pen can dock an open pane; touch drags and keyboard moves are off while it folds."
 sources:
   - title: "hypr-tiling README (repository root, origin/main)"
     url: "https://github.com/n-uf/hypr-tiling/blob/main/README.md"
@@ -90,7 +90,7 @@ sources:
     checked: 2026-12-06
   - title: "rc-dock documentation"
     url: "https://ticlo.org/rc-dock/"
-    checked: 2026-11-04
+    checked: 2026-12-06
 related:
   - /use-cases/react-drag-and-drop-dashboard
   - /blog/react-mosaic-alternatives
