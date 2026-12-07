@@ -435,9 +435,11 @@ export function isCommittableTarget(
  * (`after(place).tree`) — the slot the drop indicator marks, the snap preview
  * settles the pane into, and the others make room around. It differs by action:
  *
- * - `swap` (`swapLeafTiles` swaps tileIds IN PLACE) → the dragged pane moves
- *   onto the RESOLVED TARGET leaf; the source leaf now carries the displaced
- *   target pane. So the landing slot is the TARGET leaf's.
+ * - `swap` (`swapLeafTiles` trades the two leaves whole) → the dragged pane
+ *   moves into the RESOLVED TARGET leaf's slot, named here by the leaf in it
+ *   now (after the commit the dragged pane's own leaf is there, and the
+ *   target's leaf is in the source's old slot). So the landing slot is the
+ *   TARGET leaf's.
  * - `group-merge` → the target's slot (the group the pane joins, active).
  * - `edge-insert` (`insertLeafAdjacent` moves the source leaf, still carrying the
  *   source pane, next to the target) → the SOURCE leaf.
@@ -480,9 +482,9 @@ export function resolveDragLandingLeafId(
  * dragged pane ends the gesture already focused). This differs from the
  * landing leaf for `group-merge`, so it is a distinct resolver:
  *
- * - `swap` (`swapLeafTiles` swaps tileIds IN PLACE) → the dragged content lands
- *   on the RESOLVED TARGET leaf; the source leaf now carries the displaced
- *   target content. Focus the TARGET leaf.
+ * - `swap` (`swapLeafTiles` trades the two leaves whole, each pane keeping its
+ *   leaf id) → the dragged pane lands in the target's slot as its own leaf.
+ *   Focus the SOURCE leaf.
  * - `edge-insert` (`insertLeafAdjacent` moves the source leaf, still carrying its
  *   content) → focus the SOURCE leaf (committable edge only; a non-committable
  *   edge gap-closes, so there is nothing to focus → null).
@@ -510,7 +512,7 @@ export function resolveDragCommitFocusLeafId(
     return isCommittableTarget(resolvedTarget, sourceLeafId) ? sourceLeafId : null;
   }
   if (resolvedTarget.action === "swap") {
-    return resolvedTarget.leafId;
+    return sourceLeafId;
   }
   if (resolvedTarget.action === "group-merge") {
     return sourceLeafId;

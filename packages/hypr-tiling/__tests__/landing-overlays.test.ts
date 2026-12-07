@@ -146,9 +146,9 @@ function overlayBySubject(
 }
 
 describe("resolveProjectedLandingOverlays — SWAP subject taxonomy", (): void => {
-  // Drag source A, drop target C, center swap. swapLeafTiles exchanges tile
-  // content between two FIXED leaves: source content lands UNDER THE CURSOR
-  // (target leaf C's cell), target content lands in the source's old cell (A).
+  // Drag source A, drop target C, center swap. swapLeafTiles trades the two
+  // leaves whole: the source's leaf A lands UNDER THE CURSOR (C's old cell),
+  // the target's leaf C lands in the source's old cell.
   const layout: TilingSplitNode = baseLayout();
   const dropState: TilingDropIntentState = makeDropState({ leafId: "C", action: "swap", zone: "center" });
   const projectedLayout: TilingLayoutNode | null = resolveProjectedDropLayout(layout, "A", dropState);
@@ -162,18 +162,18 @@ describe("resolveProjectedLandingOverlays — SWAP subject taxonomy", (): void =
     GAP_FREE_CONFIG,
   );
 
-  it("labels the under-cursor cell (target leaf C) as the source landing S'", (): void => {
+  it("labels the under-cursor cell (C's old cell) as the source landing S', named by the source's leaf A", (): void => {
     const sourceOverlay: TilingProjectedLandingOverlay | undefined = overlayBySubject(overlays, "source");
     expect(sourceOverlay).toBeDefined();
-    // C is the cell under the cursor; the dragged source content lands there.
-    expect(sourceOverlay?.leafId).toBe("C");
+    // C's old cell is under the cursor; the dragged source's own leaf lands there.
+    expect(sourceOverlay?.leafId).toBe("A");
     expect(sourceOverlay?.footprint).toEqual({ left: 500, top: 0, width: 500, height: 800 });
   });
 
-  it("labels the source's old cell (leaf A) as the target landing T'", (): void => {
+  it("labels the source's old cell as the target landing T', named by the target's leaf C", (): void => {
     const targetOverlay: TilingProjectedLandingOverlay | undefined = overlayBySubject(overlays, "target");
     expect(targetOverlay).toBeDefined();
-    expect(targetOverlay?.leafId).toBe("A");
+    expect(targetOverlay?.leafId).toBe("C");
     expect(targetOverlay?.footprint).toEqual({ left: 0, top: 0, width: 500, height: 400 });
   });
 
@@ -188,10 +188,10 @@ describe("resolveProjectedLandingOverlays — SWAP subject taxonomy", (): void =
     const sourceOverlay: TilingProjectedLandingOverlay | undefined = overlayBySubject(overlays, "source");
     const targetOverlay: TilingProjectedLandingOverlay | undefined = overlayBySubject(overlays, "target");
     expect(projectedLayout).not.toBeNull();
-    // Source landing footprint == projected cell of target leaf C (under cursor).
-    expect(sourceOverlay?.footprint).toEqual(projectedFootprintFor(projectedLayout as TilingLayoutNode, "C"));
-    // Target landing footprint == projected cell of source leaf A (old source).
-    expect(targetOverlay?.footprint).toEqual(projectedFootprintFor(projectedLayout as TilingLayoutNode, "A"));
+    // Source landing footprint == projected cell of the source's leaf A (under the cursor).
+    expect(sourceOverlay?.footprint).toEqual(projectedFootprintFor(projectedLayout as TilingLayoutNode, "A"));
+    // Target landing footprint == projected cell of the target's leaf C (the source's old cell).
+    expect(targetOverlay?.footprint).toEqual(projectedFootprintFor(projectedLayout as TilingLayoutNode, "C"));
   });
 });
 

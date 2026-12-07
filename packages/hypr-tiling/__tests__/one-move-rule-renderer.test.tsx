@@ -10,7 +10,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { normalizeLayout } from "../engine/layout-normalize";
-import { findLeafById } from "../engine/state";
+import { findLeafById, readLeafNodeIds } from "../engine/state";
 import { resolveTilingMove, type TilingKeyboardMove } from "../engine/tiling-drag-tree";
 import type { TilingCommand, TilingCommandHandle, TilingLayoutConfig, TilingLayoutNode, TilingTile } from "../engine/types";
 
@@ -118,7 +118,9 @@ describe("one move rule at the renderer", (): void => {
     dispatch(handle(), { kind: "swap-panes", sourceLeafId: "A", targetLeafId: "C" });
     expect(changes).toHaveLength(1);
     expect(changes[0]).toEqual(expected({ kind: "swap-panes", sourceLeafId: "A", targetLeafId: "C" }, roomy));
-    expect(findLeafById(changes[0]!, "C")?.tileId).toBe("ta");
+    // A goes into C's place as its own leaf, with its tile.
+    expect(findLeafById(changes[0]!, "A")?.tileId).toBe("ta");
+    expect(readLeafNodeIds(changes[0]!).indexOf("A")).toBe(readLeafNodeIds(LAYOUT).indexOf("C"));
   });
 
   it("insert-adjacent commits the drag's after(beside).tree, and is refused under the minimum", (): void => {
