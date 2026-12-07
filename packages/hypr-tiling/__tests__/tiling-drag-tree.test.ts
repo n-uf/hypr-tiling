@@ -190,7 +190,8 @@ describe("a swap commits the tree the swap reducers make", () => {
     // tab, so its landing is the group's slot.
     const ontoD = resolveTilingSwapPreview(torn, "D");
     expect(ontoD).not.toBeNull();
-    expect(findGroupContainingLeaf(ontoD!.layout, "C")!.members.map((m) => m.tileId)).toEqual(["a", "b", "d"]);
+    expect(findGroupContainingLeaf(ontoD!.layout, "D")!.members.map((m) => m.tileId)).toEqual(["a", "b", "d"]);
+    expect(findGroupContainingLeaf(ontoD!.layout, "C")).toBeNull();
     expect(ontoD!.partnerRect).toEqual(torn!.lift.layout.get("a"));
   });
 

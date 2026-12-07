@@ -238,9 +238,9 @@ describe("dragChrome slot — neutral defaults + partial overrides", (): void =>
 describe("commit-time focus follows the dragged pane to its destination leaf", (): void => {
   const SOURCE = "A";
 
-  it("swap → focuses the TARGET leaf (swapLeafTiles moves the dragged content there)", (): void => {
+  it("swap → focuses the SOURCE leaf (swapLeafTiles moves the dragged pane's own leaf into the target's place)", (): void => {
     const target: TilingDropIntentState = makeResolvedTarget("C", "swap");
-    expect(resolveDragCommitFocusLeafId(SOURCE, target)).toBe("C");
+    expect(resolveDragCommitFocusLeafId(SOURCE, target)).toBe(SOURCE);
   });
 
   it("edge-insert → focuses the SOURCE leaf (it moves carrying its own content)", (): void => {

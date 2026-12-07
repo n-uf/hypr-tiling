@@ -574,9 +574,11 @@ describe("a drop in a folded layout lands where the preview showed", (): void =>
     moveTo({ x: at.x + 1, y: at.y });
     const preview = [open(), spines()];
     release({ x: at.x + 1, y: at.y });
-    // The swap committed: tile r took p's slot, p r's.
+    // The swap committed: pane r took p's place, p r's, each with its own leaf.
     const after = activeLayout(run);
-    expect(findLeafById(after, "p")!.tileId).toBe("r");
+    expect(findLeafById(after, "p")!.tileId).toBe("p");
+    expect(readLeafNodeIds(after).indexOf("p")).toBe(readLeafNodeIds(layout).indexOf("r"));
+    expect(readLeafNodeIds(after).indexOf("r")).toBe(readLeafNodeIds(layout).indexOf("p"));
     expect([open(), spines()]).toEqual(preview);
     expect(spines()).toEqual(["q"]);
     // The next click: another open pane takes the focus; no fold changes its side.
@@ -598,7 +600,8 @@ describe("a drop in a folded layout lands where the preview showed", (): void =>
     moveTo({ x: at.x + 1, y: at.y });
     const preview = [open(), spines()];
     release({ x: at.x + 1, y: at.y });
-    expect(findLeafById(activeLayout(run), "r")!.tileId).toBe("s");
+    expect(findLeafById(activeLayout(run), "r")!.tileId).toBe("r");
+    expect(readLeafNodeIds(activeLayout(run)).indexOf("r")).toBe(readLeafNodeIds(layout).indexOf("s"));
     expect([open(), spines()]).toEqual(preview);
     expect(spines()).toEqual(["p"]);
     for (const id of ["r", "s"]) {

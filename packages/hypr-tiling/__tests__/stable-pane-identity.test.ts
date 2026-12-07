@@ -21,7 +21,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { resolvePaneIdentityMode, TilingRenderer } from "../react/tiling-renderer";
 import { resolveStablePanePoolOrder } from "../react/keep-order-keys";
-import { insertLeafAdjacent, swapLeafTiles } from "../engine/state";
+import { insertLeafAdjacent, readLeafNodeIds, swapLeafTiles } from "../engine/state";
 import type {
   TilingLayoutNode,
   TilingLeafNode,
@@ -266,7 +266,7 @@ describe("stable pane identity across drag → drop → settle layout edits", ()
     ).not.toBeNull();
   });
 
-  it("a SWAP drop (leaves exchange tile ids) keeps each TILE's instance and moves it to the other slot", (): void => {
+  it("a SWAP drop (the leaves trade places whole) keeps each TILE's instance and moves it to the other slot", (): void => {
     const observations: Map<string, PaneObservation> = createObservations();
     const { container, rerender } = render(
       React.createElement(Harness, {
@@ -291,17 +291,18 @@ describe("stable pane identity across drag → drop → settle layout edits", ()
       }),
     );
 
-    // Same instances + DOM nodes, each now seated in the OTHER leaf's slot.
+    // Same instances + DOM nodes, each now seated in the other's place with its own leaf.
     expect(observations.get("a")?.mounts).toBe(1);
     expect(observations.get("b")?.mounts).toBe(1);
     expect(observations.get("a")?.instanceToken).toBe(tokenA);
     expect(observations.get("b")?.instanceToken).toBe(tokenB);
     expect(paneArticle(container, "a")).toBe(nodeA);
     expect(paneArticle(container, "b")).toBe(nodeB);
-    expect(observations.get("a")?.leafId).toBe("b");
-    expect(observations.get("b")?.leafId).toBe("a");
-    expect(nodeA.getAttribute("data-leaf-id")).toBe("b");
-    expect(nodeB.getAttribute("data-leaf-id")).toBe("a");
+    expect(observations.get("a")?.leafId).toBe("a");
+    expect(observations.get("b")?.leafId).toBe("b");
+    expect(nodeA.getAttribute("data-leaf-id")).toBe("a");
+    expect(nodeB.getAttribute("data-leaf-id")).toBe("b");
+    expect(readLeafNodeIds(swapped).indexOf("a")).toBe(readLeafNodeIds(initialLayout()).indexOf("b"));
     // Slot wrappers now register the swapped tiles.
     expect(nodeA.closest('[data-hpt-pane-slot="a"]')).not.toBeNull();
     expect(nodeB.closest('[data-hpt-pane-slot="b"]')).not.toBeNull();

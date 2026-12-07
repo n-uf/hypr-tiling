@@ -437,8 +437,8 @@ describe("drag-machine — commit eligibility (mirrors handleLeafDrop)", (): voi
 });
 
 describe("drag-machine — landing leaf (swap lands in the TARGET slot, not the source slot)", (): void => {
-  // `swapLeafTiles` swaps tileIds IN PLACE, so the dragged pane lands on the
-  // resolved TARGET leaf; the drop indicator / snap slot must follow it there.
+  // The dragged pane lands in the resolved TARGET leaf's slot (named by the
+  // leaf in it now); the drop indicator / snap slot must follow it there.
   it("swap → landing leaf is the resolved TARGET leaf (where the dragged pane lands)", (): void => {
     expect(resolveDragLandingLeafId("A", makeTarget("C", "center", "swap"))).toBe("C");
   });
@@ -459,7 +459,7 @@ describe("drag-machine — landing leaf (swap lands in the TARGET slot, not the 
     expect(resolveDragLandingLeafId("A", makeTarget("B", "center", "swap"))).toBe("B");
   });
 
-  it("SWAP: the swap reducer trades the two tiles, so the dragged pane lives ONCE at the landing (target) leaf", (): void => {
+  it("SWAP: the swap reducer trades the two leaves, so the dragged pane lives ONCE, as its own leaf, in the landing (target) slot", (): void => {
     const layout: TilingSplitNode = baseLayout();
     const target: DragResolvedTarget = makeTarget("C", "center", "swap");
     const swapped: TilingLayoutNode = swapLeafTiles(layout, "A", "C");
@@ -467,8 +467,10 @@ describe("drag-machine — landing leaf (swap lands in the TARGET slot, not the 
     const tileAHolders: ReadonlyArray<string> = readLeafNodeIds(swapped).filter(
       (id: string): boolean => findLeafById(swapped, id)?.tileId === "tile-a",
     );
-    expect(tileAHolders).toEqual(["C"]);
-    expect(findLeafById(swapped, "A")?.tileId).toBe("tile-c");
+    expect(tileAHolders).toEqual(["A"]);
+    // The landing slot's place in reading order now holds A; C sits in A's old place.
+    expect(readLeafNodeIds(swapped).indexOf("A")).toBe(readLeafNodeIds(layout).indexOf("C"));
+    expect(readLeafNodeIds(swapped).indexOf("C")).toBe(readLeafNodeIds(layout).indexOf("A"));
   });
 });
 

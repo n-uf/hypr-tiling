@@ -115,8 +115,7 @@ function unionFootprints(footprints: ReadonlyArray<TilingPaneFootprint>): Tiling
 
 /**
  * A swap's overlays: the dragged source lands in the target's cell, and the target lands in the source's old cell.
- * The swap keeps both leaves where they are and trades their tiles, so the two footprints are the current cells,
- * with the subject that lands in each inverted relative to leaf identity.
+ * The swap trades the two leaves whole, so in the projected tree each pane is its own leaf in the other's cell.
  */
 function resolveSwapLandingOverlays(
   sourceLeafId: string,
@@ -124,13 +123,13 @@ function resolveSwapLandingOverlays(
   projectedFootprints: ReadonlyMap<string, TilingPaneFootprint>,
 ): ReadonlyArray<TilingProjectedLandingOverlay> {
   const overlays: Array<TilingProjectedLandingOverlay> = [];
-  const sourceLandingFootprint: TilingPaneFootprint | undefined = projectedFootprints.get(targetLeafId);
+  const sourceLandingFootprint: TilingPaneFootprint | undefined = projectedFootprints.get(sourceLeafId);
   if (sourceLandingFootprint != null) {
-    overlays.push({ subject: "source", leafId: targetLeafId, footprint: sourceLandingFootprint });
+    overlays.push({ subject: "source", leafId: sourceLeafId, footprint: sourceLandingFootprint });
   }
-  const targetLandingFootprint: TilingPaneFootprint | undefined = projectedFootprints.get(sourceLeafId);
+  const targetLandingFootprint: TilingPaneFootprint | undefined = projectedFootprints.get(targetLeafId);
   if (targetLandingFootprint != null) {
-    overlays.push({ subject: "target", leafId: sourceLeafId, footprint: targetLandingFootprint });
+    overlays.push({ subject: "target", leafId: targetLeafId, footprint: targetLandingFootprint });
   }
   return overlays;
 }

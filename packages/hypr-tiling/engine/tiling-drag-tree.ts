@@ -47,8 +47,9 @@ import type {
  * change takes, home, the refusals, the one layout per held place); this module only answers in hypr-tiling's terms.
  *
  * - **Keys are tile ids.** A pane is the tile a slot shows: a leaf's tile, or a group's active member's. A swap
- *   trades tiles between leaves (`swapLeafTiles`) and leaves every leaf (with its sizing) where it is, so the tile is
- *   what moves: the partner's tile lands in the subject's old slot. A stack is a group, its members their tiles.
+ *   trades the two leaves whole (`swapLeafTiles`): each pane goes with its leaf id, floors, pin and collapse, the
+ *   partner lands in the subject's old slot, and every split keeps its ratio. A stack is a group, its members their
+ *   tiles.
  * - **The tree carries what a release took out.** `release` takes the subject's node out of the layout and keeps it
  *   as `loose`, so `beside` and `join` can place that same node (its leaf ids, sizing, the group whole) with the
  *   existing reducers. A lift tree has nothing loose. A subject that is the whole layout leaves `layout: null`.
@@ -150,7 +151,7 @@ export interface TilingDragOpsOptions {
  *   torn off a group of two leaves the group standing with its last member (a group of one, as placement's reference
  *   adapter keeps a stack of one), so a join back at the tab's own index gives the lift's tree back, which the drag
  *   reads as home;
- * - `swap`: `swapLeafTiles` for a pane (the two tiles trade leaves, in a group or not), `swapGroupWithSlot` for a
+ * - `swap`: `swapLeafTiles` for a pane (the two leaves trade places whole, in a group or not), `swapGroupWithSlot` for a
  *   whole group (it trades slots with the slot `at` is drawn in);
  * - `beside`: `insertLeafAdjacent` / `insertGroupAdjacent` of the loose node on `at`'s side, half and half, the axis
  *   the side's;

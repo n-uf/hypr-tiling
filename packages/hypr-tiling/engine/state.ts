@@ -89,37 +89,6 @@ export function updateSplitRatio(
   };
 }
 
-function replaceLeafTileById(
-  node: TilingLayoutNode,
-  leafId: string,
-  tileId: string,
-): TilingLayoutNode {
-  if (node.kind === "leaf") {
-    if (node.id !== leafId) {
-      return node;
-    }
-
-    return {
-      ...node,
-      tileId,
-    };
-  }
-
-  if (node.kind === "group") {
-    const members: ReadonlyArray<TilingLeafNode> = node.members.map(
-      (member: TilingLeafNode): TilingLeafNode =>
-        member.id === leafId ? { ...member, tileId } : member,
-    );
-    return { ...node, members };
-  }
-
-  return {
-    ...node,
-    first: replaceLeafTileById(node.first, leafId, tileId),
-    second: replaceLeafTileById(node.second, leafId, tileId),
-  };
-}
-
 function writeLeafSizing(
   node: TilingLayoutNode,
   leafId: string,
@@ -661,8 +630,129 @@ export function findLeafById(
 }
 
 /**
- * Return a copy of the tree with the two leaves' tiles exchanged in place.
- * Unchanged when the ids are equal or either leaf is missing.
+ * What a leaf's place decides rather than the pane: the dimension a collapsed pane is collapsed in, which is the one
+ * along its parent split. A swap, a drop beside and a join move every other field of a leaf with its pane (its id,
+ * tile, `minBBoxPx`, `resizeFloor`, pin and collapse, and any field added later), and work this one out again where
+ * the pane lands.
+ * @internal
+ */
+export const TILING_LEAF_PLACE_FIELDS = ["collapsedDimension"] as const;
+
+/**
+ * The slot state a pane gives up while it is a member of a tab group: the group is the slot, so the group's sizing is
+ * the one drawn and a member is never collapsed on its own. Every other field of the leaf (its id, tile, `minBBoxPx`,
+ * `resizeFloor`) goes into the group with it and comes out with it.
+ * @internal
+ */
+export const TILING_GROUP_MEMBER_DROPPED_FIELDS = ["sizing", "collapsed", "collapsedRestore", "collapsedDimension"] as const;
+
+/**
+ * A pane's own state as it goes from place to place: the leaf without {@link TILING_LEAF_PLACE_FIELDS}, and, for a
+ * collapsed pane, with its own sizing (`collapsedRestore`) in place of the title-bar pin its place gives it. Two
+ * leaves with the same own state are the same pane wherever each sits.
+ * @internal
+ */
+export function paneOwnState(leaf: TilingLeafNode): TilingLeafNode {
+  const own: TilingLeafNode = withoutFields(leaf, TILING_LEAF_PLACE_FIELDS);
+  if (leaf.collapsed !== true) {
+    return own;
+  }
+  const { sizing: _placePin, ...rest } = own;
+  return leaf.collapsedRestore != null ? { ...rest, sizing: leaf.collapsedRestore } : rest;
+}
+
+/** `leaf` without `fields`. */
+function withoutFields(leaf: TilingLeafNode, fields: ReadonlyArray<keyof TilingLeafNode>): TilingLeafNode {
+  return Object.fromEntries(
+    Object.entries(leaf).filter(([key]): boolean => !fields.includes(key as keyof TilingLeafNode)),
+  ) as unknown as TilingLeafNode;
+}
+
+/** `leaf` as a member of a tab group: without {@link TILING_GROUP_MEMBER_DROPPED_FIELDS}, the same object when it has none. */
+function asGroupMember(leaf: TilingLeafNode): TilingLeafNode {
+  if (!TILING_GROUP_MEMBER_DROPPED_FIELDS.some((field): boolean => leaf[field] !== undefined)) {
+    return leaf;
+  }
+  return withoutFields(leaf, TILING_GROUP_MEMBER_DROPPED_FIELDS);
+}
+
+/**
+ * The tree with each leaf named in `arriving` (by the id of the leaf it replaces) put in that leaf's place whole: in a
+ * split, as it is; in a group, as a member ({@link asGroupMember}), and the group's active member stays the one in
+ * the active member's place.
+ */
+function tradeLeaves(node: TilingLayoutNode, arriving: ReadonlyMap<string, TilingLeafNode>): TilingLayoutNode {
+  if (node.kind === "leaf") {
+    return arriving.get(node.id) ?? node;
+  }
+  if (node.kind === "group") {
+    if (!node.members.some((member: TilingLeafNode): boolean => arriving.has(member.id))) {
+      return node;
+    }
+    const members: ReadonlyArray<TilingLeafNode> = node.members.map((member: TilingLeafNode): TilingLeafNode => {
+      const pane: TilingLeafNode | undefined = arriving.get(member.id);
+      return pane == null ? member : asGroupMember(pane);
+    });
+    return { ...node, members, activeMemberId: arriving.get(node.activeMemberId)?.id ?? node.activeMemberId };
+  }
+  return { ...node, first: tradeLeaves(node.first, arriving), second: tradeLeaves(node.second, arriving) };
+}
+
+/**
+ * A pane that arrives in a split beside a neighbour pinned along it gives up its own pin along the split (its pin
+ * across stays), as a pane that expands beside one does: the two pins cannot both hold, and the neighbour was there
+ * first. A collapsed pane on either side lets both pins rest (see {@link normalizeStaticAxisFill}).
+ */
+function arriveBeside(
+  child: TilingLayoutNode,
+  sibling: TilingLayoutNode,
+  axis: TilingSplitAxis,
+  arrived: ReadonlySet<string>,
+): TilingLayoutNode {
+  if (child.kind !== "leaf" || !arrived.has(child.id) || child.collapsed === true) {
+    return child;
+  }
+  if (sibling.kind === "leaf" && sibling.collapsed === true) {
+    return child;
+  }
+  return isStaticAlongSplitAxis(child, axis) && isStaticAlongSplitAxis(sibling, axis)
+    ? demoteAlongAxisStatic(child, axis)
+    : child;
+}
+
+/** {@link arriveBeside} at every split of `node`, bottom-up. */
+function settleArrivedPins(node: TilingLayoutNode, arrived: ReadonlySet<string>): TilingLayoutNode {
+  if (node.kind !== "split") {
+    return node;
+  }
+  const first: TilingLayoutNode = settleArrivedPins(node.first, arrived);
+  const second: TilingLayoutNode = settleArrivedPins(node.second, arrived);
+  const settledFirst: TilingLayoutNode = arriveBeside(first, second, node.axis, arrived);
+  const settledSecond: TilingLayoutNode = arriveBeside(second, settledFirst, node.axis, arrived);
+  if (settledFirst === node.first && settledSecond === node.second) {
+    return node;
+  }
+  return { ...node, first: settledFirst, second: settledSecond };
+}
+
+/**
+ * Swap two panes: each leaf goes to the other's place whole, so everything the pane owns goes with it (its leaf id,
+ * tile, `minBBoxPx`, `resizeFloor`, `sizing` pin and collapse, and any field added later), and everything the place
+ * owns stays (each split keeps its ratio, axis, gap and floor). Unchanged when the ids are equal or either leaf is
+ * missing.
+ *
+ * What depends on the place is worked out again where each pane lands:
+ * - **A collapsed pane stays collapsed**, along its new parent's axis (`collapsedDimension` is read from the new
+ *   parent), and keeps what it expands to (`collapsedRestore`).
+ * - **A pin is a size in a dimension.** It is read along the split it lies along; under a split of the other axis it
+ *   waits, and applies again when the pane is swapped back.
+ * - **A pane that lands in a tab group** gives up its slot state there (its sizing and collapse: the group is the
+ *   slot) and keeps the rest; the group's active member stays the one in that place.
+ * - **A pane that lands beside a pane pinned along the same split** gives up its pin along the split (its pin across
+ *   stays), as an expand beside one does.
+ *
+ * So swapping the same two panes twice gives the tree back, across axes too, except where one of these last two
+ * took a pin or a collapse.
  */
 export function swapLeafTiles(
   node: TilingLayoutNode,
@@ -680,13 +770,14 @@ export function swapLeafTiles(
     return node;
   }
 
-  const withFirstReplaced: TilingLayoutNode = replaceLeafTileById(
+  const traded: TilingLayoutNode = tradeLeaves(
     node,
-    firstLeafId,
-    secondLeaf.tileId,
+    new Map<string, TilingLeafNode>([
+      [firstLeafId, secondLeaf],
+      [secondLeafId, firstLeaf],
+    ]),
   );
-
-  return replaceLeafTileById(withFirstReplaced, secondLeafId, firstLeaf.tileId);
+  return normalizeStaticAxisFill(settleArrivedPins(traded, new Set<string>([firstLeafId, secondLeafId])));
 }
 
 /** Every split node in the tree (depth-first, reading order). */
@@ -1724,11 +1815,6 @@ function rewriteGroupById(
     return node;
   }
   return { ...node, first, second };
-}
-
-/** Strip a leaf of group-irrelevant slot state (its own sizing) before it joins a group. */
-function asGroupMember(leaf: TilingLeafNode): TilingLeafNode {
-  return leaf.sizing == null ? leaf : { id: leaf.id, kind: "leaf", tileId: leaf.tileId };
 }
 
 /**

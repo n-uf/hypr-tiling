@@ -2728,8 +2728,9 @@ export interface TilingPaneFootprint {
  *
  * - `source` — the dragged pane; projected landing `S'` is where the source
  *   content lands. On a SWAP this is the cell UNDER THE CURSOR (the target
- *   leaf's cell), because `swapLeafTiles` exchanges tile content between two
- *   fixed leaves; on an edge-insert it is the relocated source cell.
+ *   leaf's cell), where `swapLeafTiles` puts the source's own leaf; on an
+ *   edge-insert it is the relocated source cell. Either way the overlay names
+ *   the source's leaf.
  * - `target` — the pane under the cursor / drop site; projected landing `T'` is
  *   where the target content lands. Only displaced on a SWAP (it lands in the
  *   source's old cell); a pure insert/move produces no `target` overlay.

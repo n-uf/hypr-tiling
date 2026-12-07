@@ -92,11 +92,11 @@ function findSplit(node: TilingLayoutNode, splitId: string): TilingSplitNode | n
 }
 
 describe("swapLeafTiles", (): void => {
-  it("swaps only the tile assignments and preserves tree shape", (): void => {
+  it("trades the two leaves whole and keeps the tree's shape", (): void => {
     const next: TilingLayoutNode = swapLeafTiles(baseLayout(), "A", "C");
-    expect(findLeaf(next, "A")?.tileId).toBe("tile-c");
-    expect(findLeaf(next, "C")?.tileId).toBe("tile-a");
-    // Untouched leaf keeps its tile; split topology and ids are unchanged.
+    // Each leaf keeps its id and tile, in the other's place.
+    expect(next).toEqual({ ...baseLayout(), first: leaf("C", "tile-c"), second: { ...baseLayout().second, second: leaf("A", "tile-a") } });
+    // Untouched leaf keeps its place; split topology, ids and ratios are unchanged.
     expect(findLeaf(next, "B")?.tileId).toBe("tile-b");
     expect(findSplit(next, "root")?.axis).toBe("horizontal");
     expect(findSplit(next, "s2")?.ratio).toBe(0.5);
