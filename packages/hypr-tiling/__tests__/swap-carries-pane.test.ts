@@ -7,7 +7,9 @@
  * 1. **Carried.** Each pane's own state (`paneOwnState`: the leaf less what its place derives) is the same after.
  * 2. **Stays.** Every split's ratio is unchanged, and no node other than the two leaves changes.
  * 3. **Twice is home.** Swapping the same two panes twice gives the tree back exactly, across axes too.
- * 4. **Collapse and swap commute, wherever the open pane gets its least size both ways.**
+ * 4. **Collapse and swap commute, and a double swap returns home, wherever the open pane gets its least size both
+ *    ways and no pane enters a group or arrives beside a pane pinned on the same axis.** (Law 3 is the double swap; the
+ *    scenes swap no pane into a group and pin no pane beside a swapped one.)
  * 5. **The dimension follows the place.** A collapsed pane is collapsed along its new parent's axis, drawn at
  *    `collapsedExtentPx` along it.
  *
@@ -212,7 +214,7 @@ describe("a swap carries the pane", () => {
     expect(across).toBeGreaterThan(150);
   });
 
-  it("4. collapse and swap commute wherever the open pane gets its least size both ways", () => {
+  it("4. collapse and swap commute wherever the open pane gets its least size both ways and no pane enters a group or arrives beside a pane pinned on the same axis", () => {
     let collapseChecked = 0;
     let expandChecked = 0;
     let skipped = 0;
@@ -292,15 +294,23 @@ const column: TilingLayoutNode = {
 };
 
 describe("what depends on the place is read again where the pane lands", () => {
-  it("a pin is a size in its dimension: it waits under a split of the other axis and applies again back home", () => {
+  it("a pin is a size in its dimension: along the split it takes that room; across it the pane is drawn at that size, cut to its place", () => {
     const inRow = swapLeafTiles(column, "band", "left");
     const moved = findLeafById(inRow, "band")!;
     expect(moved.sizing).toEqual({ height: "static", heightPx: 62 });
     expect(parentAxisOf(inRow, "band")).toBe("horizontal");
-    // Not read as a width: the row divides by its ratio.
+    // Never read as a width: the row divides by its ratio.
     const rowGeometry = resolveLayoutGeometry(inRow, ROOMY, CONFIG);
     const row = rowGeometry.splits.get("row")!;
     expect(rowGeometry.leaves.get("band")!.width).toBeCloseTo((row.rect.width - CONFIG.gapPx - CONFIG.handleSizePx!) / 2, 3);
+    // Across the split the pane is drawn at its pinned height, cut to its place.
+    expect(rowGeometry.leaves.get("band")!.height).toBeCloseTo(Math.min(62, row.rect.height), 3);
+    // In a place shorter than the pin, it is cut to its place.
+    const short: TilingRect = { x: 0, y: 0, width: 1600, height: 80 };
+    const shortGeometry = resolveLayoutGeometry(inRow, short, CONFIG);
+    const shortRow = shortGeometry.splits.get("row")!;
+    expect(shortRow.rect.height).toBeLessThan(62);
+    expect(shortGeometry.leaves.get("band")!.height).toBeCloseTo(shortRow.rect.height, 3);
     const home = swapLeafTiles(inRow, "band", "left");
     expect(home).toEqual(column);
     expect(resolveLayoutGeometry(home, ROOMY, CONFIG).leaves.get("band")!.height).toBeCloseTo(62, 6);
