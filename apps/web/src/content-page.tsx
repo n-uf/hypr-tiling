@@ -245,7 +245,7 @@ function Shell({
   children,
 }: {
   site: ContentSite;
-  current: ContentSection;
+  current: ContentSection | null;
   currentPath: string;
   toc: ReadonlyArray<{ readonly id: string; readonly text: string }>;
   children: React.ReactNode;
@@ -517,6 +517,58 @@ export function ArticlePage({
           </section>
         </div>
       </article>
+    </Shell>
+  );
+}
+
+// --- Not found ---------------------------------------------------------------------
+
+/**
+ * The page Vercel serves, with a 404 status, for any path that has no file
+ * (the prerender writes it to dist/404.html). Same frame as the guides, one
+ * pane: what happened, and links to the places a visitor most likely wanted.
+ */
+export function NotFoundPage({ site }: { site: ContentSite }): React.ReactElement {
+  return (
+    <Shell site={site} current={null} currentPath="" toc={[]}>
+      <div className={PANE_CLASS}>
+        <PaneHeader number={404} title="Page not found" />
+        <div className="mx-auto max-w-[720px] px-4 pb-14 pt-6 min-[761px]:px-7 min-[761px]:pt-9">
+          <h1 className="mb-2.5 mt-3.5 font-display text-[clamp(2rem,3.2vw,2.65rem)] font-medium leading-[1.06] tracking-[-0.015em] text-stone-50">
+            Page not found
+          </h1>
+          <p className="my-5 text-[17.5px] leading-[1.6] text-stone-200">
+            There is no page at this address. It may have moved, or the link may have a typo.
+          </p>
+          <ul className="m-0 list-none p-0">
+            {[
+              { href: "/", label: "Home", note: "What hypr-tiling is and how to install it." },
+              { href: "/docs", label: "Docs", note: "Guides and the API reference." },
+              ...CONTENT_SECTIONS.filter((section): boolean => pagesOf(site, section).length > 0).map(
+                (section): { href: string; label: string; note: string } => ({
+                  href: sectionPath(section),
+                  label: SECTION_LABELS[section].plural,
+                  note:
+                    section === "blog"
+                      ? "Comparisons and explainers about React layout libraries."
+                      : "Dashboards, dockable panels and split panes built with hypr-tiling.",
+                }),
+              ),
+            ].map(
+              (item): React.ReactElement => (
+                <li key={item.href} className="border-t border-white/[0.07] py-4">
+                  <h2 className="m-0 font-display text-[20px] font-medium leading-snug">
+                    <a href={item.href} className="text-stone-50 no-underline hover:text-amber-100">
+                      {item.label}
+                    </a>
+                  </h2>
+                  <p className="my-1.5 text-[15px] leading-[1.6] text-stone-300/90">{item.note}</p>
+                </li>
+              ),
+            )}
+          </ul>
+        </div>
+      </div>
     </Shell>
   );
 }

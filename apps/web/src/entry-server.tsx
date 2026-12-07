@@ -4,7 +4,7 @@ import { HomePage } from "./page";
 import { DocsPage } from "./docs-page";
 import { DOCS_PAGES } from "./docs-pages";
 import { buildLlmsTxt } from "./llms";
-import { ArticlePage, SectionIndexPage } from "./content-page";
+import { ArticlePage, NotFoundPage, SectionIndexPage } from "./content-page";
 import { renderContentHead, renderSectionHead } from "./content-head";
 import { buildSitemap } from "./content/sitemap";
 import type { ContentSection } from "./content/constants";
@@ -90,5 +90,12 @@ export function renderSectionIndexHead(section: ContentSection, site: ContentSit
   return renderSectionHead(section, site);
 }
 
+// The 404 page: `prerender.mjs` writes it to dist/404.html, which Vercel serves,
+// with a 404 status, for any path that has no file.
+export function renderNotFound(site: ContentSite): string {
+  return renderToString(<NotFoundPage site={site} />);
+}
+
+export { renderNotFoundHead } from "./content-head";
 export { loadSite } from "./content/build";
 export { hiddenPublicFiles } from "./content/site";

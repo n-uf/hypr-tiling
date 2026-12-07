@@ -182,6 +182,18 @@ export function renderContentHead(page: ContentPage): string {
   });
 }
 
+/**
+ * Head tags for the 404 page (dist/404.html): noindex, no canonical, no share
+ * card and no structured data, so no address that misses is ever indexed.
+ */
+export function renderNotFoundHead(): string {
+  return [
+    `<title>Page not found | ${escapeHtml(SITE_NAME)}</title>`,
+    `<meta name="robots" content="noindex" />`,
+    `<meta name="author" content="n-uf" />`,
+  ].join("\n    ");
+}
+
 /** Head tags for a section's index page (`/use-cases`, `/blog`). */
 export function renderSectionHead(section: ContentSection, site: ContentSite): string {
   const copy = SECTION_INDEX_COPY[section];
