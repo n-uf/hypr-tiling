@@ -103,6 +103,15 @@ export const MUTANTS = [
     tests: [EXPAND_TEST],
     grep: "panes up the tree give way too, not only those beside it",
   },
+  {
+    name: "short of room, an expand takes only the room beside the pane (the panes up the tree keep theirs)",
+    package: PKG,
+    file: EXPAND,
+    find: "  if (pinned == null && gets < least - EPS) {\n",
+    replace: "  if (pinned == null && gets < 0) {\n",
+    tests: [EXPAND_TEST],
+    grep: "short of room, it opens at what is left once the panes up the tree are at what they are owed too",
+  },
 ];
 
 if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
