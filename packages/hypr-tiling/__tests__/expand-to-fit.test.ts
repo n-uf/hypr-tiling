@@ -132,15 +132,16 @@ describe("an expand breaks no pane and wastes no room, over the golden trees", (
       const small = setLeafCollapsed(tree, collapsed, true, BAR);
       const restore = findLeafById(small, collapsed);
       if (restore?.collapsed !== true) continue;
-      const dim = restore.collapsedDimension === "width" ? "width" : "height";
-      const big: TilingLayoutNode = JSON.parse(JSON.stringify(small).replace(`"id":"${collapsed}","tileId"`, `"id":"${collapsed}","collapsedRestore":${JSON.stringify({ [dim]: "static", [`${dim}Px`]: 5000 })},"tileId"`)) as TilingLayoutNode;
+      // A restore size larger than any stage, both ways: the size it would open at, which no drop looks ahead to.
+      const huge: TilingPaneSizing = { width: "static", widthPx: 5000, height: "static", heightPx: 5000 };
+      const big: TilingLayoutNode = JSON.parse(JSON.stringify(small).replace(`"id":"${collapsed}","tileId"`, `"id":"${collapsed}","collapsedRestore":${JSON.stringify(huge)},"tileId"`)) as TilingLayoutNode;
       expect(findLeafById(big, collapsed)?.collapsedRestore).toBeDefined();
       for (const source of ids.slice(1, 3)) {
         const a = createLayoutTilingDrag({ layout: small, sourceLeafId: source, container: AREAS[2]!, config: CONFIGS.default! });
         const b = createLayoutTilingDrag({ layout: big, sourceLeafId: source, container: AREAS[2]!, config: CONFIGS.default! });
         if (a == null || b == null) continue;
         for (const at of a.base.layout.keys()) {
-          for (const place of [{ kind: "swap" as const, at }, { kind: "beside" as const, at, side: "top" as const }]) {
+          for (const place of [{ kind: "swap" as const, at }, { kind: "beside" as const, at, side: "top" as const }, { kind: "beside" as const, at, side: "left" as const }]) {
             expect(b.after(place).refusal).toEqual(a.after(place).refusal);
             checked++;
           }
