@@ -7,6 +7,29 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### Grouping
+
+- **Fixed: a small grip registered as `groupDropTargetRef` no longer takes a
+  short pane's centre.** The element used to claim the pane's whole top strip,
+  full width, whenever its top lay within its own height of the pane's top, so
+  on a short pane a drop at the centre joined (tabbed) where it should swap.
+  The element now claims its own rect, as the docs say ("pixels the element does
+  not cover keep the body partition").
+- **Behaviour: a title bar keeps the head row, a narrower element does not.**
+  An element that is a title bar (it starts within 4 px of the pane's top and
+  spans at least 60 % of its width: the same definition the held look reads)
+  still declares the whole head row, full width, from the pane's top to its
+  bottom. A narrow element near the top (under 60 % of the width: a chip, a
+  corner grip, a short chip strip) now claims only its own rect, not the
+  full-width band, so the pixels beside it read as the pane body does (edge
+  bands and the centre). If a host relied on a narrow element taking the whole
+  head row, make the element span at least 60 % of the pane's width.
+- **Docs: one definition of a title bar,** and `centerMinPx` says what is
+  true: it sizes the body's swap zone, and a group tab strip or a title bar's
+  drop element that covers the centre of a tiny pane still wins there.
+
 ## 26.12.6 — 2026-12-07
 
 ### Swap
