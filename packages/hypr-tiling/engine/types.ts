@@ -693,7 +693,9 @@ export interface TilingCommandHandle {
    * workspace set. It asks the same router `dispatch` runs, with the state of
    * the renderer's last commit and, inside a handler, what the commands before
    * it asked for. It is `false` for an expand with no room for its pane, and
-   * `dispatch` of that expand still reports it through `onPaneShort`.
+   * `dispatch` of that expand still reports it through `onPaneShort`. A key
+   * bound to that expand is not consumed: the renderer reports it and leaves
+   * the key to the browser.
    */
   canRun: (command: TilingCommand) => boolean;
   /**
