@@ -14,10 +14,12 @@ import {
   type TilingStack,
   type TilingSubject,
   type TilingTree,
+  type LeastSize,
 } from "@n-uf/placement/tiling";
 import type { DragResolvedTarget, DragSubject } from "./drag-machine";
 import type { TilingDropIntentState, TilingEdgeZone } from "./drop-intent-resolver";
 import { foldDragLayoutOf, foldLayoutSplitOptions, foldSplitOf } from "./fold-layout";
+import { paneLeastSize } from "./least-size";
 import { crossAxisDimension, isStaticInDimension } from "./pane-sizing";
 import {
   extractLeafNode,
@@ -109,6 +111,17 @@ function stackOfGroup(group: TilingGroupNode): TilingStack<string> {
   };
 }
 
+/** `node` with each split `ratios` names (by split id) given that ratio; untouched subtrees are kept by reference. */
+function withSplitRatios(node: TilingLayoutNode, ratios: ReadonlyMap<string, number>): TilingLayoutNode {
+  if (node.kind !== "split") {
+    return node;
+  }
+  const first: TilingLayoutNode = withSplitRatios(node.first, ratios);
+  const second: TilingLayoutNode = withSplitRatios(node.second, ratios);
+  const ratio: number = ratios.get(node.id) ?? node.ratio;
+  return first === node.first && second === node.second && ratio === node.ratio ? node : { ...node, first, second, ratio };
+}
+
 /** The id of the split that puts a loose node back beside the layout for a moment, so a reducer can take it out again. */
 const LOOSE_SPLIT_ID: string = "hpt-drag-loose";
 
@@ -157,6 +170,7 @@ export interface TilingDragOpsOptions {
  *   the side's;
  * - `join`: `mergeDraggedLeafIntoTarget` / `mergeGroupIntoTarget` of the loose node into `at`'s group (made one
  *   when `at` is alone), at `index`;
+ * - `ratios`: the splits named, by split id, given the ratios their panes gave way to (`layOutChange`);
  * - `normalize`: a group of one becomes its bare leaf, then the option's.
  *
  * @internal
@@ -173,6 +187,17 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
         }
       : {}),
     split: (tree: TilingDragTree): Split<string> | null => (tree.layout == null ? null : foldSplitOf(tree.layout)),
+    ratios: (tree: TilingDragTree, ratios: ReadonlyMap<Split<string>, number>): TilingDragTree => {
+      const byId = new Map<string, number>();
+      for (const [node, ratio] of ratios) {
+        if (!("pane" in node) && node.id != null) byId.set(node.id, ratio);
+      }
+      if (tree.layout == null || byId.size === 0) {
+        return tree;
+      }
+      const layout: TilingLayoutNode = withSplitRatios(tree.layout, byId);
+      return layout === tree.layout ? tree : { ...tree, layout };
+    },
     stackOf: (tree: TilingDragTree, pane: string): TilingStack<string> | null => {
       const group: TilingGroupNode | null = groupOfTile(tree.layout, pane);
       return group == null ? null : stackOfGroup(group);
@@ -330,11 +355,11 @@ export interface LayoutTilingDragParams {
   readonly container: { readonly width: number; readonly height: number };
   readonly config: TilingLayoutConfig;
   /**
-   * The least pane width and height a held place keeps (`tilingDrag`'s `min`): a side needs room for two panes of it
-   * in its target, and every change keeps the subject and its target at least this size. Default 0 (no refusal for
-   * room or fit).
+   * Each pane's least size (`tilingDrag`'s `min`): a change is refused only where it leaves a pane under it and smaller
+   * than it is now, and laid out so that what can fit does. Default: {@link paneLeastSize} of `layout` under `config`,
+   * the one least size every move reads.
    */
-  readonly min?: number;
+  readonly min?: LeastSize<string>;
   /** Tiles whose panes take no drop (a statically gated leaf's). */
   readonly still?: (tile: string) => boolean;
   /** The panes' parts, as {@link TilingDragOpsOptions.parts}. */
@@ -369,7 +394,7 @@ export function createLayoutTilingDrag(params: LayoutTilingDragParams): TilingDr
     ...(laid.fold != null ? { fold: laid.fold } : {}),
     ops: createTilingDragOps(params.parts != null ? { parts: params.parts } : {}),
     area,
-    min: params.min ?? 0,
+    min: params.min ?? paneLeastSize(params.layout, params.config),
     ...(params.still != null ? { still: params.still } : {}),
     ...(params.railOffset != null ? { railOffset: params.railOffset } : {}),
   };
@@ -658,7 +683,6 @@ export function deriveDropCommit(params: DropCommitParams): TilingAfter<TilingDr
           subject,
           container: params.container,
           config: params.config,
-          min: params.config.minPaneSizePx,
           ...(params.still != null ? { still: params.still } : {}),
           ...(params.foldOrder != null ? { foldOrder: params.foldOrder } : {}),
         });
@@ -794,7 +818,7 @@ export type TilingMoveResult =
 /**
  * The one move rule for a keyboard or command move: the tree a pointer drag of the same subject to the same place
  * commits (`after(place).tree` of placement's `tilingDrag`, on the same stage, `min` and still panes), and its
- * refusal when that place is refused (`room-along`, `room-across`, `fit`, `still`, `self`, `missing`). A still source
+ * refusal when that place is refused (`fit`, `still`, `self`, `missing`). A still source
  * is refused `still`, as a drag never lifts it; a source or target not in `layout` is refused `missing`. The caller
  * reconciles the tree as a drop's commit does (`normalizeLayout`).
  * @internal
@@ -822,7 +846,6 @@ export function resolveTilingMove(params: {
     ...(found.subject != null ? { subject: found.subject } : {}),
     container: params.container,
     config: params.config,
-    min: params.config.minPaneSizePx,
     still: tilingStillTiles(layout, gated),
   });
   if (drag == null) {

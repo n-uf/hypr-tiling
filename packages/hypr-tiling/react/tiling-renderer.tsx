@@ -1109,7 +1109,6 @@ function createDragHitSession(
     subject,
     container: { width: inputs.width, height: inputs.height },
     config: inputs.config,
-    min: inputs.config.minPaneSizePx,
     still: tilingStillTiles(inputs.layout, inputs.gated),
     parts: tilingDragParts(parts),
     foldOrder: inputs.foldOrder,
@@ -6955,7 +6954,6 @@ const TilingRendererComponent = React.forwardRef<
             subject: dragSubject,
             container: viewportSize,
             config,
-            min: config.minPaneSizePx,
           });
     // The zones are the hit's, on the layout drawn here (the lift): the drag's own while it marks on it, else one
     // built for this source.
@@ -9660,7 +9658,6 @@ const TilingRendererComponent = React.forwardRef<
               subject: dragSourceLeafId != null ? dragSubject : undefined,
               container: viewportSize,
               config,
-              min: config.minPaneSizePx,
             });
       // The center as the hit has it (layout px), scaled to the pane as measured.
       const hitCenter: TilingPaneCenterZone | null =
