@@ -63,11 +63,13 @@ the version number alone does not flag them.
   `onPaneShort`). Before the layout is measured both are `true` wherever the
   control is on. `isCollapseEnabled` and `isTitleBarAcquireSpaceEnabled` keep
   their meaning: whether to show the control.
-- **Fixed: the default tile's collapse and arrow controls answer from the
-  state `canRun` reads**, the fold, focus, the drawn maximize and the whole
-  `config` included; they used to be computed without them and could differ
-  from the router. A control is live exactly where its render arg is `true`,
-  except an expand with no room, which stays live so its press can say why.
+- **Changed: the default tile's collapse and arrow controls answer from the
+  whole `config`**, as `canRun` does (they used one built from the gap and
+  the minimum pane size alone). Focus, a maximize and the fold do not enter:
+  the router reads none of them for these commands, so a focus move or a
+  maximize recomputes nothing. A control is live exactly where its render arg
+  is `true`, except an expand with no room, which stays live so its press can
+  say why.
 
 ### Multi-selection
 
