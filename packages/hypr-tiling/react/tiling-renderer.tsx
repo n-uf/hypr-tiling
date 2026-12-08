@@ -1237,6 +1237,7 @@ function createDragHitSession(
       // A tab torn off its group may still go back along its own strip; a whole group has no own strip to go back to.
       ownGroupId: subject === "group" ? null : (findGroupContainingLeaf(inputs.layout, sourceLeafId)?.id ?? null),
     }),
+    groupOnDrop: inputs.groupOnDrop !== false,
     foldOrder: inputs.foldOrder,
     ...(inputs.railOffset != null ? { railOffset: inputs.railOffset } : {}),
   });
@@ -6336,10 +6337,11 @@ const TilingRendererComponent = React.forwardRef<
         drag: dragHitNow?.drag ?? null,
         still: dragStill,
         foldOrder: drawnFoldOrder,
+        groupOnDrop: interactionCapabilities.grouping.groupOnDrop,
       });
       // `dragStill` follows `layout` and the gated leaves.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dragState, layout, liveDragModeEnabled, viewportSize, config, rearrangeGatedLeafIds, dragHitNow]);
+    }, [dragState, layout, liveDragModeEnabled, viewportSize, config, rearrangeGatedLeafIds, dragHitNow, interactionCapabilities.grouping.groupOnDrop]);
   // How a drag that commits no tree ends under a fold: a carry that is
   // cancelled opens the carried pane, and a release that places nothing after
   // a park opened a spine keeps what was drawn; Escape undoes every open. From
@@ -9444,6 +9446,7 @@ const TilingRendererComponent = React.forwardRef<
             drag: dragHitRef.current?.session.drag ?? null,
             still: dragStill,
             foldOrder: drawnFoldOrder,
+            groupOnDrop: interactionCapabilities.grouping.groupOnDrop,
           })
         : null;
     const committedTree: TilingLayoutNode | null = committed?.tree.layout ?? null;

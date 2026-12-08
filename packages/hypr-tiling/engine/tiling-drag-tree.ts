@@ -152,6 +152,27 @@ export interface TilingDragOpsOptions {
    * strip, a host drop element. Read once per drag by the drag's hit. Default: none.
    */
   readonly parts?: (layout: TilingLayoutNode, tile: string, rect: Rect) => readonly TilingPart[];
+  /**
+   * `grouping.groupOnDrop`. With `false` a swap keeps every pane in the group it was in, or in none: a loose pane over
+   * a group's drawn member trades slots with the whole group, and a swap with no such tree (a tab torn off its group,
+   * over a pane outside that group) makes no change, so the drag reads the place as home. Default `true`.
+   */
+  readonly groupOnDrop?: boolean;
+}
+
+/**
+ * The swap of the pane `leaf` with the drawn pane `target` that keeps every pane in the group it was in, or in none
+ * (`grouping.groupOnDrop: false`): two loose panes trade places; a loose pane and a group's member trade the pane's slot
+ * with the whole group's; a tab with a tab of its own group trades as usual. Null where no such swap exists: a tab torn
+ * off its group, over a pane outside it.
+ */
+function swapKeepingGroups(layout: TilingLayoutNode, leaf: TilingLeafNode, target: TilingLeafNode): TilingLayoutNode | null {
+  const from: TilingGroupNode | null = groupOfTile(layout, leaf.tileId);
+  const to: TilingGroupNode | null = groupOfTile(layout, target.tileId);
+  if (from == null) {
+    return to == null ? swapLeafTiles(layout, leaf.id, target.id) : swapGroupWithSlot(layout, to.id, leaf.id);
+  }
+  return to != null && to.id === from.id ? swapLeafTiles(layout, leaf.id, target.id) : null;
 }
 
 /**
@@ -164,7 +185,8 @@ export interface TilingDragOpsOptions {
  *   adapter keeps a stack of one), so a join back at the tab's own index gives the lift's tree back, which the drag
  *   reads as home;
  * - `swap`: `swapLeafTiles` for a pane (the two leaves trade places whole, in a group or not), `swapGroupWithSlot` for a
- *   whole group (it trades slots with the slot `at` is drawn in);
+ *   whole group (it trades slots with the slot `at` is drawn in); with `groupOnDrop: false`, a pane's swap keeps every
+ *   pane in its group or in none (`swapKeepingGroups`), and where it has no such swap the tree is left as it is;
  * - `beside`: `insertLeafAdjacent` / `insertGroupAdjacent` of the loose node on `at`'s side, half and half, the axis
  *   the side's;
  * - `join`: `mergeDraggedLeafIntoTarget` / `mergeGroupIntoTarget` of the loose node into `at`'s group (made one
@@ -178,6 +200,7 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
   const placeOptions = { preserveParentSplitAxis: false, splitRatio: 0.5 };
   const normalize = options.normalize;
   const parts = options.parts;
+  const groupsOnDrop: boolean = options.groupOnDrop !== false;
   const ops: TilingTree<TilingDragTree, string> = {
     ...(parts != null
       ? {
@@ -256,7 +279,15 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
         return { layout: swapGroupWithSlot(layout, subject.stack.id, target.id) };
       }
       const leaf: TilingLeafNode | null = leafOfTile(layout, subject.pane);
-      return leaf == null ? tree : { layout: swapLeafTiles(layout, leaf.id, target.id) };
+      if (leaf == null) {
+        return tree;
+      }
+      if (!groupsOnDrop) {
+        // No swap that keeps the groups: the tree as it is, which the drag reads as home (the place is withheld).
+        const kept: TilingLayoutNode | null = swapKeepingGroups(layout, leaf, target);
+        return kept == null ? tree : { layout: kept };
+      }
+      return { layout: swapLeafTiles(layout, leaf.id, target.id) };
     },
     join(released: TilingDragTree, subject: TilingSubject<string>, at: string, index?: number): TilingDragTree {
       const back = withLoose(released);
@@ -363,6 +394,8 @@ export interface LayoutTilingDragParams {
   readonly still?: (tile: string) => boolean;
   /** The panes' parts, as {@link TilingDragOpsOptions.parts}. */
   readonly parts?: TilingDragOpsOptions["parts"];
+  /** `grouping.groupOnDrop`, as {@link TilingDragOpsOptions.groupOnDrop}. Default `true`. */
+  readonly groupOnDrop?: boolean;
   /**
    * With `config.fold` on, the panes the lift keeps open first, by tile id (`fold.order` of the lift): the order the
    * renderer draws `layout` with, so the lift is the drawn layout. Default none.
@@ -391,7 +424,10 @@ export function createLayoutTilingDrag(params: LayoutTilingDragParams): TilingDr
   const options: TilingDragOptions<TilingDragTree, string> = {
     ...laid.options,
     ...(laid.fold != null ? { fold: laid.fold } : {}),
-    ops: createTilingDragOps(params.parts != null ? { parts: params.parts } : {}),
+    ops: createTilingDragOps({
+      ...(params.parts != null ? { parts: params.parts } : {}),
+      ...(params.groupOnDrop === false ? { groupOnDrop: false } : {}),
+    }),
     area,
     min: params.min ?? treeLeastSize(params.config),
     ...(params.still != null ? { still: params.still } : {}),
@@ -683,6 +719,8 @@ export interface DropCommitParams {
   readonly still?: (tile: string) => boolean;
   /** The lift's fold order for a drag made here (see {@link LayoutTilingDragParams.foldOrder}). */
   readonly foldOrder?: ReadonlyArray<string>;
+  /** `grouping.groupOnDrop` for a drag made here (see {@link LayoutTilingDragParams.groupOnDrop}). */
+  readonly groupOnDrop?: boolean;
 }
 
 /**
@@ -708,6 +746,7 @@ export function deriveDropCommit(params: DropCommitParams): TilingAfter<TilingDr
           config: params.config,
           ...(params.still != null ? { still: params.still } : {}),
           ...(params.foldOrder != null ? { foldOrder: params.foldOrder } : {}),
+          ...(params.groupOnDrop === false ? { groupOnDrop: false } : {}),
         });
   const after: TilingAfter<TilingDragTree, string> | null = drag?.after(place) ?? null;
   return after != null && after.refusal == null && after.tree.layout != null ? after : null;

@@ -96,6 +96,9 @@ Needs `@n-uf/placement` 26.12.16.
   forms or joins a group: no join place is offered, a pointer over another
   group's strip or a host drop element reads as over that pane, a tab still
   reorders inside its own strip, and a tab dragged out still leaves its group.
+  No drop puts a pane in a group it was not in: a loose pane's swap over a
+  group's member trades places with the whole group, and a tab torn off its
+  group has no swap over a pane outside it.
 
 ### Dragging
 

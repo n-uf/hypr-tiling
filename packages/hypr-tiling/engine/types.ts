@@ -1421,9 +1421,15 @@ export interface TilingGroupingCapability {
    * Whether a drop forms or joins a group. Default `true`. With `false`, a drag
    * is never offered a place that forms or joins a group: no group tab strip
    * and no `groupDropTargetRef` element takes a pane, and a release over
-   * another group's strip reads as over that pane (its sides and centre). What
-   * a drop does besides stays on: dragging a tab along its own group's strip
-   * reorders it, and dragging a member out of its group ungroups it. Every
+   * another group's strip reads as over that pane (its sides and centre). No
+   * drop puts a pane in a group it was not in: a pane that was outside every
+   * group stays outside, and a member stays in its own group or leaves it. So a
+   * swap of a loose pane over a group's member trades the pane's slot with the
+   * whole group, and a tab torn off its group has no swap over a pane outside
+   * that group (the place reads as the tab's own, and a release there changes
+   * nothing). What a drop does besides stays on: dragging a tab along its own
+   * group's strip reorders it, and dragging a member out of its group (beside a
+   * pane) ungroups it. Every
    * grouping command (`group-leaves`, `group-multi-selection`, `toggle-group`,
    * `add-to-group`) is unaffected. Ignored when `enable` is `false`.
    */

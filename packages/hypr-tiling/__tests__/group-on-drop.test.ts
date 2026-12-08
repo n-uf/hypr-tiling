@@ -3,14 +3,18 @@
  * layouts, every pane and group subject, and a grid of pointer points, with every group's tab strip and a host drop
  * element on every pane measured:
  *
- * - P2: no release makes a group gain a member and none forms a group; outside the dragged tab's own strip the hit
- *   reads every point as the same drag with no strip and no drop element would (a point over a strip is over that
- *   pane); over its own strip a tab still reorders. Floors on the points over other strips, over drop elements, and on
- *   the reorders; the `true` twin over the same points does join, with a floor, so the sampling reaches the joins.
+ * - P2: no pane that was outside a group before a drop is a member of one after it, and no pane is a member of
+ *   another group than before. Outside the dragged tab's own strip the hit reads every point as the same drag with no
+ *   strip and no drop element would (a point over a strip is over that pane); over its own strip a tab still reorders.
+ *   Over a group's drawn member a loose pane's swap trades its slot with the whole group; a tab torn off its group has
+ *   no such swap over a pane outside it, so that place is withheld and reads as home. Floors on the points over other
+ *   strips, over drop elements, over drawn members, on the reorders, the whole-group swaps and the withheld swaps; the
+ *   `true` twin over the same points joins and swaps panes into groups, with floors, so the sampling reaches both.
  * - P4: a member dragged out of its group still leaves it with the option off, as it does with it on. A floor on
  *   those releases.
  *
- * Red control (`scripts/multi-selection-mutants.mjs`): a join place offered with `groupOnDrop: false`.
+ * Red controls (`scripts/multi-selection-mutants.mjs`): a join place offered with `groupOnDrop: false`; a swap puts a
+ * loose pane in a group with the option off.
  */
 import { describe, expect, it } from "@jest/globals";
 import type { TilingHeld } from "@n-uf/placement/tiling";
@@ -20,7 +24,7 @@ import type { TilingDragPartGeometry, TilingDragStripGeometry } from "../engine/
 import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
 import { nextDragHitSession, type DragHitInputs, type DragHitSession } from "../react/tiling-renderer";
 import { seeded } from "./golden/cases";
-import { allLeafIds, allTileIds, groupedLeafCount, pick, randomLayout, type Random } from "./multi-selection-fixture";
+import { allLeafIds, allTileIds, pick, randomLayout, type Random } from "./multi-selection-fixture";
 
 const WIDTH = 1200;
 const HEIGHT = 800;
@@ -60,43 +64,41 @@ function commitAt(session: DragHitSession, place: string | null): TilingLayoutNo
   return after.refusal == null ? (after.tree.layout ?? null) : null;
 }
 
-const groupIds = (layout: TilingLayoutNode): Set<string> => new Set(collectGroups(layout).map((g) => g.id));
-
 /**
- * A group gained a member or a group was formed. A swap that trades a member for a loose pane (the pane takes the
- * member's tab, the member its slot) gains nothing: the group's size and the grouped panes' count stay.
+ * The first pane that is a member of a group after the drop and was outside a group before it, or in another group:
+ * by who is in a group, not by how many. A pane that left its group (dragged out) is not one.
  */
-function grouped(before: TilingLayoutNode, after: TilingLayoutNode): boolean {
-  const known: Set<string> = groupIds(before);
-  if ([...groupIds(after)].some((id) => !known.has(id))) return true;
-  for (const group of collectGroups(after)) {
-    const was = collectGroups(before).find((g) => g.id === group.id)!;
-    if (group.members.length > was.members.length) return true;
+function regrouped(before: TilingLayoutNode, after: TilingLayoutNode): string | null {
+  for (const leafId of allLeafIds(after)) {
+    const now = findGroupContainingLeaf(after, leafId);
+    if (now != null && findGroupContainingLeaf(before, leafId)?.id !== now.id) return leafId;
   }
-  return groupedLeafCount(after) > groupedLeafCount(before);
+  return null;
 }
 
-const sameMembers = (a: TilingLayoutNode, b: TilingLayoutNode, groupId: string): boolean => {
-  const ids = (l: TilingLayoutNode): string =>
-    [...(collectGroups(l).find((g) => g.id === groupId)?.members.map((m) => m.id) ?? [])].sort().join(",");
-  return ids(a) === ids(b);
-};
+/** The group whose member is drawn as `tile` on the lift, or null for a loose pane. */
+const groupOfTile = (layout: TilingLayoutNode, tile: string) =>
+  collectGroups(layout).find((g) => g.members.some((m) => m.tileId === tile)) ?? null;
 
 interface Rects {
   readonly strips: Array<{ groupId: string; x: number; y: number; width: number; height: number }>;
   readonly bands: Array<{ x: number; y: number; width: number; height: number }>;
+  /** Each drawn pane's body on the lift, by tile. */
+  readonly bodies: Array<{ tile: string; x: number; y: number; width: number; height: number }>;
 }
 
-/** Where the strips and drop elements sit on the lift, as the hit lays them. */
+/** Where the strips, drop elements and pane bodies sit on the lift, as the hit lays them. */
 function rectsOf(session: DragHitSession, layout: TilingLayoutNode): Rects {
   const strips: Rects["strips"] = [];
   const bands: Rects["bands"] = [];
+  const bodies: Rects["bodies"] = [];
   for (const [tile, r] of session.drag.lift.layout) {
-    const group = collectGroups(layout).find((g) => g.members.some((m) => m.tileId === tile));
+    const group = groupOfTile(layout, tile);
     if (group != null) strips.push({ groupId: group.id, x: r.x, y: r.y, width: r.width, height: Math.min(STRIP_H, r.height) });
     bands.push({ x: r.x + 12, y: r.y + STRIP_H + 10, width: r.width - 24, height: 24 });
+    bodies.push({ tile, x: r.x, y: r.y, width: r.width, height: r.height });
   }
-  return { strips, bands };
+  return { strips, bands, bodies };
 }
 
 const inside = (p: { x: number; y: number }, r: { x: number; y: number; width: number; height: number }): boolean =>
@@ -106,11 +108,11 @@ const near = (p: { x: number; y: number }, r: { x: number; y: number; width: num
   p.x > r.x - eps && p.x < r.x + r.width + eps && p.y > r.y - eps && p.y < r.y + r.height + eps;
 
 describe("P2 and P4: grouping.groupOnDrop false", (): void => {
-  it("P2: no release groups; off the own strip the hit is the bare one; the own strip reorders; the true twin joins", (): void => {
+  it("P2: no pane enters a group or changes group; off the own strip the hit is the bare one; swaps trade whole groups or are withheld", (): void => {
     const random: Random = seeded(2153);
-    const seen = { otherStrip: 0, band: 0, reorder: 0, twinJoins: 0, points: 0 };
+    const seen = { otherStrip: 0, band: 0, reorder: 0, twinJoins: 0, points: 0, overMember: 0, unitSwap: 0, withheld: 0, twinSwapIn: 0 };
     const failures: string[] = [];
-    for (let run = 0; run < 70; run += 1) {
+    for (let run = 0; run < 90; run += 1) {
       const layout: TilingLayoutNode = randomLayout(random, 5, 0.5);
       const source: string = pick(random, allLeafIds(layout));
       const ownGroup = findGroupContainingLeaf(layout, source);
@@ -131,9 +133,33 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
           const strip = rects.strips.find((s) => inside(p, s));
           // The own strip with a margin: its edge is the hit model's own tie-break.
           const onOwnStrip: boolean = rects.strips.some((s) => s.groupId === ownStripGroup && near(p, s, 3));
-          if (tree != null && grouped(layout, tree)) {
-            const isReorder: boolean = onOwnStrip && ownStripGroup != null && sameMembers(layout, tree, ownStripGroup) && groupedLeafCount(tree) === groupedLeafCount(layout);
-            if (!isReorder) failures.push(`run ${run} ${x},${y}: ${placeOff} groups with groupOnDrop false`);
+          const moved: string | null = tree != null ? regrouped(layout, tree) : null;
+          if (moved != null) failures.push(`run ${run} ${x},${y}: ${placeOff} puts ${moved} in a group it was not in`);
+          // Over a group's drawn member, in its body (off its strip and drop element).
+          const body = rects.bodies.find((b) => inside(p, b));
+          const target = body != null ? groupOfTile(layout, body.tile) : null;
+          const inBody: boolean = body != null && strip == null && !rects.bands.some((b) => near(p, b, 2));
+          if (inBody && target != null && target.id !== ownGroup?.id && subject !== "group") {
+            seen.overMember += 1;
+            const heldOff = placeOff != null ? off.hit.heldOf(placeOff) : null;
+            if (heldOff?.kind === "swap" && tree != null && ownGroup == null) {
+              // A loose pane trades its slot with the whole group: the group keeps its members, the pane stays loose.
+              seen.unitSwap += 1;
+              const after = collectGroups(tree).find((g) => g.id === target.id);
+              if (after == null || after.members.map((m) => m.id).join() !== target.members.map((m) => m.id).join()) {
+                failures.push(`run ${run} ${x},${y}: the swap did not keep ${target.id} whole`);
+              }
+            }
+            const heldOn = on.hit.placeAt(p);
+            const treeOnHere = commitAt(on, heldOn);
+            if (on.hit.heldOf(heldOn ?? "")?.kind === "swap" && treeOnHere != null && regrouped(layout, treeOnHere) != null) seen.twinSwapIn += 1;
+          }
+          // A tab torn off its group, over the body of a pane outside it (loose, or another group's): no swap keeps the
+          // groups, so the place is withheld and reads as home.
+          if (inBody && subject !== "group" && ownGroup != null && target?.id !== ownGroup.id) {
+            const heldOff = placeOff != null ? off.hit.heldOf(placeOff) : null;
+            if (heldOff?.kind === "swap") failures.push(`run ${run} ${x},${y}: a torn tab holds ${placeOff}`);
+            if (heldOff == null || heldOff.kind === "home") seen.withheld += 1;
           }
           if (onOwnStrip) {
             if (placeOff != null && off.hit.heldOf(placeOff)?.kind === "join") seen.reorder += 1;
@@ -144,7 +170,7 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
             else if (rects.bands.some((b) => inside(p, b))) seen.band += 1;
           }
           const treeOn: TilingLayoutNode | null = commitAt(on, on.hit.placeAt(p));
-          if (treeOn != null && grouped(layout, treeOn) && !onOwnStrip) seen.twinJoins += 1;
+          if (treeOn != null && regrouped(layout, treeOn) != null && !onOwnStrip) seen.twinJoins += 1;
         }
       }
     }
@@ -153,6 +179,12 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
     expect(seen.band).toBeGreaterThanOrEqual(300);
     expect(seen.reorder).toBeGreaterThanOrEqual(30);
     expect(seen.twinJoins).toBeGreaterThanOrEqual(300);
+    // Drops over drawn members: a loose pane's swap trades with the whole group; a torn tab's swap is withheld.
+    expect(seen.overMember).toBeGreaterThanOrEqual(1000);
+    expect(seen.unitSwap).toBeGreaterThanOrEqual(200);
+    expect(seen.withheld).toBeGreaterThanOrEqual(200);
+    // With the option on, a swap over a member does put a pane in a group there: the sampling reaches the case.
+    expect(seen.twinSwapIn).toBeGreaterThanOrEqual(200);
   });
 
   it("P4: a member dragged out of its group leaves it with the option off, as with it on", (): void => {
