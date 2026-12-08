@@ -11,10 +11,15 @@
  * - P7 (the set on the handle): a set change tells `subscribe` once, changes `version`, leaves the tree as it was and
  *   calls no `onLayoutChange` (no undo step for a host that keeps one); `multiSelection()` is the same object until
  *   the set or its action changes; `canRun({ kind: "group-multi-selection" })` is true exactly when the action is
- *   "group" or "add-to-group". A floor on each.
+ *   "group" or "add-to-group". A floor on each. All of P7 runs in a single layout and in a workspace set; and a tree
+ *   change that drops an entry (by a command, or a new layout from the host) tells `subscribe` once, not once for the
+ *   tree and again for the set.
+ * - Under a maximize: after `group-multi-selection`, and after the `restore` that follows, the focused pane is a drawn
+ *   pane. A floor on the cases with a maximize.
  *
  * Red controls (`scripts/multi-selection-mutants.mjs`): Alt+G falls back to `toggle-group` with one entry; a member
- * enters the set; the set change not told to subscribers.
+ * enters the set; the set change not told to subscribers; a tree change that drops an entry tells subscribers twice;
+ * focus moves to a pane that is not drawn.
  */
 import { afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import * as React from "react";
