@@ -5,9 +5,10 @@
  *   else the host's floor chain (the nearest split along that dimension's `minPaneSizePx`, then the config's); a
  *   collapsed pane its title bar; a tab group the largest of its members'. The pointer drag, the drop commit and the
  *   keyboard move read this one function.
- * - **A drop breaks no pane.** A place is refused only when the layout it makes leaves some pane under its least size
- *   and smaller than it is now; a place taken commits a tree whose drawn layout (hypr-tiling's own geometry) leaves
- *   every pane at least what it is owed: its least size, or its size now where that is smaller.
+ * - **A drop breaks no pane.** A pane is owed its least size in the place it lands, or its size now where that is
+ *   smaller (the least size is asked for the tree the drop makes, `treeLeastSize`, never the tree it started from). A
+ *   place is refused only when the layout it makes leaves some pane under that; a place taken commits a tree whose
+ *   drawn layout (hypr-tiling's own geometry) leaves every pane at least what it is owed.
  */
 import { describe, expect, it } from "@jest/globals";
 import { paneLeastSize } from "../engine/least-size";
@@ -147,16 +148,19 @@ describe("a drop breaks no pane, over the golden trees, judged on hypr-tiling's 
       const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: area, config });
       if (drag == null) continue;
       const plainDrag = createLayoutTilingDrag({ layout: tree, sourceLeafId: source, container: area, config, min: () => ({ width: 0, height: 0 }) })!;
-      const least = paneLeastSize(tree, config);
       const now = nowByTile(tree, area, config);
-      const owed = (tile: string): { width: number; height: number } => {
-        const l = least(tile);
+      // A pane is owed its least size in the place it lands (the tree the place makes), or its size now where that is smaller.
+      const owedIn = (placed: TilingLayoutNode | null) => (tile: string): { width: number; height: number } => {
+        const l = paneLeastSize(placed ?? tree, config)(tile);
         const r = now.get(tile);
         return r == null ? l : { width: Math.min(l.width, r.width), height: Math.min(l.height, r.height) };
       };
       for (const at of drag.base.layout.keys()) {
         for (const place of [{ kind: "swap" as const, at }, { kind: "beside" as const, at, side: "left" as const }, { kind: "beside" as const, at, side: "bottom" as const }]) {
           const after = drag.after(place);
+          // A refused place commits nothing (its tree is the lift's): the tree it would have made is the one laid out with no
+          // least size asked, whose structure is the change's.
+          const owed = owedIn(after.refusal == null ? after.tree.layout : plainDrag.after(place).tree.layout);
           if (after.refusal == null && after.tree.layout != null) {
             for (const [tile, r] of rectsByTile(after.tree.layout, area, config)) {
               const o = owed(tile);

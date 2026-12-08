@@ -18,8 +18,7 @@ import {
 } from "@n-uf/placement/tiling";
 import type { DragResolvedTarget, DragSubject } from "./drag-machine";
 import type { TilingDropIntentState, TilingEdgeZone } from "./drop-intent-resolver";
-import { foldDragLayoutOf, foldLayoutSplitOptions, foldSplitOf } from "./fold-layout";
-import { paneLeastSize } from "./least-size";
+import { foldDragLayoutOf, foldLayoutSplitOptions, foldSplitOf, treeLeastSize } from "./fold-layout";
 import { crossAxisDimension, isStaticInDimension } from "./pane-sizing";
 import {
   extractLeafNode,
@@ -356,8 +355,8 @@ export interface LayoutTilingDragParams {
   readonly config: TilingLayoutConfig;
   /**
    * Each pane's least size (`tilingDrag`'s `min`): a change is refused only where it leaves a pane under it and smaller
-   * than it is now, and laid out so that what can fit does. Default: {@link paneLeastSize} of `layout` under `config`,
-   * the one least size every move reads.
+   * than it is now, and laid out so that what can fit does. Default: `paneLeastSize` of the tree being laid out
+   * (the place the pane lands in) under `config`, as placement asks it per tree (`treeLeastSize`).
    */
   readonly min?: LeastSize<string>;
   /** Tiles whose panes take no drop (a statically gated leaf's). */
@@ -394,7 +393,7 @@ export function createLayoutTilingDrag(params: LayoutTilingDragParams): TilingDr
     ...(laid.fold != null ? { fold: laid.fold } : {}),
     ops: createTilingDragOps(params.parts != null ? { parts: params.parts } : {}),
     area,
-    min: params.min ?? paneLeastSize(params.layout, params.config),
+    min: params.min ?? treeLeastSize(params.config),
     ...(params.still != null ? { still: params.still } : {}),
     ...(params.railOffset != null ? { railOffset: params.railOffset } : {}),
   };

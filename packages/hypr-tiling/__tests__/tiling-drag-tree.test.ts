@@ -2,7 +2,9 @@
  * hypr-tiling's `TilingTree` adapter (`engine/tiling-drag-tree.ts`) under `@n-uf/placement/tiling`'s drag:
  * - the library's conformance properties hold on it, over the golden trees (plain, and with every node feature);
  * - every held place's layout is what the renderer lays out for that tree (`resolveLeafRects`), so a frame that draws
- *   `after(held).layout` draws the renderer's own geometry;
+ *   `after(held).layout` draws the renderer's own geometry, also where the pane lands under another floor (a split
+ *   floor crossed by a drop, a join into a group with a larger box): a pane is owed its least size in the place it
+ *   lands (`treeLeastSize`, asked for the tree being laid out), or its size now where that is smaller;
  * - a swap's tree is the tree the swap reducers make (`swapLeafTiles`, `swapGroupWithSlot`), for a pane and a whole group;
  * - the case of a held swap: a swap reopens the subject's old place and the partner lands there.
  */
@@ -10,9 +12,9 @@ import { describe, expect, it } from "@jest/globals";
 import { splitTreeOps, tilingConformance, tilingDrag, type Rect, type TilingDragOptions } from "@n-uf/placement/tiling";
 import type { DragResolvedTarget, DragSubject } from "../engine/drag-machine";
 import { resolveLeafRects } from "../engine/leaf-geometry";
+import { paneLeastSize } from "../engine/least-size";
 import { normalizeLayout } from "../engine/layout-normalize";
-import { findGroupContainingLeaf, readLeafNodeIds, swapGroupWithSlot, swapLeafTiles } from "../engine/state";
-import {
+import { findGroupContainingLeaf, readLeafNodeIds, swapGroupWithSlot, swapLeafTiles } from "../engine/state";import {
   createLayoutTilingDrag,
   createTilingDragOps,
   deriveDropCommitTree,
@@ -144,6 +146,56 @@ describe("a held place's layout is the renderer's geometry of its tree", () => {
       }
     }
     expect(checked).toBeGreaterThan(1000);
+  });
+
+  it("also where the pane lands under another floor: a split floor crossed by a drop, a join into a group with a larger box; each leaves every pane what it is owed", () => {
+    const ops = createTilingDragOps();
+    let checked = 0;
+    let splitFloorCrossed = 0;
+    let joinedLargerBox = 0;
+    for (const { tree } of goldenTrees()) {
+      const leastBefore = paneLeastSize(tree, CONFIG);
+      // Each pane's size now by tile: its drawn rect, a tab not shown its group's.
+      const now = rendererRectsByTile(tree, AREA, CONFIG);
+      for (const [leafId, rect] of resolveLeafRects(tree, AREA, CONFIG)) {
+        for (const member of findGroupContainingLeaf(tree, leafId)?.members ?? []) if (!now.has(member.tileId)) now.set(member.tileId, rect);
+      }
+      for (const leaf of leavesOf(tree)) {
+        const drag = createLayoutTilingDrag({ layout: tree, sourceLeafId: leaf.id, container: AREA, config: CONFIG });
+        if (drag == null) continue;
+        const lb = leastBefore(leaf.tileId);
+        for (const at of drag.base.layout.keys()) {
+          for (const held of [{ kind: "swap" as const, at }, { kind: "beside" as const, at, side: "left" as const }, { kind: "beside" as const, at, side: "bottom" as const }, { kind: "join" as const, at }]) {
+            const after = drag.after(held);
+            if (after.refusal != null || after.tree.layout == null) continue;
+            const leastAfter = paneLeastSize(after.tree.layout, CONFIG);
+            const drawn = rendererRectsByTile(after.tree.layout, AREA, CONFIG);
+            // Drawn is laid out, and every pane drawn has what it is owed in the tree it is drawn in.
+            const laid = new Map([...after.layout].map(([tile, rect]) => [ops.stackOf!(after.tree, tile)?.active ?? tile, rect]));
+            for (const [tile, rect] of laid) {
+              expect(near(rect, drawn.get(tile))).toBe(true);
+              const l = leastAfter(tile);
+              const was = now.get(tile);
+              const owedWidth = was == null ? l.width : Math.min(l.width, was.width);
+              const owedHeight = was == null ? l.height : Math.min(l.height, was.height);
+              expect(rect.width).toBeGreaterThanOrEqual(owedWidth - 1e-6);
+              expect(rect.height).toBeGreaterThanOrEqual(owedHeight - 1e-6);
+            }
+            const la = leastAfter(ops.stackOf!(after.tree, leaf.tileId)?.active ?? leaf.tileId);
+            if (held.kind === "join") {
+              if (la.width > lb.width + 1e-6 || la.height > lb.height + 1e-6) joinedLargerBox++;
+            } else if (Math.abs(la.width - lb.width) > 1e-6 || Math.abs(la.height - lb.height) > 1e-6) {
+              splitFloorCrossed++;
+            }
+            checked++;
+          }
+        }
+      }
+    }
+    // Measured: 6365 places taken, 418 under another split's floor, 219 joined into a group with a larger box.
+    expect(checked).toBeGreaterThan(3000);
+    expect(splitFloorCrossed).toBeGreaterThan(200);
+    expect(joinedLargerBox).toBeGreaterThan(100);
   });
 });
 

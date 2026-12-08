@@ -4,7 +4,7 @@
  * collapsed panes). See README, "Expanding a collapsed pane".
  */
 import { layOutExpand, type Rect, type TilingCollapsed, type TilingExpand as PlacementExpand } from "@n-uf/placement/tiling";
-import { foldDragLayoutOf } from "./fold-layout";
+import { foldDragLayoutOf, treeLeastSize } from "./fold-layout";
 import { paneLeastSize } from "./least-size";
 import { findLeafById, setLeafCollapsed } from "./state";
 import { createTilingDragOps, type TilingDragTree } from "./tiling-drag-tree";
@@ -77,7 +77,7 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
     ...options,
     ops: createTilingDragOps(),
     area,
-    min: paneLeastSize(expanded, config),
+    min: treeLeastSize(config),
   });
   if (result.refused != null) return { layout, short: [paneFitOf(result.refused)] };
   return { layout: result.tree.layout ?? expanded, short: result.short != null ? [paneFitOf(result.short)] : [] };

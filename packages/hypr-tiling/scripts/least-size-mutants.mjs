@@ -88,6 +88,17 @@ export const MUTANTS = [
     tests: [LEAST_TEST],
     grep: "what can fit, does: a swap that fits once the panes give way is taken",
   },
+  {
+    // `min` answered from the tree the drag started with (the lift's), not the tree being laid out: a pane is then owed
+    // the least size of the place it left.
+    name: "min is read from the before tree, not the tree being laid out",
+    package: PKG,
+    file: DRAG,
+    find: "    min: params.min ?? treeLeastSize(params.config),\n",
+    replace: "    min: params.min ?? ((pane: string): { width: number; height: number } => treeLeastSize(params.config)(pane, foldSplitOf(params.layout))),\n",
+    tests: [LEAST_TEST],
+    grep: "a place taken leaves every pane what it is owed",
+  },
   // An expand: placement's `layOutExpand` (the law is the stored layout with the pane open; the exception is placement's).
   {
     name: "an expand goes through layOutChange",
