@@ -414,6 +414,14 @@ export interface TilingDragPartGeometry {
   readonly bands?: ReadonlyMap<string, ReadonlyArray<{ readonly left: number; readonly top: number; readonly right: number; readonly height: number }>>;
 }
 
+/** What {@link tilingDragParts} takes besides the geometry. @internal */
+export interface TilingDragPartsOptions {
+  /** `grouping.groupOnDrop`: with `false` no part forms or joins a group (default `true`). */
+  readonly groupOnDrop?: boolean;
+  /** The group the dragged tab belongs to, if any: its own strip still takes it back (a reorder). */
+  readonly ownGroupId?: string | null;
+}
+
 /** A group's tab strip as measured at the lift. @internal */
 export interface TilingDragStripGeometry {
   readonly top: number;
@@ -427,13 +435,26 @@ export interface TilingDragStripGeometry {
  * The parts of a pane, from {@link TilingDragPartGeometry}: a group of two or more members has its strip (a join), a
  * slot per member left to right, each its tab's width and the gap after it (a member with no measured width takes the
  * mean); a tile with host bands has one part per band (a join, no index).
+ *
+ * With `options.groupOnDrop: false` (`grouping.groupOnDrop`) the join is withheld here, at the source: no band, and no
+ * strip but the dragged tab's own group's (`options.ownGroupId`, measured), where a join puts the tab back in its own
+ * group (a reorder). A pointer over any other strip is then over that pane's body.
  * @internal
  */
-export function tilingDragParts(geometry: TilingDragPartGeometry): (layout: TilingLayoutNode, tile: string, rect: Rect) => readonly TilingPart[] {
+export function tilingDragParts(
+  geometry: TilingDragPartGeometry,
+  options: TilingDragPartsOptions = {},
+): (layout: TilingLayoutNode, tile: string, rect: Rect) => readonly TilingPart[] {
+  const joins: boolean = options.groupOnDrop !== false;
   return (layout: TilingLayoutNode, tile: string, rect: Rect): readonly TilingPart[] => {
     const out: TilingPart[] = [];
     const group: TilingGroupNode | null = groupOfTile(layout, tile);
-    const strip: TilingDragStripGeometry | undefined = (group != null ? geometry.strips?.get(group.id) : undefined) ?? geometry.strip;
+    const own: boolean = group != null && group.id === options.ownGroupId;
+    const strip: TilingDragStripGeometry | undefined = joins
+      ? ((group != null ? geometry.strips?.get(group.id) : undefined) ?? geometry.strip)
+      : own && group != null
+        ? geometry.strips?.get(group.id)
+        : undefined;
     if (strip != null && group != null && group.members.length >= 2) {
       const band: Rect = { x: rect.x, y: rect.y + strip.top, width: rect.width, height: Math.max(0, Math.min(strip.height, rect.height - strip.top)) };
       const known: number[] = [...strip.widths.values()];
@@ -446,6 +467,9 @@ export function tilingDragParts(geometry: TilingDragPartGeometry): (layout: Tili
         x += width;
       }
       out.push({ key: "strip", rect: band, slots });
+    }
+    if (!joins) {
+      return out;
     }
     for (const b of geometry.bands?.get(tile) ?? (group != null ? geometry.bands?.get(group.id) : undefined) ?? []) {
       out.push({ key: "band", rect: { x: rect.x + b.left, y: rect.y + b.top, width: Math.max(0, rect.width - b.left - b.right), height: b.height } });

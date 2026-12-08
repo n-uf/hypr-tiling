@@ -143,6 +143,7 @@ export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCa
   grouping: {
     enable: true,
     showGroupTabStrip: true,
+    groupOnDrop: true,
     groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
   },
   // Gesture switching is opt-IN (like `showContentToggle` / `collapse`): a
@@ -398,6 +399,7 @@ function resolveGroupingCapability(
     return {
       enable: grouping,
       showGroupTabStrip: TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.showGroupTabStrip,
+      groupOnDrop: TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.groupOnDrop,
       groupTabStrip: resolveGroupTabStripOptions(undefined),
     };
   }
@@ -406,6 +408,7 @@ function resolveGroupingCapability(
     showGroupTabStrip:
       grouping?.showGroupTabStrip
       ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.showGroupTabStrip,
+    groupOnDrop: grouping?.groupOnDrop ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.groupOnDrop,
     groupTabStrip: resolveGroupTabStripOptions(grouping?.groupTabStrip),
   };
 }
