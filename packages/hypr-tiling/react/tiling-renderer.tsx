@@ -8358,22 +8358,30 @@ const TilingRendererComponent = React.forwardRef<
   // verdict of each pane's command asked in render with the state `canRun` asks for this commit (the layout, the
   // gates, the config, the collapsed extent, the viewport in whole pixels). Both commands name their pane, and neither
   // reads focus, the maximize or the fold (the fold refuses only move commands), so those are not inputs: a focus move
-  // or a maximize asks nothing (C1 compares every answer with `canRun` under both). Every frame of a pane drag
-  // recomputes nothing either: the drag frame's tree is not an input, this is the committed layout.
+  // or a maximize asks nothing (C1 compares every answer with `canRun` under both). The config is keyed by its values
+  // (a host often passes a new literal on every render), so a host re-render with an equal config asks nothing. A pane
+  // drag's frames change none of these inputs (the drag frame's tree is not one, this is the committed layout), so a
+  // drag asks nothing until its drop commits.
+  const paneControlsConfigKey: string = JSON.stringify(config);
+  const paneControlsConfig: TilingLayoutConfig = React.useMemo(
+    (): TilingLayoutConfig => config,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the values, so an equal config keeps its object
+    [paneControlsConfigKey],
+  );
   const paneControlsByLeafId: ReadonlyMap<string, TilingPaneControlsAvailability> = React.useMemo(
     (): ReadonlyMap<string, TilingPaneControlsAvailability> =>
       paneControlsAvailability({
         layout,
         gates: commandGates,
-        gapPx: config.gapPx,
-        minPaneSizePx: config.minPaneSizePx,
+        gapPx: paneControlsConfig.gapPx,
+        minPaneSizePx: paneControlsConfig.minPaneSizePx,
         collapsedExtentPx: resolvedCollapsedExtentPx,
         viewport: isViewportMeasured ? { width: viewportSize.width, height: viewportSize.height } : null,
-        config,
+        config: paneControlsConfig,
       }),
     [
       commandGates,
-      config,
+      paneControlsConfig,
       isViewportMeasured,
       layout,
       resolvedCollapsedExtentPx,

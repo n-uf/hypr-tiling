@@ -40,6 +40,15 @@ export const MUTANTS = [
     tests: [ANSWERS],
     grep: "C1",
   },
+  {
+    name: "the answers are keyed on the config's identity",
+    package: PKG,
+    file: `${PKG}/react/tiling-renderer.tsx`,
+    find: "    (): TilingLayoutConfig => config,\n    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the values, so an equal config keeps its object\n    [paneControlsConfigKey],\n",
+    replace: "    (): TilingLayoutConfig => config,\n    [config],\n",
+    tests: [ANSWERS],
+    grep: "C5",
+  },
 ];
 
 if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
