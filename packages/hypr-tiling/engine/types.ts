@@ -1599,7 +1599,7 @@ export interface ResolvedTilingGroupingCapability {
   enable: boolean;
   /** Whether the per-group tab strip renders. Default `true`. */
   showGroupTabStrip: boolean;
-  /** Whether a drop forms or joins a group. Default `true`. */
+  /** Whether a drop forms or joins a group. Default `true`; always `true` while `enable` is `false` (the option is ignored then). */
   groupOnDrop: boolean;
   /** Resolved built-in strip options (present even when the strip is hidden). */
   groupTabStrip: ResolvedTilingGroupTabStripOptions;
