@@ -306,7 +306,8 @@ const near = (a, b, tolerance = 0.75) => KEYS.every((k) => Math.abs(a[k] - b[k])
 /**
  * Run one scenario: `act` runs in the page. Every pane in `expect.glide` must
  * glide (a "still" one fails the scenario), every pane in `expect.open` must pop
- * in; any other pane that moves is checked too.
+ * in, every pane in `expect.atOnce` must be drawn at its place on every frame (no
+ * pop-in, no scale, no fade); any other pane that moves is checked too.
  */
 async function scenario(name, expected, act) {
   await waitIdle();
@@ -394,6 +395,21 @@ async function scenario(name, expected, act) {
       lines.push({ id, kind: "expected to pop in", t90: null, failures: [`${id} did not pop in`] });
     }
   }
+  // Drawn at its place at once: sampled on every frame of the scenario, never popping, never scaled or faded, always
+  // on its layout.
+  for (const id of expected.atOnce ?? []) {
+    const all = byId.get(id) ?? [];
+    const failures = [];
+    if (all.length === 0) failures.push(`${id} was never sampled`);
+    for (const s of all) {
+      if (s.popping) failures.push(`t=${Math.round(s.t)}: faded (popping)`);
+      if (Math.abs(s.a - 1) > 1e-6 || Math.abs(s.d - 1) > 1e-6) failures.push(`t=${Math.round(s.t)}: scaled ${s.a.toFixed(3)} × ${s.d.toFixed(3)}`);
+      if (!near(s.wrapperRect, s.target, 1)) failures.push(`t=${Math.round(s.t)}: drawn off its place`);
+    }
+    const index = lines.findIndex((line) => line.id === id);
+    if (index >= 0) lines.splice(index, 1);
+    lines.push({ id, kind: `at its place at once (${all.length} frames)`, t90: null, failures });
+  }
   if (rest.length > 0) {
     lines.push({ id: "-", kind: "at rest", t90: null, failures: rest });
   }
@@ -446,7 +462,7 @@ await scenario("maximize (bravo)", { glide: ["b"] }, () => {
   window.__motionLab.dispatch({ kind: "maximize", leafId: "leaf-b" });
 });
 
-await scenario("restore (bravo glides back, the others pop in)", { glide: ["b"], open: ["a", "c"] }, () => {
+await scenario("restore (bravo glides back, the others are drawn at their place at once)", { glide: ["b"], atOnce: ["a", "c"] }, () => {
   window.__motionLab.dispatch({ kind: "restore" });
 });
 
