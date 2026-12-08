@@ -141,7 +141,8 @@ The renderer takes its look through three channels:
 
 - **A theme** (`theme` or `themeId` on the renderer, a `TilingTheme`):
   Tailwind class strings for the pane shell, header, dividers, focus frame,
-  drag chrome and workspace tabs.
+  drag chrome, workspace tabs, the tab group frame (`group.frame`) and the
+  fold spines (`fold.spine`, `fold.spineEnabled`).
 - **A strip theme** (`interaction.grouping.groupTabStrip.theme` and
   `interaction.paneSwitching.tabStrip.theme`, a `TilingGroupTabStripTheme`):
   CSS values for the group and pane tab strips.
@@ -196,6 +197,19 @@ turns the dim off, so the token alone draws a refused control. What only a
 live control does (hover, press, the pointer cursor) goes in
 `paneHeader.controlIdleEnabled` and `controlActiveEnabled`, which a refused
 control never gets; a refused control carries `aria-disabled="true"`.
+
+The theme's optional `group` and `fold` slots follow the same pattern:
+`group.frame` adds classes to a tab group's box (its strip and its drawn
+member); `fold.spine` replaces the pane shell's classes on every spine
+segment (its layout stays the library's), and `fold.spineEnabled` is what only
+a segment that opens does (hover, press, the pointer cursor), added after
+`fold.spine` and never on a segment that cannot open (focus selection off).
+The eject and ungroup controls of a strip take the strip theme's
+`controlColor` and `controlHoverColor`.
+
+On a touch screen a thin divider's hit area reaches past its gutter so that
+it is at least 32 px across; a fold's spines are drawn above it, so a tap on
+a spine beside a divider opens its pane.
 
 The compiled `custom-theme` example on the docs page uses all three
 channels together.

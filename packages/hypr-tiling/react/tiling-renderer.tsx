@@ -4103,6 +4103,7 @@ const TILING_CHROME_CURSOR_CSS: string = `
 @media (pointer: coarse) {
   .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"],
   .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"] { position: relative; z-index: 1; }
+  .hpt-root [data-hpt-fold-rail] { z-index: 2; }
   .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"]::before {
     content: ""; position: absolute; top: 0; bottom: 0;
     left: calc(-1 * var(${TILING_DIVIDER_HIT_EXTEND_VAR}, 0px));
@@ -10397,9 +10398,12 @@ const TilingRendererComponent = React.forwardRef<
                         setFocusedLeaf(leafId);
                       }}
                       className={cn(
-                        theme.paneShell.surface,
+                        // The theme's spine look replaces the pane shell's; the layout classes stay the library's.
+                        theme.fold?.spine ?? theme.paneShell.surface,
                         // ring-inset: the rail clips what is drawn outside a segment.
                         "absolute flex cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
+                        // What only a segment that opens does: never on a disabled one.
+                        isFocusSelectionEnabled ? theme.fold?.spineEnabled : undefined,
                       )}
                       // At the layout's rect, relative to the rail. The button
                       // itself runs vertically on a side rail, so the label
@@ -11123,6 +11127,8 @@ const TilingRendererComponent = React.forwardRef<
               isLeafMotionOverflowWindow
                 ? "overflow-visible"
                 : LEAF_MOTION_OVERFLOW_CLASS,
+              // The theme's group frame: border, radius, background, shadow. Omitted: nothing added.
+              theme.group?.frame,
             )}
           >
             {groupStripPlacement === "top" ? groupStrip : null}
