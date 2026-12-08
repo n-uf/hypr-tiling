@@ -1428,8 +1428,8 @@ const REPAIR_STAND_INS: Record<string, Repair> = {
   },
   // A repair at 0.6 of the size first, whose ratios the host stores, then the repair at the size: a ratio stored at
   // another size is drawn at this one (an effect of an effect). This is the host's repeat, not the repair's own passes
-  // (`repairRatios` starts each pass from the stored ratio: the source mutant "repair: a pass starts from what the last
-  // pass wrote" in scripts/mutants.list.mjs).
+  // (`repairRatios` starts each pass from the stored ratio; the source mutant that starts from what the last pass wrote
+  // is recorded in scripts/mutants.list.mjs as equivalent on the measured population, not listed.)
   "a ratio stored at another size is repaired again at this one": (tree, size, extra) =>
     repairLayout(repairLayout(tree, { ...size, containerWidthPx: size.containerWidthPx * 0.6, containerHeightPx: size.containerHeightPx * 0.6, ...extra }), { ...size, ...extra }),
   // The repair's old size-driven rules, put back after the real repair.

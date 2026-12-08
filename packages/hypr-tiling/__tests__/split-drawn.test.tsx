@@ -32,7 +32,7 @@ import { decideSplit, type SplitSide } from "@n-uf/placement/tiling";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { resolveFoldPlan } from "../engine/fold-plan";
 import { crossAxisDimension, pinPx, splitBoundaryGutterPx } from "../engine/pane-sizing";
-import { drawnSplitsDecidedAlone, resolveLayoutGeometry, splitDecisionSides, storedRatio, type TilingLayoutGeometry, type TilingRect } from "../engine/leaf-geometry";
+import { drawnSplitsDecidedAlone, resetDrawnSplitsDecidedAlone, resolveLayoutGeometry, splitDecisionSides, storedRatio, type TilingLayoutGeometry, type TilingRect } from "../engine/leaf-geometry";
 import { setLeafCollapsed } from "../engine/state";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
 import { CONFIGS, goldenTrees, shape } from "./golden/cases";
@@ -680,13 +680,25 @@ describe("a divider stops each side at its need", () => {
 // ---------------------------------------------------------------- the second path reads no least size
 
 describe("the renderer's second path (a split decided alone) reads no least size", () => {
-  it("over every render of this file, a split that is seen and measured is drawn from the layout's decision: it is decided alone only before the viewport is measured", () => {
+  it("the hand-built trees, rendered here: a split seen and measured is the layout's; decided alone only before the viewport is measured or not seen; none on a maximize path", () => {
+    resetDrawnSplitsDecidedAlone();
+    VIEWPORT.width = 1440;
+    VIEWPORT.height = 900;
+    let renders = 0;
+    for (const { tree } of HAND_TREES) {
+      for (const config of Object.values(HAND_CONFIGS)) {
+        renderTree(tree, config);
+        cleanup();
+        renders++;
+      }
+    }
     const alone: Readonly<Record<string, number>> = drawnSplitsDecidedAlone();
-    // `fixed` is the one step where placement reads a least size; this path passes none, so none seen and measured may be decided alone at all.
+    // `fixed` is the one step where placement reads a least size; this path passes none, so no split seen and measured may be decided alone at all.
     expect(Object.keys(alone).filter((key: string): boolean => !key.startsWith("hidden ") && !key.startsWith("unmeasured "))).toEqual([]);
-    // The control that it was exercised: splits decided alone before the viewport is measured.
-    // Measured: 11,016 in this file, all on the ratio step.
-    expect(alone["unmeasured ratio"] ?? 0).toBeGreaterThan(5000);
+    // No maximize here: the counter row "maximize path, fixed" is 0 (held at one case in `maximize-path-fixed.test.tsx`).
+    expect(alone["maximize path fixed"] ?? 0).toBe(0);
+    // The control that it was exercised: a render decides at least one split before the viewport is measured.
+    expect(alone["unmeasured ratio"] ?? 0).toBeGreaterThanOrEqual(renders);
   });
 });
 

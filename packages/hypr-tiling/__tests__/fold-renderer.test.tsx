@@ -332,6 +332,8 @@ describe("folding in the renderer", () => {
     expect(Object.keys(alone).filter((key: string): boolean => !/^(hidden |maximize path |unmeasured )/.test(key))).toEqual([]);
     // The control: the splits on the way to the maximized pane are among them, so a split counted as seen would show.
     expect(alone["maximize path ratio"] ?? 0).toBeGreaterThan(0);
+    // The counter row "maximize path, fixed": none here; held at one case in `maximize-path-fixed.test.tsx`.
+    expect(alone["maximize path fixed"] ?? 0).toBe(0);
   });
 
   it("with focus selection off a spine can't open anything: it is disabled", async () => {

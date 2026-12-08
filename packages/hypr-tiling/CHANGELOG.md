@@ -11,11 +11,11 @@ the version number alone does not flag them.
 
 ### Dragging
 
-- **Behaviour: 4 drag places that were taken are now refused, because each
+- **Behaviour: some drop places that were taken are now refused, because each
   pane's least size is read in the place it lands.** A drop read every pane's
   least size in the tree the drag started from; it now reads it in the tree the
   drop makes, so a pane that owes more where it lands refuses a place it used
-  to take (and one that owes less takes a place it used to refuse).
+  to take.
 
 ## 26.12.7 — 2026-12-07
 
