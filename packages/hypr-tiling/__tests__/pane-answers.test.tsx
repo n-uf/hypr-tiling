@@ -16,17 +16,20 @@
  *   with one tell and no host observer. Floor: both axes, 10 each.
  * - C4, hydration: the server render and the first client render give the same answers, and before the first measure
  *   nothing is refused for room (every arrow true with its capability on). Floors: 10 layouts, 100 arrows.
+ * - C5, the config by value: a host re-render with an equal config as a new object asks the router for no answer
+ *   again; a config with another gap or minimum pane size asks again. Floors: 10 of each.
  *
  * Red controls (`scripts/pane-answers-mutants.mjs`): a command refused for room before the first measure (C4); a
- * group member's answer forced false (C1). The size dropped from the notice compare (C2, C3) is in
+ * group member's answer forced false (C1); the answers keyed on the config's identity (C5). The size dropped from the notice compare (C2, C3) is in
  * `scripts/notice-inputs-mutants.mjs`. "The answers built without the fold" is not listed: the router reads neither the
  * fold, focus nor the maximize for a command that names its pane, so that state gives the same answers (C1 compares
  * every answer with `canRun` on folded and maximized layouts).
  */
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { act, render } from "@testing-library/react";
+import * as paneControls from "../engine/pane-controls";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type {
   TilingCommand,
@@ -323,5 +326,36 @@ describe("C4, hydration: the server's answers are the first client render's", ()
       container.remove();
     }
     expect({ unmeasured: unmeasured >= 100 }).toEqual({ unmeasured: true });
+  });
+});
+
+describe("C5, the answers are keyed on the config's values", (): void => {
+  it("an equal config as a new object asks nothing again; another gap or minimum pane size asks again", (): void => {
+    const asked = jest.spyOn(paneControls, "paneControlsAvailability");
+    let equal = 0;
+    let changed = 0;
+    try {
+      for (let seed = 1; seed <= 10; seed += 1) {
+        const random: Random = seeded(seed * 7919);
+        const layout: TilingLayoutNode = randomLayout(random, 4);
+        const base: TilingLayoutConfig = { gapPx: 4, handleSizePx: 0, minPaneSizePx: 60 };
+        const probe: Probe = mountProbe({ layout, config: base, interaction: ON });
+        asked.mockClear();
+        probe.setConfig({ ...base });
+        expect({ seed, equalConfig: asked.mock.calls.length }).toEqual({ seed, equalConfig: 0 });
+        equal += 1;
+        const other: TilingLayoutConfig =
+          seed % 2 === 0 ? { ...base, gapPx: base.gapPx + 4 } : { ...base, minPaneSizePx: base.minPaneSizePx + 40 };
+        probe.setConfig(other);
+        // At least once (a host that stores a layout the new config settles may commit again).
+        expect({ seed, otherConfig: asked.mock.calls.length >= 1 }).toEqual({ seed, otherConfig: true });
+        changed += 1;
+        probe.unmount();
+      }
+    } finally {
+      asked.mockRestore();
+    }
+    expect(equal).toBeGreaterThanOrEqual(10);
+    expect(changed).toBeGreaterThanOrEqual(10);
   });
 });
