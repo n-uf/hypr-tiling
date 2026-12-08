@@ -334,6 +334,8 @@ describe("folding in the renderer", () => {
     expect(alone["maximize path ratio"] ?? 0).toBeGreaterThan(0);
     // The counter row "maximize path, fixed": none here; held at one case in `maximize-path-fixed.test.tsx`.
     expect(alone["maximize path fixed"] ?? 0).toBe(0);
+    // Nor is one hidden on the way (a maximize path split not seen): the same row, hidden.
+    expect(alone["hidden maximize path fixed"] ?? 0).toBe(0);
   });
 
   it("with focus selection off a spine can't open anything: it is disabled", async () => {

@@ -717,14 +717,23 @@ export function layoutSplitDecisions(layout: TilingLayoutNode, container: Tiling
 /** How often a drawn split was decided alone from its sides, by the step that decided it (development only; see {@link drawnSplitDecision}). */
 const ALONE: Map<string, number> = new Map<string, number>();
 
+/** The ids of the splits behind each count of {@link ALONE}, by the same key (development only). */
+const ALONE_IDS: Map<string, Set<string>> = new Map<string, Set<string>>();
+
 /** The splits decided alone since the last reset, by step. @internal */
 export function drawnSplitsDecidedAlone(): Readonly<Record<string, number>> {
   return Object.fromEntries(ALONE);
 }
 
-/** Forget the count of {@link drawnSplitsDecidedAlone}. @internal */
+/** The ids of the splits decided alone since the last reset, sorted, by the same keys as {@link drawnSplitsDecidedAlone}. @internal */
+export function drawnSplitIdsDecidedAlone(): Readonly<Record<string, ReadonlyArray<string>>> {
+  return Object.fromEntries([...ALONE_IDS].map(([key, ids]: [string, Set<string>]): [string, string[]] => [key, [...ids].sort()]));
+}
+
+/** Forget the counts of {@link drawnSplitsDecidedAlone} and the ids of {@link drawnSplitIdsDecidedAlone}. @internal */
 export function resetDrawnSplitsDecidedAlone(): void {
   ALONE.clear();
+  ALONE_IDS.clear();
 }
 
 /**
@@ -787,6 +796,9 @@ export function drawnSplitDecision(input: {
   if (typeof process !== "undefined" && process.env != null && process.env.NODE_ENV !== "production") {
     const key: string = `${input.shown ? "" : "hidden "}${input.onMaximizePath ? "maximize path " : ""}${input.measured ? "" : "unmeasured "}${decision.step}`;
     ALONE.set(key, (ALONE.get(key) ?? 0) + 1);
+    const ids: Set<string> = ALONE_IDS.get(key) ?? new Set<string>();
+    ids.add(input.splitId);
+    ALONE_IDS.set(key, ids);
     if (readsLeast && input.shown && !input.onMaximizePath && !REPORTED_ALONE.has(input.splitId)) {
       REPORTED_ALONE.add(input.splitId);
       // eslint-disable-next-line no-console -- a development check: a split seen must not be decided alone where the layout would read a least size

@@ -27,7 +27,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { resolveFoldPlan } from "../engine/fold-plan";
-import { drawnSplitsDecidedAlone, layoutSplitDecisions, resetDrawnSplitsDecidedAlone } from "../engine/leaf-geometry";
+import { drawnSplitIdsDecidedAlone, drawnSplitsDecidedAlone, layoutSplitDecisions, resetDrawnSplitsDecidedAlone } from "../engine/leaf-geometry";
 import { paneLeastSize } from "../engine/least-size";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingRenderTileProps, TilingTile } from "../engine/types";
 
@@ -205,6 +205,10 @@ describe("a pinned split on the way to a maximized pane, the pin giving way to i
     drawn.rerender("L-Ax");
     // The counter row: the one split on a fixed length decided alone on the way, held at this one case.
     expect(drawnSplitsDecidedAlone()["maximize path fixed"] ?? 0).toBe(MAXIMIZE_PATH_FIXED);
+    // It is `s1` that was counted: the split whose pin gives way (`s0` is pinned too, and is drawn from the layout's decision).
+    expect(drawnSplitIdsDecidedAlone()["maximize path fixed"]).toEqual(["s1"]);
+    // Nothing else was decided alone while it was hidden or seen, on the way or off it.
+    expect(Object.keys(drawnSplitsDecidedAlone()).filter((key: string): boolean => /fixed$/.test(key))).toEqual(["maximize path fixed"]);
 
     // What a person sees while maximized: the pane gets the whole viewport; no other pane and no spine is shown.
     expect(drawn.widths.get("Ax")).toBe(AREA.width);
