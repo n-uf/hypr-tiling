@@ -187,6 +187,7 @@ export function multiSelectionKeyOf(
 
 /** What a `group-multi-selection` that changes the layout makes: the next layout, and where focus goes, if anywhere. */
 export interface MultiSelectionGroupPlan {
+  /** The next layout. */
   readonly layout: TilingLayoutNode;
   /** The pane that takes focus (the target group's active tab, when the focused pane became a hidden tab), else `null`. */
   readonly focusLeafId: string | null;
