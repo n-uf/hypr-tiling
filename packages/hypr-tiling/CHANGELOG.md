@@ -166,6 +166,16 @@ the version number alone does not flag them.
   rebuilds the drag's places and the preview is read again at once. It used to
   say that either ended the hold.
 
+### Restore from maximize
+
+- **Fix: a restore from maximize never draws a pane below its least size.** The
+  panes the maximize covered come back at their place and size at once; only
+  the restored pane glides. Before, they popped in from 87 % scale as if newly
+  opened, drawing a pane at its least size up to about 10 px under it for the
+  first frames. The pop-in is now kept for panes that open: a pane the layout
+  already held (behind a maximized pane, or a group's inactive tab) appears
+  without it.
+
 ## 26.12.8 — 2026-12-08
 
 Needs `@n-uf/placement` 26.12.16.
