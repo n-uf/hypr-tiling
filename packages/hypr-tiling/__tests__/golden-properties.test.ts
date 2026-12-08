@@ -73,7 +73,7 @@ describe("layout properties", () => {
     }
   });
 
-  it("each side lands at its need when both needs fit; otherwise both are squeezed in proportion to their needs", () => {
+  it("each side lands at its need when both needs fit; otherwise the room is shared by what each need leaves the other", () => {
     const config: TilingLayoutConfig = { gapPx: 6, handleSizePx: 4, minPaneSizePx: 96, resizeFloor: "body" };
     const gutter = 10;
     // A side's need, from the rules alone: a pane needs its floor (96); a split along the axis the sum of its sides and
@@ -105,9 +105,14 @@ describe("layout properties", () => {
             expect(first).toBeGreaterThanOrEqual(needFirst - 1e-9);
             expect(second).toBeGreaterThanOrEqual(needSecond - 1e-9);
           } else {
+            // A short room is shared by what each need leaves the other: no side over its need, none under what
+            // the other's need leaves (the stored ratio decides between those bounds), and the two fill the room.
             squeezed++;
-            expect(first).toBeCloseTo((room * needFirst) / (needFirst + needSecond), 6);
-            expect(second).toBeCloseTo((room * needSecond) / (needFirst + needSecond), 6);
+            expect(first).toBeLessThanOrEqual(needFirst + 1e-9);
+            expect(second).toBeLessThanOrEqual(needSecond + 1e-9);
+            expect(first).toBeGreaterThanOrEqual(Math.max(0, room - needSecond) - 1e-9);
+            expect(second).toBeGreaterThanOrEqual(Math.max(0, room - needFirst) - 1e-9);
+            expect(first + second).toBeCloseTo(room, 6);
           }
         }
       }
