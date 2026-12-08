@@ -32,7 +32,7 @@ interface Case {
 
 /** Splits over every shape of side: needs or none, a net or not, fixed lengths kept or not, any extent from none to wide. */
 function* cases(count: number): Generator<Case> {
-  const r: () => number = seeded(1461);
+  const r: () => number = seeded(2718);
   const side = (): SplitSide => {
     const out: { need?: number; net?: boolean; fixed?: { length: number; keep?: boolean } } = {};
     if (r() < 0.8) out.need = r() < 0.1 ? 0 : Math.round(r() * 300);
