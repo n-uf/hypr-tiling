@@ -36,7 +36,10 @@ import {
   fitSavedLayout,
   measureLayoutFillSlackPx,
   repairLayout,
+  repairRatios,
+  splitDepth,
 } from "../engine/layout-normalize";
+import { splitGutterPx } from "../engine/fold-layout";
 import {
   collectLeafFootprints,
   layoutDecisions,
@@ -1065,6 +1068,47 @@ function p4OneLayout(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tal
 }
 
 /**
+ * E: the exception is exact. After a repair, every ratio of a binary split is either the stored one to the bit, or the
+ * ratio in effect of the stored one in the box the repaired tree draws that split in (placement's `decideSplit` on that
+ * box and the sides the layout read, the yardstick). The repair starts every pass from the stored ratio, so a repeated
+ * pass cannot ratchet: a ratio is never the effect of an effect. A split id that repeats in the tree is not judged.
+ */
+function eStoredOrInEffect(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
+  const t = tally();
+  const keptOf = (raw: unknown): number => {
+    const r = impl.ratioOf(raw);
+    return Number.isNaN(r) ? 0.5 : r;
+  };
+  for (const c of cases) {
+    if (quick && t.failed > 0) break;
+    if (c.size.containerWidthPx <= 1 || c.size.containerHeightPx <= 1) continue;
+    const stored = new Map<string, TilingSplitNode | null>();
+    for (const split of binarySplits(c.tree)) stored.set(split.id, stored.has(split.id) ? null : split);
+    const out = impl.repair(clone(c.tree), c.size);
+    for (const [id, read] of impl.draw(out, c.size).splits) {
+      const was = stored.get(id);
+      if (was == null) continue;
+      t.judged += 1;
+      const ratio = Number(read.node.ratio);
+      const kept = keptOf(was.ratio);
+      if (Object.is(ratio, kept)) {
+        bump(t, "storedToTheBit");
+        continue;
+      }
+      const extent = read.node.axis === "horizontal" ? read.rect.width : read.rect.height;
+      const inEffect = decideSplit(extent, splitGutterPx(read.node, c.size.config), kept, read.a, read.b).ratio;
+      if (Math.abs(ratio - inEffect) <= 1e-9) {
+        bump(t, "inEffectOfTheStored");
+        if (Math.abs(inEffect - kept) > 1e-9) bump(t, "moved");
+      } else {
+        fail(t, c.name, c.tree, `${id}: stored ${kept}, repaired to ${ratio}; the stored ratio in its box is in effect at ${inEffect}`);
+      }
+    }
+  }
+  return t;
+}
+
+/**
  * P1: repairing a repaired tree changes nothing. `rebuilds` counts the tile rebuild branches reached (a broken tile,
  * an expected list, a fallback), and `geometryRebuilds` a rebuild for geometry alone (tiles sound, the result rooted at
  * the fallback, whose splits are named `fb…`, or the default dwindle's `split-…`).
@@ -1382,6 +1426,9 @@ const REPAIR_STAND_INS: Record<string, Repair> = {
     };
     return copy(out, tree);
   },
+  // A pass that starts from what the last pass wrote, not from the stored ratio: a repeat ratchets (an effect of an effect).
+  "a pass starts from what the last pass wrote": (tree, size, extra) =>
+    repairLayout(repairLayout(tree, { ...size, containerWidthPx: size.containerWidthPx * 0.6, containerHeightPx: size.containerHeightPx * 0.6, ...extra }), { ...size, ...extra }),
   // The repair's old size-driven rules, put back after the real repair.
   "keep rule 2": afterRepair((tree, splits, size) =>
     mapSplits(tree, (split) => {
@@ -1482,6 +1529,7 @@ const MUTANTS: Record<string, { readonly impl: Impl; readonly owner: string }> =
   "always the default dwindle": { impl: { ...REAL, repair: REPAIR_STAND_INS["always the default dwindle"]! }, owner: "P7" },
   "repair stores 0.5 where placement squeezes": { impl: { ...REAL, repair: REPAIR_STAND_INS["repair stores 0.5 where placement squeezes"]! }, owner: "P4" },
   "repair writes a ratio under a fixed lead": { impl: { ...REAL, repair: REPAIR_STAND_INS["repair writes a ratio under a fixed lead"]! }, owner: "S" },
+  "a pass starts from what the last pass wrote": { impl: { ...REAL, repair: REPAIR_STAND_INS["a pass starts from what the last pass wrote"]! }, owner: "E" },
   "keep rule 2": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 2"]! }, owner: "S" },
   "keep rule 3": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 3"]! }, owner: "S" },
   "a collapse turns to the other axis": { impl: { ...REAL, repair: REPAIR_STAND_INS["a collapse turns to the other axis"]! }, owner: "K" },
@@ -1616,7 +1664,8 @@ describe("the layout repair (properties)", () => {
     expect(counted(t, "pinSqueezed")).toBeGreaterThan(60);
     expect(counted(t, "pinDecided")).toBeGreaterThan(150);
     expect(counted(t, "ratiosStored")).toBeGreaterThan(750);
-    expect(counted(t, "ratiosFollowingABox")).toBeGreaterThan(0);
+    // Measured: 1 of 794 stored ratios follows a box that lies elsewhere in the two trees (the other 793 keep the box).
+    expect(counted(t, "ratiosFollowingABox")).toBeGreaterThanOrEqual(1);
   });
 
   it("P3: requiresRepair is the repair's own answer, and a repaired tree where every split fits is ok", () => {
@@ -1630,6 +1679,64 @@ describe("the layout repair (properties)", () => {
     expect(t.sample).toBeUndefined();
     expect(t.judged).toBeGreaterThan(4500);
     expect(counted(t, "squeezed")).toBeGreaterThan(1100);
+  });
+
+  it("E: every repaired ratio is the stored one to the bit, or the stored one's ratio in effect in the box the repaired tree draws it in", () => {
+    const t = record("E", eStoredOrInEffect(REAL, [...MAIN_CASES, ...TINY_CASES, ...squeezedFamily(), ...starvingFamily(), ...crossPinFamily(), ...barePinFamily()]));
+    expect(t.sample).toBeUndefined();
+    // Measured: 7359 splits judged, 4878 stored to the bit, 2481 in effect of the stored one (2466 of them moved).
+    expect(t.judged).toBeGreaterThan(3600);
+    expect(counted(t, "storedToTheBit")).toBeGreaterThan(2400);
+    expect(counted(t, "inEffectOfTheStored")).toBeGreaterThan(1200);
+    expect(counted(t, "moved")).toBeGreaterThan(1200);
+  });
+
+  it("boxes: at the size the repair ran, storing the ratios in effect moves no box, in one pass, in the repair's passes, or for every split", () => {
+    // Placement's own property (storing every ratio in effect gives the same boxes), held by the repair's ratios at the
+    // same size. What moves a box is a ratio stored at one size and drawn at another (S's `ratiosFollowingABox`).
+    const same = (a: Rect | undefined, b: Rect): boolean => a != null && Math.abs(a.x - b.x) <= TOL && Math.abs(a.y - b.y) <= TOL && Math.abs(a.width - b.width) <= TOL && Math.abs(a.height - b.height) <= TOL;
+    const moved = (before: Drawn, after: Drawn): boolean =>
+      [...before.boxes].some(([id, r]) => !same(after.boxes.get(id), r)) || [...before.leaves].some(([id, r]) => !same(after.leaves.get(id), r));
+    const counts = { cases: 0, onePassMoves: 0, fullMoves: 0, everyInEffectMoves: 0 };
+    for (const c of [...MAIN_CASES, ...TINY_CASES, ...squeezedFamily(), ...starvingFamily(), ...crossPinFamily(), ...barePinFamily()]) {
+      if (c.size.containerWidthPx <= 1 || c.size.containerHeightPx <= 1) continue;
+      counts.cases++;
+      const base = realDraw(c.tree, c.size);
+      const w = c.size.containerWidthPx;
+      const h = c.size.containerHeightPx;
+      const one = repairRatios(c.tree, w, h, c.size.config, 1).tree;
+      const full = repairRatios(c.tree, w, h, c.size.config).tree;
+      const every = mapSplits(c.tree, (s) => (base.splits.has(s.id) ? { ...s, ratio: base.splits.get(s.id)!.ratio } : s));
+      if (moved(base, realDraw(one, c.size))) counts.onePassMoves++;
+      if (moved(base, realDraw(full, c.size))) counts.fullMoves++;
+      if (moved(base, realDraw(every, c.size))) counts.everyInEffectMoves++;
+    }
+    // Measured: 3055 cases.
+    expect(counts.cases).toBeGreaterThan(1500);
+    expect(counts).toEqual({ cases: counts.cases, onePassMoves: 0, fullMoves: 0, everyInEffectMoves: 0 });
+  });
+
+  it("the passes: a repair settles within the tree's depth, and a bound larger than the depth finds the same tree", () => {
+    let checked = 0;
+    let deepest = 0;
+    let atTheBound = 0;
+    for (const c of [...MAIN_CASES, ...squeezedFamily(), ...starvingFamily(), ...crossPinFamily(), ...barePinFamily()]) {
+      if (c.size.containerWidthPx <= 1 || c.size.containerHeightPx <= 1) continue;
+      const depth = splitDepth(c.tree);
+      const bounded = repairRatios(c.tree, c.size.containerWidthPx, c.size.containerHeightPx, c.size.config);
+      const free = repairRatios(c.tree, c.size.containerWidthPx, c.size.containerHeightPx, c.size.config, depth + 5);
+      // One pass more than the bound finds nothing to move: the passes that moved a ratio are at most the depth.
+      expect(free.passes).toBeLessThanOrEqual(depth + 1);
+      expect(free.tree).toEqual(bounded.tree);
+      expect(bounded.passes).toBeLessThanOrEqual(depth);
+      deepest = Math.max(deepest, depth);
+      if (bounded.passes === depth && depth > 0) atTheBound++;
+      checked++;
+    }
+    // Measured: 2055 trees, the deepest 5 levels, 386 that use every pass up to the bound.
+    expect(checked).toBeGreaterThan(1000);
+    expect(deepest).toBeGreaterThanOrEqual(4);
+    expect(atTheBound).toBeGreaterThan(190);
   });
 
   it("P5: a healthy tree is left as it is, by reference", () => {
@@ -1817,6 +1924,7 @@ describe("the mutant arm: every stand-in fails at least one property", () => {
     S: armProperty(ARM_S, sNoStateLostToASize),
     P3: armProperty(ARM_CASES, p3CheckIsRepair),
     P4: armProperty(ARM_CASES, p4OneLayout),
+    E: armProperty(ARM_CASES, eStoredOrInEffect),
     P5: armProperty(ARM_CASES, p5HealthyUntouched),
     P7: armProperty(ARM_CASES, p7NeverRebuilt),
     K: armProperty(ARM_K, kKeepsTree),
@@ -1834,6 +1942,6 @@ describe("the mutant arm: every stand-in fails at least one property", () => {
 
   it("the real code fails none", () => {
     const failed = Object.fromEntries(Object.entries(ARM).map(([property, p]) => [property, p.all(REAL)]));
-    expect(failed).toEqual({ F: 0, X: 0, P1: 0, P2: 0, L: 0, Sound: 0, S: 0, P3: 0, P4: 0, P5: 0, P7: 0, K: 0 });
+    expect(failed).toEqual({ F: 0, X: 0, P1: 0, P2: 0, L: 0, Sound: 0, S: 0, P3: 0, P4: 0, E: 0, P5: 0, P7: 0, K: 0 });
   });
 });
