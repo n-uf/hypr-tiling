@@ -1,6 +1,8 @@
 /**
  * The multi-selection model (`paneSwitching.multiSelectGrouping`), as pure functions the renderer and the command
- * router wire.
+ * router wire. None is exported from the package: a host reads the set through `TilingCommandHandle.multiSelection()`
+ * and the render args, and acts on it with the `group-multi-selection` command. `isMultiSelectModifierActive` is the
+ * one public name here (from the main entry).
  *
  * The set holds loose panes and whole groups ({@link TilingMultiSelectionEntry}); a member of a group is never in it.
  * Selecting a member selects its group ({@link multiSelectionEntryOf}). After any change to the layout, an entry that
@@ -19,7 +21,7 @@ import { addLeafToGroup, findGroupById, findGroupContainingLeaf, findLeafById, g
 import type { MultiSelectionAction, TilingLayoutNode, TilingMultiSelection, TilingMultiSelectionEntry } from "./types";
 
 /** The fewest entries `group-multi-selection` acts on. */
-export const MULTI_SELECTION_MIN_ENTRIES: number = 2;
+const MULTI_SELECTION_MIN_ENTRIES: number = 2;
 
 /** No entries: the empty multi-selection. */
 export const EMPTY_MULTI_SELECTION: ReadonlyArray<TilingMultiSelectionEntry> = Object.freeze([]);
@@ -126,9 +128,10 @@ export function pruneMultiSelection(
 }
 
 /**
- * The set as `layout` has it: the one rule every reader and writer of a stored set goes through (the render, the
- * layout effect that cleans the store, a toggle, Alt+G, a command's state). With the feature off it is empty; else
- * {@link pruneMultiSelection}, the same array when nothing leaves.
+ * The set as `layout` has it, for the renderer's four readers and writers of the stored set: the render, the layout
+ * effect that cleans the store, a toggle and Alt+G. With the feature off it is empty; else
+ * {@link pruneMultiSelection}, the same array when nothing leaves. A command's state carries the stored set as it is
+ * (empty with the feature off); the router's plan reads it through {@link pruneMultiSelection}, the same rule.
  * @internal
  */
 export function liveMultiSelection(
@@ -183,14 +186,6 @@ export function multiSelectionAction(
   entries: ReadonlyArray<TilingMultiSelectionEntry>,
 ): MultiSelectionAction | null {
   return actionOf(readMultiSelection(layout, entries));
-}
-
-/** Whether two actions are the same value. */
-export function sameMultiSelectionAction(a: MultiSelectionAction | null, b: MultiSelectionAction | null): boolean {
-  if (a == null || b == null) {
-    return a === b;
-  }
-  return a.kind === b.kind && (a.kind !== "unavailable" || (b.kind === "unavailable" && a.reason === b.reason));
 }
 
 /** A text that is equal for two sets with the same entries in the same order and the same action. */
