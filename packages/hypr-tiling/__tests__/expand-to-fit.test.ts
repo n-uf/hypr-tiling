@@ -15,7 +15,7 @@ import { resolveLeafRects, type TilingRect } from "../engine/leaf-geometry";
 import { findLeafById, readLeafNodeIds, setLeafCollapsed } from "../engine/state";
 import { createLayoutTilingDrag } from "../engine/tiling-drag-tree";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingPaneSizing } from "../engine/types";
-import { AREAS, CONFIGS, goldenTrees } from "./golden/cases";
+import { AREAS, CONFIGS, goldenTrees, randomTree, seeded, tilesOf } from "./golden/cases";
 
 const BAR = 28;
 const CONFIG: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 96 };
@@ -215,6 +215,58 @@ describe("an expand breaks no pane, over the golden trees", () => {
     expect(checked).toBeGreaterThan(500);
     expect(cramped).toBeGreaterThan(0);
     expect(stayed).toBeGreaterThan(0);
+  });
+
+  it("...also with dividers set anywhere and a pinned pane under its least size before the collapse (the shape placement's 13 bad expands had)", () => {
+    // Seeded trees with every divider anywhere in 0.05..0.95; one pane pinned on both dimensions (20..320 px), collapsed
+    // to its title bar and expanded, on stages from 160x120 to 760x570 under the default (chrome) floors.
+    const anywhere = (r: () => number, node: TilingLayoutNode): TilingLayoutNode =>
+      node.kind === "split" ? { ...node, ratio: Math.round((0.05 + r() * 0.9) * 1000) / 1000, first: anywhere(r, node.first), second: anywhere(r, node.second) } : node;
+    const config = CONFIGS.default!;
+    let checked = 0;
+    let underLeast = 0;
+    let underLeastAndShort = 0;
+    const broken: string[] = [];
+    for (let seed = 1; seed <= 150; seed++) {
+      const r = seeded(seed * 7919);
+      const base = anywhere(r, randomTree(r, tilesOf(2 + Math.floor(r() * 5)), false));
+      const ids = readLeafNodeIds(base);
+      const id = ids[Math.floor(r() * ids.length)]!;
+      const sizing: TilingPaneSizing = { width: "static", widthPx: Math.round(20 + r() * 300), height: "static", heightPx: Math.round(20 + r() * 300) };
+      const home = JSON.parse(JSON.stringify(base).replace(`"id":"${id}","tileId"`, `"id":"${id}","sizing":${JSON.stringify(sizing)},"tileId"`)) as TilingLayoutNode;
+      const before = setLeafCollapsed(home, id, true, BAR);
+      const leaf = findLeafById(before, id);
+      if (leaf?.collapsed !== true) continue;
+      const dimension = leaf.collapsedDimension ?? "height";
+      for (let k = 0; k < 8; k++) {
+        const at: TilingRect = { x: 0, y: 0, width: Math.round(160 + r() * 600), height: Math.round(120 + r() * 450) };
+        const { layout, short } = expandLeafToFit(before, id, at, config, BAR);
+        const least = paneLeastSize(before, config);
+        const was = resolveLeafRects(before, at, config);
+        const now = resolveLeafRects(layout, at, config);
+        const shut = findLeafById(layout, id)?.collapsed === true;
+        const was0 = resolveLeafRects(home, at, config).get(id)![dimension];
+        const under = was0 < paneLeastSize(home, config)(leaf.tileId)[dimension] - 1e-6;
+        if (under) underLeast++;
+        if (under && short != null) underLeastAndShort++;
+        for (const other of readLeafNodeIds(before)) {
+          if (other === id) continue;
+          const r0 = was.get(other);
+          const r1 = now.get(other);
+          if (r0 == null || r1 == null) continue;
+          const l = least(findLeafById(before, other)!.tileId);
+          const w = r1.width - Math.min(l.width, r0.width);
+          const h = r1.height - Math.min(l.height, r0.height);
+          if (w < -1e-6 || h < -1e-6) broken.push(`seed ${seed} ${at.width}x${at.height} ${id}${under ? " (under its least at home)" : ""}${shut ? " (stayed shut)" : ""}: ${other} ends ${Math.min(w, h).toFixed(1)} px under what it was owed`);
+        }
+        checked++;
+      }
+    }
+    // The shape is there: enough cases where the pinned pane was under its least size before the collapse.
+    expect(checked).toBeGreaterThan(900);
+    expect(underLeast).toBeGreaterThan(200);
+    expect(underLeastAndShort).toBeGreaterThan(50);
+    expect(broken).toEqual([]);
   });
 
   it("changing a collapsed pane's restore size changes no drop's refusal", () => {
