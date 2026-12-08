@@ -990,7 +990,9 @@ interface SCase {
  * S: no pin or collapse is lost to a size. Repair at a small size, then at the large one: every pin of 1 px or more
  * and every collapse of the size-free settle is still there, on the same tiles. The result differs from repairing the
  * original at the large size only in the ratios of splits whose ratio decided them at the small size (the ratio step,
- * or a squeeze with a divider): the repair stores the ratio in effect there. A split a pin decides keeps its ratio.
+ * or a squeeze with a divider): the repair stores the ratio in effect there. A split a pin decides keeps its ratio,
+ * wherever its box is the same in the two trees; where a split above it differs its box lies elsewhere, and the ratio
+ * it stores (the ratio in effect in its box, P4) follows the box.
  */
 function sNoStateLostToASize(impl: Impl, cases: ReadonlyArray<SCase>, quick = false): Tally {
   const t = tally();
@@ -1020,10 +1022,22 @@ function sNoStateLostToASize(impl: Impl, cases: ReadonlyArray<SCase>, quick = fa
     }
     const diff = ratioDifferences(twoStep, direct);
     if (diff.structure) problems.push("the trees differ in more than ratios");
+    const boxesTwoStep = impl.draw(twoStep, large).boxes;
+    const boxesDirect = impl.draw(direct, large).boxes;
     for (const id of diff.ids) {
       bump(t, "ratiosStored");
       const step = steps.get(id);
-      if (step == null || !(step.step === "ratio" || (step.step === "squeezed" && step.divider))) problems.push(`${id}: ratio changed under the ${step?.step ?? "missing"} step`);
+      if (step != null && (step.step === "ratio" || (step.step === "squeezed" && step.divider))) continue;
+      // A ratio a split's ratio decides is stored as it is in effect in its box (P4), so where the box lies elsewhere in
+      // the two trees (a split above it differs, by the rule above), its stored ratio follows. A split whose box is the
+      // same in both, and which no ratio decided at the small size, keeps its ratio.
+      const a = boxesTwoStep.get(id);
+      const b = boxesDirect.get(id);
+      if (a != null && b != null && (Math.abs(a.x - b.x) > TOL || Math.abs(a.y - b.y) > TOL || Math.abs(a.width - b.width) > TOL || Math.abs(a.height - b.height) > TOL)) {
+        bump(t, "ratiosFollowingABox");
+        continue;
+      }
+      problems.push(`${id}: ratio changed under the ${step?.step ?? "missing"} step, in the same box`);
     }
     if (problems.length > 0) fail(t, c.name, c.tree, problems.join("; "));
   }
@@ -1602,6 +1616,7 @@ describe("the layout repair (properties)", () => {
     expect(counted(t, "pinSqueezed")).toBeGreaterThan(60);
     expect(counted(t, "pinDecided")).toBeGreaterThan(150);
     expect(counted(t, "ratiosStored")).toBeGreaterThan(750);
+    expect(counted(t, "ratiosFollowingABox")).toBeGreaterThan(0);
   });
 
   it("P3: requiresRepair is the repair's own answer, and a repaired tree where every split fits is ok", () => {
