@@ -16,6 +16,9 @@ import { join } from "node:path";
 import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { SWIPE_LIFT_WAIT_MS } from "@n-uf/motion/browser";
+import { decideSplit } from "@n-uf/placement/tiling";
+import { foldLayoutKeptSplitsOf } from "../engine/fold-layout";
+import { resolveFoldPlan } from "../engine/fold-plan";
 import { isFoldTurnRunningWithin } from "../react/fold-section-hold";
 import { foldStripsWithin } from "../react/fold-strip";
 import { TilingRenderer } from "../react/tiling-renderer";
@@ -334,6 +337,69 @@ describe("folding in the renderer", () => {
     await act(async (): Promise<void> => undefined);
     expect(container.querySelector("[data-hpt-fold-spine]")).toBeNull();
     expect(container.querySelector("[data-hpt-folded]")).toBeNull();
+  });
+});
+
+/**
+ * The kept path of the renderer's second source of a split: a split the fold plan keeps is drawn from the plan's decision
+ * (`kept.decision`, made by the layout with `min`), not decided again from its sides, which carry no least size. The flex
+ * model of `split-drawn.test.tsx` cannot compare a folded drawing, so this is the control: a tree where the two differ.
+ *
+ * The root pins `D` at 172 px high under a column of `A`, a collapsed `B` and `C`: at 844 × 390 the column is owed its
+ * least size first, so the plan gives the pin 40 px; decided again from the sides (the column's need only), it would be
+ * 154 px.
+ */
+describe("a split the fold plan keeps is drawn from the plan's decision", () => {
+  const KEPT_TREE: TilingLayoutNode = {
+    kind: "split",
+    id: "s0",
+    axis: "vertical",
+    ratio: 0.711,
+    minPaneSizePx: 0,
+    first: {
+      kind: "split",
+      id: "s1",
+      axis: "vertical",
+      ratio: 0.343,
+      sizing: { width: "static", widthPx: 338 },
+      first: { ...leaf("A"), sizing: { width: "static", widthPx: 87 } },
+      second: {
+        kind: "split",
+        id: "s2",
+        axis: "horizontal",
+        ratio: 0.631,
+        first: { ...leaf("B"), sizing: { width: "static", widthPx: 40 }, collapsed: true, collapsedDimension: "width" },
+        second: leaf("C"),
+      },
+    },
+    second: { ...leaf("D"), sizing: { height: "static", heightPx: 172 } },
+  } as TilingSplitNode;
+  const KEPT_CONFIG: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: 180, spineSizePx: 20 } };
+
+  it("844 × 390: the pin's side is drawn at the plan's length, not at the length its sides alone decide", async () => {
+    VIEWPORT.width = 844;
+    VIEWPORT.height = 390;
+    const plan = resolveFoldPlan(KEPT_TREE, { x: 0, y: 0, width: 844, height: 390 }, KEPT_CONFIG, "A", []);
+    const kept = foldLayoutKeptSplitsOf(plan)?.get("s0");
+    const decision = kept?.decision;
+    expect(decision?.step).toBe("fixed");
+    // The control's premise: deciding again from the sides lands elsewhere.
+    const again = decideSplit(decision!.a + decision!.b + 22, 22, 0.711, kept!.a, kept!.b);
+    expect(again.b).not.toBeCloseTo(decision!.b, 3);
+    const { container } = render(
+      <TilingRenderer
+        layout={KEPT_TREE}
+        tiles={["A", "B", "C", "D"].map((id: string): TilingTile => ({ id, title: id, rows: [`${id} body`] }))}
+        config={KEPT_CONFIG}
+        interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+        focusedLeafId="A"
+        onLayoutChange={(): void => undefined}
+      />,
+    );
+    await act(async (): Promise<void> => undefined);
+    const bases: string[] = [...container.querySelectorAll<HTMLElement>("section > div")].map((each: HTMLElement): string => each.style.flexBasis);
+    expect(bases).toContain(`${decision!.b}px`);
+    expect(bases).not.toContain(`${again.b}px`);
   });
 });
 
