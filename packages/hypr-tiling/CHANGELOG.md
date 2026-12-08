@@ -7,47 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## 26.12.8 — 2026-12-08
-
-Needs `@n-uf/placement` 26.12.16.
-
-### Expanding a collapsed pane
-
-- **Behaviour: an expand draws the stored layout with the pane open.** It shows
-  what a window of this size shows had the pane never been collapsed. It takes
-  nothing from another pane and writes no ratio. Before, it aimed for the pane's
-  pin or share and the other panes gave way. A pane that ends up under its least
-  size is reported through `onPaneShort`.
-- **One exception: a pane the stored layout would leave at its title bar or
-  less.** It opens at its least size, as far as the other panes can spare. Each
-  keeps its least size, or what the stored layout gives it where that is less.
-  The ratios that make this room are written.
-- **Behaviour: a refused expand is all or nothing.** Where nothing can be
-  spared, every pane stays collapsed, the layout comes back unchanged, and the
-  refused pane is reported. Before, an expand of several panes at once opened
-  the others and left only the refused pane collapsed.
-- The expand is placement's `layOutExpand`; hypr-tiling writes only what it
-  returns.
-
-### Layout
-
-- **Behaviour: a short room is shared by what each side's floor leaves the
-  other, not in proportion to the floors.** Where the floors of a split's two
-  sides (a nested side's: its panes' floors added up) don't both fit, the
-  stored ratio decides between those bounds: no side gets more than its floor,
-  or less than the other side's floor leaves it.
-- **Behaviour: a pin is cut for its sibling's least size.** A pinned side that
-  decides a split is cut only as far as the other side's least size, where it
-  used to be cut as far as the other side's floor. Where both least sizes
-  don't fit, the room above the floors is shared in proportion to what each
-  least size asks above its floor. Layouts that fit their window, every pin
-  included, draw as before. Layouts in a window too small for them can draw
-  with different divider positions.
-- **Behaviour: each pane is owed its least size in the tree it is drawn in.**
-  A tab group answers the largest of its members' least sizes. A split is
-  drawn from the decision the layout made (a folded layout's kept split
-  too), apart from a split on the way to a maximized pane, which draws no
-  sides of its own.
+## Unreleased
 
 ### Multi-selection
 
@@ -100,6 +60,48 @@ Needs `@n-uf/placement` 26.12.16.
   No drop puts a pane in a group it was not in: a loose pane's swap over a
   group's member trades places with the whole group, and a tab torn off its
   group has no swap over a pane outside it.
+
+## 26.12.8 — 2026-12-08
+
+Needs `@n-uf/placement` 26.12.16.
+
+### Expanding a collapsed pane
+
+- **Behaviour: an expand draws the stored layout with the pane open.** It shows
+  what a window of this size shows had the pane never been collapsed. It takes
+  nothing from another pane and writes no ratio. Before, it aimed for the pane's
+  pin or share and the other panes gave way. A pane that ends up under its least
+  size is reported through `onPaneShort`.
+- **One exception: a pane the stored layout would leave at its title bar or
+  less.** It opens at its least size, as far as the other panes can spare. Each
+  keeps its least size, or what the stored layout gives it where that is less.
+  The ratios that make this room are written.
+- **Behaviour: a refused expand is all or nothing.** Where nothing can be
+  spared, every pane stays collapsed, the layout comes back unchanged, and the
+  refused pane is reported. Before, an expand of several panes at once opened
+  the others and left only the refused pane collapsed.
+- The expand is placement's `layOutExpand`; hypr-tiling writes only what it
+  returns.
+
+### Layout
+
+- **Behaviour: a short room is shared by what each side's floor leaves the
+  other, not in proportion to the floors.** Where the floors of a split's two
+  sides (a nested side's: its panes' floors added up) don't both fit, the
+  stored ratio decides between those bounds: no side gets more than its floor,
+  or less than the other side's floor leaves it.
+- **Behaviour: a pin is cut for its sibling's least size.** A pinned side that
+  decides a split is cut only as far as the other side's least size, where it
+  used to be cut as far as the other side's floor. Where both least sizes
+  don't fit, the room above the floors is shared in proportion to what each
+  least size asks above its floor. Layouts that fit their window, every pin
+  included, draw as before. Layouts in a window too small for them can draw
+  with different divider positions.
+- **Behaviour: each pane is owed its least size in the tree it is drawn in.**
+  A tab group answers the largest of its members' least sizes. A split is
+  drawn from the decision the layout made (a folded layout's kept split
+  too), apart from a split on the way to a maximized pane, which draws no
+  sides of its own.
 
 ### Dragging
 
