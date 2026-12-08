@@ -120,7 +120,7 @@ const ROOMY: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 10
 const FOLDED: TilingLayoutConfig = { ...ROOMY, fold: { minPanePx: 600 } };
 
 /** What a pane is told about itself, per leaf: the effects that live in the renderer, not the host's state. */
-type PaneFlags = Record<string, Pick<TilingRenderTileProps, "isMoveSource" | "moveTargetPlacement" | "isCollapsed">>;
+type PaneFlags = Record<string, Pick<TilingRenderTileProps, "isMoveSource" | "moveTargetPlacement" | "isCollapsed" | "isMultiSelected">>;
 
 interface Harness {
   readonly handle: () => TilingCommandHandle;
@@ -160,6 +160,7 @@ function mount(
       isMoveSource: args.isMoveSource,
       moveTargetPlacement: args.moveTargetPlacement,
       isCollapsed: args.isCollapsed,
+      isMultiSelected: args.isMultiSelected,
     };
     toggles[args.leafId] = args.onToggleMultiSelect;
     return <article data-leaf-id={args.leafId}>{args.tile.title}</article>;
@@ -234,6 +235,7 @@ const SETUP: Partial<Record<TilingCommand["kind"], ReadonlyArray<TilingCommand>>
 /** The panes a command needs selected first (the multi-selection's own command). */
 const SELECTED: Partial<Record<TilingCommand["kind"], ReadonlyArray<string>>> = {
   "group-multi-selection": ["B", "C"],
+  "clear-multi-selection": ["B"],
 };
 
 /**
