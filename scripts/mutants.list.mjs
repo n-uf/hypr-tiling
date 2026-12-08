@@ -276,17 +276,19 @@ export const MUTANTS = [
   },
 
   // The repair.
-  // A ratio is written only where the returned tree's own layout reads it: the tree is laid out again after the write,
-  // and a split that read its ratio only in the first layout goes back to its stored ratio.
-  {
-    name: "repair: a ratio written from the first layout stays where the returned tree does not read it",
-    package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
-    find: "for (let rounds = countSplits(node); rounds > 0; rounds -= 1) {",
-    replace: "for (let rounds = 0; rounds > 0; rounds -= 1) {",
-    tests: [REPAIR],
-    grep: "S: repaired at a small size",
-  },
+  // A ratio is written only where the returned tree's own layout reads it: the tree is laid out again after the write
+  // (`repairRatios`, at most `splitDepth` passes), and a split that read its ratio only in the first layout goes back to
+  // its stored ratio.
+  //
+  // Two source mutants of that loop are EQUIVALENT on the measured population, so they are not listed (a listed mutant
+  // must be killed): `while (passes < bound)` -> `while (passes < 1)` (one pass, not depth passes) and
+  // `write(node, current, …)` -> `write(current, current, …)` (each pass starting from what the last one wrote, not from
+  // the stored ratio). Measured by "E: the repair stores the stored ratio's effect in its box" over 3055 cases: a repair
+  // of one pass, of the full bound, and every ratio in effect written at once move 0 boxes against the tree drawn
+  // as stored (0, 0 and 0 violations), so no tree of the population tells the variants apart: the pass bound and the
+  // start from the stored ratio are the repair's argument (levels settle one pass each; no effect of an effect), not a
+  // behaviour a case of this population can break. Ran on 2026-12-08: both survived. The old entry of this list (a count
+  // of splits as the bound) stopped matching in 0867b999 and is removed with them.
   // A saved tree that does not fit the size stays as saved: the set's geometry step replaces it only by a tree that is ok there.
   {
     name: "workspace set: the settle of a tree that does not fit replaces the saved one",
