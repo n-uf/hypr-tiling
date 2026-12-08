@@ -218,10 +218,10 @@ import {
   EMPTY_MULTI_SELECTION_READ,
   hasMultiSelectionEntry,
   isMultiSelectModifierActive,
+  liveMultiSelection,
   multiSelectionAction,
   multiSelectionEntryOf,
   multiSelectionKeyOf,
-  pruneMultiSelection,
   toggleMultiSelectionEntry,
 } from "../engine/multi-selection";
 import {
@@ -5577,10 +5577,13 @@ const TilingRendererComponent = React.forwardRef<
   // whole groups, in selection order, as this render's layout has them (an
   // entry that is no longer a loose pane or a whole group is not drawn as
   // selected; the effect below drops it from the store). Empty while the
-  // feature is off. Handlers read the store through `controller.getState()`.
-  const multiSelection: ReadonlyArray<TilingMultiSelectionEntry> = isMultiSelectGroupingEnabled
-    ? pruneMultiSelection(controllerState.multiSelect, layout)
-    : EMPTY_MULTI_SELECTION;
+  // feature is off. Handlers read the store through `controller.getState()`,
+  // and every site goes through the one rule, `liveMultiSelection`.
+  const multiSelection: ReadonlyArray<TilingMultiSelectionEntry> = liveMultiSelection(
+    controllerState.multiSelect,
+    layout,
+    isMultiSelectGroupingEnabled,
+  );
   const paneHitZonesAlphaSafe: number = clampUnitInterval(paneHitZonesAlpha);
 
   // Where leaf motion draws a pane right now, in client coordinates (its drawn
@@ -7936,7 +7939,7 @@ const TilingRendererComponent = React.forwardRef<
       }
       controller.setMultiSelect(
         (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
-          toggleMultiSelectionEntry(pruneMultiSelection(current, layout), entry),
+          toggleMultiSelectionEntry(liveMultiSelection(current, layout, true), entry),
       );
     },
     [controller, isMultiSelectGroupingEnabled, layout],
@@ -8344,7 +8347,7 @@ const TilingRendererComponent = React.forwardRef<
   React.useLayoutEffect((): void => {
     controller.setMultiSelect(
       (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
-        isMultiSelectGroupingEnabled ? pruneMultiSelection(current, layout) : current.length === 0 ? current : EMPTY_MULTI_SELECTION,
+        liveMultiSelection(current, layout, isMultiSelectGroupingEnabled),
     );
   }, [controller, isMultiSelectGroupingEnabled, layout]);
 
@@ -8587,8 +8590,7 @@ const TilingRendererComponent = React.forwardRef<
       // lives here, on the chord: `toggle-group` itself never reads the set.
       if (
         action.kind === "toggle-group" &&
-        isMultiSelectGroupingEnabled &&
-        pruneMultiSelection(controller.getState().multiSelect, layout).length > 0
+        liveMultiSelection(controller.getState().multiSelect, layout, isMultiSelectGroupingEnabled).length > 0
       ) {
         if (dispatchCommand({ kind: "group-multi-selection" }, "key")) {
           preventDefault();

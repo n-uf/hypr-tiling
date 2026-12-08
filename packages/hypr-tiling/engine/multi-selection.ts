@@ -125,6 +125,23 @@ export function pruneMultiSelection(
   return kept.length === entries.length ? entries : kept;
 }
 
+/**
+ * The set as `layout` has it: the one rule every reader and writer of a stored set goes through (the render, the
+ * layout effect that cleans the store, a toggle, Alt+G, a command's state). With the feature off it is empty; else
+ * {@link pruneMultiSelection}, the same array when nothing leaves.
+ * @internal
+ */
+export function liveMultiSelection(
+  entries: ReadonlyArray<TilingMultiSelectionEntry>,
+  layout: TilingLayoutNode,
+  enabled: boolean,
+): ReadonlyArray<TilingMultiSelectionEntry> {
+  if (!enabled) {
+    return entries.length === 0 ? entries : EMPTY_MULTI_SELECTION;
+  }
+  return pruneMultiSelection(entries, layout);
+}
+
 /** The live entries of a set, split by kind, in selection order. */
 interface MultiSelectionReading {
   readonly panes: ReadonlyArray<string>;
