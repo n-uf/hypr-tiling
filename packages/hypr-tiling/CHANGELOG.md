@@ -9,6 +9,39 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+Needs `@n-uf/placement` 26.12.16.
+
+### Expanding a collapsed pane
+
+- **Behaviour: an expand draws the stored layout with the pane open.** It shows
+  what a window of this size shows had the pane never been collapsed. It takes
+  nothing from another pane and writes no ratio. Before, it aimed for the pane's
+  pin or share and the other panes gave way. A pane that ends up under its least
+  size is reported through `onPaneShort`.
+- **One exception: a pane the stored layout would leave at its title bar.** It
+  opens at its least size, as far as the other panes can spare. Each keeps its
+  least size, or what the stored layout gives it where that is less. The
+  ratios that make this room are written.
+- **Behaviour: a refused expand is all or nothing.** Where nothing can be
+  spared, every pane stays collapsed, the layout comes back unchanged, and the
+  refused pane is reported. Before, a pane could open cramped at what was left.
+- The expand is placement's `layOutExpand`; hypr-tiling writes only what it
+  returns.
+
+### Layout
+
+- **Behaviour: a short room is shared by what each side's least size leaves
+  the other, not in proportion to the least sizes.** Where the two sides of a
+  split can't both get their least size, the stored ratio decides between those
+  two bounds. A pinned side is cut for its sibling before the sibling goes
+  under its least size. Saved layouts that fit their window draw as before.
+  Layouts in a window too small for them can draw with different divider
+  positions.
+- **Behaviour: each pane is owed its least size in the tree it is drawn in.**
+  A tab group answers the largest of its members' least sizes, and every
+  drawing path (a folded layout, a kept split, a maximized pane's way up) reads
+  the same decision.
+
 ### Dragging
 
 - **Behaviour: some drop places that were taken are now refused, because each
