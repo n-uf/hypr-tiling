@@ -1426,8 +1426,11 @@ const REPAIR_STAND_INS: Record<string, Repair> = {
     };
     return copy(out, tree);
   },
-  // A pass that starts from what the last pass wrote, not from the stored ratio: a repeat ratchets (an effect of an effect).
-  "a pass starts from what the last pass wrote": (tree, size, extra) =>
+  // A repair at 0.6 of the size first, whose ratios the host stores, then the repair at the size: a ratio stored at
+  // another size is drawn at this one (an effect of an effect). This is the host's repeat, not the repair's own passes
+  // (`repairRatios` starts each pass from the stored ratio: the source mutant "repair: a pass starts from what the last
+  // pass wrote" in scripts/mutants.list.mjs).
+  "a ratio stored at another size is repaired again at this one": (tree, size, extra) =>
     repairLayout(repairLayout(tree, { ...size, containerWidthPx: size.containerWidthPx * 0.6, containerHeightPx: size.containerHeightPx * 0.6, ...extra }), { ...size, ...extra }),
   // The repair's old size-driven rules, put back after the real repair.
   "keep rule 2": afterRepair((tree, splits, size) =>
@@ -1529,7 +1532,7 @@ const MUTANTS: Record<string, { readonly impl: Impl; readonly owner: string }> =
   "always the default dwindle": { impl: { ...REAL, repair: REPAIR_STAND_INS["always the default dwindle"]! }, owner: "P7" },
   "repair stores 0.5 where placement squeezes": { impl: { ...REAL, repair: REPAIR_STAND_INS["repair stores 0.5 where placement squeezes"]! }, owner: "P4" },
   "repair writes a ratio under a fixed lead": { impl: { ...REAL, repair: REPAIR_STAND_INS["repair writes a ratio under a fixed lead"]! }, owner: "S" },
-  "a pass starts from what the last pass wrote": { impl: { ...REAL, repair: REPAIR_STAND_INS["a pass starts from what the last pass wrote"]! }, owner: "E" },
+  "a ratio stored at another size is repaired again at this one": { impl: { ...REAL, repair: REPAIR_STAND_INS["a ratio stored at another size is repaired again at this one"]! }, owner: "E" },
   "keep rule 2": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 2"]! }, owner: "S" },
   "keep rule 3": { impl: { ...REAL, repair: REPAIR_STAND_INS["keep rule 3"]! }, owner: "S" },
   "a collapse turns to the other axis": { impl: { ...REAL, repair: REPAIR_STAND_INS["a collapse turns to the other axis"]! }, owner: "K" },
@@ -1727,8 +1730,8 @@ describe("the layout repair (properties)", () => {
       const free = repairRatios(c.tree, c.size.containerWidthPx, c.size.containerHeightPx, c.size.config, depth + 5);
       // One pass more than the bound finds nothing to move: the passes that moved a ratio are at most the depth.
       expect(free.passes).toBeLessThanOrEqual(depth + 1);
+      // (`bounded.passes <= depth` is the loop's own bound and cannot fail; the free run above is the claim.)
       expect(free.tree).toEqual(bounded.tree);
-      expect(bounded.passes).toBeLessThanOrEqual(depth);
       deepest = Math.max(deepest, depth);
       if (bounded.passes === depth && depth > 0) atTheBound++;
       checked++;

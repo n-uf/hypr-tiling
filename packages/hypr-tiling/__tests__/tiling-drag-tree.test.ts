@@ -14,7 +14,8 @@ import type { DragResolvedTarget, DragSubject } from "../engine/drag-machine";
 import { resolveLeafRects } from "../engine/leaf-geometry";
 import { paneLeastSize } from "../engine/least-size";
 import { normalizeLayout } from "../engine/layout-normalize";
-import { findGroupContainingLeaf, readLeafNodeIds, swapGroupWithSlot, swapLeafTiles } from "../engine/state";import {
+import { findGroupContainingLeaf, readLeafNodeIds, swapGroupWithSlot, swapLeafTiles } from "../engine/state";
+import {
   createLayoutTilingDrag,
   createTilingDragOps,
   deriveDropCommitTree,
