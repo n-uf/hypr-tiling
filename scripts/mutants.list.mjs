@@ -232,6 +232,17 @@ export const MUTANTS = [
     replace: "{},",
     tests: [DRAWN],
   },
+  // A drawing path passes no least size: the split is decided again from its sides (`decideSplit`), which never read a
+  // pane's least size, instead of read from the layout call (`min` inside). The property is "drawn equals layout".
+  {
+    name: "renderer: a drawing path passes no least size (an unfolded split decided again from its sides)",
+    package: PKG,
+    file: RENDERER,
+    find: "? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get(node.id)",
+    replace: '? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get("")',
+    tests: [DRAWN],
+    grep: "drawn equals layout",
+  },
   {
     name: "renderer: a pinned side drawn content-sized",
     package: PKG,
