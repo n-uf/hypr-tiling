@@ -17,6 +17,10 @@ const LEAST = `${PKG}/engine/least-size.ts`;
 const DRAG = `${PKG}/engine/tiling-drag-tree.ts`;
 const EXPAND = `${PKG}/engine/expand.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const FOLD_LAYOUT = `${PKG}/engine/fold-layout.ts`;
+const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
+const FOLD_RENDERER_TEST = "__tests__/fold-renderer.test.tsx";
+const DRAWN_DECISION_TEST = "__tests__/drawn-split-decision.test.ts";
 const LEAST_TEST = "__tests__/least-size.test.ts";
 const EXPAND_TEST = "__tests__/expand-to-fit.test.ts";
 const VOID_TEST = "__tests__/void-expand-renderer.test.tsx";
@@ -152,6 +156,36 @@ export const MUTANTS = [
     replace: "        { x: 0, y: 0, width: 0, height: 0 },\n",
     tests: [VOID_TEST],
     grep: "the stage is measured, the exception applies",
+  },
+  // `min` is answered for the tree being laid out (a root), on every path: a subtree would lose its ancestors' floors.
+  {
+    name: "min answers a subtree like a root (no guard on the tree it is asked for)",
+    package: PKG,
+    file: FOLD_LAYOUT,
+    find: "if (!ROOTS.has(tree)) throw",
+    replace: "if (ROOTS.has(tree) && false) throw",
+    tests: [LEAST_TEST],
+    grep: "a mapped subtree is refused",
+  },
+  // The renderer draws a kept split from the plan's decision, which the layout made with `min`.
+  {
+    name: "renderer: a kept split decided again from its sides instead of drawn from the plan's decision",
+    package: PKG,
+    file: RENDERER,
+    find: "          ? kept.decision\n",
+    replace: "          ? undefined\n",
+    tests: [FOLD_RENDERER_TEST],
+    grep: "drawn from the plan's decision",
+  },
+  // A split decided alone on a fixed length is the one second-path split that would read a least size.
+  {
+    name: "a split decided alone on a fixed length is not flagged",
+    package: PKG,
+    file: LEAF_GEOMETRY,
+    find: 'const readsLeast: boolean = decision.step === "fixed";',
+    replace: "const readsLeast: boolean = false;",
+    tests: [DRAWN_DECISION_TEST],
+    grep: "says so for one that is seen",
   },
 ];
 
