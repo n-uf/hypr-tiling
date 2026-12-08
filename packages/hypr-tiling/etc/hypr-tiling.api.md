@@ -107,6 +107,9 @@ export const DEFAULT_WORKSPACE_TRANSITION_DURATION_MS: number;
 export const DEFAULT_WORKSPACE_TRANSITION_EASING: string;
 
 // @public
+export function defaultPaneShortLabel(event: TilingPaneShortEvent, title: string | null): string;
+
+// @public
 export function deleteWorkspace(set: TilingWorkspaceSet, id: TilingWorkspaceId): TilingDeleteWorkspaceResult;
 
 // @public
@@ -675,6 +678,8 @@ export type TilingCommand = {
 } | {
     kind: "group-multi-selection";
     host?: string;
+} | {
+    kind: "clear-multi-selection";
 } | {
     kind: "toggle-group";
     leafId?: string;
@@ -1282,6 +1287,7 @@ export interface TilingRendererCommonProps {
     heldLook?: TilingHeldLook;
     interaction?: TilingInteractionCapabilities;
     maximizedLeafId?: string | null;
+    onDragActiveChange?: (active: boolean) => void;
     onExternalDragHoverChange?: (hover: TilingExternalDragHover | null) => void;
     onExternalDrop?: TilingOnExternalDrop;
     onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
@@ -1298,6 +1304,7 @@ export interface TilingRendererCommonProps {
     resolveExternalDragHover?: TilingExternalDragHoverResolver;
     showDropBorderHints?: boolean;
     showDropPreviewOverlays?: boolean;
+    statusContainer?: HTMLElement | null | (() => HTMLElement | null);
     survivorReflowSpeedPercent?: number;
     theme?: TilingTheme;
     themeId?: TilingThemeId;
@@ -1341,6 +1348,8 @@ export interface TilingRenderTileGroupContext {
 
 // @public
 export interface TilingRenderTileProps {
+    readonly canAcquireSpace: Readonly<Record<TilingFocusDirection, boolean>>;
+    readonly canToggleCollapse: boolean;
     collapsedDimension: TilingDimension | null;
     dropZone: TilingLeafDropZone | null;
     readonly group: TilingRenderTileGroupContext | null;
@@ -1348,6 +1357,7 @@ export interface TilingRenderTileProps {
     heightSizingMode: TilingPaneSizingMode;
     isCollapsed: boolean;
     isCollapseEnabled: boolean;
+    readonly isDragActive: boolean;
     isDragSource: boolean;
     isDropEligible: boolean;
     isDropTarget: boolean;
@@ -1493,6 +1503,8 @@ export type TilingSwipePastEnd = "first" | "last";
 export interface TilingTheme {
     readonly divider: TilingThemeDividerTokens;
     readonly dragChrome?: Partial<TilingThemeDragChromeTokens>;
+    readonly fold?: TilingThemeFoldTokens;
+    readonly group?: TilingThemeGroupTokens;
     readonly id: TilingThemeId | (string & {});
     readonly label: string;
     readonly paneHeader: TilingThemePaneHeaderTokens;
@@ -1529,6 +1541,17 @@ export interface TilingThemeDragChromeTokens {
     readonly dropTarget: string;
     readonly liftedPane: string;
     readonly sourcePane: string;
+}
+
+// @public
+export interface TilingThemeFoldTokens {
+    readonly spine?: string;
+    readonly spineEnabled?: string;
+}
+
+// @public
+export interface TilingThemeGroupTokens {
+    readonly frame?: string;
 }
 
 // @public
