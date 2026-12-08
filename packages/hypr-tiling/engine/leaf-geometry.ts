@@ -11,6 +11,7 @@ import {
   type SplitGeometry,
   type SplitLayout,
   type SplitOptions,
+  type SplitDecision,
   type SplitSide,
 } from "@n-uf/placement/tiling";
 import { paneLeastSize, shownTileOf } from "./least-size";
@@ -735,6 +736,39 @@ export function splitDecisionSides(split: TilingSplitNode, config: TilingLayoutC
   // The root split is mapped first: its id is "0", whatever ids the splits under it repeat.
   const { mapped, laid } = layOut(split, 0, 0, 0, 0, config);
   return laid.splits.get("0")?.needs == null ? splitSidesOf(split, config) : splitSidesOf(split, config, sideReadsOf(mapped, laid, split, config));
+}
+
+/**
+ * Every binary split of `layout` in `container` as placement's layout decided it (with `min`), keyed by split id: the
+ * lengths of its two sides (the extent of each child's box along the split), the ratio in effect, the step and whether
+ * it has a divider. No `decideSplit` of our own: what is drawn is what the layout laid out. Master splits are left out.
+ * @internal
+ */
+export function layoutSplitDecisions(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig): ReadonlyMap<string, SplitDecision> {
+  const { mapped, laid } = layOut(layout, container.x, container.y, container.width, container.height, config);
+  const idOf: Map<TilingLayoutNode, string> = new Map<TilingLayoutNode, string>();
+  for (const [mappedId, node] of mapped.splits) idOf.set(node, mappedId);
+  const keyOf: Map<TilingLayoutNode, TilingPaneKey> = new Map<TilingLayoutNode, TilingPaneKey>();
+  mapped.slots.forEach((slot: TilingLeafNode | TilingGroupNode, key: number): void => void keyOf.set(slot, key));
+  const boxOf = (node: TilingLayoutNode): { readonly width: number; readonly height: number } | undefined => {
+    if (node.kind !== "split") {
+      const key: TilingPaneKey | undefined = keyOf.get(node);
+      return key == null ? undefined : laid.panes.get(key);
+    }
+    const id: string | undefined = idOf.get(node);
+    return id == null ? undefined : laid.splits.get(id)?.rect;
+  };
+  const out: Map<string, SplitDecision> = new Map<string, SplitDecision>();
+  for (const [mappedId, geometry] of laid.splits) {
+    const split: TilingSplitNode | undefined = mapped.splits.get(mappedId);
+    if (split == null || split.layoutMode === "master") continue;
+    const first = boxOf(split.first);
+    const second = boxOf(split.second);
+    if (first == null || second == null) continue;
+    const along = (box: { readonly width: number; readonly height: number }): number => (split.axis === "horizontal" ? box.width : box.height);
+    out.set(split.id, { a: along(first), b: along(second), ratio: geometry.ratio, step: geometry.step, divider: geometry.divider != null });
+  }
+  return out;
 }
 
 /** Each shown leaf's rect in `container`, in CSS px, keyed by leaf id: {@link resolveLayoutGeometry}'s `leaves`. */

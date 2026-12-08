@@ -178,6 +178,7 @@ import {
   resolveMasterParams,
   resolveMasterStackCssFootprints,
   resolveMasterStackFootprints,
+  layoutSplitDecisions,
   slotRepresentativeLeafId,
   splitDecisionSides,
   storedRatio,
@@ -11298,13 +11299,19 @@ const TilingRendererComponent = React.forwardRef<
         reportMissingKeptSplit(node.id);
       }
       const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);
-      const decision: SplitDecision = decideSplit(
-        axisContainerSizePx,
-        boundaryGutterPx,
-        storedRatio(node.ratio),
-        isViewportMeasured ? sides.a : {},
-        isViewportMeasured ? sides.b : {},
-      );
+      const laidDecision: SplitDecision | undefined =
+        kept == null && isViewportMeasured
+          ? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get(node.id)
+          : undefined;
+      const decision: SplitDecision =
+        laidDecision ??
+        decideSplit(
+          axisContainerSizePx,
+          boundaryGutterPx,
+          storedRatio(node.ratio),
+          isViewportMeasured ? sides.a : {},
+          isViewportMeasured ? sides.b : {},
+        );
       const isDividerResizeEnabled: boolean = isResizeAxisEnabled(
         interactionCapabilities.resize,
         node.axis,
