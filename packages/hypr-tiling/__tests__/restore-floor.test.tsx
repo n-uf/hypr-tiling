@@ -21,7 +21,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/glob
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
 import { createOffsetGeometry, type Box, type OffsetGeometry } from "./helpers/offset-geometry";
 
 const geometry: OffsetGeometry = createOffsetGeometry();
@@ -403,17 +403,61 @@ describe("only a pane that opens pops in", (): void => {
   const TILES_ABC: ReadonlyArray<TilingTile> = ["a", "b", "c"].map((id: string): TilingTile => ({ id, title: id }));
   const leafNode = (id: string): TilingLeafNode => ({ kind: "leaf", id: `leaf-${id}`, tileId: id });
 
-  function Plain({ layout }: { layout: TilingLayoutNode }): React.ReactElement {
+  function Plain({
+    layout,
+    maximized = null,
+    config = CONFIG,
+  }: {
+    layout: TilingLayoutNode;
+    maximized?: string | null;
+    config?: TilingLayoutConfig;
+  }): React.ReactElement {
     return (
       <TilingRenderer
         layout={layout}
         tiles={TILES_ABC}
-        config={CONFIG}
-        interaction={{ paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+        config={config}
+        interaction={{ maximize: { enable: true }, paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+        maximizedLeafId={maximized}
+        onMaximizedLeafChange={(): void => undefined}
         onLayoutChange={(): void => undefined}
       />
     );
   }
+
+  const AB: TilingLayoutNode = { kind: "split", id: "root", axis: "horizontal", ratio: 0.5, first: leafNode("a"), second: leafNode("b") };
+  /** `AB` with `c` opened under `b`. */
+  const ABC: TilingLayoutNode = {
+    ...AB,
+    second: { kind: "split", id: "right", axis: "vertical", ratio: 0.5, first: leafNode("b"), second: leafNode("c") },
+  };
+
+  /** Let every frame run until the motion rests. */
+  function settleFrames(container: HTMLElement): void {
+    stepFrame();
+    for (let frame: number = 0; frame < 120 && motionActive(container); frame += 1) {
+      stepFrame();
+    }
+  }
+
+  /** The tile maximized now: it fills the viewport; every other pane is where `boxes` puts it. */
+  let maximizedTile: string | null = null;
+  const placeLeaves = (boxes: ReadonlyMap<string, Box>): void => {
+    maximizedTile = null;
+    geometry.leafBox = (id: string, viewport: Box): Box | null =>
+      id === maximizedTile ? { x: 0, y: 0, width: viewport.width, height: viewport.height } : (boxes.get(id) ?? null);
+  };
+  const ABC_BOXES: ReadonlyMap<string, Box> = new Map<string, Box>([
+    ["a", { x: 0, y: 0, width: 500, height: 600 }],
+    ["b", { x: 500, y: 0, width: 500, height: 300 }],
+    ["c", { x: 500, y: 300, width: 500, height: 300 }],
+  ]);
+
+  const expectDrawnAtOnce = (wrapper: HTMLElement): void => {
+    expect(wrapper.closest("[data-hpt-undrawn]")).toBeNull();
+    expect(wrapper.style.transform).toBe("");
+    expect(wrapper.style.opacity).toBe("");
+  };
 
   const wrapperOf = (container: HTMLElement, id: string): HTMLElement =>
     container.querySelector<HTMLElement>(`[data-hpt-leaf="${id}"]`)!;
@@ -451,9 +495,87 @@ describe("only a pane that opens pops in", (): void => {
     act((): void => {
       view.rerender(<Plain layout={tabs("c")} />);
     });
-    const shown: HTMLElement = wrapperOf(view.container, "c");
-    expect(shown.closest("[data-hpt-undrawn]")).toBeNull();
-    expect(shown.style.transform).toBe("");
-    expect(shown.style.opacity).toBe("");
+    expectDrawnAtOnce(wrapperOf(view.container, "c"));
+  });
+
+  it("the panes the layout holds follow the tree: a pane opened, then covered by a maximize, does not pop in on the restore", (): void => {
+    placeLeaves(ABC_BOXES);
+    const view = render(<Plain layout={AB} />);
+    stepFrame();
+    act((): void => {
+      view.rerender(<Plain layout={ABC} />);
+    });
+    settleFrames(view.container);
+    maximizedTile = "a";
+    act((): void => {
+      view.rerender(<Plain layout={ABC} maximized="leaf-a" />);
+    });
+    settleFrames(view.container);
+    maximizedTile = null;
+    act((): void => {
+      view.rerender(<Plain layout={ABC} maximized={null} />);
+    });
+    expectDrawnAtOnce(wrapperOf(view.container, "b"));
+    expectDrawnAtOnce(wrapperOf(view.container, "c"));
+  });
+
+  it("a pane opened while another is maximized appears at its place at once on the restore", (): void => {
+    placeLeaves(ABC_BOXES);
+    const view = render(<Plain layout={AB} />);
+    stepFrame();
+    maximizedTile = "a";
+    act((): void => {
+      view.rerender(<Plain layout={AB} maximized="leaf-a" />);
+    });
+    settleFrames(view.container);
+    act((): void => {
+      view.rerender(<Plain layout={ABC} maximized="leaf-a" />);
+    });
+    settleFrames(view.container);
+    // Covered by the maximize: not drawn (slot identity doesn't even mount it).
+    const covered: HTMLElement | null = view.container.querySelector<HTMLElement>('[data-hpt-leaf="c"]');
+    expect(covered == null || covered.closest("[data-hpt-undrawn]") != null).toBe(true);
+    maximizedTile = null;
+    act((): void => {
+      view.rerender(<Plain layout={ABC} maximized={null} />);
+    });
+    expectDrawnAtOnce(wrapperOf(view.container, "c"));
+  });
+
+  it("a folded side that opens again does not pop in: it is drawn at its place at once", (): void => {
+    // A browser gives an element under `display: none` no offset parent: the folded side's pane is not measured, so
+    // the leaf motion lets it go while it is folded.
+    const parentDescriptor: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get(this: HTMLElement): unknown {
+        for (let node: HTMLElement | null = this; node != null; node = node.parentElement) {
+          if (node.style.display === "none") return null;
+        }
+        return this.parentElement;
+      },
+    });
+    try {
+      // Each side of the 1000 px viewport gets 500 px: a fold at 600 px folds the split, one at 400 px opens it again.
+      const foldAt = (width: number): TilingLayoutConfig => ({ ...CONFIG, fold: { minPanePx: { width, height: 100 } } });
+      let open: boolean = false;
+      geometry.leafBox = (id: string, viewport: Box): Box | null =>
+        open
+          ? { x: id === "a" ? 0 : viewport.width / 2, y: 0, width: viewport.width / 2, height: viewport.height }
+          : { x: 0, y: 0, width: viewport.width, height: viewport.height };
+      const view = render(<Plain layout={AB} config={foldAt(600)} />);
+      stepFrame();
+      const folded: HTMLElement | null = view.container.querySelector<HTMLElement>('[data-hpt-fold-side="folded"] [data-hpt-leaf]');
+      expect(folded).not.toBeNull();
+      const foldedId: string = folded!.getAttribute("data-hpt-leaf")!;
+      open = true;
+      act((): void => {
+        view.rerender(<Plain layout={AB} config={foldAt(400)} />);
+      });
+      expect(view.container.querySelector('[data-hpt-fold-side="folded"]')).toBeNull();
+      expectDrawnAtOnce(wrapperOf(view.container, foldedId));
+    } finally {
+      if (parentDescriptor != null) Object.defineProperty(HTMLElement.prototype, "offsetParent", parentDescriptor);
+    }
   });
 });

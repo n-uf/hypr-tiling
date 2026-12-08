@@ -1,8 +1,12 @@
 #!/usr/bin/env node
-// Red control for "a restore from maximize never draws a pane below its floor" (`__tests__/restore-floor.test.tsx`):
-// the mutant brings back the old restore, where every pane a maximize covered popped in again (a uniform scale from
-// 0.87 up to 1) as if it had just opened, so a pane on its floor is drawn under it for the first frames. The property
-// must fail on it, by name.
+// Red controls for "only a pane that opens pops in" (`__tests__/restore-floor.test.tsx`):
+// - the old rule (any pane the motion did not know pops in) must fail the restore property (a pane on its floor drawn
+//   under it while it scales in from 0.87) and each pin of a pane that was in the layout and comes back into view:
+//   a group's inactive tab, a folded side opening again, a pane opened while another was maximized;
+// - a set of held panes never read again after the first layout must fail the pin that opens a pane before a
+//   maximize;
+// - no pop-in at all must fail the positive control: a pane new to the layout still pops in.
+// Each test must fail on its mutant, by name.
 //
 // The list is read by the repo's runner, which applies each mutant, runs the named test and puts the file back:
 //   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/restore-floor-mutants.mjs   (from the repo root)
@@ -34,6 +38,42 @@ export const MUTANTS = [
     replace: "          true\n",
     tests: [RESTORE_TEST],
     grep: "a group's inactive tab that becomes drawn does not pop in",
+  },
+  {
+    name: "a folded side pops in when it opens again, as if it had opened",
+    package: PKG,
+    file: RENDERER,
+    find: "          !layoutHeldBefore.has(leafId)\n",
+    replace: "          true\n",
+    tests: [RESTORE_TEST],
+    grep: "a folded side that opens again does not pop in",
+  },
+  {
+    name: "a pane opened while another is maximized pops in on the restore",
+    package: PKG,
+    file: RENDERER,
+    find: "          !layoutHeldBefore.has(leafId)\n",
+    replace: "          true\n",
+    tests: [RESTORE_TEST],
+    grep: "a pane opened while another is maximized appears at its place at once on the restore",
+  },
+  {
+    name: "the held panes are read once, from the first layout, and never follow the tree",
+    package: PKG,
+    file: RENDERER,
+    find: "    if (layoutTileIdsRef.current.layout !== displayLayout) {\n",
+    replace: "    if (layoutTileIdsRef.current.layout === null) {\n",
+    tests: [RESTORE_TEST],
+    grep: "the panes the layout holds follow the tree",
+  },
+  {
+    name: "no pane pops in, not even one that opens",
+    package: PKG,
+    file: RENDERER,
+    find: "          !layoutHeldBefore.has(leafId)\n",
+    replace: "          false\n",
+    tests: [RESTORE_TEST],
+    grep: "a pane new to the layout still pops in",
   },
 ];
 
