@@ -5470,7 +5470,11 @@ const TilingRendererComponent = React.forwardRef<
   const leafMotionFrameRef = React.useRef<LeafFrameGeometry | null>(null);
   // Every pane (tile id) the drawn layout held at the last sync, drawn or not
   // (behind a maximized pane, an inactive tab): only a pane not in it opened.
-  const layoutTileIdsRef = React.useRef<ReadonlySet<string>>(EMPTY_IDS);
+  // Read again only when the drawn layout is a new tree, not on every commit.
+  const layoutTileIdsRef = React.useRef<{
+    readonly layout: TilingLayoutNode | null;
+    readonly ids: ReadonlySet<string>;
+  }>({ layout: null, ids: EMPTY_IDS });
   // Read by the leaf motion on every new target (snap instead of glide).
   const leafMotionSnapRef = useLatestRef<boolean>(!dragAnimationEnabled);
   // Selectors off the single FSM state — the renderer reads these exactly where
@@ -7059,10 +7063,15 @@ const TilingRendererComponent = React.forwardRef<
         break;
       }
     }
-    const layoutHeldBefore: ReadonlySet<string> = layoutTileIdsRef.current;
-    layoutTileIdsRef.current = new Set<string>(
-      leavesOfNode(displayLayout).map((node: TilingLeafNode): string => node.tileId),
-    );
+    const layoutHeldBefore: ReadonlySet<string> = layoutTileIdsRef.current.ids;
+    if (layoutTileIdsRef.current.layout !== displayLayout) {
+      layoutTileIdsRef.current = {
+        layout: displayLayout,
+        ids: new Set<string>(
+          leavesOfNode(displayLayout).map((node: TilingLeafNode): string => node.tileId),
+        ),
+      };
+    }
     const seen: Set<string> = new Set<string>();
     for (const [leafId, element] of wrappers) {
       // The lifted pane's fixed layer is laid out at its lift rect; offset
