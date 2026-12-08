@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.8 — 2026-12-08
 
 Needs `@n-uf/placement` 26.12.16.
 
