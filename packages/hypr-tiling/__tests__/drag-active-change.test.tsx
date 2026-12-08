@@ -18,7 +18,8 @@
  *
  * Red controls (`scripts/drag-active-mutants.mjs`): `false` at the start of settling, before `onLayoutChange` (D1);
  * `false`/`true` across a spring-load carry (the carry test); layouts compared by identity in the drag's hit session
- * (D4).
+ * (D4's dwell case, in `fold-drag-renderer.test.tsx`: a rebuilt hit gives the same places, so the drops here pass on
+ * it; it loses a spine open's settle, which an equal tree handed back on every frame shows).
  */
 import { describe, expect, it, jest } from "@jest/globals";
 import { act } from "@testing-library/react";

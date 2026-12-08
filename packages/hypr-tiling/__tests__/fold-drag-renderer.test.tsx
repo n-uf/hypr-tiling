@@ -1393,6 +1393,67 @@ describe("a held pane parked on a spine", (): void => {
       });
     });
 
+    it("a host handing back an equal tree as a new object on every frame: the dwell still opens E at 500 ms, and the settle holds nothing", (): void => {
+      upright((): void => {
+        let dwells = 0;
+        for (let run = 0; run < 10; run += 1) {
+          const setTree: { current: (tree: TilingLayoutNode) => void } = { current: (): void => undefined };
+          function Rerendering(): React.ReactElement {
+            const [tree, set] = React.useState<TilingLayoutNode>(TREE);
+            React.useLayoutEffect((): void => {
+              setTree.current = set;
+            }, [set]);
+            return (
+              <TilingRenderer
+                layout={tree}
+                tiles={readLeafNodeIds(TREE).map((id) => ({ id: tileOf(id), title: id }))}
+                config={PHONE}
+                onLayoutChange={(): void => undefined}
+                interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+              />
+            );
+          }
+          const view = render(<Rerendering />);
+          advance(40);
+          const equalTree = (): void => act((): void => setTree.current(JSON.parse(JSON.stringify(TREE)) as TilingLayoutNode));
+          const drag = createLayoutTilingDrag({ layout: TREE, sourceLeafId: "L-A", container: CONTAINER, config: PHONE })!;
+          for (const [id, rect] of resolveFoldLayoutInOrder(TREE, { x: 0, y: 0, ...CONTAINER }, PHONE, drag.lift.order).leaves) GEOMETRY.set(tileOf(id), { ...rect });
+          const a = GEOMETRY.get("A")!;
+          const header: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="A"] article header')!;
+          act((): void => pointer(header, "pointerdown", { x: a.x + a.width / 2, y: a.y + 10 }));
+          advance(20);
+          moveTo({ x: a.x + a.width / 2 + 15, y: a.y + 40 });
+          moveTo({ x: a.x + a.width / 2 + 20, y: a.y + 55 });
+          const box: Box = paintedSpines(drag.lift).get("E")!;
+          const at = centre(box);
+          // The dwell, with a host re-render before every frame: E is not open before 500 ms, and is at 500 ms.
+          sample(at);
+          for (let t = 0; t < FIRE - 50; t += 50) {
+            equalTree();
+            advance(50);
+          }
+          expect({ run, early: open().includes("E") }).toEqual({ run, early: false });
+          equalTree();
+          advance(50);
+          expect({ run, opened: open().includes("E") }).toEqual({ run, opened: true });
+          dwells += 1;
+          // The settle, still re-rendered on every frame and jittering inside the box: nothing held, no second open.
+          const shown: string[] = [];
+          for (let t = 0; t < 1000; t += 100) {
+            equalTree();
+            shown.push(`${reading()[0]} ${open().includes("E")} ${spines().includes("E")}`);
+            sample({ x: at.x + (t % 200 === 0 ? 0.5 : -0.5), y: Math.min(box.y + box.height, at.y + (t % 300 === 0 ? 1 : 0)) });
+            advance(100 - 16);
+          }
+          expect({ run, shown: [...new Set(shown)] }).toEqual({ run, shown: ["none true false"] });
+          act((): void => pointer(window, "pointerup", at));
+          advance(400);
+          view.unmount();
+        }
+        expect(dwells).toBeGreaterThanOrEqual(10);
+      });
+    });
+
     for (const preview of ["snap", "indicator"] as const) {
       it(`${preview}: during the settle the frame drawn is the one for nothing held (${preview === "snap" ? "the rebuilt base" : "the rebuilt lift"})`, (): void => {
         upright((): void => {

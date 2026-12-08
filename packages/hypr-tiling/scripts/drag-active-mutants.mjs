@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Red controls for `onDragActiveChange` and the render arg `isDragActive` (D1, D2, D4 in
-// `__tests__/drag-active-change.test.tsx`, the carry in `__tests__/spring-load-maximized.test.tsx`): each mutant is one
+// `__tests__/drag-active-change.test.tsx`, the carry in `__tests__/spring-load-maximized.test.tsx`, the equal tree under
+// a spine's open in `__tests__/fold-drag-renderer.test.tsx`): each mutant is one
 // way to get the drag's edges wrong, and the property named in its `grep` must fail on it, by name.
 //
 //   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/drag-active-mutants.mjs   (from the repo root)
@@ -14,6 +15,7 @@ const PKG = "packages/hypr-tiling";
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 const DRAG = "__tests__/drag-active-change.test.tsx";
 const CARRY = "__tests__/spring-load-maximized.test.tsx";
+const FOLD = "__tests__/fold-drag-renderer.test.tsx";
 const ACTIVE = '    dragState.phase === "dragging" || dragState.phase === "settling" || pendingSpringLoadRearm != null;\n';
 
 export const MUTANTS = [
@@ -41,8 +43,10 @@ export const MUTANTS = [
     file: RENDERER,
     find: "sameLayoutTree(known.layout, inputs.layout)",
     replace: "known.layout === inputs.layout",
-    tests: [DRAG],
-    grep: "D4",
+    // A rebuilt hit gives the same places (D4's drops pass on it); what it loses is the open's settle, so this is
+    // killed where a spine opens under per-frame re-renders of an equal tree.
+    tests: [FOLD],
+    grep: "an equal tree as a new object on every frame",
   },
 ];
 
