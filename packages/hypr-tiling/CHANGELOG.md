@@ -49,6 +49,54 @@ Needs `@n-uf/placement` 26.12.16.
   too), apart from a split on the way to a maximized pane, which draws no
   sides of its own.
 
+### Multi-selection
+
+- **New: the multi-selection holds loose panes and whole groups, and groups
+  into an existing group.** An entry is a loose pane or a group; a member's
+  toggle selects its group (on a member's args `isMultiSelected` and
+  `onToggleMultiSelect` mean its group). The new command
+  `{ kind: "group-multi-selection", host?: string }` acts on the set: two or
+  more loose panes form a group (the same tree as `group-leaves`, hosted by
+  `host` if selected, else the focused pane if selected, else the first entry);
+  one group plus loose panes appends the panes as tabs in selection order,
+  keeping the active tab; two or more groups are unavailable and change
+  nothing. `onGroupMultiSelection(leafId)` dispatches it with `host: leafId`.
+  The set is cleared only when the tree changed.
+- **New: `TilingCommandHandle.multiSelection()`** returns `{ entries, action }`,
+  the same object until the set or its action changes. A set change tells
+  `subscribe` once and changes `version`; it is not saved with the layout and
+  calls no `onLayoutChange`. `canRun({ kind: "group-multi-selection" })` is true
+  exactly when the action is `"group"` or `"add-to-group"`. New types:
+  `MultiSelectionAction`, `TilingMultiSelection`, `TilingMultiSelectionEntry`.
+- **Breaking: `canGroupMultiSelection` is replaced by `multiSelectionAction`**,
+  with no alias. The engine's multi-selection helpers now take entries in
+  selection order instead of a set of leaf ids:
+
+  | Before | Now |
+  |---|---|
+  | `args.canGroupMultiSelection` | `args.multiSelectionAction?.kind === "group" \|\| args.multiSelectionAction?.kind === "add-to-group"` |
+  | `multiSelectionCount` counted leaves | it counts entries (a selected group is one) |
+  | `canGroupMultiSelection(layout, selection)` | `multiSelectionAction(layout, entries)` |
+  | `resolveMultiSelectGroupCommand(selection, host)`, `resolveMultiSelectGroupHost` | dispatch `{ kind: "group-multi-selection", host }`, or `planMultiSelectionGroup(layout, entries, { host, focusedLeafId })` |
+  | `toggleLeafMultiSelection(selection, leafId)` | `toggleMultiSelectionEntry(entries, multiSelectionEntryOf(layout, leafId))` |
+  | `pruneMultiSelection(selection, presentLeafIds)` | `pruneMultiSelection(entries, layout)` |
+  | `MULTI_SELECT_GROUP_MIN_MEMBERS` | `MULTI_SELECTION_MIN_ENTRIES` |
+
+- **Behaviour: Alt+G acts on the set while it has an entry.** With two or more
+  entries it groups them; with one entry it does nothing (it used to fall back
+  to `toggle-group`); with none it is `toggle-group`, as before. A dispatched
+  `toggle-group` never reads the set.
+- **Behaviour: Alt+click on a group's tab strip or a member's header selects
+  the group**; on a loose pane's header, the pane. The built-in chrome draws no
+  selection control; the README has a recipe for one with `TilingPaneAction`.
+
+### Grouping
+
+- **New: `grouping.groupOnDrop`** (default `true`). With `false` a drop never
+  forms or joins a group: no join place is offered, a pointer over another
+  group's strip or a host drop element reads as over that pane, a tab still
+  reorders inside its own strip, and a tab dragged out still leaves its group.
+
 ### Dragging
 
 - **Behaviour: some drop places that were taken are now refused, because each
