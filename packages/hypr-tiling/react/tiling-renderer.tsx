@@ -4484,16 +4484,6 @@ function TransitionStageOf({
   );
 }
 
-/**
- * The command measure of a snapshot built in render, which never touches the DOM: nothing is measured and no pane
- * takes focus. A command that needs a measure is only ever run from a handler, with the DOM measure.
- */
-const RENDER_COMMAND_MEASURE: TilingCommandMeasure = {
-  paneSize: (): null => null,
-  viewport: (): null => null,
-  paneFocusable: (): boolean => false,
-};
-
 const IDLE_DRAG_IDENTITY: TilingDragIdentity = {
   phase: "idle",
   pointerId: null,
