@@ -106,13 +106,6 @@ const STACK: TilingLayoutNode = setLeafCollapsed(
   true,
   BAR,
 );
-/** C (untitled) collapsed instead of A. */
-const STACK_C: TilingLayoutNode = setLeafCollapsed(
-  { kind: "split", id: "s0", axis: "vertical", ratio: 2 / 3, first: { kind: "split", id: "s1", axis: "vertical", ratio: 0.5, first: leaf("A"), second: leaf("B") }, second: leaf("C") },
-  "C",
-  true,
-  BAR,
-);
 /**
  * A (collapsed) over (B over C) with A's divider at 5 %: at 70 px the stored layout gives A 14, no more than its bar, and
  * B and C 28 each, owed what they have: nothing to spare, so the expand is refused and A stays collapsed.
