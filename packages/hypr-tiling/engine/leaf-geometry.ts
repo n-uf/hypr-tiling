@@ -15,7 +15,7 @@ import {
   type SplitSide,
 } from "@n-uf/placement/tiling";
 import { paneLeastSize, shownTileOf } from "./least-size";
-import { crossAxisDimension, pinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension, splitBoundaryGutterPx } from "./pane-sizing";
+import { crossAxisDimension, pinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension } from "./pane-sizing";
 import type {
   TilingGroupNode,
   TilingLayoutConfig,
