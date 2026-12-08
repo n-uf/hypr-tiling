@@ -415,12 +415,16 @@ describe("decideSplit ratio step (independent per-side needs)", () => {
     expect(at(0.5)).toBeCloseTo(0.5);
   });
 
-  it("squeezes both sides in proportion to their needs when the two needs cannot both be satisfied", () => {
-    const d = decideSplit(500, 0, 0.9, { need: 400 }, { need: 400 });
-    expect(d.step).toBe("squeezed");
-    expect(d.ratio).toBeCloseTo(0.5);
-    expect(d.a).toBeCloseTo(250);
-    expect(d.b).toBeCloseTo(250);
+  it("shares a short room by what each need leaves the other, the stored ratio deciding within those bounds, when the two needs cannot both be satisfied", () => {
+    // room 500, needs 400 and 400: each side holds between 100 (what the other's need leaves) and its own need 400.
+    const at = (ratio: number) => decideSplit(500, 0, ratio, { need: 400 }, { need: 400 });
+    for (const [ratio, a, b] of [[0.9, 400, 100], [0.5, 250, 250], [0.1, 100, 400]] as const) {
+      const d = at(ratio);
+      expect(d.step).toBe("squeezed");
+      expect(d.a).toBeCloseTo(a);
+      expect(d.b).toBeCloseTo(b);
+      expect(d.ratio).toBeCloseTo(a / 500);
+    }
   });
 
   it("the 5% net raises a tiny real need", () => {
