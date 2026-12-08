@@ -8103,13 +8103,15 @@ const TilingRendererComponent = React.forwardRef<
           height: Math.round(pane != null && pane.offsetHeight > 0 ? pane.offsetHeight : rect.height),
         };
       },
+      // The viewport's committed size, in whole pixels: the size the notice compares, so an answer that reads it
+      // never changes without a tell. Before the first measure: none (the router reads the stage).
       viewport: (): TilingCommandSize | null => {
-        const rect: DOMRect | null = measurementPort.measureViewportRect();
-        return rect == null ? null : { width: rect.width, height: rect.height };
+        const size: { readonly width: number; readonly height: number } = viewportSizeRef.current;
+        return size.width > 1 && size.height > 1 ? { width: size.width, height: size.height } : null;
       },
       paneFocusable: (leafId: string): boolean => isFocusablePane(findPaneRoot(rootRef.current, leafId)),
     }),
-    [measurementPort],
+    [measurementPort, viewportSizeRef],
   );
   // The router's snapshot, with the latest-ref fields passed in: a handler or
   // the handle reads them from the refs (the last commit), the document focus
@@ -8372,28 +8374,41 @@ const TilingRendererComponent = React.forwardRef<
 
   // Command-state notifications: a host asking `canRun` re-reads when a router
   // input changed in a commit (gates, fold, layout, focus, drawn maximize, move
-  // mode, the config, the expected tiles, the workspace reader). The config and
-  // the tile ids compare by value, as a host often passes new literals. Asked
-  // from a layout effect, so a strip corrects before paint; never per drag frame
-  // (the drag's store changes are not inputs). Measured sizes and document-focus
-  // moves notify no one. Declared after the handle: a handle that changed is
-  // cleared before the layout effects and set again by its own effect, and the
-  // notice may tell from here (a listener's `canRun` needs the handle).
+  // mode, the config, the expected tiles, the workspace reader, the viewport's
+  // size in whole pixels). The config and the tile ids compare by value, as a
+  // host often passes new literals. Asked from a layout effect, so a strip
+  // corrects before paint; never per frame of a pane drag (the drag's store
+  // changes are not inputs). A pane's measured size and document-focus moves
+  // notify no one. Declared after the handle: a handle that changed is cleared
+  // before the layout effects and set again by its own effect, and the notice
+  // may tell from here (a listener's `canRun` needs the handle).
   const seenCommandInputsRef = React.useRef<{
     readonly readCommandState: typeof readCommandState;
     readonly moveModeState: TilingMoveModeState | null;
     readonly config: TilingLayoutConfig;
     readonly expectedTileIds: ReadonlyArray<string>;
     readonly multiSelection: TilingMultiSelection;
+    readonly viewportWidth: number;
+    readonly viewportHeight: number;
   } | null>(null);
   React.useLayoutEffect((): void => {
     const seen = seenCommandInputsRef.current;
-    seenCommandInputsRef.current = { readCommandState, moveModeState, config, expectedTileIds, multiSelection: multiSelectionRead };
+    seenCommandInputsRef.current = {
+      readCommandState,
+      moveModeState,
+      config,
+      expectedTileIds,
+      multiSelection: multiSelectionRead,
+      viewportWidth: viewportSize.width,
+      viewportHeight: viewportSize.height,
+    };
     if (
       seen == null ||
       seen.readCommandState !== readCommandState ||
       seen.moveModeState !== moveModeState ||
       seen.multiSelection !== multiSelectionRead ||
+      seen.viewportWidth !== viewportSize.width ||
+      seen.viewportHeight !== viewportSize.height ||
       !sameData(seen.config, config) ||
       !sameData(seen.expectedTileIds, expectedTileIds)
     ) {
