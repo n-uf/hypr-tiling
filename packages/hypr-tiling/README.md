@@ -1476,6 +1476,12 @@ is drawn dimmed, with `aria-disabled`.
 With it off nothing forms or breaks a group (no merge, eject, ungroup or
 dragging a tab out), but an existing group's tabs still switch its panes
 while `paneSwitching` is on.
+
+| `grouping` field | Default | What it does |
+|---|---|---|
+| `enable` | `true` | Groups form and break: merge, eject, ungroup, a tab dragged out |
+| `showGroupTabStrip` | `true` | The built-in tab strip over a group of two or more |
+| `groupOnDrop` | `true` | A drop can form or join a group. With `false` no join place is offered: a pointer over another group's strip or a host drop element reads as over that pane, a tab still reorders inside its own strip, and a tab dragged out still leaves its group. Commands and the multi-selection still group |
 The built-in strip is the canonical chrome: with `grouping.showGroupTabStrip`
 left at its default `true`, a group of two or more members paints a tab row
 (`role="tablist"`) above the pane header. Tabs are content-width and
@@ -1608,18 +1614,62 @@ reports every other field of the same object read during render.
 ### Multi-select grouping
 
 With `paneSwitching.multiSelectGrouping` (default on) and `grouping.enable`,
-Alt/Opt+click on a pane header toggles panes into a transient multi-selection
-(`isMultiSelectGroupingEnabled`, `isMultiSelected`, `onToggleMultiSelect`).
-`multiSelectionCount` is the number of leaves currently multi-selected in the
-active workspace (`0` when none). Every pane of that workspace reports the
-same count, including panes that are not themselves selected, so a host can
-show Cancel when the count is `1`. When at least two are selected and grouping
-would change the layout, `canGroupMultiSelection` is true and
-`onGroupMultiSelection(clickedLeafId)` folds them into one tabbed group at the
-clicked pane's slot. Escape clears the selection; hosts can call
-`onClearMultiSelection()` from their own Cancel control to run the same clear
-path without walking every pane's toggle. Inactive retained panes report
-`multiSelectionCount: 0`.
+panes go into a transient multi-selection. An entry is a loose pane or a whole
+group; a group's member never enters it. On a member's args,
+`isMultiSelected` and `onToggleMultiSelect` mean the member's group.
+
+- Alt/Opt+click on a pane header selects a loose pane; on a group's tab strip
+  or a member's header it selects the group.
+- `multiSelectionCount` is the number of entries in the active workspace (`0`
+  when none). Every pane reports the same count, so a host can show Cancel
+  when it is `1`. Inactive retained panes report `0`.
+- `multiSelectionAction` says what grouping the set would do:
+
+| `multiSelectionAction` | The set | `group-multi-selection` |
+|---|---|---|
+| `{ kind: "group" }` | two or more loose panes | forms one group, the same tree as `group-leaves`; the host is the command's `host` if it is selected, else the focused pane if selected, else the first entry |
+| `{ kind: "add-to-group" }` | one group and loose panes | appends the panes as tabs in selection order; the group's active tab stays, and focus on a pane that became a hidden tab moves to it |
+| `{ kind: "unavailable", reason: "several-groups" }` | two or more groups | changes nothing and keeps the set |
+| `null` | fewer than two entries | changes nothing |
+
+`onGroupMultiSelection(leafId)` dispatches `{ kind: "group-multi-selection",
+host: leafId }`. The set is cleared only when the tree changed. Alt+G acts on
+the set while it has an entry (with one entry it does nothing) and is
+`toggle-group` when it is empty; `toggle-group` itself never reads the set.
+Escape clears the set, and so does `onClearMultiSelection()`.
+
+The handle reads the set as `multiSelection()`: `{ entries, action }`, the same
+object until the set or its action changes. A change tells `subscribe` once and
+changes `version`. The set is not saved with the layout and calls no
+`onLayoutChange`, so it adds no step to a host's undo.
+`canRun({ kind: "group-multi-selection" })` is true exactly when the action is
+`"group"` or `"add-to-group"`.
+
+The built-in chrome draws no selection control. A host draws its own with
+`TilingPaneAction`:
+
+```tsx
+function SelectionControls({ args }: { args: TilingRenderTileProps }) {
+  if (!args.isMultiSelectGroupingEnabled) return null;
+  const action = args.multiSelectionAction;
+  const ready = action?.kind === "group" || action?.kind === "add-to-group";
+  return (
+    <>
+      <TilingPaneAction aria-pressed={args.isMultiSelected} onClick={() => args.onToggleMultiSelect()}>
+        {args.isMultiSelected ? "Selected" : "Select"}
+      </TilingPaneAction>
+      {args.isMultiSelected && ready ? (
+        <TilingPaneAction onClick={() => args.onGroupMultiSelection(args.leafId)}>
+          {action.kind === "group" ? "Group" : "Add to group"}
+        </TilingPaneAction>
+      ) : null}
+      {args.isMultiSelected && action?.kind === "unavailable" ? (
+        <span title="Select one group at most">Several groups</span>
+      ) : null}
+    </>
+  );
+}
+```
 
 ## Maximize
 
