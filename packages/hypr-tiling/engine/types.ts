@@ -759,7 +759,7 @@ export interface TilingMultiSelectionEntry {
  * - `{ kind: "add-to-group" }`: exactly one group plus one or more loose panes:
  *   the panes become tabs of that group, appended in selection order; the
  *   group's active tab stays, and focus on a pane that became a hidden tab
- *   moves to it;
+ *   moves to it; while a pane is maximized, focus stays on the maximized pane;
  * - `{ kind: "unavailable"; reason: "several-groups" }`: two or more groups are
  *   selected. Groups never merge: nothing changes and the set is kept. The
  *   reason is a code; the host writes the words.

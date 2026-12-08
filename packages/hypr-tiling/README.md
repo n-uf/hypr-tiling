@@ -1629,7 +1629,7 @@ group; a group's member never enters it. On a member's args,
 | `multiSelectionAction` | The set | `group-multi-selection` |
 |---|---|---|
 | `{ kind: "group" }` | two or more loose panes | forms one group, the same tree as `group-leaves`; the host is the command's `host` if it is selected, else the focused pane if selected, else the first entry |
-| `{ kind: "add-to-group" }` | one group and loose panes | appends the panes as tabs in selection order; the group's active tab stays, and focus on a pane that became a hidden tab moves to it |
+| `{ kind: "add-to-group" }` | one group and loose panes | appends the panes as tabs in selection order; the group's active tab stays, and focus on a pane that became a hidden tab moves to it; while a pane is maximized, focus stays on the maximized pane |
 | `{ kind: "unavailable", reason: "several-groups" }` | two or more groups | changes nothing and keeps the set |
 | `null` | fewer than two entries | changes nothing |
 
