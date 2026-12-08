@@ -41,6 +41,8 @@ export const COMMAND_SAMPLES: Readonly<Record<CommandKind, TilingCommand>> = {
   "group-leaves": { kind: "group-leaves", leafIds: ["B", "C"] },
   // Acts on the multi-selection: a renderer test selects B and C first (no command selects).
   "group-multi-selection": { kind: "group-multi-selection", host: "C" },
+  // Empties the multi-selection: a change only where a renderer test selected something first.
+  "clear-multi-selection": { kind: "clear-multi-selection" },
   "toggle-group": { kind: "toggle-group", leafId: "A" },
   ungroup: { kind: "ungroup", groupId: "G" },
   "add-to-group": { kind: "add-to-group", groupId: "G", sourceLeafId: "B" },

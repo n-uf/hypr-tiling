@@ -66,6 +66,28 @@ the version number alone does not flag them.
 - **Behaviour: Alt+click on a group's tab strip or a member's header selects
   the group**; on a loose pane's header, the pane. The built-in chrome draws no
   selection control; the README has a recipe for one with `TilingPaneAction`.
+- **New: `{ kind: "clear-multi-selection" }`** empties the set. It changes no
+  layout and adds no undo step; `canRun` of it is true exactly when the set has
+  an entry, and the set change tells `subscribe` once. Escape and
+  `onClearMultiSelection()` dispatch it, and `keyBindings` can bind it to any
+  chord. `canRun`'s list of what counts as a change gains the multi-selection.
+- **Behaviour: while the set has an entry, Escape and the `toggleGroup` chord
+  (Alt+G) work wherever focus or the pointer is**, so a set picked in the
+  layout can be cleared or grouped after the pointer left it. Every other key
+  works where it did.
+
+### Keyboard
+
+- **Behaviour: the layout leaves more keys to the page.** It no longer acts on
+  a key a handler before it already took (`defaultPrevented`), on a key inside
+  a text composition (`isComposing`), or on a key typed in an editable element
+  (`contenteditable`, on the target or an ancestor), in addition to text
+  fields and dividers as before. This holds wherever the layout is engaged.
+- **Behaviour: one press does one thing during a drag.** While a pane or group
+  drag is in flight the layout's keys take nothing, and Escape only cancels the
+  drag (it used to also clear the multi-selection, or restore a maximized
+  pane). The drag's Escape now also yields to a handler that took the key
+  before it, and to a text composition.
 
 ### Grouping
 

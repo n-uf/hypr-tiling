@@ -171,6 +171,7 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
     // `isCommandEnabled`); grouping is its primary gate.
     case "group-leaves":
     case "group-multi-selection":
+    case "clear-multi-selection":
     case "toggle-group":
     case "ungroup":
     case "add-to-group":
