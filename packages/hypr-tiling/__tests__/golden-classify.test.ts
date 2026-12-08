@@ -51,6 +51,8 @@ describe("golden classifier", () => {
   it("pin cut for sibling: a pin that lands under its length with its sibling above its need, where the old rects had the sibling at its need", () => {
     // golden tree rich-102 in the tall area: the bottom split s4 holds a pin of 138 in a 137 box. The old rects left the
     // pinned pane L-G the box less the sibling's need (87.08, the sibling at 40); it now lands at 63.54, the sibling above its need.
+    // The rule: both needs are 40 and both least sizes 96 (the pin is capped at 96); 192 does not fit the 127.08 px room, so the
+    // room above the needs (47.08) is shared in proportion to each side's least less its need (56:56): 63.54 each.
     const tree = goldenTrees().find((t) => t.name === "rich-102")!.tree;
     const at = (gHeight: number, eHeight: number) => ({
       leaves: [["L-E", 10, 1162.92, 178, eHeight], ["L-F", 198, 1162.92, 612, eHeight], ["L-G", 10, 1162.92 + eHeight + 10, 800, gHeight]],
