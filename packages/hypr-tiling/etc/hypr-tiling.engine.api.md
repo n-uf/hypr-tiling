@@ -319,9 +319,6 @@ export function insertLeafInto(tree: TilingLayoutNode | null, leaf: TilingLeafNo
 export function isLeafCollapsed(node: TilingLayoutNode, leafId: string): boolean;
 
 // @public
-export function isMultiSelectionEntryLive(layout: TilingLayoutNode, entry: TilingMultiSelectionEntry): boolean;
-
-// @public
 export function isResizeAxisEnabled(capability: TilingResizeCapability, splitAxis: TilingSplitAxis): boolean;
 
 // @public
@@ -415,21 +412,6 @@ export interface MoveTileToWorkspaceOptions {
 }
 
 // @public
-export const MULTI_SELECTION_MIN_ENTRIES: number;
-
-// @public
-export function multiSelectionAction(layout: TilingLayoutNode, entries: ReadonlyArray<TilingMultiSelectionEntry>): MultiSelectionAction | null;
-
-// @public
-export function multiSelectionEntryOf(layout: TilingLayoutNode, leafId: string): TilingMultiSelectionEntry | null;
-
-// @public
-export interface MultiSelectionGroupPlan {
-    readonly focusLeafId: string | null;
-    readonly layout: TilingLayoutNode;
-}
-
-// @public
 export function normalizeLayout(node: TilingLayoutNode, options: NormalizeLayoutOptions): TilingLayoutNode;
 
 // @public
@@ -482,16 +464,7 @@ export interface PersistedTilingWorkspaceSetLoad {
 export type PersistedTilingWorkspaceSetStatus = "absent" | "unreadable" | "outdated" | "sound" | "repaired";
 
 // @public
-export function planMultiSelectionGroup(layout: TilingLayoutNode, entries: ReadonlyArray<TilingMultiSelectionEntry>, options?: {
-    readonly host?: string | null;
-    readonly focusedLeafId?: string | null;
-}): MultiSelectionGroupPlan | null;
-
-// @public
 export function pruneFocusHistory(history: FocusHistory, validLeafIds: ReadonlyArray<string>): FocusHistory;
-
-// @public
-export function pruneMultiSelection(entries: ReadonlyArray<TilingMultiSelectionEntry>, layout: TilingLayoutNode): ReadonlyArray<TilingMultiSelectionEntry>;
 
 // @public
 export function pushFocusHistory(history: FocusHistory, leafId: string, limit?: number): FocusHistory;
@@ -1282,9 +1255,6 @@ export type TilingWorkspaceTreeMap = ReadonlyMap<TilingWorkspaceId, TilingLayout
 
 // @public
 export function toggleLeafCollapsed(node: TilingLayoutNode, leafId: string, collapsedExtentPx: number): TilingLayoutNode;
-
-// @public
-export function toggleMultiSelectionEntry(entries: ReadonlyArray<TilingMultiSelectionEntry>, entry: TilingMultiSelectionEntry): ReadonlyArray<TilingMultiSelectionEntry>;
 
 // @public
 export function toggleSplitAxis(node: TilingLayoutNode, splitId: string): TilingLayoutNode;
