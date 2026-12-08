@@ -218,10 +218,13 @@ interface Run {
     claimOutside: boolean;
   };
   readonly handle: React.RefObject<TilingCommandHandle | null>;
+  /** Each `onDragActiveChange` value, with how many `log` lines came before it. */
+  readonly drags: Array<{ readonly active: boolean; readonly after: number }>;
 }
 
 function newRun(set: TilingWorkspaceSet = initialSet()): Run {
   return {
+    drags: [],
     log: [],
     renders: [],
     latest: new Map(),
@@ -315,6 +318,9 @@ function Host({
         if (mode === "echo") setMaximized(leafId);
       }}
       resolveExternalDragHover={hoverAt}
+      onDragActiveChange={(active: boolean): void => {
+        run.drags.push({ active, after: run.log.length });
+      }}
       onExternalDrop={(leafId: string): boolean => {
         if (!hostRef.current.claimOutside) return false;
         run.log.push(`claim ${leafId}`);
@@ -483,6 +489,35 @@ function maximizeByWorkspace(run: Run): Record<string, string | null> {
 function maximizedRendersSince(run: Run, from: number): string[] {
   return run.renders.slice(from).filter((entry) => entry.isMaximized).map((entry) => entry.leafId);
 }
+
+describe("onDragActiveChange across a spring-load carry: one drag", (): void => {
+  it("true once at the lift, false once after the drop's set change or the cancel, however many carries", (): void => {
+    let carries = 0;
+    for (let n = 0; n < 12; n += 1) {
+      const run: Run = newRun();
+      mount(run, { mode: "echo" }, {}, "w1");
+      run.drags.length = 0;
+      lift(run, "a");
+      carry("w2");
+      carries += 1;
+      if (n % 3 === 1) {
+        carry("w3");
+        carries += 1;
+      }
+      expect({ n, mid: run.drags.map((d) => d.active) }).toEqual({ n, mid: [true] });
+      const end: "drop" | "escape" = n % 2 === 0 ? "drop" : "escape";
+      if (end === "drop") release(centreOf(activeLayout(run), run.host.set.activeId === "w2" ? "c" : "e"));
+      else escape();
+      expect({ n, end, values: run.drags.map((d) => d.active) }).toEqual({ n, end, values: [true, false] });
+      // The false comes after every set change the drag made.
+      const lastSet: number = run.log.reduce((at: number, line: string, index: number): number => (line.startsWith("set") ? index + 1 : at), 0);
+      expect(run.drags[1]!.after).toBeGreaterThanOrEqual(lastSet);
+      cleanup();
+      GEOMETRY.clear();
+    }
+    expect(carries).toBeGreaterThanOrEqual(10);
+  });
+});
 
 describe("a pane carried into a maximized workspace", (): void => {
   it("the target's whole tree is drawn from its first frame there, and the carry reports no maximize", (): void => {
