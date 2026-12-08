@@ -576,10 +576,11 @@ function changedLayout(state: TilingCommandState, next: TilingLayoutNode): Tilin
 }
 
 /**
- * `layout` with the leaf `id` collapsed or expanded. An expand on a measured stage is laid out as a change
- * (`expandLeafToFit`): the panes give way no further than they are owed, the pane opens at what is left, and where it
- * would get no more than its title bar it stays collapsed (`layout` comes back as it was: nothing changes). Where it
- * opens under its least size or stays collapsed, the candidate carries the report for `onPaneShort`.
+ * `layout` with the leaf `id` collapsed or expanded. An expand on a measured stage draws the stored layout with the
+ * pane open (`expandLeafToFit`, placement's `layOutExpand`): nothing is taken or written, except where the stored
+ * layout gives the pane no more than its title bar; there it opens at its least size as far as the others can spare,
+ * or, with nothing to spare, stays collapsed (`layout` comes back as it was: nothing changes). Where it opens under its
+ * least size or stays collapsed, the candidate carries the report for `onPaneShort`.
  */
 function collapsedChange(state: TilingCommandState, layout: TilingLayoutNode, id: string, collapsed: boolean): Candidate {
   const stage: TilingCommandSize = state.measure.viewport() ?? state.stage;

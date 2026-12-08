@@ -2,8 +2,8 @@
  * @jest-environment jsdom
  *
  * The divider between two collapsed panes opens both (a ratio drag would move nothing while both are pinned to their
- * title bars). That expand is laid out by the engine's one expand, as a drag's change is: the panes up the tree give
- * way, each no further than it is owed, so both open at their least size where the stage has room.
+ * title bars). That expand is laid out by the engine's one expand (placement's `layOutExpand`): both panes open as the
+ * stored layout draws them, nothing taken from the pane above.
  *
  * jsdom has no layout: the viewport's size is `VIEWPORT`.
  */
@@ -98,7 +98,7 @@ const separator = (root: HTMLElement, splitId: string): HTMLElement => {
 };
 
 describe("the divider between two collapsed panes", () => {
-  it("opens both through the one expand: the pane above gives way, and both open at their least height", () => {
+  it("opens both through the one expand: both are drawn as the stored layout draws them, and nothing is taken from the pane above", () => {
     const committed: TilingLayoutNode[] = [];
     const { container } = render(
       <TilingRenderer
@@ -118,8 +118,47 @@ describe("the divider between two collapsed panes", () => {
     const next: TilingLayoutNode = committed[committed.length - 1]!;
     expect(findLeafById(next, "X")?.collapsed).not.toBe(true);
     expect(findLeafById(next, "Y")?.collapsed).not.toBe(true);
-    const drawn = resolveLeafRects(next, { x: 0, y: 0, ...VIEWPORT }, CONFIG);
-    expect(drawn.get("X")!.height).toBeGreaterThanOrEqual(96 - 1);
-    expect(drawn.get("Y")!.height).toBeGreaterThanOrEqual(96 - 1);
+    const stage = { x: 0, y: 0, ...VIEWPORT };
+    const drawn = resolveLeafRects(next, stage, CONFIG);
+    // The pair is 79 px high as stored, under its 96 px floor: the pane above keeps its 754.6 (the old expand took 17 from it).
+    const stored = resolveLeafRects(setLeafCollapsed(setLeafCollapsed(VOID, "X", false, BAR), "Y", false, BAR), stage, CONFIG);
+    expect(next).toEqual(setLeafCollapsed(setLeafCollapsed(VOID, "X", false, BAR), "Y", false, BAR));
+    for (const id of ["B", "X", "Y"]) expect(drawn.get(id)).toEqual(stored.get(id));
+    expect(drawn.get("X")!.height).toBeCloseTo(79.4, 6);
+  });
+
+  it("opens a pane the stored layout gives no more than its bar at its least width: the stage is measured, the exception applies", () => {
+    // The pair's divider at 5 %: X's stored width is 17 px, under its 28 px bar. The expand opens it at its least width.
+    const narrow: TilingLayoutNode = setLeafCollapsed(
+      setLeafCollapsed(
+        { kind: "split", id: "root", axis: "vertical", ratio: 0.5, first: leaf("B"), second: { kind: "split", id: "pair", axis: "horizontal", ratio: 0.05, first: leaf("X"), second: leaf("Y") } },
+        "X",
+        true,
+        BAR,
+      ),
+      "Y",
+      true,
+      BAR,
+    );
+    const committed: TilingLayoutNode[] = [];
+    const { container } = render(
+      <TilingRenderer
+        layout={narrow}
+        tiles={TILES}
+        config={CONFIG}
+        interaction={{ dragRecovery: { enable: false }, customCursor: false, paneTitleBarControls: { collapse: true } }}
+        onLayoutChange={(next: TilingLayoutNode): void => {
+          committed.push(next);
+        }}
+      />,
+    );
+    act((): void => {
+      fireEvent.pointerDown(separator(container, "pair"), { pointerId: 4, pointerType: "mouse", isPrimary: true, clientX: 20, clientY: 600, button: 0 });
+    });
+    expect(committed.length).toBeGreaterThan(0);
+    const next: TilingLayoutNode = committed[committed.length - 1]!;
+    expect(findLeafById(next, "X")?.collapsed).not.toBe(true);
+    expect(findLeafById(next, "Y")?.collapsed).not.toBe(true);
+    expect(resolveLeafRects(next, { x: 0, y: 0, ...VIEWPORT }, CONFIG).get("X")!.width).toBeGreaterThanOrEqual(96 - 1);
   });
 });

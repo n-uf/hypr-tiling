@@ -1,8 +1,9 @@
 /**
  * @jest-environment jsdom
  *
- * A pane that comes up short says so, once: an expand that opens a pane under its least size, or leaves it collapsed
- * because it would get no more than its title bar, calls `onPaneShort` once per request, on every expand path (the
+ * A pane that comes up short says so, once: an expand that opens a pane under its least size, or is refused (the stored
+ * layout gives the pane no more than its title bar and nothing can be spared), calls `onPaneShort` once per request,
+ * for the one pane it names, on every expand path (the
  * title-bar control, a key, a `dispatch`, the divider between two collapsed panes), and the words show at that pane's
  * title bar in the one `role="status"` element. An expand that gets its least size reports nothing. `paneShortLabel`
  * replaces the words, or (returning null) shows none; the event fires either way. The drop's half is
@@ -108,6 +109,23 @@ const STACK: TilingLayoutNode = setLeafCollapsed(
 /** C (untitled) collapsed instead of A. */
 const STACK_C: TilingLayoutNode = setLeafCollapsed(
   { kind: "split", id: "s0", axis: "vertical", ratio: 2 / 3, first: { kind: "split", id: "s1", axis: "vertical", ratio: 0.5, first: leaf("A"), second: leaf("B") }, second: leaf("C") },
+  "C",
+  true,
+  BAR,
+);
+/**
+ * A (collapsed) over (B over C) with A's divider at 5 %: at 70 px the stored layout gives A 14, no more than its bar, and
+ * B and C 28 each, owed what they have: nothing to spare, so the expand is refused and A stays collapsed.
+ */
+const STACK_TIGHT: TilingLayoutNode = setLeafCollapsed(
+  { kind: "split", id: "s0", axis: "vertical", ratio: 0.05, first: leaf("A"), second: { kind: "split", id: "s1", axis: "vertical", ratio: 0.5, first: leaf("B"), second: leaf("C") } },
+  "A",
+  true,
+  BAR,
+);
+/** The same with the untitled C collapsed at the end instead of A at the start. */
+const STACK_C_TIGHT: TilingLayoutNode = setLeafCollapsed(
+  { kind: "split", id: "s0", axis: "vertical", ratio: 0.95, first: { kind: "split", id: "s1", axis: "vertical", ratio: 0.5, first: leaf("A"), second: leaf("B") }, second: leaf("C") },
   "C",
   true,
   BAR,
@@ -234,15 +252,15 @@ describe("A pane that comes up short says so, once", () => {
     expect(status(container).getAttribute("data-hpt-pane-short")).toBe("A");
   });
 
-  it("the title-bar control: a pane that would get no more than its title bar stays collapsed, still live, and reports once (not applied)", () => {
-    VIEWPORT.height = 210;
-    const { container, events, committed } = mount(STACK);
+  it("the title-bar control: a pane the expand is refused for stays collapsed, still live, and reports once (not applied)", () => {
+    VIEWPORT.height = 70;
+    const { container, events, committed } = mount(STACK_TIGHT);
     const button: HTMLElement | null = container.querySelector<HTMLElement>('[aria-label="expand pane A"]');
     expect(button?.hasAttribute("disabled")).toBe(false);
     pressExpand(container, "A");
     expect(committed).toHaveLength(0);
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ cause: "expand", leafId: "A", applied: false, short: { pane: "A", dimension: "height", needs: 96, gets: BAR } });
+    expect(events[0]).toMatchObject({ cause: "expand", leafId: "A", applied: false, short: { pane: "A", dimension: "height", needs: 96, gets: 14 } });
     expect(shown(container)).toBe("Not enough height to open Logs.");
   });
 
@@ -255,8 +273,8 @@ describe("A pane that comes up short says so, once", () => {
   });
 
   it("a key bound to an expand with no room reports once and is not consumed", () => {
-    VIEWPORT.height = 210;
-    const { container, events } = mount(STACK);
+    VIEWPORT.height = 70;
+    const { container, events } = mount(STACK_TIGHT);
     const pane: HTMLElement | null = container.querySelector<HTMLElement>("[data-hpt-leaf] article") ?? container.querySelector<HTMLElement>("[tabindex]");
     let kept = false;
     act((): void => {
@@ -276,8 +294,8 @@ describe("A pane that comes up short says so, once", () => {
     expect(cramped.events).toHaveLength(1);
     expect(cramped.events[0]!.applied).toBe(true);
     cleanup();
-    VIEWPORT.height = 210;
-    const shut = mount(STACK);
+    VIEWPORT.height = 70;
+    const shut = mount(STACK_TIGHT);
     act((): void => {
       shut.handle().dispatch({ kind: "set-collapsed", leafId: "A", collapsed: false });
     });
@@ -285,26 +303,20 @@ describe("A pane that comes up short says so, once", () => {
     expect(shut.events[0]!.applied).toBe(false);
   });
 
-  it("the divider between two collapsed panes reports each pane that opens cramped, in the one request", () => {
-    // X and Y are collapsed along the width: 150 px holds both open only under their 96 px least width.
+  it("the divider between two collapsed panes opens both as stored and reports the first one under its least size, in the one request", () => {
+    // X and Y are collapsed along the width: 150 px holds both open only under their 96 px least width (75 each).
     VIEWPORT.width = 150;
     VIEWPORT.height = 844;
     const { container, events } = mount(VOID);
     act((): void => {
       fireEvent.pointerDown(separator(container, "pair"), { pointerId: 3, pointerType: "mouse", isPrimary: true, clientX: 75, clientY: 800, button: 0 });
     });
-    expect(events.map((event) => [event.cause, event.leafId, event.short.pane, event.applied])).toEqual(
-      expect.arrayContaining([
-        ["expand", "X", "X", true],
-        ["expand", "Y", "Y", true],
-      ]),
-    );
-    expect(events).toHaveLength(2);
-    expect(shown(container)).toBe("Left opened smaller than it needs. Right opened smaller than it needs.");
+    expect(events.map((event) => [event.cause, event.leafId, event.short.pane, event.applied])).toEqual([["expand", "X", "X", true]]);
+    expect(shown(container)).toBe("Left opened smaller than it needs.");
   });
 
-  it("the divider between two collapsed panes with no room for either: both stay collapsed, each reported by its leaf", () => {
-    // 56 px holds the two title bars and nothing more: neither opens, and nothing is committed.
+  it("the divider between two collapsed panes with no room for either: both stay collapsed, the pane refused is reported by its leaf", () => {
+    // 56 px holds the two title bars and nothing more: the expand is refused for X, neither opens, and nothing is committed.
     VIEWPORT.width = 2 * BAR;
     VIEWPORT.height = 844;
     const { container, events, committed } = mount(VOID_IDS);
@@ -312,14 +324,8 @@ describe("A pane that comes up short says so, once", () => {
       fireEvent.pointerDown(separator(container, "pair"), { pointerId: 3, pointerType: "mouse", isPrimary: true, clientX: BAR, clientY: 800, button: 0 });
     });
     expect(committed).toHaveLength(0);
-    expect(events.map((event) => [event.cause, event.leafId, event.short.pane, event.applied])).toEqual(
-      expect.arrayContaining([
-        ["expand", "lx", "X", false],
-        ["expand", "ly", "Y", false],
-      ]),
-    );
-    expect(events).toHaveLength(2);
-    expect(shown(container)).toBe("Not enough width to open Left. Not enough width to open Right.");
+    expect(events.map((event) => [event.cause, event.leafId, event.short.pane, event.applied])).toEqual([["expand", "lx", "X", false]]);
+    expect(shown(container)).toBe("Not enough width to open Left.");
   });
 
   it("an expand that gets its least size reports nothing and shows nothing", () => {
@@ -332,8 +338,8 @@ describe("A pane that comes up short says so, once", () => {
   });
 
   it("a pane with no title is \"this pane\"", () => {
-    VIEWPORT.height = 210;
-    const { container, events } = mount(STACK_C);
+    VIEWPORT.height = 70;
+    const { container, events } = mount(STACK_C_TIGHT);
     pressExpand(container, "C");
     expect(events).toHaveLength(1);
     expect(shown(container)).toBe("Not enough height to open this pane.");
@@ -375,16 +381,16 @@ describe("A pane that comes up short says so, once", () => {
 
 describe("paneShortLabel", () => {
   it("omitted: the default words", () => {
-    VIEWPORT.height = 210;
-    const { container } = mount(STACK);
+    VIEWPORT.height = 70;
+    const { container } = mount(STACK_TIGHT);
     pressExpand(container, "A");
     expect(shown(container)).toBe("Not enough height to open Logs.");
   });
 
   it("a string: those words, from the event and the title", () => {
-    VIEWPORT.height = 210;
+    VIEWPORT.height = 70;
     const label = jest.fn((event: TilingPaneShortEvent, title: string | null): string => `${title ?? "?"}: ${event.applied ? "small" : "no room"} (${event.short.dimension})`);
-    const { container, events } = mount(STACK, { paneShortLabel: label });
+    const { container, events } = mount(STACK_TIGHT, { paneShortLabel: label });
     pressExpand(container, "A");
     expect(label).toHaveBeenCalledTimes(1);
     expect(label.mock.calls[0]![0]).toBe(events[0]);
@@ -393,9 +399,9 @@ describe("paneShortLabel", () => {
   });
 
   it("a pane with a blank title: the label is told null", () => {
-    VIEWPORT.height = 210;
+    VIEWPORT.height = 70;
     const label = jest.fn((_event: TilingPaneShortEvent, title: string | null): string => (title === null ? "untitled" : `titled "${title}"`));
-    const { container } = mount(STACK_C, { paneShortLabel: label });
+    const { container } = mount(STACK_C_TIGHT, { paneShortLabel: label });
     pressExpand(container, "C");
     expect(label).toHaveBeenCalledTimes(1);
     expect(label.mock.calls[0]![1]).toBeNull();
@@ -403,8 +409,8 @@ describe("paneShortLabel", () => {
   });
 
   it("null: nothing shown or announced, and onPaneShort still fires", () => {
-    VIEWPORT.height = 210;
-    const { container, events } = mount(STACK, { paneShortLabel: (): null => null });
+    VIEWPORT.height = 70;
+    const { container, events } = mount(STACK_TIGHT, { paneShortLabel: (): null => null });
     pressExpand(container, "A");
     expect(events).toHaveLength(1);
     expect(shown(container)).toBeNull();
