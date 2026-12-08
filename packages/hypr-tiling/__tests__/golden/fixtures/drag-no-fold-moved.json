@@ -1,0 +1,641 @@
+{
+  "rich-111/L-A": {
+    "recordedBefore": "c742463cdb70887256d4218b1a298c1f86eea12615ef098478355f9c8254d566",
+    "places": [
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"B\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"B\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "C: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "C: 96x176 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-111/L-B": {
+    "recordedBefore": "9a21e34d552173fe4543371bcef347353e93a37315f11f9983e1cf0c87ffeffa",
+    "places": [
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"A\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"A\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96",
+          "C: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96",
+          "C: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
+        "before": "fit: B height needs 176 gets 137.75",
+        "now": "fit: B height needs 96 gets 69",
+        "because": [
+          "B: 96x176 -> 96x96",
+          "D: 96x96 -> 96x176"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"left\"}",
+        "before": "fit: B height needs 176 gets 137.75",
+        "now": "fit: B height needs 96 gets 69",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"right\"}",
+        "before": "fit: B height needs 176 gets 137.75",
+        "now": "fit: B height needs 96 gets 69",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"top\"}",
+        "before": "fit: B height needs 176 gets 146.38",
+        "now": "fit: B height needs 96 gets 78",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"bottom\"}",
+        "before": "fit: B height needs 176 gets 146.38",
+        "now": "fit: B height needs 96 gets 78",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"D\"}",
+        "before": "fit: B height needs 176 gets 137.75",
+        "now": "fit: B height needs 96 gets 69",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"E\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96",
+          "E: 96x96 -> 96x176"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"E\",\"side\":\"left\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"E\",\"side\":\"right\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"E\",\"side\":\"top\"}",
+        "before": "fit: B height needs 176 gets 137.75",
+        "now": "fit: B height needs 96 gets 69",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"E\",\"side\":\"bottom\"}",
+        "before": "fit: B height needs 176 gets 137.75",
+        "now": "fit: B height needs 96 gets 69",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"E\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"F\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"F\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x176 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-112/L-A": {
+    "recordedBefore": "37df757a2c9a3928d34e4c67b4ffce746708e271741fbf94527ccf1f6cca9338",
+    "places": [
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"B\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 40x40 -> 240x96"
+        ]
+      }
+    ]
+  },
+  "rich-116/L-A": {
+    "recordedBefore": "551aa3e140819c10aa58b9931a53e376daa7a3ffdeabf5927a29864dac8e2a9a",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "fit: D width needs 96 gets 68",
+        "because": [
+          "A: 96x96 -> 32x96",
+          "D: 32x96 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-116/L-B": {
+    "recordedBefore": "625c4f193934679ba6dc2132b9070435ee400e164f9b9c92dd30eba5319f5882",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "fit: D width needs 96 gets 68",
+        "because": [
+          "B: 96x96 -> 32x96",
+          "D: 32x96 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-117/L-A": {
+    "recordedBefore": "93aa74695cec05f9f7cc16f770f59c9b149793f96eab5716c32c0e6fb9242957",
+    "places": [
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"B\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x96",
+          "B: 96x57 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"B\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x96",
+          "B: 96x57 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x96",
+          "D: 96x96 -> 96x57"
+        ]
+      }
+    ]
+  },
+  "rich-117/L-B": {
+    "recordedBefore": "af53dc2d512422f20f3ade603e548f46c2dd7cc261822ab8a955ed78b74a1ffe",
+    "places": [
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"A\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x96",
+          "B: 96x57 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"A\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x96",
+          "B: 96x57 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"C\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x57 -> 96x88",
+          "C: 96x88 -> 96x57"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"left\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x88",
+          "B: 96x57 -> 96x88"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"right\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x88",
+          "B: 96x57 -> 96x88"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x88",
+          "B: 96x57 -> 96x96",
+          "C: 96x88 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"C\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x88",
+          "B: 96x57 -> 96x96",
+          "C: 96x88 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"C\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x57 -> 96x88",
+          "B: 96x57 -> 96x88"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x57 -> 96x96",
+          "D: 96x96 -> 96x57"
+        ]
+      }
+    ]
+  },
+  "rich-119/L-B": {
+    "recordedBefore": "9b04cde449e2f18bc262467ebd6597968b27eb1b84062327a920db6ffa0bbdc6",
+    "places": [
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"C\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 40x40 -> 174x157"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"G\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 40x40 -> 174x157"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"H\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 40x40 -> 174x157"
+        ]
+      }
+    ]
+  },
+  "rich-120/L-A": {
+    "recordedBefore": "d9623a14a92b9b6a2b6fdf0afa51fb0a2d92ac3889e82d0984b634c63ba6c1e1",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"E\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x96 -> 43x96",
+          "E: 43x96 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"E\",\"side\":\"left\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "E: 43x96 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"E\",\"side\":\"right\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "E: 43x96 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"F\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x96 -> 43x96",
+          "F: 43x96 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"F\",\"side\":\"left\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "F: 43x96 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"F\",\"side\":\"right\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "F: 43x96 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-120/L-B": {
+    "recordedBefore": "ff5cae2b8fdd1acad012991acc0313ae5fff531cc02f4b98ad25a3ea5c043ce7",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"E\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x96 -> 43x96",
+          "E: 43x96 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"F\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x96 -> 43x96",
+          "F: 43x96 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-122/L-A": {
+    "recordedBefore": "45614676faf9255caa8e972fd0ce47067e883fd1dd2895e71c058099ee7ef406",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x96 -> 96x116",
+          "D: 96x116 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "D: 96x116 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "D: 96x116 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 96x96 -> 96x116"
+        ]
+      }
+    ]
+  },
+  "rich-122/L-B": {
+    "recordedBefore": "b25cd78bf7cd62c33eaf12471cb53d1a7505ca53ce279985f006a0e1ad99fe88",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x96 -> 96x116",
+          "D: 96x116 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "D: 96x116 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"D\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "D: 96x116 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x96 -> 96x116"
+        ]
+      }
+    ]
+  },
+  "rich-125/L-A": {
+    "recordedBefore": "68c9a100871b915d6d2f03261c4afc7d71e86dea778adbff49504d24120349af",
+    "places": [
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"D\"}",
+        "before": "taken",
+        "now": "fit: A height needs 96 gets 64.35",
+        "because": [
+          "A: 40x40 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"E\"}",
+        "before": "taken",
+        "now": "fit: A height needs 96 gets 64.35",
+        "because": [
+          "A: 40x40 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"Fx\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 40x40 -> 227x171",
+          "Fx: 227x171 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"Fx\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "A: 40x40 -> 227x171",
+          "Fx: 227x171 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-125/L-B": {
+    "recordedBefore": "0dfe18f5ae383d1a29764344617ae11e68132a910d080408dd1b40af437149b8",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"Fx\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x96 -> 227x171",
+          "Fx: 227x171 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"join\",\"at\":\"Fx\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x96 -> 227x171",
+          "Fx: 227x171 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-133/L-A": {
+    "recordedBefore": "05a4826e9f8ff3e247a90c3db8f9b9f0c59950ef199f8cf0e69283dc4d20bbde",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"F\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "F: 96x108 -> 96x96"
+        ]
+      }
+    ]
+  },
+  "rich-133/L-B": {
+    "recordedBefore": "e6dfdebc0f6b5c68d0fbd0cfc93cd1062516f512c8ca286fe9c6e02376d9ad43",
+    "places": [
+      {
+        "place": "{\"kind\":\"swap\",\"at\":\"F\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "B: 96x96 -> 96x108",
+          "F: 96x108 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"F\",\"side\":\"top\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "F: 96x108 -> 96x96"
+        ]
+      },
+      {
+        "place": "{\"kind\":\"beside\",\"at\":\"F\",\"side\":\"bottom\"}",
+        "before": "taken",
+        "now": "taken",
+        "because": [
+          "F: 96x108 -> 96x96"
+        ]
+      }
+    ]
+  }
+}
