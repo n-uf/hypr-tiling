@@ -177,6 +177,16 @@ export const MUTANTS = [
     tests: [FOLD_RENDERER_TEST],
     grep: "drawn from the plan's decision",
   },
+  // A split on the way to the maximized pane draws no sides of its own: it is counted apart, so a seen split decided
+  // alone shows as a count of its own kind.
+  {
+    name: "renderer: a split on the way to a maximized pane counted as an ordinary split decided alone",
+    package: PKG,
+    file: LEAF_GEOMETRY,
+    find: '${input.onMaximizePath ? "maximize path " : ""}',
+    replace: "",
+    tests: [FOLD_RENDERER_TEST, DRAWN_DECISION_TEST],
+  },
   // A split decided alone on a fixed length is the one second-path split that would read a least size.
   {
     name: "a split decided alone on a fixed length is not flagged",
