@@ -222,13 +222,13 @@ function normalizeLayoutNode(
   heightPx: number,
   config: TilingLayoutConfig,
 ): TilingLayoutNode {
-  const decisions: ReadonlyMap<string, TilingSplitDecisionInputs> = layoutDecisions(
-    node,
-    { x: 0, y: 0, width: widthPx, height: heightPx },
-    config,
-  );
-  const write = (current: TilingLayoutNode): TilingLayoutNode => {
-    if (current.kind !== "split") {
+  const container: TilingRect = { x: 0, y: 0, width: widthPx, height: heightPx };
+  /**
+   * `current` (the tree with some ratios written, the same shape as `original`) with each split's ratio set from its
+   * own layout: placement's ratio in effect where its ratio decides it, else the stored ratio of `original`.
+   */
+  const write = (original: TilingLayoutNode, current: TilingLayoutNode, decisions: ReadonlyMap<string, TilingSplitDecisionInputs>): TilingLayoutNode => {
+    if (current.kind !== "split" || original.kind !== "split") {
       return current;
     }
     if (current.layoutMode === "master") {
@@ -241,14 +241,30 @@ function normalizeLayoutNode(
       decided != null &&
       decided.split === current &&
       (decided.geometry.step === "ratio" || (decided.geometry.step === "squeezed" && decided.geometry.divider != null));
-    const ratio: number = byRatio ? (decided as TilingSplitDecisionInputs).geometry.ratio : keptRatio(current.ratio);
-    const first: TilingLayoutNode = write(current.first);
-    const second: TilingLayoutNode = write(current.second);
+    const ratio: number = byRatio ? (decided as TilingSplitDecisionInputs).geometry.ratio : keptRatio(original.ratio);
+    const first: TilingLayoutNode = write(original.first, current.first, decisions);
+    const second: TilingLayoutNode = write(original.second, current.second, decisions);
     return ratio === current.ratio && first === current.first && second === current.second
       ? current
       : { ...current, ratio, first, second };
   };
-  return write(node);
+  // A ratio is written only where the returned tree's own layout reads it. The ratios written from the first layout
+  // move the boxes of the splits below, so a split that read its ratio there may have no room (or a pin deciding it) in
+  // the returned tree: its ratio goes back to the stored one, which nothing reads. The tree is laid out again until
+  // no ratio moves, at most once more per split.
+  let current: TilingLayoutNode = write(node, node, layoutDecisions(node, container, config));
+  for (let rounds = countSplits(node); rounds > 0; rounds -= 1) {
+    const next: TilingLayoutNode = write(node, current, layoutDecisions(current, container, config));
+    if (next === current) {
+      break;
+    }
+    current = next;
+  }
+  return current;
+}
+
+function countSplits(node: TilingLayoutNode): number {
+  return node.kind === "split" ? 1 + countSplits(node.first) + countSplits(node.second) : 0;
 }
 
 function collectTileIds(node: TilingLayoutNode, out: string[]): void {
