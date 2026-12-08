@@ -349,15 +349,36 @@ the tile id of the pane that comes up short (`pane`), the `dimension`, what it
 renderer shows the words by that pane in one polite `role="status"` element,
 and they go on the next press or key or after a few seconds. The words never cover the title or controls of the pane they name: they sit in its body, else on the body above it, else under its bar.
 `paneShortLabel(event, title)` gives other words, or `null` for none.
+`defaultPaneShortLabel(event, title)` is the function the renderer uses where
+`paneShortLabel` is omitted, so your words for one case and the default for
+the rest is one line, and the same words can go to a log or a toast of yours.
+Each report is announced, also when its words equal the last.
 
 ```tsx
+import { defaultPaneShortLabel } from "@n-uf/hypr-tiling";
+
 <TilingRenderer
   {...props}
   onPaneShort={(event) => log("pane short", event.short)}
   paneShortLabel={(event, title) =>
-    event.cause === "drop" ? `No room for ${title ?? "this pane"} here` : null
+    event.cause === "drop" ? `No room for ${title ?? "this pane"} here` : defaultPaneShortLabel(event, title)
   }
 />
+```
+
+**The status line in your own element.** `statusContainer` (an element,
+`null`, or a function read on every render) moves the renderer's one
+`role="status"` element into an element of yours, such as a status bar. There
+it keeps what it does and drops its look: it is mounted before any words come,
+holds the words as plain text in your element's type, announces each report
+(equal words too), and clears at the next press or key or after 4 seconds. It
+is not placed by the pane and has no card. Where the prop resolves to `null`,
+and on the server, the line is drawn by the pane as above.
+
+```tsx
+const [bar, setBar] = React.useState<HTMLElement | null>(null);
+<footer ref={setBar} className="text-sm" />
+<TilingRenderer statusContainer={bar} /* … */ />;
 ```
 
 **What belongs to the pane goes with the pane.** A swap, a drop beside and a

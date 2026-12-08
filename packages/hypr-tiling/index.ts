@@ -335,6 +335,9 @@ export type {
   TilingDropActionSplitContainerInsert,
 } from "./engine/types";
 
+// The default words for a pane that comes up short (where `paneShortLabel` is omitted).
+export { defaultPaneShortLabel } from "./engine/pane-short";
+
 // H8 — workspace commands, gate, keymap fragment
 export { isWorkspaceNavigationCommand } from "./engine/commands";
 export { WORKSPACE_KEY_BINDINGS } from "./engine/keybindings";

@@ -25,6 +25,21 @@ the version number alone does not flag them.
   divider drag and a container resize tell once for each frame that commits a
   change. `version` moves by one exactly when listeners are told.
 
+### A pane that comes up short
+
+- **New: `defaultPaneShortLabel(event, title)`**, from the main entry: the
+  default words the renderer shows where `paneShortLabel` is omitted. Your
+  words for one case and the default for the rest:
+  `(event, title) => mine(event, title) ?? defaultPaneShortLabel(event, title)`.
+- **New: `statusContainer`** (an element, `null`, or a function read on every
+  render) puts the renderer's one `role="status"` element in an element of
+  yours: mounted before any words, unplaced and unstyled, the words as text.
+  It keeps its life there: each report is announced, equal words too, and the
+  words clear at the next press or key or after 4 seconds. `null` or absent:
+  placed by the pane, as before.
+- **Fixed: a second report with the same words is announced again.** The
+  element that holds the words is replaced for each report.
+
 ### Title-bar controls
 
 - **New: the render args `canToggleCollapse` and `canAcquireSpace`** (one
