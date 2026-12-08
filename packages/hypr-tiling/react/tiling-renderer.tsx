@@ -8356,9 +8356,10 @@ const TilingRendererComponent = React.forwardRef<
   // How the default tile draws the controls that follow the router's verdict (the acquire-space arrows, collapse),
   // and the answers every pane's render args carry (`canToggleCollapse`, `canAcquireSpace`): one computation, the
   // verdict of each pane's command asked in render with the state `canRun` asks for this commit (the layout, the
-  // gates, the config, the collapsed extent, the viewport in whole pixels, the fold, focus and the drawn maximize).
-  // Every frame of a pane drag recomputes nothing: the drag frame's tree is not an input, this is the committed
-  // layout.
+  // gates, the config, the collapsed extent, the viewport in whole pixels). Both commands name their pane, and neither
+  // reads focus, the maximize or the fold (the fold refuses only move commands), so those are not inputs: a focus move
+  // or a maximize asks nothing (C1 compares every answer with `canRun` under both). Every frame of a pane drag
+  // recomputes nothing either: the drag frame's tree is not an input, this is the committed layout.
   const paneControlsByLeafId: ReadonlyMap<string, TilingPaneControlsAvailability> = React.useMemo(
     (): ReadonlyMap<string, TilingPaneControlsAvailability> =>
       paneControlsAvailability({
@@ -8369,16 +8370,10 @@ const TilingRendererComponent = React.forwardRef<
         collapsedExtentPx: resolvedCollapsedExtentPx,
         viewport: isViewportMeasured ? { width: viewportSize.width, height: viewportSize.height } : null,
         config,
-        folded: isLayoutFolded,
-        focusedLeafId: activeFocusedLeafId,
-        maximizedLeafId: activeMaximizedLeafId,
       }),
     [
-      activeFocusedLeafId,
-      activeMaximizedLeafId,
       commandGates,
       config,
-      isLayoutFolded,
       isViewportMeasured,
       layout,
       resolvedCollapsedExtentPx,
