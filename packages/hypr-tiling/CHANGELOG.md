@@ -120,7 +120,9 @@ the version number alone does not flag them.
 - **Behaviour: while the set has an entry, Escape and the `toggleGroup` chord
   (Alt+G) work wherever focus or the pointer is**, so a set picked in the
   layout can be cleared or grouped after the pointer left it. Every other key
-  works where it did.
+  works where it did. With a second layout on the page, the one with the set
+  can take that Escape before the other, engaged or not, hears it; the README
+  says how a host gives it back.
 
 ### Keyboard
 

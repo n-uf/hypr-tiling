@@ -204,8 +204,6 @@ member); `fold.spine` replaces the pane shell's classes on every spine
 segment (its layout stays the library's), and `fold.spineEnabled` is what only
 a segment that opens does (hover, press, the pointer cursor), added after
 `fold.spine` and never on a segment that cannot open (focus selection off).
-The eject and ungroup controls of a strip take the strip theme's
-`controlColor` and `controlHoverColor`.
 
 On a touch screen a thin divider's hit area reaches past its gutter so that
 it is at least 32 px across; a fold's spines are drawn above it, so a tap on
@@ -1521,7 +1519,14 @@ it, or something it opened is open (the pane switcher, move mode, a maximized
 pane). While the multi-selection has an entry, Escape and the `toggleGroup`
 chord (`Alt+G`) work wherever focus or the pointer is; every other key follows
 the engaged rule. While a pane drag is in flight no key does anything but
-Escape, which cancels the drag.
+Escape, which cancels the drag. With two layouts on one page, one that has a
+selection takes Escape from anywhere and calls `preventDefault`; where it hears
+the key before the other (the order of their document listeners is not fixed),
+the other leaves that Escape alone even where it is engaged, since it yields to
+a key already taken. To give the engaged one its Escape, clear the set
+first: dispatch `clear-multi-selection` on the first layout's handle (for
+example when focus moves to the other layout), or bind that command to a
+chord in `keyBindings` so a person can clear it without Escape.
 
 Wherever it is, the layout leaves a key alone when a handler before it called
 `preventDefault`, during a text composition (`isComposing`), in a text field
