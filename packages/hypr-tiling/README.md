@@ -293,7 +293,10 @@ move the user makes is judged instead. A pointer drag, keyboard move mode and
 the `swap-panes` and `insert-adjacent` commands all commit through one rule:
 the tree `@n-uf/placement`'s tiling drag gives for that place, refused where a
 drag to the same place is: a statically sized pane, or a pane the move would
-leave under its least size **and** smaller than it is now.
+leave under its least size **and** smaller than it is now. One difference:
+with `grouping.groupOnDrop: false` a pointer drop's swap keeps every pane in
+its group (see Tab groups), while keyboard move mode and `swap-panes` are not
+drops and swap as before.
 
 **Each pane's least size** is the width and height under which it does not
 work, read the same way by every move:
@@ -1481,7 +1484,7 @@ while `paneSwitching` is on.
 |---|---|---|
 | `enable` | `true` | Groups form and break: merge, eject, ungroup, a tab dragged out |
 | `showGroupTabStrip` | `true` | The built-in tab strip over a group of two or more |
-| `groupOnDrop` | `true` | A drop can form or join a group. With `false` no join place is offered: a pointer over another group's strip or a host drop element reads as over that pane, a tab still reorders inside its own strip, and a tab dragged out still leaves its group. No drop puts a pane in a group it was not in: a loose pane's swap over a group's member trades places with the whole group, and a tab torn off its group has no swap over a pane outside it (the centre reads as the tab's own place). Commands and the multi-selection still group |
+| `groupOnDrop` | `true` | A drop can form or join a group. With `false` no join place is offered: a pointer over another group's strip or a host drop element reads as over that pane, a tab still reorders inside its own strip, and a tab dragged out still leaves its group. No drop puts a pane in a group it was not in: a loose pane's swap over a group's member trades places with the whole group. A tab dragged out of its group cannot trade places with a pane outside it; over that pane the drag shows the tab's own place, and a release puts it back. Keyboard move mode and the `swap-panes` command are not drops and swap as before. Commands and the multi-selection still group. Ignored when `enable` is `false` |
 
 The built-in strip is the canonical chrome: with `grouping.showGroupTabStrip`
 left at its default `true`, a group of two or more members paints a tab row
