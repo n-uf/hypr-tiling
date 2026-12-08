@@ -63,15 +63,18 @@ describe("resolveLayoutGeometry: dwindle (binary splits)", () => {
     expect(resolveLeafRects(own, BOX, PLAIN).get("b")).toMatchObject({ x: 510, width: 490 });
   });
 
-  it("the ratio in effect: clamped to 5–95%, and by the panes' floors (0.5 when both can't fit)", () => {
+  it("the ratio in effect: clamped to 5–95%, and by the panes' floors (where both can't fit, the stored ratio decides between what each floor leaves the other)", () => {
     const wide = resolveLayoutGeometry(split("r", "horizontal", 0.99, leaf("a"), leaf("b")), BOX, { ...PLAIN, gapPx: 0 });
     expect(wide.splits.get("r")!.ratio).toBe(0.95);
     expect(wide.leaves.get("a")!.width).toBe(950);
     const floored = resolveLayoutGeometry(split("r", "horizontal", 0.1, leaf("a"), leaf("b")), BOX, { ...PLAIN, gapPx: 0, minPaneSizePx: 300 });
     expect(floored.splits.get("r")!.ratio).toBeCloseTo(0.3, 10);
     expect(floored.leaves.get("a")!.width).toBeCloseTo(300, 10);
-    const tooSmall = resolveLayoutGeometry(split("r", "horizontal", 0.2, leaf("a"), leaf("b")), BOX, { ...PLAIN, gapPx: 0, minPaneSizePx: 600 });
-    expect(tooSmall.splits.get("r")!.ratio).toBe(0.5);
+    // Floors of 600 each in a room of 1000: each side holds between 400 (what the other's floor leaves) and 600.
+    const tooSmall = (stored: number) => resolveLayoutGeometry(split("r", "horizontal", stored, leaf("a"), leaf("b")), BOX, { ...PLAIN, gapPx: 0, minPaneSizePx: 600 }).splits.get("r")!.ratio;
+    expect(tooSmall(0.2)).toBeCloseTo(0.4, 10);
+    expect(tooSmall(0.5)).toBeCloseTo(0.5, 10);
+    expect(tooSmall(0.9)).toBeCloseTo(0.6, 10);
   });
 
   it("a child static along the split takes its px pin; the split reports the boundary at the gutter's middle", () => {
