@@ -264,6 +264,9 @@ const usablePx = (px: number | undefined): px is number => px != null && Number.
  * a kept length; else its pane's least size (capped at a pin that is not kept), or for a split along the same axis its
  * sides' and the gutter, across it the larger of its sides'; never under its `need`. The across need of a nested side
  * is taken as its panes' floors alone.
+ *
+ * This is a mirror of placement's `Needs.least` and the only one in hypr-tiling: it is replaced once placement
+ * exposes each side's least size (`SplitGeometry.leasts`) with the layout.
  */
 function sideLeast(child: TilingLayoutNode, split: TilingSplitNode, need: number | undefined, config: TilingLayoutConfig, reads: SideReads): number {
   const fixed: FixedLength | undefined = fixedAlong(child, split.axis);

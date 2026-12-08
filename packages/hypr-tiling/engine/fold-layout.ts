@@ -1,6 +1,7 @@
 import {
   layoutSplitTree,
   panesOf,
+  type LeastSize,
   type MasterOptions,
   type Split,
   type SplitFold,
@@ -18,6 +19,7 @@ import {
   type TilingRect,
   type TilingSplitGeometry,
 } from "./leaf-geometry";
+import { paneLeastSize } from "./least-size";
 import { pinnedFloorPx, resolveAlongAxisFloor, splitBoundaryGutterPx } from "./pane-sizing";
 import {
   TILING_DEFAULT_FOLD_SPINE_PX,
@@ -191,6 +193,30 @@ function splitNodeOf(split: Split<string>): TilingSplitNode | undefined {
   const node: TilingLayoutNode | undefined = "pane" in split ? undefined : NODE_OF_SPLIT.get(split);
   return node?.kind === "split" ? node : undefined;
 }
+
+/** Each tree's least sizes by config: read once per tree and config, as the options are one per config. */
+const LEAST: WeakMap<TilingLayoutNode, WeakMap<TilingLayoutConfig, LeastSize<string>>> = new WeakMap<TilingLayoutNode, WeakMap<TilingLayoutConfig, LeastSize<string>>>();
+
+/**
+ * Each pane's least size in `layout` under `config` (`paneLeastSize`, keyed by tile), placement's `min` for a layout of
+ * this tree: it depends on the tree (a pane's floor chain), so it is not part of the per-config options.
+ */
+function leastOfTree(layout: TilingLayoutNode, config: TilingLayoutConfig): LeastSize<string> {
+  let byConfig: WeakMap<TilingLayoutConfig, LeastSize<string>> | undefined = LEAST.get(layout);
+  if (byConfig == null) {
+    byConfig = new WeakMap<TilingLayoutConfig, LeastSize<string>>();
+    LEAST.set(layout, byConfig);
+  }
+  let least: LeastSize<string> | undefined = byConfig.get(config);
+  if (least == null) {
+    least = paneLeastSize(layout, config);
+    byConfig.set(config, least);
+  }
+  return least;
+}
+
+/** `options` with this tree's least sizes as placement's `min` (generic: the published options type has no `min` yet). */
+const withLeast = <O extends object>(options: O, layout: TilingLayoutNode, config: TilingLayoutConfig): O => ({ ...options, min: leastOfTree(layout, config) });
 
 /** One set of layout options per config (see {@link foldLayoutSplitOptions}). */
 const OPTIONS: WeakMap<TilingLayoutConfig, SplitOptions<string>> = new WeakMap<TilingLayoutConfig, SplitOptions<string>>();
@@ -416,7 +442,7 @@ function layOutFolded(
   targetOrder: ReadonlyArray<string>,
 ): TilingFoldPlan {
   const laid: SplitLayout<string> = layoutSplitTree(foldSplitOf(layout), copy(container), {
-    ...hostOf(config, fold).options,
+    ...withLeast(hostOf(config, fold).options, layout, config),
     fold: foldOf(config, fold, facts, order, targetOrder),
   });
   const shownOf = (key: string): string | null => facts.shownOfKey.get(key) ?? null;
@@ -466,8 +492,8 @@ function layOutFolded(
       return;
     }
     if (geometry.needs != null) {
-      const sides = splitSidesOf(node, config);
-      kept.set(node.id, { a: { ...sides.a, need: geometry.needs[0] }, b: { ...sides.b, need: geometry.needs[1] } });
+      const sides = splitSidesOf(node, config, { needsOf: (split: TilingSplitNode) => laid.splits.get(split.id)?.needs ?? undefined, least: leastOfTree(layout, config) });
+      kept.set(node.id, { a: sides.a, b: sides.b });
     }
     walk(node.first, enclosing);
     walk(node.second, enclosing);
@@ -551,7 +577,7 @@ export function foldDragLayoutOf(
   config: TilingLayoutConfig,
   tiles: ReadonlyArray<string>,
 ): { readonly options: SplitOptions<string>; readonly fold?: SplitFold<string> } {
-  const options: SplitOptions<string> = foldLayoutSplitOptions(config);
+  const options: SplitOptions<string> = withLeast(foldLayoutSplitOptions(config), layout, config);
   const fold: false | TilingFoldConfig | undefined = config.fold;
   const facts: TreeFacts = factsOf(layout);
   if (!fold || !facts.usable) return { options };
