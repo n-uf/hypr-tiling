@@ -9,6 +9,22 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+### Command handle
+
+- **Behaviour: a container resize tells `subscribe`.** The tiling viewport's
+  size, in whole pixels, is a told input: a commit whose size differs from the
+  last one tells listeners once and moves `version` (the first measure
+  included), so a command bar re-reads `canRun` after a resize with no observer
+  of its own. `canRun` reads the size of the last commit, in whole pixels,
+  where it used to read the page's size at the time of the call.
+- **Docs: `subscribe` names its rule.** Listeners are told once for each commit
+  that changes something the handle reads, and the docs list every input,
+  name the two `canRun` reads without a tell (document focus, and a pane's
+  measured size for a static sizing mode), and say what "never per drag
+  frame" covers: a pane drag tells nothing until its drop commits, while a
+  divider drag and a container resize tell once for each frame that commits a
+  change. `version` moves by one exactly when listeners are told.
+
 ### Multi-selection
 
 - **New: the multi-selection holds loose panes and whole groups, and groups

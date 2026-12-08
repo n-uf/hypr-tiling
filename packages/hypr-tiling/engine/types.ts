@@ -705,23 +705,32 @@ export interface TilingCommandHandle {
    */
   canRun: (command: TilingCommand) => boolean;
   /**
-   * Listen for commits that may change `canRun` answers (the layout, focus,
-   * maximize, a fold, move mode, the multi-selection, the capabilities, the
-   * `config`, the tiles the layout is expected to seat, the workspace set or
-   * its seed). Called once
-   * for each commit that changes any of them, before paint; never once per
-   * drag frame. The `config`, the tile list, the workspace set and its seed
-   * compare by value, so a new but equal one is no change; a layout compares
-   * by identity, so a new but equal layout object (in a single layout, or in
-   * a set whose layouts were cloned) is a change and is told once. Inside the
-   * call, `canRun` answers for that commit. A pane's measured size and
-   * document-focus moves are not reported. Returns the unsubscribe.
+   * Listen for commits that change what the handle reads: the answers of
+   * `canRun` and `multiSelection()`. Called once for each commit that changes
+   * any of these, before paint:
+   * - the layout (by identity: a new but equal layout object, in a single
+   *   layout or in a set whose layouts were cloned, is told once);
+   * - focus, the drawn maximize, a fold, keyboard move mode;
+   * - the multi-selection or its action;
+   * - the capabilities, the `config`, the tiles the layout is expected to
+   *   seat, the workspace set and its seed (by value: a new but equal one is
+   *   no change);
+   * - the tiling viewport's size, in whole pixels (by value), its first
+   *   measure included.
+   * Never once per frame of a pane drag: what moves with the pointer while a
+   * pane is held (the held pane, the preview, the place under the pointer)
+   * is not read by the handle, and a drop is told by the commit of its layout.
+   * A divider drag changes the layout on each frame, and a container resize
+   * changes the viewport's size on each frame it moves; each such commit is
+   * told once. Inside the call, every read answers for that commit. `canRun`
+   * also reads document focus and, for the static sizing modes of
+   * `set-sizing`, the pane's measured size; a change to either is not told.
+   * Returns the unsubscribe.
    */
   subscribe: (listener: () => void) => () => void;
   /**
-   * A number that changes whenever `subscribe` listeners are told: each time
-   * the inputs of `canRun` listed under `subscribe` change, or the
-   * multi-selection or its action changes. The snapshot for
+   * A number that changes exactly when `subscribe` listeners are told, by one
+   * each time. The snapshot for
    * `React.useSyncExternalStore(handle.subscribe, handle.version)`.
    */
   version: () => number;
