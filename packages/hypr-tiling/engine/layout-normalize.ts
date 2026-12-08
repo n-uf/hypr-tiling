@@ -1,4 +1,4 @@
-import type { SplitDecision } from "@n-uf/placement/tiling";
+import { decideSplit, type SplitDecision } from "@n-uf/placement/tiling";
 import {
   collectLeafFootprints,
   layoutDecisions,
@@ -208,24 +208,38 @@ function settleSubPixelPins(node: TilingLayoutNode): TilingLayoutNode {
   return first === node.first && second === node.second ? node : { ...node, first, second };
 }
 
+/** The number of split levels of `node`: 0 for a pane, else 1 and the deeper of its two sides. @internal */
+export function splitDepth(node: TilingLayoutNode): number {
+  return node.kind === "split" ? 1 + Math.max(splitDepth(node.first), splitDepth(node.second)) : 0;
+}
+
 /**
- * The repair's ratios at a size, from one placement layout of the settled tree ({@link layoutDecisions}): a split
- * whose ratio decides it (the ratio step, or a squeeze with no fixed length) stores placement's ratio in effect, so a
- * repaired tree is drawn at its stored ratios; a split a fixed or kept length decides, or one with no room, keeps its
- * stored ratio (in the unit interval), so a pin that gives way and comes back finds its neighbour's ratio as the user
- * left it. A master split keeps its ratio in the unit interval. Nothing else changes: the same reference where no
- * ratio does.
+ * The repair's ratios at a size, from placement's layout of the settled tree ({@link layoutDecisions}). The repair is
+ * hypr-tiling's own: it stores the ratio in effect where a ratio decides. Exactly, per split:
+ * - where a ratio decides it (the ratio step, or a squeeze with a divider) it stores the ratio in effect of the
+ *   **stored** ratio in the box the repaired tree draws that split in (placement's `decideSplit` on the box and the
+ *   sides the layout read), so a repaired tree is drawn at its stored ratios (P4);
+ * - any other split (a fixed or kept length decides it, or it has no room) keeps its stored ratio to the bit (in the
+ *   unit interval), so a pin that gives way and comes back finds its neighbour's ratio as the user left it.
+ * A master split keeps its ratio in the unit interval. Nothing else changes: the same reference where no ratio does.
+ *
+ * Every pass starts from the stored ratios, never from what the last pass wrote, so the repair does not ratchet: a
+ * ratio is never the effect of an effect. A split's box depends only on the splits above it, so the pass that has the
+ * ratios above right gets it right: the passes needed are at most the tree's depth (`splitDepth`), the bound.
+ * @internal
  */
-function normalizeLayoutNode(
+export function repairRatios(
   node: TilingLayoutNode,
   widthPx: number,
   heightPx: number,
   config: TilingLayoutConfig,
-): TilingLayoutNode {
+  bound: number = splitDepth(node),
+): { readonly tree: TilingLayoutNode; readonly passes: number } {
   const container: TilingRect = { x: 0, y: 0, width: widthPx, height: heightPx };
   /**
    * `current` (the tree with some ratios written, the same shape as `original`) with each split's ratio set from its
-   * own layout: placement's ratio in effect where its ratio decides it, else the stored ratio of `original`.
+   * own layout: the ratio in effect of the stored ratio of `original` in its box where a ratio decides it, else that
+   * stored ratio.
    */
   const write = (original: TilingLayoutNode, current: TilingLayoutNode, decisions: ReadonlyMap<string, TilingSplitDecisionInputs>): TilingLayoutNode => {
     if (current.kind !== "split" || original.kind !== "split") {
@@ -241,30 +255,38 @@ function normalizeLayoutNode(
       decided != null &&
       decided.split === current &&
       (decided.geometry.step === "ratio" || (decided.geometry.step === "squeezed" && decided.geometry.divider != null));
-    const ratio: number = byRatio ? (decided as TilingSplitDecisionInputs).geometry.ratio : keptRatio(original.ratio);
+    const stored: number = keptRatio(original.ratio);
+    let ratio: number = stored;
+    if (byRatio) {
+      const { geometry, a, b } = decided as TilingSplitDecisionInputs;
+      const extentPx: number = current.axis === "horizontal" ? geometry.rect.width : geometry.rect.height;
+      ratio = decideSplit(extentPx, splitGutterPx(current, config), stored, a, b).ratio;
+    }
     const first: TilingLayoutNode = write(original.first, current.first, decisions);
     const second: TilingLayoutNode = write(original.second, current.second, decisions);
     return ratio === current.ratio && first === current.first && second === current.second
       ? current
       : { ...current, ratio, first, second };
   };
-  // A ratio is written only where the returned tree's own layout reads it. The ratios written from the first layout
-  // move the boxes of the splits below, so a split that read its ratio there may have no room (or a pin deciding it) in
+  // A ratio is written only where the returned tree's own layout reads it. The ratios written from one layout move
+  // the boxes of the splits below, so a split that read its ratio there may have no room (or a pin deciding it) in
   // the returned tree: its ratio goes back to the stored one, which nothing reads. The tree is laid out again until
-  // no ratio moves, at most once more per split.
-  let current: TilingLayoutNode = write(node, node, layoutDecisions(node, container, config));
-  for (let rounds = countSplits(node); rounds > 0; rounds -= 1) {
+  // no ratio moves, at most `bound` times: the splits at level k are right after pass k.
+  let current: TilingLayoutNode = node;
+  let passes: number = 0;
+  while (passes < bound) {
     const next: TilingLayoutNode = write(node, current, layoutDecisions(current, container, config));
+    passes += 1;
     if (next === current) {
       break;
     }
     current = next;
   }
-  return current;
+  return { tree: current, passes };
 }
 
-function countSplits(node: TilingLayoutNode): number {
-  return node.kind === "split" ? 1 + countSplits(node.first) + countSplits(node.second) : 0;
+function normalizeLayoutNode(node: TilingLayoutNode, widthPx: number, heightPx: number, config: TilingLayoutConfig): TilingLayoutNode {
+  return repairRatios(node, widthPx, heightPx, config).tree;
 }
 
 function collectTileIds(node: TilingLayoutNode, out: string[]): void {
