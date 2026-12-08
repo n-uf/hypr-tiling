@@ -709,7 +709,7 @@ describe("a commit tells its listeners once", (): void => {
       }
     });
 
-    it("an empty workspace and the way back tell once each, the inner renderer remounting", (): void => {
+    it("an empty workspace tells once; the way back tells for its commit and once for the remounted renderer's first measure", (): void => {
       for (const strict of STRICTNESS) {
         const harness: Harness = mount("workspace-set", ALL_ON, ROOMY, { strict, set: SET_WITH_EMPTY });
         const told = observe(harness);
@@ -717,7 +717,7 @@ describe("a commit tells its listeners once", (): void => {
           told((): void => run(harness, { kind: "switch-workspace", workspaceId: "w3" })),
           told((): void => run(harness, { kind: "switch-workspace", workspaceId: "w1" })),
         ];
-        expect({ strict, seen }).toEqual({ strict, seen: seen.map((): Told => ONCE) });
+        expect({ strict, seen }).toEqual({ strict, seen: [ONCE, { calls: 2, version: 2 }] });
         cleanup();
       }
     });
@@ -731,11 +731,11 @@ describe("a commit tells its listeners once", (): void => {
       }
     });
 
-    it("a mount moves the version once, StrictMode included", (): void => {
+    it("a mount moves the version once, and the first measure of a sized container once more, StrictMode included", (): void => {
       for (const mode of MODES) {
         for (const strict of STRICTNESS) {
           const harness: Harness = mount(mode, ALL_ON, ROOMY, { strict });
-          expect({ mode, strict, version: harness.handle().version() }).toEqual({ mode, strict, version: 1 });
+          expect({ mode, strict, version: harness.handle().version() }).toEqual({ mode, strict, version: 2 });
           cleanup();
         }
       }
@@ -788,7 +788,10 @@ describe("a commit tells its listeners once", (): void => {
       change();
       const after = read(harness);
       const problems: string[] = [];
-      if (inside.length !== 1) {
+      // A renderer that mounts measures its container after its first commit: that commit, and the measure's, each
+      // tell once (the viewport's size is an input of `canRun`).
+      const expectedTells: number = mountsPanes ? 2 : 1;
+      if (inside.length !== expectedTells) {
         problems.push(`told ${inside.length} times`);
       }
       for (const [round, seen] of inside.entries()) {

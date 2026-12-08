@@ -362,7 +362,9 @@ function floorsFor(arm: Arm): ReadonlyArray<string> {
       return arm.gates !== GATES_ON;
     }
     if (arm.mode === "single") {
-      return !/workspaces|switch|set|memory/.test(key);
+      // A stale maximize in a single layout needs the maximized pane to leave the tree: the walk meets it about once
+      // in 120 walks (0, 1, 1, 1 over four seeds once the command list grew), too rare for a floor of its own.
+      return !/workspaces|switch|set|memory|maximize stale/.test(key);
     }
     if (key === "report layout") {
       return false;
