@@ -305,6 +305,10 @@ work, read the same way by every move:
 - a collapsed pane: its title bar;
 - a tab group: the largest of its members' in each dimension.
 
+A pane is owed its least size **in the place it lands** (the tree the move
+makes, so the floor of the split it lands under and the group it joins), or
+its size now where that is smaller.
+
 Under `resizeFloor: "chrome"` (the default) the box is still read by a move;
 only a person's own resize may take a pane past it. A pane already smaller
 than its least size (a small window, or a resize down to its title bar) is
@@ -328,7 +332,9 @@ are written. Where nothing can be spared the expand is refused, all or
 nothing: every pane stays collapsed, the layout comes back as it was, and the
 refused pane is reported. A move never looks ahead to an expand: in a move a
 collapsed pane is owed its title bar and nothing more. A change writes only
-what placement returns (`layOutExpand`, `layOutChange`).
+what placement returns (`layOutExpand`, `layOutChange`). The repair
+(`repairLayout`) is hypr-tiling's own: it stores the ratio in effect where a
+ratio decides.
 
 **A pane that comes up short says so, once.** An expand that opens a pane
 cramped or leaves it collapsed, and a drop released where it is refused for
