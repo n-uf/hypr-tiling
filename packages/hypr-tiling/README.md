@@ -317,12 +317,18 @@ dimensions; the tree a release commits carries the ratios they gave way to,
 so what is drawn is what was judged. A refused move names the first pane
 short: `{ code: "fit", pane, dimension, needs, gets }`.
 
-**Expanding a collapsed pane** is laid out the same way, and is never refused
-over the pane's own size. It aims for its pin along the axis it was collapsed
-on, else its place's share; the other panes give way no further than they are
-owed; short of room it opens at what is left (cramped), and where it would get
-no more than its title bar it stays collapsed. A move never looks ahead to an
-expand: in a move a collapsed pane is owed its title bar and nothing more.
+**Expanding a collapsed pane** draws the layout as stored, with the pane open:
+what a window of this size shows had the pane never been collapsed. It takes
+nothing from another pane and writes nothing; a pane that leaves under its
+least size is reported (`onPaneShort`). The one exception is where the stored
+layout gives the pane no more than it holds collapsed: it then opens at its
+least size as far as the other panes can spare (each keeps its least size, or
+what the stored layout gives it where that is less) and the ratios that do so
+are written. Where nothing can be spared the expand is refused, all or
+nothing: every pane stays collapsed, the layout comes back as it was, and the
+refused pane is reported. A move never looks ahead to an expand: in a move a
+collapsed pane is owed its title bar and nothing more. A change writes only
+what placement returns (`layOutExpand`, `layOutChange`).
 
 **A pane that comes up short says so, once.** An expand that opens a pane
 cramped or leaves it collapsed, and a drop released where it is refused for

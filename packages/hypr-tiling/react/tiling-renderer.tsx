@@ -7688,9 +7688,9 @@ const TilingRendererComponent = React.forwardRef<
   // below) specifically so pressing/nudging it can un-collapse BOTH — a ratio
   // drag has no live geometry effect while both sides are pinned to their
   // collapse extent, so the escape action IS the expand, not a resize. Both
-  // expands are laid out by the engine's one expand (`expandLeavesToFit`, each
-  // pane through `expandLeafToFit`, as a drag's change is laid out: the panes
-  // give way no further than they are owed) and committed with ONE
+  // expands are laid out by the engine's one expand (`expandLeavesToFit`,
+  // placement's `layOutExpand`: the stored layout with both open, all or
+  // nothing where the exception refuses) and committed with ONE
   // `commitLayoutChange` — `commitLayoutChange`'s diff reports both leaves'
   // collapse flips, no explicit event needed here. It stays off the command
   // router: it is the outcome of a divider gesture, and two `set-collapsed`
