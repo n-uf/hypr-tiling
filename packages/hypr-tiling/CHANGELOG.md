@@ -69,18 +69,19 @@ Needs `@n-uf/placement` 26.12.16.
   exactly when the action is `"group"` or `"add-to-group"`. New types:
   `MultiSelectionAction`, `TilingMultiSelection`, `TilingMultiSelectionEntry`.
 - **Breaking: `canGroupMultiSelection` is replaced by `multiSelectionAction`**,
-  with no alias. The engine's multi-selection helpers now take entries in
-  selection order instead of a set of leaf ids:
+  with no alias. The `./engine` multi-selection helpers are removed, with no
+  replacement export: the renderer keeps the set, the handle reads it and the
+  command acts on it.
 
   | Before | Now |
   |---|---|
   | `args.canGroupMultiSelection` | `args.multiSelectionAction?.kind === "group" \|\| args.multiSelectionAction?.kind === "add-to-group"` |
   | `multiSelectionCount` counted leaves | it counts entries (a selected group is one) |
-  | `canGroupMultiSelection(layout, selection)` | `multiSelectionAction(layout, entries)` |
-  | `resolveMultiSelectGroupCommand(selection, host)`, `resolveMultiSelectGroupHost` | dispatch `{ kind: "group-multi-selection", host }`, or `planMultiSelectionGroup(layout, entries, { host, focusedLeafId })` |
-  | `toggleLeafMultiSelection(selection, leafId)` | `toggleMultiSelectionEntry(entries, multiSelectionEntryOf(layout, leafId))` |
-  | `pruneMultiSelection(selection, presentLeafIds)` | `pruneMultiSelection(entries, layout)` |
-  | `MULTI_SELECT_GROUP_MIN_MEMBERS` | `MULTI_SELECTION_MIN_ENTRIES` |
+  | `canGroupMultiSelection(layout, selection)` | removed: read `handle.multiSelection().action`, or `canRun({ kind: "group-multi-selection" })` |
+  | `resolveMultiSelectGroupCommand(selection, host)`, `resolveMultiSelectGroupHost` | removed: dispatch `{ kind: "group-multi-selection", host }` |
+  | `toggleLeafMultiSelection(selection, leafId)` | removed: call a pane's `onToggleMultiSelect()` |
+  | `pruneMultiSelection(selection, presentLeafIds)` | removed: the renderer drops stale entries itself; `handle.multiSelection().entries` holds only live ones |
+  | `MULTI_SELECT_GROUP_MIN_MEMBERS` | removed: `handle.multiSelection().action` is `null` below two entries |
 
 - **Behaviour: Alt+G acts on the set while it has an entry.** With two or more
   entries it groups them; with one entry it does nothing, as before; with none

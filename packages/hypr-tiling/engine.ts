@@ -223,18 +223,6 @@ export {
   type TilingKeymapActionGuards,
 } from "./engine/pane-switching";
 
-// ── Multi-selection reducers ──────────────────────────────────────────────────
-export {
-  MULTI_SELECTION_MIN_ENTRIES,
-  isMultiSelectionEntryLive,
-  multiSelectionAction,
-  multiSelectionEntryOf,
-  planMultiSelectionGroup,
-  pruneMultiSelection,
-  toggleMultiSelectionEntry,
-  type MultiSelectionGroupPlan,
-} from "./engine/multi-selection";
-
 // ── Focus history ring ────────────────────────────────────────────────────────
 export {
   EMPTY_FOCUS_HISTORY,
