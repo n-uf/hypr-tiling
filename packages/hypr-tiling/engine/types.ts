@@ -2273,6 +2273,12 @@ export interface TilingRenderTileProps {
   isHidden?: boolean;
   /** Whether this pane is the source of the in-flight drag. */
   isDragSource: boolean;
+  /**
+   * `true` on every pane while a pane drag is in flight: the same value as
+   * `onDragActiveChange` last reported. `isDragSource` says which pane is
+   * dragged.
+   */
+  readonly isDragActive: boolean;
   /** Whether this pane is the resolved drop target of the in-flight drag. */
   isDropTarget: boolean;
   /** Whether this pane is a valid drop destination for the current drag. */
@@ -3646,6 +3652,21 @@ export interface TilingRendererCommonProps {
    * `onPaneShort` fires either way.
    */
   paneShortLabel?: (event: TilingPaneShortEvent, title: string | null) => string | null;
+  /**
+   * Called when a pane drag starts (`true`) and when it is over (`false`).
+   * It starts at the pickup: a press past the pickup threshold, or a touch
+   * held for the long-press time; a click or a tap is no drag. A tab group
+   * dragged by its strip counts. It is over once the release or the cancel
+   * (Escape, window blur, pointer cancel, the page hidden) has been carried
+   * out: a drop's `onLayoutChange`, `onExternalDrop` and `onPaneShort` are
+   * called before `false`. A pane carried into another workspace by a
+   * spring-loaded tab stays one drag. A second pointer changes nothing. Not
+   * called at mount; called with `false` if the renderer unmounts mid-drag.
+   * Keyboard move mode and divider resizing are not drags. Called from an
+   * effect after the commit that drew the change; the `isDragActive` render
+   * arg carries the same value.
+   */
+  onDragActiveChange?: (active: boolean) => void;
   /** Whether translucent projected landing overlays are shown during a drag. */
   showDropPreviewOverlays?: boolean;
   /** Background opacity `[0, 1]` for the projected landing overlays. */

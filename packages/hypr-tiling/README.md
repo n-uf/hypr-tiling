@@ -570,6 +570,24 @@ const tiles: TilingTile[] = [
 A `dragMode: "preview"` drag holds no pane under the pointer (the source
 stays dimmed in its slot), so the option changes nothing there.
 
+### A drag in flight (`onDragActiveChange`, `isDragActive`)
+
+`onDragActiveChange(active)` says when a pane drag starts and when it is over,
+and every pane's `isDragActive` render arg carries the same value. A drag
+starts at the pickup (a press past the pickup threshold, or a touch held for
+the long-press time; a click or a tap is no drag); a tab group dragged by its
+strip counts. It is over once its release or cancel was carried out: a drop's
+`onLayoutChange`, `onExternalDrop` and `onPaneShort` are called before
+`false`. A pane carried into another workspace by a spring-loaded tab stays
+one drag, and an unmount mid-drag calls `false`. Keyboard move mode and a
+divider resize are not drags.
+
+```tsx
+const [dragging, setDragging] = React.useState(false);
+// Hold measured sizes back while a pane is held, so the tree stays the same.
+<TilingRenderer onDragActiveChange={setDragging} /* … */ />;
+```
+
 ### Stable pane identity (`paneIdentity`)
 
 By default a pane's React instance survives every layout edit — drag → drop →
@@ -1989,13 +2007,17 @@ interaction={{
   snap-to-slot (`dragPreview`, `dragPreviewMakesRoom`). The pane's own place
   is a drop target for the whole drag: whenever the pointer is over it, at
   the lift or coming back after leaving, that place is open, the other panes
-  are where they were, and a release there puts the layout back. A scroll or
-  resize that moves the viewport, or a new `layout` object mid-drag (a
-  change of identity, as everywhere in the renderer), ends it for the rest
-  of the drag. For the whole drag the held pane folds to its title bar,
-  shrinks to a thumbnail or (with the drop indicator) fades, so it never
-  hides what it is over, and
-  lands from that look (`heldLook`, per tile too).
+  are where they were, and a release there puts the layout back. A page
+  scroll or a window resize that only moves the viewport keeps that place. A
+  new `layout` object with the same tree (equal node for node), at the same
+  viewport size and with equal `config` values, changes nothing in the drag.
+  Another tree, size or `config` rebuilds the drag's places on it: what the
+  drag held starts afresh and the preview is read again at once, so a release
+  gives what is shown. `onDragActiveChange` and the `isDragActive` render arg
+  say when a drag is in flight. For the whole drag the held pane folds to its
+  title bar, shrinks to a thumbnail or (with the drop indicator) fades, so it
+  never hides what it is over, and lands from that look (`heldLook`, per tile
+  too).
 - **External drop** — host-reported `externalDragHover`, and `onExternalDrop`
   claim-before-settle.
   In set mode a `kind: "workspace-tab"` hover is an engine-owned drop target.
