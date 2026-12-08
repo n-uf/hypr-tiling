@@ -275,7 +275,8 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
     for (let run = 0; run < 30; run += 1) {
       const layout: TilingLayoutNode = randomLayout(random, 5, 0.5);
       const source: string = pick(random, allLeafIds(layout));
-      const off = nextDragHitSession(null, { ...inputsOf(layout, resolved.grouping.groupOnDrop), grouping: false }, source, undefined, () => ({}));
+      // The raw option, not the resolved one: the drag session itself ignores it while grouping is off.
+      const off = nextDragHitSession(null, { ...inputsOf(layout, false), grouping: false }, source, undefined, () => ({}));
       const on = nextDragHitSession(null, { ...inputsOf(layout, true), grouping: false }, source, undefined, () => ({}));
       if (off == null || on == null) continue;
       for (let x = 7; x < WIDTH; x += 37) {

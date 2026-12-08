@@ -21,6 +21,15 @@ const KEYS = "__tests__/multi-selection-keys.test.tsx";
 
 export const MUTANTS = [
   {
+    name: "the drag session reads groupOnDrop false while grouping is off",
+    package: PKG,
+    file: RENDERER,
+    find: "  const groupsOnDrop: boolean = !inputs.grouping || inputs.groupOnDrop !== false;\n",
+    replace: "  const groupsOnDrop: boolean = inputs.grouping && inputs.groupOnDrop !== false;\n",
+    tests: [DROP],
+    grep: "with grouping off the option is ignored",
+  },
+  {
     name: "a join place is offered with groupOnDrop false",
     package: PKG,
     file: `${PKG}/engine/tiling-drag-tree.ts`,
