@@ -1,4 +1,5 @@
 import {
+  decideSplit,
   layoutSplitTree,
   masterCount,
   masterRatio,
@@ -712,6 +713,78 @@ export function layoutSplitDecisions(layout: TilingLayoutNode, container: Tiling
   }
   return out;
 }
+
+/** How often a drawn split was decided alone from its sides, by the step that decided it (development only; see {@link drawnSplitDecision}). */
+const ALONE: Map<string, number> = new Map<string, number>();
+
+/** The splits decided alone since the last reset, by step. @internal */
+export function drawnSplitsDecidedAlone(): Readonly<Record<string, number>> {
+  return Object.fromEntries(ALONE);
+}
+
+/** Forget the count of {@link drawnSplitsDecidedAlone}. @internal */
+export function resetDrawnSplitsDecidedAlone(): void {
+  ALONE.clear();
+}
+
+/**
+ * The decision a split is drawn with: the layout's (placement's, with `min`), read where the split is drawn at the box
+ * the layout gave it (`laid`: the fold plan's for a kept split, else a layout of the tree at the viewport), or else
+ * placement's `decideSplit` of the split alone, from its stored ratio and its sides.
+ *
+ * **The layout's is used** where its two sides and the gutter fill the box the split is drawn in, and for a split with
+ * no room or with two kept lengths whatever the box (they do not depend on it). Anything else is **decided alone**:
+ * a split drawn at another box than the layout's (a maximized path, a box measured later), or one the layout has no
+ * decision for (the viewport is not measured yet: no sides, the stored ratio alone).
+ *
+ * **What a split decided alone reads, and why it is not a second path for the least size.** Placement reads a pane's
+ * least size (`SplitSide.least`) in exactly one step of `decideSplit`: a fixed length that is *not kept* decides the
+ * split (step `fixed`: the length is honoured only after the sibling has its least size). The other steps (no room, a
+ * kept length, the ratio, a squeeze) never read it. The sides here carry no `least`, so a split decided alone is the
+ * layout's wherever it stays off the `fixed` step. Where it lands on `fixed` it would read no least size where the
+ * layout reads one: `readsLeast` is true, and development builds say so (once per split id) for a split that is seen.
+ * A split in a subtree that is not seen (`shown` false: a fold's folded side, a group's inactive tab, what a maximized
+ * pane covers) draws nothing anyone sees, so its decision is not checked (counted apart, `hidden <step>`); nor is one
+ * drawn before the viewport is measured (`measured` false: the sides are empty, nothing to read, `unmeasured <step>`). The suites
+ * count every split decided alone by step and require none seen on `fixed` (`split-drawn.test.tsx`), and
+ * `drawn-split-decision.test.ts` shows the other steps read no `least` and that this one does.
+ * @internal
+ */
+export function drawnSplitDecision(input: {
+  readonly splitId: string;
+  readonly laid: SplitDecision | undefined;
+  readonly extentPx: number;
+  readonly gutterPx: number;
+  readonly storedRatio: unknown;
+  readonly measured: boolean;
+  /** False where the subtree the split is in is not seen. */
+  readonly shown: boolean;
+  readonly a: SplitSide;
+  readonly b: SplitSide;
+}): { readonly decision: SplitDecision; readonly source: "layout" | "alone"; readonly readsLeast: boolean } {
+  const { laid } = input;
+  if (laid != null && (laid.step === "no-room" || laid.step === "kept" || Math.abs(laid.a + laid.b + input.gutterPx - input.extentPx) < 0.01)) {
+    return { decision: laid, source: "layout", readsLeast: false };
+  }
+  const decision: SplitDecision = decideSplit(input.extentPx, input.gutterPx, storedRatio(input.storedRatio), input.measured ? input.a : {}, input.measured ? input.b : {});
+  const readsLeast: boolean = decision.step === "fixed";
+  if (typeof process !== "undefined" && process.env != null && process.env.NODE_ENV !== "production") {
+    const key: string = `${input.shown ? "" : "hidden "}${input.measured ? "" : "unmeasured "}${decision.step}`;
+    ALONE.set(key, (ALONE.get(key) ?? 0) + 1);
+    if (readsLeast && input.shown && !REPORTED_ALONE.has(input.splitId)) {
+      REPORTED_ALONE.add(input.splitId);
+      // eslint-disable-next-line no-console -- a development check: a split seen must not be decided alone where the layout would read a least size
+      console.error(
+        `[hypr-tiling] split "${input.splitId}" is decided alone on a fixed length: the layout reads a least size there, this does not ` +
+          `(layout: ${laid == null ? "none" : `${laid.step} ${laid.a} + ${laid.b}`}; box ${input.extentPx} less gutter ${input.gutterPx}; alone: ${decision.a} + ${decision.b}).`,
+      );
+    }
+  }
+  return { decision, source: "alone", readsLeast };
+}
+
+/** The split ids already reported by {@link drawnSplitDecision}. */
+const REPORTED_ALONE: Set<string> = new Set<string>();
 
 /** Each shown leaf's rect in `container`, in CSS px, keyed by leaf id: {@link resolveLayoutGeometry}'s `leaves`. */
 export function resolveLeafRects(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig): ReadonlyMap<string, TilingRect> {
