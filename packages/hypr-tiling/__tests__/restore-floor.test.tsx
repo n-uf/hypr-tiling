@@ -393,3 +393,67 @@ describe("a restore from maximize and the panes' floors", (): void => {
     }
   });
 });
+
+describe("only a pane that opens pops in", (): void => {
+  const HALVES: ReadonlyMap<string, Box> = new Map<string, Box>([
+    ["a", { x: 0, y: 0, width: 500, height: 600 }],
+    ["b", { x: 500, y: 0, width: 500, height: 600 }],
+    ["c", { x: 500, y: 300, width: 500, height: 300 }],
+  ]);
+  const TILES_ABC: ReadonlyArray<TilingTile> = ["a", "b", "c"].map((id: string): TilingTile => ({ id, title: id }));
+  const leafNode = (id: string): TilingLeafNode => ({ kind: "leaf", id: `leaf-${id}`, tileId: id });
+
+  function Plain({ layout }: { layout: TilingLayoutNode }): React.ReactElement {
+    return (
+      <TilingRenderer
+        layout={layout}
+        tiles={TILES_ABC}
+        config={CONFIG}
+        interaction={{ paneSwitching: { showTabStrip: false, showSwitcherOverlay: false } }}
+        onLayoutChange={(): void => undefined}
+      />
+    );
+  }
+
+  const wrapperOf = (container: HTMLElement, id: string): HTMLElement =>
+    container.querySelector<HTMLElement>(`[data-hpt-leaf="${id}"]`)!;
+
+  it("a pane new to the layout still pops in: scaled and faded in the commit that opens it", (): void => {
+    geometry.leafBox = (tileId: string): Box | null => HALVES.get(tileId) ?? null;
+    const before: TilingLayoutNode = { kind: "split", id: "root", axis: "horizontal", ratio: 0.5, first: leafNode("a"), second: leafNode("b") };
+    const view = render(<Plain layout={before} />);
+    stepFrame();
+    const after: TilingLayoutNode = {
+      ...before,
+      second: { kind: "split", id: "right", axis: "vertical", ratio: 0.5, first: leafNode("b"), second: leafNode("c") },
+    };
+    act((): void => {
+      view.rerender(<Plain layout={after} />);
+    });
+    const opened: HTMLElement = wrapperOf(view.container, "c");
+    expect(opened.style.transform).toContain("scale(");
+    expect(scaleOf(opened.style.transform)).toBeLessThan(1);
+    expect(opened.style.opacity).not.toBe("");
+  });
+
+  it("a group's inactive tab that becomes drawn does not pop in: it is drawn at its place at once", (): void => {
+    geometry.leafBox = (tileId: string): Box | null => (tileId === "c" ? HALVES.get("b")! : (HALVES.get(tileId) ?? null));
+    const tabs = (active: string): TilingLayoutNode => ({
+      kind: "split",
+      id: "root",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: leafNode("a"),
+      second: { kind: "group", id: "g", members: [leafNode("b"), leafNode("c")], activeMemberId: `leaf-${active}` },
+    });
+    const view = render(<Plain layout={tabs("b")} />);
+    stepFrame();
+    act((): void => {
+      view.rerender(<Plain layout={tabs("c")} />);
+    });
+    const shown: HTMLElement = wrapperOf(view.container, "c");
+    expect(shown.closest("[data-hpt-undrawn]")).toBeNull();
+    expect(shown.style.transform).toBe("");
+    expect(shown.style.opacity).toBe("");
+  });
+});
