@@ -22,7 +22,7 @@ import {
   setActiveGroupMember,
   type ExtractedLeafResult,
 } from "./state";
-import { fitSavedLayout } from "./layout-normalize";
+import { assertLayoutIntegrity, fitSavedLayout } from "./layout-normalize";
 import type { TilingLayoutContainerSize } from "./persisted-layout";
 import { readStoredLayoutNode } from "./persisted-shared";
 import type {
@@ -1493,6 +1493,11 @@ export function repairWorkspaceSet(
       // doesn't fit stays as saved (so a second repair finds the same trees and changes nothing).
       const fitted: TilingLayoutNode = fitSavedLayout(tree, size);
       if (fitted === tree || layoutsEqual(fitted, tree)) {
+        continue;
+      }
+      // `fitSavedLayout` hands back the size-free settle of a tree that doesn't fit (a pin dropped beside another pin),
+      // which is no fit: only a tree that is `ok` at this size replaces the saved one.
+      if (!assertLayoutIntegrity(fitted, size).ok) {
         continue;
       }
       working = replaceLayoutAt(working, workspace.id, fitted);
