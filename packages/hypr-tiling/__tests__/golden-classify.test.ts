@@ -27,7 +27,9 @@ const entry = (leaves: ReadonlyArray<readonly [string, number, number, number, n
 
 describe("golden classifier", () => {
   it("squeezed: a split that does not fit, which the old rects halved", () => {
-    const tree = pair(leaf("A", { minBBoxPx: { widthPx: 150, heightPx: 0 } }), leaf("B"), 0.3);
+    // A needs 150, B 100, the room is 200. A short room now shares by what each need leaves the other, the stored ratio
+    // deciding between those bounds: at 0.3 that is 100/100, the old halves, so the ratio that tells the rules apart is 0.55 (A 110, B 90).
+    const tree = pair(leaf("A", { minBBoxPx: { widthPx: 150, heightPx: 0 } }), leaf("B"), 0.55);
     const halved = entry([["A", 0, 0, 100, 100], ["B", 100, 0, 100, 100]], [0, 0, 200, 100, 0.5]);
     expect(tagLayoutEntry(tree, area(200, 100), config(), halved)).toContain("squeezed");
     const kept = entry([["A", 0, 0, 60, 100], ["B", 60, 0, 140, 100]], [0, 0, 200, 100, 0.3]);
