@@ -111,6 +111,7 @@ describe("drawnSplitDecision", () => {
     storedRatio: 0.5,
     measured: true,
     shown: true,
+    onMaximizePath: false,
     a: { need: 50, fixed: { length: 300 } },
     b: { need: 50 },
   } as const;
@@ -120,6 +121,18 @@ describe("drawnSplitDecision", () => {
     const out = drawnSplitDecision({ ...fixedSplit, splitId: "t-layout", laid });
     expect(out).toEqual({ decision: laid, source: "layout", readsLeast: false });
     expect(drawnSplitsDecidedAlone()).toEqual({});
+  });
+
+  it("counts a split on the way to the maximized pane apart and does not flag it: it draws no sides of its own, its sides are sized at rest", () => {
+    // A pinned split whose layout box (250 + 150 and a gutter of 22: 422) is not the rest box it is sized in (500).
+    const laid: SplitDecision = { a: 250, b: 150, ratio: 0.625, step: "fixed", divider: false };
+    const onPath = drawnSplitDecision({ ...fixedSplit, splitId: "t-path", laid, extentPx: 500, gutterPx: 22, onMaximizePath: true });
+    expect(onPath.source).toBe("alone");
+    expect(errors).not.toHaveBeenCalled();
+    // The same split not on that path is seen: flagged.
+    drawnSplitDecision({ ...fixedSplit, splitId: "t-path-off", laid, extentPx: 500, gutterPx: 22 });
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(drawnSplitsDecidedAlone()).toEqual({ "maximize path fixed": 1, fixed: 1 });
   });
 
   it("takes a layout's decision with no room or two kept lengths at any box: they do not depend on it", () => {

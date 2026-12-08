@@ -11318,6 +11318,7 @@ const TilingRendererComponent = React.forwardRef<
         storedRatio: node.ratio,
         measured: isViewportMeasured,
         shown: isShownMode(hidden),
+        onMaximizePath: isOnMaximizePath,
         a: sides.a,
         b: sides.b,
       });

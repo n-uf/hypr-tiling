@@ -732,22 +732,36 @@ export function resetDrawnSplitsDecidedAlone(): void {
  * the layout gave it (`laid`: the fold plan's for a kept split, else a layout of the tree at the viewport), or else
  * placement's `decideSplit` of the split alone, from its stored ratio and its sides.
  *
+ * **A split that is seen and measured is drawn from the layout's decision. The renderer decides alone only before the
+ * viewport is measured, for a split that is not seen, or for a split on the way to a maximized pane, which draws no
+ * sides of its own.**
+ *
  * **The layout's is used** where its two sides and the gutter fill the box the split is drawn in, and for a split with
- * no room or with two kept lengths whatever the box (they do not depend on it). Anything else is **decided alone**:
- * a split drawn at another box than the layout's (a maximized path, a box measured later), or one the layout has no
- * decision for (the viewport is not measured yet: no sides, the stored ratio alone).
+ * no room or with two kept lengths whatever the box (they do not depend on it). Anything else is **decided alone**.
+ *
+ * **What puts a split that is seen and measured on this path.** Over the suites, 218 splits were decided alone while
+ * seen and measured; every one is on the way to a maximized pane (`onMaximizePath`), none has a fold plan entry
+ * (`kept`), and all but a handful are on the ratio step. The renderer draws such a split's sides at the *rest* box the
+ * parent passes down (what the node had before the maximize; under a fold config, the fold plan's open box or preview),
+ * not at the box the layout gave the split, so the layout's sides never fill it. The split draws nothing of its own
+ * there: the side holding the maximized pane takes the whole box and the other is hidden; its decision only sizes the
+ * rest boxes of what the maximized pane covers. Routing those splits through the layout's decision whatever the box was
+ * tried and breaks "a maximize moves no pane widths: ... a folded layout", because under a fold the rest widths are the
+ * fold plan's, which has no entry for a split on that path; so they stay on this path and are counted apart
+ * (`maximize path <step>`), not checked as seen.
  *
  * **What a split decided alone reads, and why it is not a second path for the least size.** Placement reads a pane's
  * least size (`SplitSide.least`) in exactly one step of `decideSplit`: a fixed length that is *not kept* decides the
  * split (step `fixed`: the length is honoured only after the sibling has its least size). The other steps (no room, a
  * kept length, the ratio, a squeeze) never read it. The sides here carry no `least`, so a split decided alone is the
  * layout's wherever it stays off the `fixed` step. Where it lands on `fixed` it would read no least size where the
- * layout reads one: `readsLeast` is true, and development builds say so (once per split id) for a split that is seen.
- * A split in a subtree that is not seen (`shown` false: a fold's folded side, a group's inactive tab, what a maximized
- * pane covers) draws nothing anyone sees, so its decision is not checked (counted apart, `hidden <step>`); nor is one
- * drawn before the viewport is measured (`measured` false: the sides are empty, nothing to read, `unmeasured <step>`). The suites
- * count every split decided alone by step and require none seen on `fixed` (`split-drawn.test.tsx`), and
- * `drawn-split-decision.test.ts` shows the other steps read no `least` and that this one does.
+ * layout reads one: `readsLeast` is true, and development builds say so (once per split id) for a split that is seen
+ * and not on the way to a maximized pane. A split in a subtree that is not seen (`shown` false: a fold's folded side, a
+ * group's inactive tab, what a maximized pane covers) draws nothing anyone sees, so its decision is not checked
+ * (counted apart, `hidden <step>`); nor is one drawn before the viewport is measured (`measured` false: the sides are
+ * empty, nothing to read, `unmeasured <step>`). The suites count every split decided alone by kind and step and
+ * require none seen, measured and off that path (`split-drawn.test.tsx`), and `drawn-split-decision.test.ts` shows the
+ * other steps read no `least` and that this one does.
  * @internal
  */
 export function drawnSplitDecision(input: {
@@ -759,6 +773,8 @@ export function drawnSplitDecision(input: {
   readonly measured: boolean;
   /** False where the subtree the split is in is not seen. */
   readonly shown: boolean;
+  /** True for a split on the way to the maximized pane: it draws no sides of its own; its sides are sized at rest, not in the box it is drawn in. */
+  readonly onMaximizePath: boolean;
   readonly a: SplitSide;
   readonly b: SplitSide;
 }): { readonly decision: SplitDecision; readonly source: "layout" | "alone"; readonly readsLeast: boolean } {
@@ -769,9 +785,9 @@ export function drawnSplitDecision(input: {
   const decision: SplitDecision = decideSplit(input.extentPx, input.gutterPx, storedRatio(input.storedRatio), input.measured ? input.a : {}, input.measured ? input.b : {});
   const readsLeast: boolean = decision.step === "fixed";
   if (typeof process !== "undefined" && process.env != null && process.env.NODE_ENV !== "production") {
-    const key: string = `${input.shown ? "" : "hidden "}${input.measured ? "" : "unmeasured "}${decision.step}`;
+    const key: string = `${input.shown ? "" : "hidden "}${input.onMaximizePath ? "maximize path " : ""}${input.measured ? "" : "unmeasured "}${decision.step}`;
     ALONE.set(key, (ALONE.get(key) ?? 0) + 1);
-    if (readsLeast && input.shown && !REPORTED_ALONE.has(input.splitId)) {
+    if (readsLeast && input.shown && !input.onMaximizePath && !REPORTED_ALONE.has(input.splitId)) {
       REPORTED_ALONE.add(input.splitId);
       // eslint-disable-next-line no-console -- a development check: a split seen must not be decided alone where the layout would read a least size
       console.error(

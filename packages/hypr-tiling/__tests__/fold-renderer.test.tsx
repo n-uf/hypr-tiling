@@ -19,6 +19,7 @@ import { SWIPE_LIFT_WAIT_MS } from "@n-uf/motion/browser";
 import { decideSplit } from "@n-uf/placement/tiling";
 import { foldLayoutKeptSplitsOf } from "../engine/fold-layout";
 import { resolveFoldPlan } from "../engine/fold-plan";
+import { drawnSplitsDecidedAlone, resetDrawnSplitsDecidedAlone } from "../engine/leaf-geometry";
 import { isFoldTurnRunningWithin } from "../react/fold-section-hold";
 import { foldStripsWithin } from "../react/fold-strip";
 import { TilingRenderer } from "../react/tiling-renderer";
@@ -320,6 +321,17 @@ describe("folding in the renderer", () => {
     const { container } = renderHome(SITE_FOLD, [], { maximizedLeafId: "features" });
     await act(async (): Promise<void> => undefined);
     expect(container.querySelector("[data-hpt-fold-spine]")).toBeNull();
+  });
+
+  it("a maximize decides alone only the splits on its way (they draw no sides of their own), counted apart; every other seen, measured split is the layout's", async () => {
+    resetDrawnSplitsDecidedAlone();
+    const { container } = renderHome(SITE_FOLD, [], { maximizedLeafId: "features" });
+    await act(async (): Promise<void> => undefined);
+    expect(container.querySelector("[data-hpt-fold-spine]")).toBeNull();
+    const alone = drawnSplitsDecidedAlone();
+    expect(Object.keys(alone).filter((key: string): boolean => !/^(hidden |maximize path |unmeasured )/.test(key))).toEqual([]);
+    // The control: the splits on the way to the maximized pane are among them, so a split counted as seen would show.
+    expect(alone["maximize path ratio"] ?? 0).toBeGreaterThan(0);
   });
 
   it("with focus selection off a spine can't open anything: it is disabled", async () => {
