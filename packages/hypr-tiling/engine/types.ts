@@ -519,6 +519,12 @@ export type TilingCommand =
   // host for Alt+G) is the slot the merged flat group occupies and the active
   // tab; omitted → the first resolvable id in `leafIds`.
   | { kind: "group-leaves"; leafIds: ReadonlyArray<string>; hostLeafId?: string }
+  // The multi-selection's own command: decides by what is selected (see
+  // `MultiSelectionAction`). `host` is read only when loose panes form a new
+  // group: that pane if it is selected, else the focused pane if it is
+  // selected, else the first selected. The selection is cleared only when the
+  // layout changed.
+  | { kind: "group-multi-selection"; host?: string }
   // toggle: if the focused leaf is in a group → ungroup it; else group the
   // focused leaf with its reading-order neighbor. `leafId` omitted → focused.
   | { kind: "toggle-group"; leafId?: string }
@@ -700,8 +706,9 @@ export interface TilingCommandHandle {
   canRun: (command: TilingCommand) => boolean;
   /**
    * Listen for commits that may change `canRun` answers (the layout, focus,
-   * maximize, a fold, move mode, the capabilities, the `config`, the tiles the
-   * layout is expected to seat, the workspace set or its seed). Called once
+   * maximize, a fold, move mode, the multi-selection, the capabilities, the
+   * `config`, the tiles the layout is expected to seat, the workspace set or
+   * its seed). Called once
    * for each commit that changes any of them, before paint; never once per
    * drag frame. The `config`, the tile list, the workspace set and its seed
    * compare by value, so a new but equal one is no change; a layout compares
@@ -712,10 +719,64 @@ export interface TilingCommandHandle {
    */
   subscribe: (listener: () => void) => () => void;
   /**
-   * A number that changes whenever `subscribe` listeners are told: the
-   * snapshot for `React.useSyncExternalStore(handle.subscribe, handle.version)`.
+   * A number that changes whenever `subscribe` listeners are told: each time
+   * the inputs of `canRun` listed under `subscribe` change, or the
+   * multi-selection or its action changes. The snapshot for
+   * `React.useSyncExternalStore(handle.subscribe, handle.version)`.
    */
   version: () => number;
+  /**
+   * The multi-selection as a control outside the panes reads it: its entries
+   * (loose panes and whole groups, in selection order; never a group's
+   * members) and the action `group-multi-selection` would take
+   * ({@link MultiSelectionAction}, `null` with fewer than two entries or with
+   * multi-selection off). It returns the same object until the set or the
+   * action changes. A change to the set tells `subscribe` once and changes
+   * `version`; it changes no layout. The multi-selection is not part of the
+   * saved layout and adds no undo step.
+   */
+  multiSelection: () => TilingMultiSelection;
+}
+
+/**
+ * One entry of the multi-selection: a loose pane (`kind: "pane"`, its leaf
+ * id) or a whole group (`kind: "group"`, its group id). A member of a group is
+ * never an entry; selecting it selects its group.
+ */
+export interface TilingMultiSelectionEntry {
+  readonly kind: "pane" | "group";
+  readonly id: string;
+}
+
+/**
+ * What `group-multi-selection` does with the multi-selection now:
+ *
+ * - `{ kind: "group" }`: two or more loose panes, no group: they become one new
+ *   group (the command's `host` slot, else the focused pane's if it is
+ *   selected, else the first selected pane's), as `group-leaves` makes it;
+ * - `{ kind: "add-to-group" }`: exactly one group plus one or more loose panes:
+ *   the panes become tabs of that group, appended in selection order; the
+ *   group's active tab stays, and focus on a pane that became a hidden tab
+ *   moves to it;
+ * - `{ kind: "unavailable"; reason: "several-groups" }`: two or more groups are
+ *   selected. Groups never merge: nothing changes and the set is kept. The
+ *   reason is a code; the host writes the words.
+ *
+ * `null` (where this type is used) means no action: fewer than two entries, or
+ * multi-selection is off. `"group"` and `"add-to-group"` are exactly the values
+ * for which the command changes the layout.
+ */
+export type MultiSelectionAction =
+  | { readonly kind: "group" }
+  | { readonly kind: "add-to-group" }
+  | { readonly kind: "unavailable"; readonly reason: "several-groups" };
+
+/** The multi-selection read outside a pane: `TilingCommandHandle.multiSelection()`. */
+export interface TilingMultiSelection {
+  /** The entries in selection order. */
+  readonly entries: ReadonlyArray<TilingMultiSelectionEntry>;
+  /** What `group-multi-selection` would do now, or `null` for nothing. */
+  readonly action: MultiSelectionAction | null;
 }
 
 /**
@@ -836,20 +897,22 @@ export interface TilingPaneSwitchingCapability {
    */
   tabDoubleClickMaximize?: boolean;
   /**
-   * Alt/Opt+click a pane HEADER to toggle that pane into a multi-selection set,
-   * then group the selected panes into one flat tabbed group via the existing
-   * `group-leaves` command (the same chord family as the `Alt+G` group key).
-   * Default `true`. A plain (no-modifier) header click keeps its normal
-   * focus/drag-pickup behavior; only `altKey` (Opt on macOS, Alt on
-   * Windows/Linux) presses participate in multi-selection. When `≥2`
-   * groupable panes are selected, a "Group" control appears in each selected
-   * pane's header; clicking it dispatches `group-leaves` (the clicked pane is the
-   * host slot) and clears the selection. The selection also clears on Escape, on
-   * a drag pickup, and on a plain click that establishes a single focus. When
-   * `false`, Alt/Opt+click and the Group control are no-ops. The grouping itself
-   * is independently gated by
-   * the `grouping` capability — with grouping disabled the Group control is
-   * suppressed (the multi-select dispatch is a safe no-op).
+   * Multi-selection: a set of loose panes and whole groups that
+   * `group-multi-selection` groups ({@link MultiSelectionAction}). Default
+   * `true`. Alt/Opt+click on a loose pane's header selects or deselects that
+   * pane; Alt/Opt+click on a group's built-in tab strip, or on a member's
+   * header, selects or deselects the whole group (a member is never selected on
+   * its own). A host control in a pane header uses the render args
+   * (`isMultiSelected`, `onToggleMultiSelect`, `multiSelectionAction`); a
+   * control outside the panes uses `TilingCommandHandle.multiSelection()`. The
+   * built-in header and strip draw no selection control. While the set holds
+   * any entry, the `toggleGroup` chord (Alt+G) dispatches
+   * `group-multi-selection` (with one entry it does nothing); with none it
+   * dispatches `toggle-group`. The selection clears on Escape, on a drag
+   * pickup, on a plain click that focuses a pane, and when the command changed
+   * the layout; an entry that stops being a loose pane or a whole group leaves
+   * it. When `false`, or with the `grouping` capability off, the set stays
+   * empty and Alt/Opt+click is a plain click.
    */
   multiSelectGrouping?: boolean;
   /**
@@ -1353,6 +1416,17 @@ export interface TilingGroupingCapability {
    */
   showGroupTabStrip?: boolean;
   /**
+   * Whether a drop forms or joins a group. Default `true`. With `false`, a drag
+   * is never offered a place that forms or joins a group: no group tab strip
+   * and no `groupDropTargetRef` element takes a pane, and a release over
+   * another group's strip reads as over that pane (its sides and centre). What
+   * a drop does besides stays on: dragging a tab along its own group's strip
+   * reorders it, and dragging a member out of its group ungroups it. Every
+   * grouping command (`group-leaves`, `group-multi-selection`, `toggle-group`,
+   * `add-to-group`) is unaffected. Ignored when `enable` is `false`.
+   */
+  groupOnDrop?: boolean;
+  /**
    * Built-in group tab strip. Ignored when `showGroupTabStrip` is `false`.
    * Omitted fields resolve to the defaults in `groupTabStrip` below.
    */
@@ -1516,6 +1590,8 @@ export interface ResolvedTilingGroupingCapability {
   enable: boolean;
   /** Whether the per-group tab strip renders. Default `true`. */
   showGroupTabStrip: boolean;
+  /** Whether a drop forms or joins a group. Default `true`. */
+  groupOnDrop: boolean;
   /** Resolved built-in strip options (present even when the strip is hidden). */
   groupTabStrip: ResolvedTilingGroupTabStripOptions;
 }
@@ -2354,35 +2430,47 @@ export interface TilingRenderTileProps {
    * click and never render the Group control.
    */
   isMultiSelectGroupingEnabled: boolean;
-  /** Whether THIS pane is currently a member of the multi-selection set. */
+  /**
+   * Whether this pane's entry is in the multi-selection: the pane itself when
+   * it is a loose pane, its whole group when it is a group member (a member is
+   * never in the set on its own).
+   */
   isMultiSelected: boolean;
   /**
-   * Whether the current multi-selection (`≥2` panes) can be folded into one
-   * flat group right now — i.e. `group-leaves` would change the layout. Any mix
-   * of loose panes and/or existing-group members flattens into ONE group (groups
-   * the selection touches are dissolved and their members folded in). Drives
-   * whether the Group control is offered; `false` hides it rather than offering a
-   * no-op (e.g. the selection is already exactly one group).
+   * What `group-multi-selection` would do with the multi-selection now (the
+   * same value on every pane, and `TilingCommandHandle.multiSelection().action`):
+   * `{ kind: "group" }` (two or more loose panes become one new group),
+   * `{ kind: "add-to-group" }` (one group plus loose panes: the panes join the
+   * group as tabs), `{ kind: "unavailable", reason: "several-groups" }` (two or
+   * more groups: groups never merge, nothing changes), or `null` (fewer than two
+   * entries, or multi-selection is off). `"group"` and `"add-to-group"` are
+   * exactly the values for which dispatching the command changes the layout.
+   * It replaces the boolean `canGroupMultiSelection`, which was true where this
+   * is `"group"` or `"add-to-group"`.
    */
-  canGroupMultiSelection: boolean;
+  readonly multiSelectionAction: MultiSelectionAction | null;
   /**
-   * How many leaves are multi-selected in the active workspace. `0` when the
-   * set is empty. The same count is reported on every pane of that workspace,
-   * including panes that are not themselves selected, so a host can show a
-   * Cancel control when the count is `1` (the Group control stays hidden until
-   * `canGroupMultiSelection` is true). Inactive retained panes report `0`.
+   * How many entries (loose panes and whole groups) are in the
+   * multi-selection of the active workspace. `0` when the set is empty. The
+   * same count is reported on every pane of that workspace, including panes
+   * that are not themselves selected, so a host can show a Cancel control when
+   * the count is `1`. Inactive retained panes report `0`.
    */
   readonly multiSelectionCount: number;
   /**
-   * Toggle THIS pane in/out of the multi-selection set. Wire to an
-   * Alt/Opt+click on the pane header. Does not change focus.
+   * Toggle this pane's entry in or out of the multi-selection: the pane when
+   * it is loose, its whole group when it is a group member. Wire to an
+   * Alt/Opt+click on the pane header or to a selection control in it. Does
+   * not change focus.
    */
   onToggleMultiSelect: () => void;
   /**
-   * Group the current multi-selection into ONE flat tabbed group occupying the
-   * CLICKED pane's slot (pass this pane's `leafId`), then clear the selection.
-   * The clicked pane becomes the host (active tab); any existing group in the
-   * selection is dissolved and folded in. Wire to the Group control.
+   * Dispatch `{ kind: "group-multi-selection", host: clickedLeafId }`: pass
+   * this pane's `leafId`. With two or more loose panes they become one group
+   * in the clicked pane's slot (when it is one of them), with it as the active
+   * tab; with one group and loose panes the panes join the group; see
+   * {@link MultiSelectionAction}. The selection is cleared only when the
+   * layout changed. Wire to the Group control.
    */
   onGroupMultiSelection: (clickedLeafId: string) => void;
   /**

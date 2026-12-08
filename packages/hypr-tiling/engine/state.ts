@@ -1925,24 +1925,23 @@ function flatGroupMemberOrder(
  * members) or the host is unresolvable.
  *
  * @remarks
- * The no-op return (same reference) is load-bearing: gate a "Group" control on
- * {@link canGroupMultiSelection}, which detects groupability by checking whether
- * this operation would actually change the tree. Pass `options.hostLeafId` to
- * pin which pane keeps the slot and becomes the active tab; otherwise the first
- * resolvable id in `leafIds` is the host.
+ * The no-op return (same reference) is load-bearing: a caller tells "nothing to
+ * group" by the same layout coming back. Pass `options.hostLeafId` to pin which
+ * pane keeps the slot and becomes the active tab; otherwise the first
+ * resolvable id in `leafIds` is the host. The `group-leaves` command runs this
+ * on any panes; the multi-selection's own command (`group-multi-selection`)
+ * takes loose panes and whole groups and never merges two groups.
  *
  * @example
  * ```ts
- * import { groupLeaves, canGroupMultiSelection } from "@n-uf/hypr-tiling";
+ * import { groupLeaves } from "@n-uf/hypr-tiling/engine";
  *
- * // `selection` is a ReadonlySet<string> of leaf ids in insertion order.
- * if (canGroupMultiSelection(layout, selection)) {
- *   const next = groupLeaves(layout, [...selection]);
+ * const next = groupLeaves(layout, ["a", "b"], { hostLeafId: "b" });
+ * if (next !== layout) {
  *   setLayout(next);
  * }
  * ```
  *
- * @see {@link canGroupMultiSelection} to test groupability before calling.
  * @see {@link GroupLeavesOptions} for the host-pinning option.
  */
 export function groupLeaves(

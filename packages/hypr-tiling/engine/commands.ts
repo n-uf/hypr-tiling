@@ -170,6 +170,7 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
     // `group-tab-jump`) needs grouping OR pane switching (see
     // `isCommandEnabled`); grouping is its primary gate.
     case "group-leaves":
+    case "group-multi-selection":
     case "toggle-group":
     case "ungroup":
     case "add-to-group":

@@ -64,6 +64,7 @@ import {
   updateSplitRatio,
   type TilingGrowConstraints,
 } from "./state";
+import { planMultiSelectionGroup, type MultiSelectionGroupPlan } from "./multi-selection";
 import { collectStaticGatedLeafIds, resolveTilingMove, type TilingKeyboardMove } from "./tiling-drag-tree";
 import { expandLeafToFit } from "./expand";
 import type {
@@ -74,6 +75,7 @@ import type {
   TilingLayoutNode,
   TilingMoveModeState,
   TilingMovePlacement,
+  TilingMultiSelectionEntry,
   TilingPaneShortEvent,
   TilingPaneSizing,
   TilingSplitNode,
@@ -156,6 +158,11 @@ export interface TilingCommandState {
   readonly measure: TilingCommandMeasure;
   /** The workspace half, or `null` in single-layout mode. */
   readonly workspaces: TilingWorkspaceCommandState | null;
+  /**
+   * The multi-selection (`group-multi-selection` reads it), in selection order; absent: empty. Empty while
+   * multi-selection is off.
+   */
+  readonly multiSelection?: ReadonlyArray<TilingMultiSelectionEntry>;
 }
 
 /**
@@ -197,6 +204,8 @@ export interface TilingCommandStep {
   readonly workspaces?: TilingWorkspaceStep;
   /** An expand that opened its pane under its least size: the report the renderer passes to `onPaneShort`. Present only with `layout`. */
   readonly paneShort?: TilingPaneShortEvent;
+  /** `group-multi-selection` changed the layout: the renderer empties the multi-selection. Present only with `layout`. */
+  readonly clearMultiSelection?: true;
 }
 
 /** What an arm proposes before the router keeps only what changes. `undefined` = not touched. */
@@ -209,6 +218,8 @@ interface Candidate {
   readonly domFocusLeafId?: string;
   /** An expand that came up short (`applied`: it opened cramped; else it stays collapsed and nothing changes). */
   readonly paneShort?: TilingPaneShortEvent;
+  /** The multi-selection is emptied, but only where the step changes the layout. */
+  readonly clearMultiSelection?: true;
 }
 
 type WorkspaceCommand = Extract<
@@ -530,12 +541,15 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
     state.measure.paneFocusable(candidate.domFocusLeafId)
       ? candidate.domFocusLeafId
       : undefined;
+  // The multi-selection is cleared only when the tree changed.
+  const clearMultiSelection: boolean = candidate.clearMultiSelection === true && layout !== undefined;
   if (
     layout === undefined &&
     moveMode === undefined &&
     focusLeafId === undefined &&
     maximizedLeafId === undefined &&
-    domFocusLeafId === undefined
+    domFocusLeafId === undefined &&
+    !clearMultiSelection
   ) {
     return null;
   }
@@ -549,6 +563,7 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
     ...(maximizedLeafId !== undefined ? { maximizedLeafId } : {}),
     ...(domFocusLeafId !== undefined ? { domFocusLeafId } : {}),
     ...(layout !== undefined && candidate.paneShort?.applied === true ? { paneShort: candidate.paneShort } : {}),
+    ...(clearMultiSelection ? { clearMultiSelection: true as const } : {}),
   };
 }
 
@@ -854,6 +869,19 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
     }
     case "group-leaves": {
       return { layout: groupLeaves(layout, command.leafIds, { hostLeafId: command.hostLeafId }) };
+    }
+    case "group-multi-selection": {
+      // The set's own rule (`multi-selection.ts`): a new group, panes added to the one group, or nothing. The set is
+      // emptied only with a layout change (`keepChanges`).
+      const plan: MultiSelectionGroupPlan | null = planMultiSelectionGroup(layout, state.multiSelection ?? [], {
+        host: command.host ?? null,
+        focusedLeafId: state.focusedLeafId,
+      });
+      return {
+        ...(plan != null ? { layout: plan.layout } : {}),
+        ...(plan?.focusLeafId != null ? { focusLeafId: plan.focusLeafId } : {}),
+        clearMultiSelection: true,
+      };
     }
     case "toggle-group": {
       // The focused (or given) pane: grouped → ungroup; else group it with its reading-order neighbour (the

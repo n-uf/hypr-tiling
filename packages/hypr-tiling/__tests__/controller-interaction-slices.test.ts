@@ -20,11 +20,12 @@ import {
   resolveMaximizeToggle,
 } from "../engine/pane-switching";
 import {
-  canGroupMultiSelection,
+  multiSelectionAction,
   pruneMultiSelection,
-  toggleLeafMultiSelection,
+  toggleMultiSelectionEntry,
 } from "../engine/multi-selection";
 import type {
+  TilingMultiSelectionEntry,
   ResolvedTilingKeyChordModifiers,
   TilingLayoutNode,
   TilingLeafNode,
@@ -304,38 +305,35 @@ describe("controller store — folded interaction slices (no React/DOM)", (): vo
   });
 
   describe("multi-select toggle / prune / group", (): void => {
-    it("toggles membership, is groupable at ≥2, and prunes vanished panes", (): void => {
+    it("toggles membership, has a group action at ≥2, and prunes vanished panes", (): void => {
       const { controller, notifies, unsubscribe } = makeController();
       const layout: TilingLayoutNode = threeLeafTree();
 
       const toggle = (id: string): void => {
         controller.setMultiSelect(
-          (current: ReadonlySet<string>): ReadonlySet<string> =>
-            toggleLeafMultiSelection(current, id),
+          (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
+            toggleMultiSelectionEntry(current, { kind: "pane", id }),
         );
       };
+      const ids = (): string[] => controller.getState().multiSelect.map((entry) => entry.id);
 
       toggle("a");
-      expect(
-        canGroupMultiSelection(layout, controller.getState().multiSelect),
-      ).toBe(false);
+      expect(multiSelectionAction(layout, controller.getState().multiSelect)).toBeNull();
       toggle("b");
-      expect([...controller.getState().multiSelect]).toEqual(["a", "b"]);
-      expect(
-        canGroupMultiSelection(layout, controller.getState().multiSelect),
-      ).toBe(true);
+      expect(ids()).toEqual(["a", "b"]);
+      expect(multiSelectionAction(layout, controller.getState().multiSelect)).toEqual({ kind: "group" });
 
       // Toggling `a` off removes it, preserving order.
       toggle("a");
-      expect([...controller.getState().multiSelect]).toEqual(["b"]);
+      expect(ids()).toEqual(["b"]);
       expect(notifies()).toBe(3);
 
-      // Prune drops a selected id no longer present.
+      // Prune drops a selected pane no longer in the layout.
       controller.setMultiSelect(
-        (current: ReadonlySet<string>): ReadonlySet<string> =>
-          pruneMultiSelection(current, ["a", "c"]),
+        (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
+          pruneMultiSelection(current, leaf("a")),
       );
-      expect([...controller.getState().multiSelect]).toEqual([]);
+      expect(ids()).toEqual([]);
       expect(notifies()).toBe(4);
 
       unsubscribe();
@@ -344,14 +342,17 @@ describe("controller store — folded interaction slices (no React/DOM)", (): vo
 
     it("suppresses a no-op prune (same-reference result, no notify)", (): void => {
       const { controller, notifies, unsubscribe } = makeController();
-      controller.setMultiSelect(new Set<string>(["a", "b"]));
+      controller.setMultiSelect([
+        { kind: "pane", id: "a" },
+        { kind: "pane", id: "b" },
+      ]);
       const afterSet: TilingControllerState = controller.getState();
       expect(notifies()).toBe(1);
       // Nothing to prune → pruneMultiSelection returns the SAME reference →
       // Object.is bail-out → no snapshot rebuild, no notify.
       controller.setMultiSelect(
-        (current: ReadonlySet<string>): ReadonlySet<string> =>
-          pruneMultiSelection(current, ["a", "b", "c"]),
+        (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
+          pruneMultiSelection(current, threeLeafTree()),
       );
       expect(controller.getState()).toBe(afterSet);
       expect(notifies()).toBe(1);
@@ -363,14 +364,14 @@ describe("controller store — folded interaction slices (no React/DOM)", (): vo
       const { controller, notifies, unsubscribe } = makeController();
       const clear = (): void => {
         controller.setMultiSelect(
-          (current: ReadonlySet<string>): ReadonlySet<string> =>
-            current.size === 0 ? current : new Set<string>(),
+          (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
+            current.length === 0 ? current : [],
         );
       };
       // Already empty → no-op → no notify.
       clear();
       expect(notifies()).toBe(0);
-      controller.setMultiSelect(new Set<string>(["a"]));
+      controller.setMultiSelect([{ kind: "pane", id: "a" }]);
       clear();
       expect([...controller.getState().multiSelect]).toEqual([]);
       // set-a + clear = 2 notifies.
@@ -387,7 +388,10 @@ describe("controller store — folded interaction slices (no React/DOM)", (): vo
     const dragBefore = controller.getState().drag;
     controller.setFocus("a");
     controller.setMaximize("b");
-    controller.setMultiSelect(new Set<string>(["a", "b"]));
+    controller.setMultiSelect([
+      { kind: "pane", id: "a" },
+      { kind: "pane", id: "b" },
+    ]);
     expect(controller.getState().drag).toBe(dragBefore);
     expect(controller.getState().drag.phase).toBe("idle");
     controller.dispose();

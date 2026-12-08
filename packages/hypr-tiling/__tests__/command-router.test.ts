@@ -35,6 +35,7 @@ import type {
   TilingLeafNode,
   TilingMoveModeState,
   TilingMovePlacement,
+  TilingMultiSelectionEntry,
   TilingSplitNode,
 } from "../engine/types";
 import { layoutsEqual, type TilingWorkspaceSet } from "../engine/workspace-set";
@@ -129,6 +130,17 @@ function splitsOf(node: TilingLayoutNode): TilingSplitNode[] {
   return node.kind === "split" ? [node, ...splitsOf(node.first), ...splitsOf(node.second)] : [];
 }
 
+/** Every slot of a layout as a multi-selection entry: a loose pane, or a whole group. */
+function slotEntriesOf(node: TilingLayoutNode): TilingMultiSelectionEntry[] {
+  if (node.kind === "leaf") {
+    return [{ kind: "pane", id: node.id }];
+  }
+  if (node.kind === "group") {
+    return [{ kind: "group", id: node.id }];
+  }
+  return [...slotEntriesOf(node.first), ...slotEntriesOf(node.second)];
+}
+
 function groupsOf(node: TilingLayoutNode): TilingGroupNode[] {
   if (node.kind === "group") {
     return [node];
@@ -209,6 +221,9 @@ function randomCase(random: Random): Case {
     collapsedExtentPx: 28,
     measure,
     workspaces: random() < 0.3 ? null : { set, defaults, followMovedLeaf: random() < 0.5 },
+    // Drawn from the layout, not the random stream (the other draws stay as they were): every slot, the first
+    // dropped when the pane count is even, so sets of every size and mix occur.
+    multiSelection: slotEntriesOf(layout).slice(leafIds.length % 2 === 0 ? 1 : 0),
   };
   return {
     state,
@@ -269,6 +284,7 @@ function randomCommands(random: Random, c: Case): ReadonlyArray<TilingCommand> {
     "cycle-master-orientation": { kind: "cycle-master-orientation", splitId: maybeSplit() },
     "adjust-master-ratio": { kind: "adjust-master-ratio", splitId: maybeSplit(), delta: random() < 0.5 ? 0.05 : -0.05 },
     "group-leaves": { kind: "group-leaves", leafIds: [leaf(), leaf()] },
+    "group-multi-selection": { kind: "group-multi-selection", host: maybeLeaf() },
     "toggle-group": { kind: "toggle-group", leafId: maybeLeaf() },
     ungroup: { kind: "ungroup", groupId: maybeGroup() },
     "add-to-group": { kind: "add-to-group", groupId: group(), sourceLeafId: leaf() },

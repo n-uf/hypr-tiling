@@ -1,37 +1,33 @@
 import { describe, expect, it } from "@jest/globals";
 import {
-  MULTI_SELECT_GROUP_MIN_MEMBERS,
-  canGroupMultiSelection,
   isMultiSelectModifierActive,
+  isMultiSelectionEntryLive,
+  multiSelectionAction,
+  multiSelectionEntryOf,
+  multiSelectionKeyOf,
+  planMultiSelectionGroup,
   pruneMultiSelection,
-  resolveMultiSelectGroupCommand,
-  resolveMultiSelectGroupHost,
-  toggleLeafMultiSelection,
+  toggleMultiSelectionEntry,
 } from "../engine/multi-selection";
 import {
   collectGroups,
-  findGroupById,
   findGroupContainingLeaf,
   findLeafById,
   groupLeaves,
   isStructurallyValidLayout,
-  readGroupMemberIds,
-  readLeafNodeIds,
 } from "../engine/state";
 import type {
   TilingGroupNode,
   TilingLayoutNode,
   TilingLeafNode,
+  TilingMultiSelectionEntry,
   TilingSplitNode,
-  TilingCommand,
 } from "../engine/types";
 
 /**
- * Pure model for the Alt/Opt+click header → group flow
- * (`paneSwitching.multiSelectGrouping`). The renderer is `"use client"` + DOM
- * and cannot render under the node-only jest harness, so these cover the
- * decision logic the renderer wires (selection toggle / prune / groupability /
- * the reused `group-leaves` command) directly on the pure functions.
+ * The multi-selection model (`paneSwitching.multiSelectGrouping`) as pure functions: which entry a pane means, the
+ * toggle, the prune, the action and the change `group-multi-selection` makes, row by row. The properties over many
+ * sets live in `multi-selection-properties.test.ts`; this file pins the examples.
  */
 
 function leaf(id: string): TilingLeafNode {
@@ -54,16 +50,12 @@ function vsplit(
   return { kind: "split", id, axis: "vertical", ratio: 0.5, first, second };
 }
 
-// A 3-leaf right-leaning dwindle tree: split(a, split(b, c)).
-function threeLeafTree(): TilingSplitNode {
-  return hsplit("root", leaf("a"), hsplit("inner", leaf("b"), leaf("c")));
-}
+const pane = (id: string): TilingMultiSelectionEntry => ({ kind: "pane", id });
+const group = (id: string): TilingMultiSelectionEntry => ({ kind: "group", id });
 
 // Mirrors the homepage `INITIAL_LAYOUT` shape (apps/web/src/page.tsx): a nested
 // split tree where the candidate group members `features` and `install` live in
-// DIFFERENT branches (features under `mid`, install under `far`). This is the
-// cross-branch case the reproduction screenshot exercised (03 FEATURES + 05
-// INSTALL), not a toy adjacent pair.
+// DIFFERENT branches (features under `mid`, install under `far`).
 function homepageTree(): TilingSplitNode {
   return hsplit(
     "root",
@@ -80,220 +72,126 @@ function homepageTree(): TilingSplitNode {
   );
 }
 
+/** a | (G[b*, c] / d) | H[e*, f]. */
+function twoGroups(): TilingLayoutNode {
+  const g: TilingGroupNode = { kind: "group", id: "G", members: [leaf("b"), leaf("c")], activeMemberId: "b" };
+  const h: TilingGroupNode = { kind: "group", id: "H", members: [leaf("e"), leaf("f")], activeMemberId: "e" };
+  return hsplit("root", leaf("a"), hsplit("rest", vsplit("col", g, leaf("d")), h));
+}
+
 describe("isMultiSelectModifierActive (plain vs Alt/Opt click discriminator)", (): void => {
   it("is true for an Alt/Opt press (altKey)", (): void => {
     expect(isMultiSelectModifierActive({ altKey: true })).toBe(true);
   });
 
-  it("is false for a plain (no-modifier) click", (): void => {
-    expect(isMultiSelectModifierActive({ altKey: false })).toBe(false);
-  });
-
-  // The modifier was UNIFIED on Alt/Opt — Cmd (meta) / Ctrl alone no longer
-  // select. The event shape narrowed to `{ altKey }`, so a meta/ctrl-only event
-  // (altKey false) is a plain click.
-  it("is false for a meta/ctrl-only press (no longer the multi-select chord)", (): void => {
+  it("is false for a plain (no-modifier) click, and for a meta/ctrl-only press", (): void => {
     expect(isMultiSelectModifierActive({ altKey: false })).toBe(false);
   });
 });
 
-describe("toggleLeafMultiSelection (membership toggle)", (): void => {
-  it("adds a leaf absent from the selection", (): void => {
-    const next: Set<string> = toggleLeafMultiSelection(new Set<string>(), "a");
-    expect([...next]).toEqual(["a"]);
+describe("the entry a pane means", (): void => {
+  it("is the pane when loose, its whole group when a member, nothing when absent", (): void => {
+    const layout: TilingLayoutNode = twoGroups();
+    expect(multiSelectionEntryOf(layout, "a")).toEqual(pane("a"));
+    expect(multiSelectionEntryOf(layout, "b")).toEqual(group("G"));
+    expect(multiSelectionEntryOf(layout, "c")).toEqual(group("G"));
+    expect(multiSelectionEntryOf(layout, "nope")).toBeNull();
   });
 
-  it("removes a leaf already in the selection", (): void => {
-    const next: Set<string> = toggleLeafMultiSelection(new Set<string>(["a", "b"]), "a");
-    expect([...next]).toEqual(["b"]);
-  });
-
-  it("preserves insertion order so the first-selected leaf stays the anchor", (): void => {
-    let selection: Set<string> = new Set<string>();
-    selection = toggleLeafMultiSelection(selection, "c");
-    selection = toggleLeafMultiSelection(selection, "a");
-    selection = toggleLeafMultiSelection(selection, "b");
-    expect([...selection]).toEqual(["c", "a", "b"]);
-  });
-
-  it("does not mutate the input set", (): void => {
-    const input: ReadonlySet<string> = new Set<string>(["a"]);
-    const next: Set<string> = toggleLeafMultiSelection(input, "b");
-    expect([...input]).toEqual(["a"]);
-    expect(next).not.toBe(input);
+  it("is live only as a loose pane or a whole group of the layout", (): void => {
+    const layout: TilingLayoutNode = twoGroups();
+    expect(isMultiSelectionEntryLive(layout, pane("a"))).toBe(true);
+    expect(isMultiSelectionEntryLive(layout, group("G"))).toBe(true);
+    expect(isMultiSelectionEntryLive(layout, pane("b"))).toBe(false);
+    expect(isMultiSelectionEntryLive(layout, group("Z"))).toBe(false);
+    expect(isMultiSelectionEntryLive(layout, pane("z"))).toBe(false);
   });
 });
 
-describe("pruneMultiSelection (drop vanished panes)", (): void => {
-  it("drops selected ids no longer present in the layout", (): void => {
-    const next: Set<string> = pruneMultiSelection(new Set<string>(["a", "b", "z"]), ["a", "b", "c"]);
-    expect([...next]).toEqual(["a", "b"]);
+describe("toggle and prune", (): void => {
+  it("toggles in selection order and never changes its input", (): void => {
+    const start: ReadonlyArray<TilingMultiSelectionEntry> = [pane("a")];
+    const added = toggleMultiSelectionEntry(start, group("G"));
+    expect(added).toEqual([pane("a"), group("G")]);
+    expect(start).toEqual([pane("a")]);
+    expect(toggleMultiSelectionEntry(added, pane("a"))).toEqual([group("G")]);
+    // A pane and a group with the same id are different entries.
+    expect(toggleMultiSelectionEntry([pane("x")], group("x"))).toEqual([pane("x"), group("x")]);
   });
 
-  it("returns the SAME reference when nothing needs pruning (no pointless re-render)", (): void => {
-    const selection: ReadonlySet<string> = new Set<string>(["a", "b"]);
-    expect(pruneMultiSelection(selection, ["a", "b", "c"])).toBe(selection);
-  });
-
-  it("preserves the surviving ids in their original order", (): void => {
-    const next: Set<string> = pruneMultiSelection(new Set<string>(["c", "a", "z"]), ["a", "c"]);
-    expect([...next]).toEqual(["c", "a"]);
-  });
-});
-
-describe("canGroupMultiSelection (groupable-right-now gate)", (): void => {
-  it("is false for fewer than the minimum members", (): void => {
-    expect(MULTI_SELECT_GROUP_MIN_MEMBERS).toBe(2);
-    expect(canGroupMultiSelection(threeLeafTree(), new Set<string>())).toBe(false);
-    expect(canGroupMultiSelection(threeLeafTree(), new Set<string>(["a"]))).toBe(false);
-  });
-
-  it("is true when ≥2 selected leaves can fold into a group", (): void => {
-    expect(canGroupMultiSelection(threeLeafTree(), new Set<string>(["a", "b"]))).toBe(true);
-    expect(canGroupMultiSelection(threeLeafTree(), new Set<string>(["a", "b", "c"]))).toBe(true);
-  });
-
-  it("is TRUE when a selected group member can flatten with a loose pane", (): void => {
-    // Group {b, a} first (host b → group-b), then select that group's member `b`
-    // plus the loose `c`: under the flatten rework this dissolves group-b and
-    // folds {b, a, c} into one flat group — a real change, so it is groupable.
-    const grouped: TilingLayoutNode = groupLeaves(threeLeafTree(), ["b", "a"]);
-    expect(canGroupMultiSelection(grouped, new Set<string>(["b", "c"]))).toBe(true);
-  });
-
-  it("is false when selected ids do not resolve to ≥2 real leaves", (): void => {
-    expect(canGroupMultiSelection(threeLeafTree(), new Set<string>(["a", "ghost"]))).toBe(false);
+  it("drops what is no longer a loose pane or a whole group, in order, and keeps the array when nothing goes", (): void => {
+    const layout: TilingLayoutNode = twoGroups();
+    const entries: ReadonlyArray<TilingMultiSelectionEntry> = [pane("a"), group("G"), pane("d")];
+    expect(pruneMultiSelection(entries, layout)).toBe(entries);
+    const joined: TilingLayoutNode = groupLeaves(layout, ["a", "d"]);
+    expect(pruneMultiSelection(entries, joined)).toEqual([group("G")]);
   });
 });
 
-describe("resolveMultiSelectGroupCommand (reuse the existing group-leaves op)", (): void => {
-  it("returns null below the minimum member count", (): void => {
-    expect(resolveMultiSelectGroupCommand(new Set<string>())).toBeNull();
-    expect(resolveMultiSelectGroupCommand(new Set<string>(["a"]))).toBeNull();
+describe("the action (the table)", (): void => {
+  const layout: TilingLayoutNode = twoGroups();
+  it("is null with fewer than two live entries", (): void => {
+    expect(multiSelectionAction(layout, [])).toBeNull();
+    expect(multiSelectionAction(layout, [pane("a")])).toBeNull();
+    expect(multiSelectionAction(layout, [group("G")])).toBeNull();
+    expect(multiSelectionAction(layout, [pane("a"), pane("gone")])).toBeNull();
   });
 
-  it("emits a group-leaves command with the selection in member order", (): void => {
-    const command: TilingCommand | null = resolveMultiSelectGroupCommand(
-      new Set<string>(["c", "a", "b"]),
-    );
-    expect(command).toEqual({ kind: "group-leaves", leafIds: ["c", "a", "b"] });
+  it("groups two or more loose panes", (): void => {
+    expect(multiSelectionAction(layout, [pane("a"), pane("d")])).toEqual({ kind: "group" });
   });
 
-  it("threads an explicit host through as the group-leaves hostLeafId", (): void => {
-    const command: TilingCommand | null = resolveMultiSelectGroupCommand(
-      new Set<string>(["c", "a", "b"]),
-      "b",
-    );
-    expect(command).toEqual({
-      kind: "group-leaves",
-      leafIds: ["c", "a", "b"],
-      hostLeafId: "b",
-    });
+  it("adds loose panes to exactly one group", (): void => {
+    expect(multiSelectionAction(layout, [pane("a"), group("G")])).toEqual({ kind: "add-to-group" });
+    expect(multiSelectionAction(layout, [group("H"), pane("a"), pane("d")])).toEqual({ kind: "add-to-group" });
   });
 
-  it("the emitted command actually groups via the reused groupLeaves op", (): void => {
-    // End-to-end (pure): the command the Group button dispatches, fed through the
-    // SAME `groupLeaves` op the renderer's `group-leaves` arm calls, folds the
-    // selection into one group — verifying we reuse the op, not reimplement it.
-    const command = resolveMultiSelectGroupCommand(new Set<string>(["a", "b"]));
-    expect(command).not.toBeNull();
-    if (command == null || command.kind !== "group-leaves") {
-      throw new Error("expected a group-leaves command");
-    }
-    const grouped: TilingLayoutNode = groupLeaves(threeLeafTree(), command.leafIds);
-    const group: TilingGroupNode | null = findGroupById(grouped, "group-a");
-    expect(group).not.toBeNull();
-    expect(readGroupMemberIds(grouped).slice().sort()).toEqual(["a", "b"]);
+  it("is unavailable with two or more groups, panes or not", (): void => {
+    const unavailable = { kind: "unavailable", reason: "several-groups" };
+    expect(multiSelectionAction(layout, [group("G"), group("H")])).toEqual(unavailable);
+    expect(multiSelectionAction(layout, [group("G"), pane("a"), group("H")])).toEqual(unavailable);
   });
 
-  it("RESULT: folds a cross-branch homepage selection into exactly ONE group of exactly those members", (): void => {
-    // The reproduction case: two NON-adjacent homepage panes in different
-    // branches (`features` under `mid`, `install` under `far`). The Group
-    // button's command, run through the reused `groupLeaves` op, must produce a
-    // SINGLE group node whose members are EXACTLY the selection (anchor first,
-    // active) — not merely a tree that differs from the input. The other five
-    // panes stay ungrouped outer leaves.
-    const command = resolveMultiSelectGroupCommand(
-      new Set<string>(["features", "install"]),
-    );
-    if (command == null || command.kind !== "group-leaves") {
-      throw new Error("expected a group-leaves command");
-    }
-    const grouped: TilingLayoutNode = groupLeaves(homepageTree(), command.leafIds);
-
-    // Exactly ONE group in the whole tree.
-    const groups: ReadonlyArray<TilingGroupNode> = collectGroups(grouped);
-    expect(groups.length).toBe(1);
-
-    // That group holds EXACTLY the two selected leaves, in selection order, with
-    // the anchor (`features`) active — i.e. a usable two-tab stack.
-    const group: TilingGroupNode = groups[0];
-    expect(group.members.map((m: TilingLeafNode): string => m.id)).toEqual([
-      "features",
-      "install",
-    ]);
-    expect(group.activeMemberId).toBe("features");
-
-    // The remaining five panes survive as ungrouped outer leaves; the outer-slot
-    // view shows the group's active member (`features`) plus the untouched four.
-    const outerIds: ReadonlyArray<string> = readLeafNodeIds(grouped);
-    expect(outerIds.slice().sort()).toEqual(
-      ["controls", "discoverability", "features", "intro", "model", "usecases"].sort(),
-    );
-    expect(outerIds).not.toContain("install");
-    expect(isStructurallyValidLayout(grouped)).toBe(true);
-  });
-
-  it("models the post-group prune: a non-active member folded into the group leaves the outer slot set", (): void => {
-    // After a successful group the renderer clears the selection outright. The
-    // prune path is the backstop: a member that is no longer an OUTER-slot leaf
-    // (folded inside the group, only the active member is outer-visible) is
-    // dropped from any lingering selection, so it never re-highlights.
-    const command = resolveMultiSelectGroupCommand(new Set<string>(["a", "b"]));
-    if (command == null || command.kind !== "group-leaves") {
-      throw new Error("expected a group-leaves command");
-    }
-    const grouped: TilingLayoutNode = groupLeaves(threeLeafTree(), command.leafIds);
-    // group-a's active member is the anchor `a`; `b` is folded inside, so the
-    // outer-slot leaf view is [a, c] — `b` is gone from it.
-    const outerIds: ReadonlyArray<string> = readLeafNodeIds(grouped);
-    expect(outerIds.slice().sort()).toEqual(["a", "c"]);
-    expect(pruneMultiSelection(new Set<string>(["a", "b"]), outerIds)).toEqual(new Set<string>(["a"]));
+  it("keys equal sets and actions alike", (): void => {
+    expect(multiSelectionKeyOf([pane("a")], null)).toBe(multiSelectionKeyOf([{ kind: "pane", id: "a" }], null));
+    expect(multiSelectionKeyOf([pane("a")], null)).not.toBe(multiSelectionKeyOf([group("a")], null));
   });
 });
 
-describe("resolveMultiSelectGroupHost (host slot for the merged group)", (): void => {
-  it("returns null for an empty selection (nothing to host)", (): void => {
-    expect(resolveMultiSelectGroupHost(new Set<string>(), null, null)).toBeNull();
-    expect(resolveMultiSelectGroupHost(new Set<string>(), "a", "a")).toBeNull();
+describe("the change (row by row)", (): void => {
+  it("row 1: a new group as group-leaves makes it, hosted by host, else focus, else the first", (): void => {
+    const layout: TilingLayoutNode = homepageTree();
+    const entries = [pane("features"), pane("install"), pane("model")];
+    const ids = ["features", "install", "model"];
+    const byHost = planMultiSelectionGroup(layout, entries, { host: "model", focusedLeafId: "install" });
+    expect(byHost?.layout).toEqual(groupLeaves(layout, ids, { hostLeafId: "model" }));
+    const byFocus = planMultiSelectionGroup(layout, entries, { host: "intro", focusedLeafId: "install" });
+    expect(byFocus?.layout).toEqual(groupLeaves(layout, ids, { hostLeafId: "install" }));
+    const byFirst = planMultiSelectionGroup(layout, entries, { focusedLeafId: "intro" });
+    expect(byFirst?.layout).toEqual(groupLeaves(layout, ids, { hostLeafId: "features" }));
+    expect(byFirst?.focusLeafId).toBeNull();
   });
 
-  it("the clicked pane (in selection) wins — the header Group button path", (): void => {
-    // Even when a DIFFERENT pane is focused, the clicked pane is the host.
-    expect(
-      resolveMultiSelectGroupHost(new Set<string>(["a", "b", "c"]), "c", "a"),
-    ).toBe("c");
+  it("row 2: the panes join the group as tabs in selection order; the active tab and the other group stay", (): void => {
+    const layout: TilingLayoutNode = twoGroups();
+    const plan = planMultiSelectionGroup(layout, [pane("d"), group("G"), pane("a")], { host: "a", focusedLeafId: "d" });
+    expect(plan).not.toBeNull();
+    const g = collectGroups(plan!.layout).find((candidate) => candidate.id === "G")!;
+    expect(g.members.map((member) => member.id)).toEqual(["b", "c", "d", "a"]);
+    expect(g.activeMemberId).toBe("b");
+    expect(collectGroups(plan!.layout).find((candidate) => candidate.id === "H")).toEqual(
+      collectGroups(layout).find((candidate) => candidate.id === "H"),
+    );
+    // The focused pane became a hidden tab: focus goes to the group's active tab.
+    expect(plan!.focusLeafId).toBe("b");
+    expect(isStructurallyValidLayout(plan!.layout)).toBe(true);
   });
 
-  it("Alt+G (no click) hosts the focused pane WHEN it is in the selection", (): void => {
-    expect(
-      resolveMultiSelectGroupHost(new Set<string>(["a", "b", "c"]), null, "b"),
-    ).toBe("b");
-  });
-
-  it("Alt+G (no click) falls back to the first-selected when focus is not in the selection", (): void => {
-    expect(
-      resolveMultiSelectGroupHost(new Set<string>(["b", "a", "c"]), null, "z"),
-    ).toBe("b");
-    expect(
-      resolveMultiSelectGroupHost(new Set<string>(["b", "a", "c"]), null, null),
-    ).toBe("b");
-  });
-
-  it("ignores a clicked id that is not in the selection (falls through)", (): void => {
-    expect(
-      resolveMultiSelectGroupHost(new Set<string>(["a", "b"]), "ghost", "b"),
-    ).toBe("b");
+  it("row 3 and fewer than two: no change", (): void => {
+    const layout: TilingLayoutNode = twoGroups();
+    expect(planMultiSelectionGroup(layout, [group("G"), group("H")])).toBeNull();
+    expect(planMultiSelectionGroup(layout, [pane("a")])).toBeNull();
+    expect(planMultiSelectionGroup(layout, [])).toBeNull();
   });
 });
 
