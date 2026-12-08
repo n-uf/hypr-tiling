@@ -20,6 +20,12 @@ const CANCEL_SELECTION_LABEL: string = "Cancel";
 
 type GroupIconKind = "start" | "add" | "remove" | "ungroup";
 
+/** The selection can be grouped now: two or more loose panes, or one group with loose panes. */
+function selectionGroups(pane: TilingRenderTileProps): boolean {
+  const kind = pane.multiSelectionAction?.kind;
+  return kind === "group" || kind === "add-to-group";
+}
+
 export type GroupTitleSkin = "mosaic" | "editorial" | "canvas";
 
 interface GroupTitleSkinTokens {
@@ -138,7 +144,7 @@ function groupIconKind(
   if (pane.isMultiSelected) {
     return "remove";
   }
-  if (elsewhere || pane.canGroupMultiSelection) {
+  if (elsewhere || selectionGroups(pane)) {
     return "add";
   }
   if (pane.group != null && pane.group.members.length >= 2) {
@@ -238,7 +244,7 @@ export function GroupTitleActions({
   const pressed: boolean = kind === "remove";
   const tokens: GroupTitleSkinTokens = GROUP_TITLE_SKIN[skin];
   const showCommit: boolean =
-    pane.isMultiSelected && pane.canGroupMultiSelection;
+    pane.isMultiSelected && selectionGroups(pane);
 
   return (
     <>
