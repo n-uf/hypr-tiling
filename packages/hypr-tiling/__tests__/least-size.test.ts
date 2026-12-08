@@ -11,6 +11,8 @@
  *   drawn layout (hypr-tiling's own geometry) leaves every pane at least what it is owed.
  */
 import { describe, expect, it } from "@jest/globals";
+import { expandLeafToFit } from "../engine/expand";
+import { foldSplitOf, treeLeastSize } from "../engine/fold-layout";
 import { paneLeastSize } from "../engine/least-size";
 import { resolveLeafRects, type TilingRect } from "../engine/leaf-geometry";
 import { findGroupContainingLeaf, findLeafById, readLeafNodeIds, setLeafCollapsed } from "../engine/state";
@@ -271,5 +273,30 @@ describe("what can fit, does", () => {
     const drawn = rectsByTile(after.tree.layout!, area, config);
     expect(drawn.get("B")!.height).toBeGreaterThanOrEqual(300 - EPS);
     expect(drawn.get("C")!.height).toBeGreaterThanOrEqual(96 - EPS);
+  });
+});
+
+describe("min is answered for the tree being laid out, never for a subtree of it", () => {
+  const config: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 96, collapsedExtentPx: 28 };
+  // The row's floor (140 px) reaches A through the column: A owes 140 px of width in the row, and only the config's 96 alone.
+  const col: TilingLayoutNode = { kind: "split", id: "col", axis: "vertical", ratio: 0.5, first: leaf("A"), second: leaf("B") };
+  const row: TilingLayoutNode = { kind: "split", id: "row", axis: "horizontal", ratio: 0.5, minPaneSizePx: 140, first: leaf("X"), second: col };
+
+  it("a root is answered with the floors of its ancestors; a mapped subtree is refused rather than answered without them", () => {
+    const min = treeLeastSize(config);
+    expect(min("A", foldSplitOf(row)).width).toBe(140);
+    // The control: laid out alone, the same pane owes less, so a quiet answer for the subtree would lose the floor.
+    expect(paneLeastSize(col, config)("A").width).toBe(96);
+    const mapped = foldSplitOf(row);
+    const subtree = "pane" in mapped ? mapped : mapped.b;
+    expect(() => min("A", subtree)).toThrow(/subtree/);
+  });
+
+  it("an expand asks only for roots: it opens a pane whose least size comes from an ancestor, at that size", () => {
+    const collapsed = setLeafCollapsed(row, "A", true, 28);
+    const at = { x: 0, y: 0, width: 800, height: 600 };
+    const { layout, short } = expandLeafToFit(collapsed, "A", at, config, 28);
+    expect(short).toBeNull();
+    expect(resolveLeafRects(layout, at, config).get("A")!.width).toBeGreaterThanOrEqual(140 - EPS);
   });
 });

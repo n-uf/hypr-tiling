@@ -147,10 +147,20 @@ function shownLeafOf(slot: TilingLeafNode | TilingGroupNode): string | null {
 /**
  * `node` as placement's split tree, keyed by tile id, from the per-node mapping: each split with its own id, axis,
  * ratio (as `storedRatio` reads it; a master split's as stored) and gap, or for a master split its count and side and
- * no gap, as the geometry maps it.
+ * no gap, as the geometry maps it. What it returns is a root: the tree a layout is laid out from, which {@link
+ * treeLeastSize} answers for (the mapped subtrees inside it are not roots).
  * @internal
  */
 export function foldSplitOf(node: TilingLayoutNode): Split<string> {
+  const mapped: Split<string> = mapNode(node);
+  ROOTS.add(mapped);
+  return mapped;
+}
+
+/** The mapped nodes handed out as roots by {@link foldSplitOf}: the trees a layout is laid out from. */
+const ROOTS: WeakSet<Split<string>> = new WeakSet<Split<string>>();
+
+function mapNode(node: TilingLayoutNode): Split<string> {
   const known: Split<string> | undefined = SPLIT_OF_NODE.get(node);
   if (known != null) return known;
   let mapped: Split<string>;
@@ -160,8 +170,8 @@ export function foldSplitOf(node: TilingLayoutNode): Split<string> {
     const master: boolean = node.layoutMode === "master";
     const split: { id: string; a: Split<string>; b: Split<string>; axis: "x" | "y"; ratio: number; gap?: number; master?: MasterOptions } = {
       id: node.id,
-      a: foldSplitOf(node.first),
-      b: foldSplitOf(node.second),
+      a: mapNode(node.first),
+      b: mapNode(node.second),
       axis: node.axis === "horizontal" ? "x" : "y",
       ratio: master ? node.ratio : storedRatio(node.ratio),
     };
@@ -213,6 +223,9 @@ export function treeLeastSize(config: TilingLayoutConfig): LeastSize<string> {
   const min: LeastSize<string> = (pane: string, tree: Split<string>): { readonly width: number; readonly height: number } => {
     const layout: TilingLayoutNode | undefined = NODE_OF_SPLIT.get(tree);
     if (layout == null) throw new Error("hypr-tiling: placement asked a least size for a tree this adapter did not map (foldSplitOf)");
+    // A subtree's least sizes lose what its ancestors give a pane (their floors, pins across): only a tree laid out
+    // from its root is answered, on every path (the layout, a flip preview, a drag, an expand).
+    if (!ROOTS.has(tree)) throw new Error("hypr-tiling: placement asked a least size for a subtree, not for the tree being laid out (a root of foldSplitOf)");
     let byConfig = LEAST.get(layout);
     if (byConfig == null) {
       byConfig = new WeakMap();
