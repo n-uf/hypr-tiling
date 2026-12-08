@@ -173,8 +173,10 @@ the version number alone does not flag them.
   the restored pane glides. Before, they popped in from 87 % scale as if newly
   opened, drawing a pane at its least size up to about 10 px under it for the
   first frames. The pop-in is now kept for panes that open: a pane the layout
-  already held (behind a maximized pane, or a group's inactive tab) appears
-  without it.
+  already held appears without it. That covers a pane behind a maximized pane, a
+  group's inactive tab that is shown, a folded side that opens again, and a pane
+  opened while another is maximized, shown on the restore; each of these popped
+  in before.
 
 ## 26.12.8 — 2026-12-08
 
