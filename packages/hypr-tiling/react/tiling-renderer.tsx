@@ -4065,6 +4065,14 @@ const LEAF_MOTION_OVERFLOW_CLASS: string = "overflow-hidden hpt-motion-overflow"
  * on coarse pointers only, so the drawn gutter and every mouse hit stay as they are.
  */
 const TILING_DIVIDER_TOUCH_TARGET_MIN_PX: number = 32;
+
+/** `canAcquireSpace` of a pane the controls computation has no answer for (none today): no arrow runs. */
+const NO_ACQUIRE_SPACE: Readonly<Record<TilingFocusDirection, boolean>> = Object.freeze({
+  left: false,
+  up: false,
+  down: false,
+  right: false,
+});
 /** Per-divider custom property: how far the touch hit area reaches past each gutter edge. */
 const TILING_DIVIDER_HIT_EXTEND_VAR = "--hpt-divider-hit-extend" as const;
 /**
@@ -8337,11 +8345,12 @@ const TilingRendererComponent = React.forwardRef<
   );
   const multiSelectionReadRef = useLatestRef(multiSelectionRead);
 
-  // How the default tile draws the controls that follow the router's verdict (the acquire-space arrows, collapse):
-  // the verdict of each pane's command, asked in render. Keyed on what the answer reads and nothing else (the
-  // layout, the gates, the gap and minimum pane size, the collapsed extent, the viewport), so a focus or maximize
-  // change and every frame of a drag recompute nothing. The drag frame's tree is not an input: this is the
-  // committed layout.
+  // How the default tile draws the controls that follow the router's verdict (the acquire-space arrows, collapse),
+  // and the answers every pane's render args carry (`canToggleCollapse`, `canAcquireSpace`): one computation, the
+  // verdict of each pane's command asked in render with the state `canRun` asks for this commit (the layout, the
+  // gates, the config, the collapsed extent, the viewport in whole pixels, the fold, focus and the drawn maximize).
+  // Every frame of a pane drag recomputes nothing: the drag frame's tree is not an input, this is the committed
+  // layout.
   const paneControlsByLeafId: ReadonlyMap<string, TilingPaneControlsAvailability> = React.useMemo(
     (): ReadonlyMap<string, TilingPaneControlsAvailability> =>
       paneControlsAvailability({
@@ -8351,11 +8360,17 @@ const TilingRendererComponent = React.forwardRef<
         minPaneSizePx: config.minPaneSizePx,
         collapsedExtentPx: resolvedCollapsedExtentPx,
         viewport: isViewportMeasured ? { width: viewportSize.width, height: viewportSize.height } : null,
+        config,
+        folded: isLayoutFolded,
+        focusedLeafId: activeFocusedLeafId,
+        maximizedLeafId: activeMaximizedLeafId,
       }),
     [
+      activeFocusedLeafId,
+      activeMaximizedLeafId,
       commandGates,
-      config.gapPx,
-      config.minPaneSizePx,
+      config,
+      isLayoutFolded,
       isViewportMeasured,
       layout,
       resolvedCollapsedExtentPx,
@@ -10573,10 +10588,13 @@ const TilingRendererComponent = React.forwardRef<
           onAcquireSpace: (direction: TilingFocusDirection): void => {
             dispatchCommandRef.current(paneControlCommand(node.id, { kind: "acquire-space", direction }));
           },
+          // The router's answers for this render, from the computation the default tile draws from.
+          canAcquireSpace: paneControlsByLeafId.get(node.id)?.canAcquireSpace ?? NO_ACQUIRE_SPACE,
           isCollapsed: node.collapsed === true,
           collapsedDimension:
             node.collapsed === true ? (node.collapsedDimension ?? null) : null,
           isCollapseEnabled,
+          canToggleCollapse: paneControlsByLeafId.get(node.id)?.canToggleCollapse ?? false,
           onToggleCollapse: (): void => {
             dispatchCommandRef.current(paneControlCommand(node.id, { kind: "collapse" }));
           },
@@ -10770,15 +10788,17 @@ const TilingRendererComponent = React.forwardRef<
         const defaultTileArgs: TilingDefaultTileProps = {
           ...tileArgs,
           // The map holds every leaf of the committed layout, a group's tabs too. A pane it lacks (none today) has no
-          // verdict: it draws no collapse, and its arrows follow their capability alone.
+          // verdict: it draws no collapse, and its arrows are drawn refused, as its render args answer.
           paneControls: paneControlsByLeafId.get(node.id) ?? {
             collapse: "hidden",
             acquireSpace: {
-              left: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
-              up: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
-              down: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
-              right: isTitleBarAcquireSpaceEnabled ? "live" : "hidden",
+              left: isTitleBarAcquireSpaceEnabled ? "disabled" : "hidden",
+              up: isTitleBarAcquireSpaceEnabled ? "disabled" : "hidden",
+              down: isTitleBarAcquireSpaceEnabled ? "disabled" : "hidden",
+              right: isTitleBarAcquireSpaceEnabled ? "disabled" : "hidden",
             },
+            canToggleCollapse: false,
+            canAcquireSpace: NO_ACQUIRE_SPACE,
           },
           isTouchRearrangeEnabled: tileArgs.isTouchRearrangeEnabled === true,
           dropIntentDebugPath:

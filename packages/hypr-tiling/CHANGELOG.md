@@ -25,6 +25,22 @@ the version number alone does not flag them.
   divider drag and a container resize tell once for each frame that commits a
   change. `version` moves by one exactly when listeners are told.
 
+### Title-bar controls
+
+- **New: the render args `canToggleCollapse` and `canAcquireSpace`** (one
+  boolean per direction): whether a press on this pane's collapse or
+  acquire-space control would change anything, as `canRun` answers for that
+  render. `canToggleCollapse` is `false` in a tab group, with the capability
+  off, and where an expand has no room (a press still reports it through
+  `onPaneShort`). Before the layout is measured both are `true` wherever the
+  control is on. `isCollapseEnabled` and `isTitleBarAcquireSpaceEnabled` keep
+  their meaning: whether to show the control.
+- **Fixed: the default tile's collapse and arrow controls answer from the
+  state `canRun` reads**, the fold, focus, the drawn maximize and the whole
+  `config` included; they used to be computed without them and could differ
+  from the router. A control is live exactly where its render arg is `true`,
+  except an expand with no room, which stays live so its press can say why.
+
 ### Multi-selection
 
 - **New: the multi-selection holds loose panes and whole groups, and groups

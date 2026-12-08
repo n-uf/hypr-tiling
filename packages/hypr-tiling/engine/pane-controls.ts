@@ -19,6 +19,7 @@ import { findGroupContainingLeaf, readGroupMemberIds, readLeafNodeIds } from "./
 import type {
   TilingCommand,
   TilingFocusDirection,
+  TilingLayoutConfig,
   TilingLayoutNode,
   TilingTitleBarSizingMode,
 } from "./types";
@@ -50,16 +51,28 @@ export function paneControlCommand(leafId: string, control: TilingPaneControl): 
  */
 export type TilingPaneControlAvailability = "hidden" | "disabled" | "live";
 
-/** The title-bar controls of one pane that follow the router's verdict. @internal */
+/**
+ * The title-bar controls of one pane that follow the router's verdict: how the default tile draws them, and the
+ * answers the render args carry (`canToggleCollapse`, `canAcquireSpace`). @internal
+ */
 export interface TilingPaneControlsAvailability {
   readonly collapse: TilingPaneControlAvailability;
   readonly acquireSpace: Readonly<Record<TilingFocusDirection, TilingPaneControlAvailability>>;
+  /**
+   * Whether `toggle-collapse` of this pane would change anything: the router's answer for the state drawn. `false` in
+   * a tab group, with the capability off, and where an expand has no room (the one place the default tile's control
+   * stays live where this is `false`: its press says why).
+   */
+  readonly canToggleCollapse: boolean;
+  /** For each direction, whether `acquire-space` of this pane would change anything. Before a measure: the capability. */
+  readonly canAcquireSpace: Readonly<Record<TilingFocusDirection, boolean>>;
 }
 
 /**
  * What the availability reads, and nothing else: the layout, the capability gates, the gap and minimum pane size,
- * the collapsed extent and the viewport. A caller that keys a memo on these values keys it on everything the answer
- * depends on (focus, maximize and the drag frame's tree are not in it).
+ * the collapsed extent and the viewport, and where given the renderer's whole `config`, its fold, focus and drawn
+ * maximize, so the state asked is the one `canRun` asks. A caller that keys a memo on these values keys it on
+ * everything the answer depends on (the drag frame's tree is not in it).
  * @internal
  */
 export interface TilingPaneControlsInputs {
@@ -68,8 +81,16 @@ export interface TilingPaneControlsInputs {
   readonly gapPx: number;
   readonly minPaneSizePx: number;
   readonly collapsedExtentPx: number;
-  /** The observed viewport, or `null` before it has a size (then no arrow is drawn disabled). */
+  /** The observed viewport, in whole pixels, or `null` before it has a size (then no arrow is drawn disabled). */
   readonly viewport: { readonly width: number; readonly height: number } | null;
+  /** The renderer's `config`; absent: one built from `gapPx` and `minPaneSizePx`. */
+  readonly config?: TilingLayoutConfig;
+  /** Whether the layout folds at the drawn size; absent: `false`. */
+  readonly folded?: boolean;
+  /** The focused pane; absent: none. */
+  readonly focusedLeafId?: string | null;
+  /** The maximized pane as drawn; absent: none. */
+  readonly maximizedLeafId?: string | null;
 }
 
 const ACQUIRE_DIRECTIONS: ReadonlyArray<TilingFocusDirection> = ["left", "up", "down", "right"];
@@ -108,15 +129,15 @@ export function paneControlsAvailability(
   const unmeasured: boolean = inputs.viewport == null || inputs.viewport.width <= 1 || inputs.viewport.height <= 1;
   const state: TilingCommandState = {
     gates: inputs.gates,
-    folded: false,
+    folded: inputs.folded ?? false,
     layout: inputs.layout,
-    focusedLeafId: null,
-    maximizedLeafId: null,
+    focusedLeafId: inputs.focusedLeafId ?? null,
+    maximizedLeafId: inputs.maximizedLeafId ?? null,
     focusHistory: EMPTY_FOCUS_HISTORY,
     moveMode: null,
     domFocusLeafId: null,
     stage: inputs.viewport ?? { width: 0, height: 0 },
-    config: { gapPx: inputs.gapPx, handleSizePx: 0, minPaneSizePx: inputs.minPaneSizePx },
+    config: inputs.config ?? { gapPx: inputs.gapPx, handleSizePx: 0, minPaneSizePx: inputs.minPaneSizePx },
     expectedTileIds: [],
     collapsedExtentPx: inputs.collapsedExtentPx,
     measure: UNMEASURED,
@@ -126,18 +147,29 @@ export function paneControlsAvailability(
   // Every leaf, a group's tabs included: a hidden tab can be drawn (maximized), and then it needs its answer.
   const leafIds: ReadonlySet<string> = new Set([...readLeafNodeIds(inputs.layout), ...readGroupMemberIds(inputs.layout)]);
   for (const leafId of leafIds) {
+    const inGroup: boolean = findGroupContainingLeaf(inputs.layout, leafId) != null;
+    const collapseVerdict: TilingCommandVerdict | null = inGroup
+      ? null
+      : routeTilingCommandVerdict(state, paneControlCommand(leafId, { kind: "collapse" }));
     const collapse: TilingPaneControlAvailability =
-      findGroupContainingLeaf(inputs.layout, leafId) != null
-        ? "hidden"
-        : availabilityOf(routeTilingCommandVerdict(state, paneControlCommand(leafId, { kind: "collapse" })), false);
+      collapseVerdict == null ? "hidden" : availabilityOf(collapseVerdict, false);
     const acquireSpace = {} as Record<TilingFocusDirection, TilingPaneControlAvailability>;
+    const canAcquireSpace = {} as Record<TilingFocusDirection, boolean>;
     for (const direction of ACQUIRE_DIRECTIONS) {
-      acquireSpace[direction] = availabilityOf(
-        routeTilingCommandVerdict(state, paneControlCommand(leafId, { kind: "acquire-space", direction })),
-        unmeasured,
+      const verdict: TilingCommandVerdict = routeTilingCommandVerdict(
+        state,
+        paneControlCommand(leafId, { kind: "acquire-space", direction }),
       );
+      acquireSpace[direction] = availabilityOf(verdict, unmeasured);
+      // Before a measure nothing is refused for room: the capability alone, as the arrow is drawn.
+      canAcquireSpace[direction] = "step" in verdict || (unmeasured && verdict.refused !== "gate");
     }
-    out.set(leafId, { collapse, acquireSpace });
+    out.set(leafId, {
+      collapse,
+      acquireSpace,
+      canToggleCollapse: collapseVerdict != null && "step" in collapseVerdict,
+      canAcquireSpace,
+    });
   }
   return out;
 }
