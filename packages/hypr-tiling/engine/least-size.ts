@@ -79,8 +79,8 @@ function groupLeastPx(group: TilingGroupNode, boundaries: Boundaries, config: Ti
   return { width, height };
 }
 
-/** The tile a slot is drawn as: a leaf's, a group's active member's (else its first member's). */
-function shownTileOf(slot: TilingLeafNode | TilingGroupNode): string {
+/** The tile a slot is drawn as: a leaf's, a group's active member's (else its first member's). @internal */
+export function shownTileOf(slot: TilingLeafNode | TilingGroupNode): string {
   if (slot.kind === "leaf") return slot.tileId;
   return (slot.members.find((member: TilingLeafNode): boolean => member.id === slot.activeMemberId) ?? slot.members[0])?.tileId ?? "";
 }

@@ -4,6 +4,7 @@ import {
   masterRatio,
   masterStack,
   type FixedLength,
+  type LeastSize,
   type MasterOptions,
   type MinLength,
   type Split,
@@ -12,6 +13,7 @@ import {
   type SplitOptions,
   type SplitSide,
 } from "@n-uf/placement/tiling";
+import { paneLeastSize, shownTileOf } from "./least-size";
 import { crossAxisDimension, pinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension } from "./pane-sizing";
 import type {
   TilingGroupNode,
@@ -156,13 +158,15 @@ export function mapLayoutToSplit<K>(
  * The layout options of a mapped tree under `liveConfig` (a snapshot of the fields the geometry reads, taken here):
  * the config's gap and handle, and the fixed lengths and floors of each child, read off the layout node `nodeOf`
  * says it stands for (a split a drop made, which no node stands for, has no sizing and no floors). `splitNodeOf`
- * gives the split node a floor's split stands for, for its own `minPaneSizePx`.
+ * gives the split node a floor's split stands for, for its own `minPaneSizePx`. `min`, where given, is each pane's
+ * least size (`paneLeastSize`, keyed as the caller keys its panes): placement draws a pin only after its sibling has it.
  * @internal
  */
 export function sizingSplitOptions<K>(
   liveConfig: TilingLayoutConfig,
   nodeOf: (child: Split<K>) => TilingLayoutNode | undefined,
   splitNodeOf: (split: Split<K>) => TilingSplitNode | undefined,
+  min?: LeastSize<K>,
 ): SplitOptions<K> {
   const config: TilingLayoutConfig = geometryConfigOf(liveConfig);
   const fixed = (child: Split<K>, axis: "x" | "y"): FixedLength | undefined => {
@@ -185,7 +189,7 @@ export function sizingSplitOptions<K>(
     }
     return paneFloor(node, engineAxis(axis), splitNodeOf(split)?.minPaneSizePx, config);
   };
-  return { gap: config.gapPx, handle: config.handleSizePx, fixed, fixedAcross, floor };
+  return { gap: config.gapPx, handle: config.handleSizePx, fixed, fixedAcross, floor, ...(min != null ? { min } : {}) };
 }
 
 /**
@@ -273,12 +277,16 @@ function toSplitTree(layout: TilingLayoutNode, liveConfig: TilingLayoutConfig): 
   const splitNodeOf = (split: Split<TilingPaneKey>): TilingSplitNode | undefined =>
     "pane" in split || split.id === undefined ? undefined : splits.get(split.id);
 
+  // Each pane's least size, read once per tree under the config the geometry reads (the memo's key), keyed by slot.
+  const least = paneLeastSize(layout, geometryConfigOf(liveConfig));
+  const min: LeastSize<TilingPaneKey> = (key: TilingPaneKey) => least(shownTileOf(slots[key]!));
+
   return {
     tree,
     slots,
     shown,
     splits,
-    options: sizingSplitOptions(liveConfig, nodeOf, splitNodeOf),
+    options: sizingSplitOptions(liveConfig, nodeOf, splitNodeOf, min),
   };
 }
 
