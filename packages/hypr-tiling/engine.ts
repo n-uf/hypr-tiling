@@ -225,12 +225,14 @@ export {
 
 // ── Multi-selection reducers ──────────────────────────────────────────────────
 export {
-  MULTI_SELECT_GROUP_MIN_MEMBERS,
-  canGroupMultiSelection,
+  MULTI_SELECTION_MIN_ENTRIES,
+  isMultiSelectionEntryLive,
+  multiSelectionAction,
+  multiSelectionEntryOf,
+  planMultiSelectionGroup,
   pruneMultiSelection,
-  resolveMultiSelectGroupCommand,
-  resolveMultiSelectGroupHost,
-  toggleLeafMultiSelection,
+  toggleMultiSelectionEntry,
+  type MultiSelectionGroupPlan,
 } from "./engine/multi-selection";
 
 // ── Focus history ring ────────────────────────────────────────────────────────

@@ -297,6 +297,10 @@ export type {
   // Commands
   TilingCommand,
   TilingCommandHandle,
+  // Multi-selection
+  MultiSelectionAction,
+  TilingMultiSelection,
+  TilingMultiSelectionEntry,
   // Renderer props / render-tile contract
   TilingRendererProps,
   TilingRendererCommonProps,

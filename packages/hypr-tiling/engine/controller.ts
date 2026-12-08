@@ -8,13 +8,14 @@ import {
 import { EMPTY_FOCUS_HISTORY, type FocusHistory } from "./focus-history";
 import { EMPTY_FOLD_ORDER } from "./fold-order";
 import { type DragInputDriver, createDragInputDriver } from "./input-driver";
-import type { TilingMoveModeState, TilingPaneSwitcherState } from "./types";
+import { EMPTY_MULTI_SELECTION } from "./multi-selection";
+import type { TilingMoveModeState, TilingMultiSelectionEntry, TilingPaneSwitcherState } from "./types";
 
 /**
  * A store-slice update: either the next value outright, or a functional updater
  * `(prev) => next`. Mirrors React's `useState` setter contract exactly — the
  * renderer's existing functional-updater calls (e.g.
- * `setMultiSelect((current) => toggleLeafMultiSelection(current, id))`) transfer
+ * `setMultiSelect((current) => toggleMultiSelectionEntry(current, entry))`) transfer
  * verbatim, and the `Object.is(next, prev)` bail-out below reproduces
  * `useState`'s no-op re-render suppression (e.g. `clearMultiSelection`'s
  * return-`current`-when-already-empty).
@@ -73,7 +74,8 @@ export interface TilingControllerHost {
  * - `switcher` — the in-flight macOS-style pane-switcher overlay (`null` when
  *   closed).
  * - `moveMode` — the in-flight keyboard move-mode pickup (`null` when idle).
- * - `multiSelect` — the Alt/Opt+click multi-selection set (empty when none).
+ * - `multiSelect` — the multi-selection: loose panes and whole groups, in
+ *   selection order (empty when none).
  * - `foldOrder` — the panes a folding layout keeps open first, by tile id
  *   (`engine/fold-order.ts`): moved to the front by every focus, set by a
  *   drop to the order its preview was laid out with. Notified, so a drop or a
@@ -93,7 +95,7 @@ export interface TilingControllerState {
   readonly maximize: string | null;
   readonly switcher: TilingPaneSwitcherState | null;
   readonly moveMode: TilingMoveModeState | null;
-  readonly multiSelect: ReadonlySet<string>;
+  readonly multiSelect: ReadonlyArray<TilingMultiSelectionEntry>;
   readonly foldOrder: ReadonlyArray<string>;
 }
 
@@ -140,7 +142,7 @@ export interface TilingController {
   ): void;
   /** Set the multi-selection set. Value or updater; no-op-safe (reference-equal result does not notify). */
   setMultiSelect(
-    update: TilingControllerSliceUpdate<ReadonlySet<string>>,
+    update: TilingControllerSliceUpdate<ReadonlyArray<TilingMultiSelectionEntry>>,
   ): void;
   /** Set the fold order (tile ids, keep-open first). Value or updater; no-op-safe (a reference-equal result does not notify). */
   setFoldOrder(
@@ -173,7 +175,7 @@ export function createTilingController(
   let maximize: string | null = null;
   let switcher: TilingPaneSwitcherState | null = null;
   let moveMode: TilingMoveModeState | null = null;
-  let multiSelect: ReadonlySet<string> = new Set<string>();
+  let multiSelect: ReadonlyArray<TilingMultiSelectionEntry> = EMPTY_MULTI_SELECTION;
   let foldOrder: ReadonlyArray<string> = EMPTY_FOLD_ORDER;
   // MRU focus history — controller-owned but deliberately OUTSIDE the notified
   // snapshot so a push does NOT trigger a re-render (the ref semantics the
@@ -280,9 +282,9 @@ export function createTilingController(
   };
 
   const setMultiSelect = (
-    update: TilingControllerSliceUpdate<ReadonlySet<string>>,
+    update: TilingControllerSliceUpdate<ReadonlyArray<TilingMultiSelectionEntry>>,
   ): void => {
-    const next: ReadonlySet<string> = resolveSliceUpdate(update, multiSelect);
+    const next: ReadonlyArray<TilingMultiSelectionEntry> = resolveSliceUpdate(update, multiSelect);
     if (Object.is(next, multiSelect)) {
       return;
     }
