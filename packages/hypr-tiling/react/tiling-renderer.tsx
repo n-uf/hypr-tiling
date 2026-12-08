@@ -5468,6 +5468,9 @@ const TilingRendererComponent = React.forwardRef<
   // the root's size: a renderer the host resized snaps, a container that moved
   // in it carries the leaves (`leafFrameChange`).
   const leafMotionFrameRef = React.useRef<LeafFrameGeometry | null>(null);
+  // Every pane (tile id) the drawn layout held at the last sync, drawn or not
+  // (behind a maximized pane, an inactive tab): only a pane not in it opened.
+  const layoutTileIdsRef = React.useRef<ReadonlySet<string>>(EMPTY_IDS);
   // Read by the leaf motion on every new target (snap instead of glide).
   const leafMotionSnapRef = useLatestRef<boolean>(!dragAnimationEnabled);
   // Selectors off the single FSM state — the renderer reads these exactly where
@@ -7056,6 +7059,10 @@ const TilingRendererComponent = React.forwardRef<
         break;
       }
     }
+    const layoutHeldBefore: ReadonlySet<string> = layoutTileIdsRef.current;
+    layoutTileIdsRef.current = new Set<string>(
+      leavesOfNode(displayLayout).map((node: TilingLeafNode): string => node.tileId),
+    );
     const seen: Set<string> = new Set<string>();
     for (const [leafId, element] of wrappers) {
       // The lifted pane's fixed layer is laid out at its lift rect; offset
@@ -7095,7 +7102,16 @@ const TilingRendererComponent = React.forwardRef<
         // A leaf that opens into a layout that stays pops in; a whole new set
         // (first mount, a workspace switch) just appears, a pane moved in with
         // the switch included: before the arrival's first paint nothing pops in.
-        if (!known && !firstSync && anyKnownStays && !unpaintedArrival.isOpen()) {
+        // A pane the layout already held and did not draw (behind a maximized
+        // pane, an inactive tab) did not open: it comes back at its place and
+        // size at once, so a restore never draws a pane under its floor.
+        if (
+          !known &&
+          !firstSync &&
+          anyKnownStays &&
+          !unpaintedArrival.isOpen() &&
+          !layoutHeldBefore.has(leafId)
+        ) {
           motion.open(leafId);
         }
       } else {
