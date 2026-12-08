@@ -469,7 +469,11 @@ interface Stop {
   readonly storedRatio: number;
 }
 
-/** Where Home (first) and End (second) must land the side along `node`: its need, the net, or a squeeze. */
+/**
+ * Where Home (first) and End (second) must land the side along `node`: its need, the net, or, where the two do not fit,
+ * what the other side's stop leaves it (a short room shares by what each need leaves the other, so the side sent to an
+ * end lands on its lower bound, never in proportion to the needs).
+ */
 function expectedStop(node: TilingSplitNode, extentPx: number, config: TilingLayoutConfig): Stop["expected"] {
   const gutterPx: number = gutterOf(node, config);
   const sides: { a: SplitSide; b: SplitSide } = splitDecisionSides(node, config);
@@ -481,8 +485,7 @@ function expectedStop(node: TilingSplitNode, extentPx: number, config: TilingLay
   const second: number = Math.max(needB, net);
   const room: number = Math.max(0, extentPx - gutterPx);
   if (first + second > room + 1e-9 * extentPx) {
-    const squeezedFirst: number = (room * first) / (first + second);
-    return { first: squeezedFirst, second: room - squeezedFirst, firstKind: "squeezed", secondKind: "squeezed" };
+    return { first: Math.max(0, room - second), second: Math.max(0, room - first), firstKind: "squeezed", secondKind: "squeezed" };
   }
   return { first, second, firstKind: needA >= net ? "need" : "net", secondKind: needB >= net ? "need" : "net" };
 }
