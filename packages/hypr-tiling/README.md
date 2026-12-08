@@ -1507,6 +1507,16 @@ button). A press on the sizing mode shown pressed unpins the pane. A collapsed
 pane and a pinned neighbour keep both settings. An arrow that would do nothing
 is drawn dimmed, with `aria-disabled`.
 
+A custom `renderTile` reads the same answers from its render args:
+`canToggleCollapse` and `canAcquireSpace` (one boolean per direction) say
+whether a press would change anything, as `canRun` of the same command does
+for that render. A container resize that changes them re-renders the pane, so
+a custom header needs no observer of its own. `canToggleCollapse` is `false`
+where an expand has no room for the pane; the default tile keeps that control
+live, and a press says why (`onPaneShort`). Before the layout is measured
+(the server render, the first client render) both are `true` wherever the
+control is on (collapse: outside a tab group).
+
 ## Tab groups
 
 `grouping.enable` (default on) lets a drag merge panes into a stacked group.

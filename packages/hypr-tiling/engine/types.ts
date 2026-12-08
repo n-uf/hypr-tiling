@@ -2337,11 +2337,18 @@ export interface TilingRenderTileProps {
   isTitleBarSizingEnabled: boolean;
   /**
    * Whether the per-pane title-bar directional acquire-space controls
-   * (→ ← ↑ ↓) are enabled (`paneTitleBarControls.acquireSpace`). Whether a
-   * press would change anything is
-   * `canRun({ kind: "acquire-space", leafId, direction })`.
+   * (→ ← ↑ ↓) are enabled (`paneTitleBarControls.acquireSpace`): whether to
+   * show them. Whether a press would change anything is `canAcquireSpace`.
    */
   isTitleBarAcquireSpaceEnabled: boolean;
+  /**
+   * For each direction, whether this pane's acquire-space control would
+   * change anything: `canRun({ kind: "acquire-space", leafId, direction })`
+   * for this render. Before the layout is measured, `true` wherever the
+   * control is on. A resize that changes it re-renders the pane and tells
+   * `subscribe`.
+   */
+  readonly canAcquireSpace: Readonly<Record<TilingFocusDirection, boolean>>;
   /** This pane's current WIDTH sizing mode (static/flexible) — drives the active control state. */
   widthSizingMode: TilingPaneSizingMode;
   /** This pane's current HEIGHT sizing mode (static/flexible) — drives the active control state. */
@@ -2380,11 +2387,21 @@ export interface TilingRenderTileProps {
   collapsedDimension: TilingDimension | null;
   /**
    * Whether the per-pane collapse control is enabled
-   * (`paneTitleBarControls.collapse`). Whether a press on this pane would
-   * change anything is `canRun({ kind: "toggle-collapse", leafId })` (a pane
-   * in a tab group does not collapse).
+   * (`paneTitleBarControls.collapse`): whether to show it. Whether a press on
+   * this pane would change anything is `canToggleCollapse`.
    */
   isCollapseEnabled: boolean;
+  /**
+   * Whether a press on this pane's collapse control would change anything:
+   * `canRun({ kind: "toggle-collapse", leafId })` for this render. `false` in
+   * a tab group, with `paneTitleBarControls.collapse` off, and where
+   * expanding has no room for the pane (a press there changes nothing and
+   * still reports it through `onPaneShort`, so a control may stay live to say
+   * why, as the default tile's does). Before the layout is measured, `true`
+   * wherever the control is on and the pane is not in a tab group. A resize
+   * that changes it re-renders the pane and tells `subscribe`.
+   */
+  readonly canToggleCollapse: boolean;
   /**
    * Toggle THIS pane's collapse (titlebar-only) state. Collapse pins the
    * leaf's along-parent-axis dimension (see
