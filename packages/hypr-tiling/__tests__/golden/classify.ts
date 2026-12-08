@@ -9,6 +9,13 @@
  *
  * A case gets every tag it matches. The tags:
  * - `squeezed`: a split's new step is `squeezed` and the old rects had its two sides equal (the old fallback, 0.5);
+ * - `short room by needs`: a split whose step is `squeezed` (its two needs do not fit) whose sides now each land at or
+ *   under their own need, where the old rects had them in the proportion of the two needs. A short room shares by what
+ *   each need leaves the other (the stored ratio decides between those bounds), not in proportion to the needs;
+ * - `pin cut for sibling`: a side with a fixed length lands under it because its sibling is held above its own need,
+ *   where the old rects had the sibling at its need and the pin at the room that left. A pin is cut to what the
+ *   sibling's least size (`min`) leaves, or, where no pin fits, to what the ratio leaves, not to what the sibling's
+ *   need leaves. Facts only: the tag does not say which of the two held the sibling;
  * - `pin yields`: a side with a fixed length lands under it, and the old rects had it at the pin;
  * - `floor lands`: a side with no fixed length lands at or above its need (the net's 5 % included where the net applies)
  *   and the old rect was off it by what the old landing could miss: under it by at most {@link OLD_SHORTFALL_GUTTERS}
@@ -81,9 +88,36 @@ import { resolveAlongAxisFloor } from "../../engine/pane-sizing";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../../engine/types";
 import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
 
-export type GoldenTag = "squeezed" | "pin yields" | "floor lands" | "cross cut" | "kept exact" | "pin need" | "unit square" | "1 px guard" | "repair" | "swap carries" | "breaks no pane";
+export type GoldenTag =
+  | "squeezed"
+  | "short room by needs"
+  | "pin cut for sibling"
+  | "pin yields"
+  | "floor lands"
+  | "cross cut"
+  | "kept exact"
+  | "pin need"
+  | "unit square"
+  | "1 px guard"
+  | "repair"
+  | "swap carries"
+  | "breaks no pane";
 
-export const GOLDEN_TAGS: readonly GoldenTag[] = ["squeezed", "pin yields", "floor lands", "cross cut", "kept exact", "pin need", "unit square", "1 px guard", "repair", "swap carries", "breaks no pane"];
+export const GOLDEN_TAGS: readonly GoldenTag[] = [
+  "squeezed",
+  "short room by needs",
+  "pin cut for sibling",
+  "pin yields",
+  "floor lands",
+  "cross cut",
+  "kept exact",
+  "pin need",
+  "unit square",
+  "1 px guard",
+  "repair",
+  "swap carries",
+  "breaks no pane",
+];
 
 /** How a case was matched; see the header. */
 export type GoldenBasis = "rects" | "landing" | "ratios" | "facts only" | "relabel";
@@ -378,6 +412,30 @@ function splitFindings(m: Measure): SplitFinding[] {
       tags.add("squeezed");
       notes.push(`${id}: squeezed, sides ${fmt(newLen)}${haveOld ? ` (old ${fmt(oldLen)})` : ""}`);
     }
+    // short room by needs: each side lands at or under its need where the old sides were in the proportion of the needs
+    if (step === "squeezed") {
+      const underNeed = sides.every((s, i) => newLen[i]! <= (s.need ?? 0) + EPS);
+      const needA = sides[0].need ?? 0;
+      const needB = sides[1].need ?? 0;
+      const proportional = haveOld && Math.abs(oldLen[0]! * needB - oldLen[1]! * needA) <= 1e-6 * Math.max(1, needA * needB);
+      if (underNeed && (weak || (moved && proportional))) {
+        tags.add("short room by needs");
+        notes.push(`${id}: short room, sides ${fmt(newLen)} under needs ${fmt([needA, needB])}${haveOld ? ` (old ${fmt(oldLen)}, in the proportion of the needs)` : ""}`);
+      }
+    }
+    // pin cut for sibling: the pin lands under its length because the sibling stands above its need
+    sides.forEach((side, i) => {
+      const fixed = side.fixed;
+      const otherNeed = sides[1 - i]!.need ?? 0;
+      if (fixed == null || fixed.keep === true || (step !== "fixed" && step !== "squeezed")) return;
+      if (!(newLen[i]! < fixed.length - EPS && newLen[1 - i]! > otherNeed + EPS)) return;
+      const slack = OLD_SHORTFALL_GUTTERS * g + OLD_SHORTFALL_PX + EPS;
+      const wasAtNeed = haveOld && Math.abs(oldLen[1 - i]! - otherNeed) <= slack && oldLen[1 - i]! < newLen[1 - i]! - EPS;
+      if (weak || wasAtNeed) {
+        tags.add("pin cut for sibling");
+        notes.push(`${id}: side ${i} pin ${fixed.length} lands ${newLen[i]!.toFixed(3)}, sibling ${newLen[1 - i]!.toFixed(3)} over its need ${otherNeed.toFixed(3)}${haveOld ? ` (old sibling ${oldLen[1 - i]!.toFixed(3)})` : ""}`);
+      }
+    });
     // pin yields, floor lands, 1 px guard, cross cut, per side
     const netOn = sides[0].net !== false && sides[1].net !== false;
     sides.forEach((side, i) => {

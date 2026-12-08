@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 import { classifyGolden, tagFocusCase, tagLayoutEntry, unitSquareReasons } from "./golden/classify";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "../engine/types";
+import { AREAS, CONFIGS, goldenTrees } from "./golden/cases";
 
 const leaf = (id: string, extra: Partial<TilingLeafNode> = {}): TilingLeafNode => ({ kind: "leaf", id, tileId: id, ...extra });
 const pair = (a: TilingLayoutNode, b: TilingLayoutNode, ratio: number, axis: "horizontal" | "vertical" = "horizontal"): TilingLayoutNode => ({
@@ -34,6 +35,29 @@ describe("golden classifier", () => {
     expect(tagLayoutEntry(tree, area(200, 100), config(), halved)).toContain("squeezed");
     const kept = entry([["A", 0, 0, 60, 100], ["B", 60, 0, 140, 100]], [0, 0, 200, 100, 0.3]);
     expect(tagLayoutEntry(tree, area(200, 100), config(), kept)).not.toContain("squeezed");
+  });
+
+  it("short room by needs: a split that does not fit, whose sides the old rects had in the proportion of the needs", () => {
+    // A needs 150, B 100, the room is 200: the stored ratio 0.55 decides within what each need leaves the other (A 110, B 90).
+    const tree = pair(leaf("A", { minBBoxPx: { widthPx: 150, heightPx: 0 } }), leaf("B"), 0.55);
+    const proportional = entry([["A", 0, 0, 120, 100], ["B", 120, 0, 80, 100]], [0, 0, 200, 100, 0.6]);
+    expect(tagLayoutEntry(tree, area(200, 100), config(), proportional)).toContain("short room by needs");
+    const same = entry([["A", 0, 0, 110, 100], ["B", 110, 0, 90, 100]], [0, 0, 200, 100, 0.55]);
+    expect(tagLayoutEntry(tree, area(200, 100), config(), same)).not.toContain("short room by needs");
+    const elsewhere = entry([["A", 0, 0, 140, 100], ["B", 140, 0, 60, 100]], [0, 0, 200, 100, 0.7]);
+    expect(tagLayoutEntry(tree, area(200, 100), config(), elsewhere)).not.toContain("short room by needs");
+  });
+
+  it("pin cut for sibling: a pin that lands under its length with its sibling above its need, where the old rects had the sibling at its need", () => {
+    // golden tree rich-102 in the tall area: the bottom split s4 holds a pin of 138 in a 137 box. The old rects left the
+    // pinned pane L-G the box less the sibling's need (87.08, the sibling at 40); it now lands at 63.54, the sibling above its need.
+    const tree = goldenTrees().find((t) => t.name === "rich-102")!.tree;
+    const at = (gHeight: number, eHeight: number) => ({
+      leaves: [["L-E", 10, 1162.92, 178, eHeight], ["L-F", 198, 1162.92, 612, eHeight], ["L-G", 10, 1162.92 + eHeight + 10, 800, gHeight]],
+      splits: [["s4", 10, 1162.92, 800, 137.08, 0.328], ["s5", 10, 1162.92, 800, eHeight, 0.22875]],
+    });
+    expect(tagLayoutEntry(tree, AREAS[1]!, CONFIGS.default!, at(87.08, 40))).toContain("pin cut for sibling");
+    expect(tagLayoutEntry(tree, AREAS[1]!, CONFIGS.default!, at(63.54, 63.54))).not.toContain("pin cut for sibling");
   });
 
   it("floor lands: a pane the old rects left under its floor by what the old landing could miss", () => {
