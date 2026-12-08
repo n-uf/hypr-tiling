@@ -214,11 +214,15 @@ import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { styleVariableRef } from "../engine/style-variables";
 import type { MeasurementPort } from "../engine/measurement-port";
 import {
+  EMPTY_MULTI_SELECTION,
+  EMPTY_MULTI_SELECTION_READ,
+  hasMultiSelectionEntry,
   isMultiSelectModifierActive,
+  multiSelectionAction,
+  multiSelectionEntryOf,
+  multiSelectionKeyOf,
   pruneMultiSelection,
-  resolveMultiSelectGroupCommand,
-  resolveMultiSelectGroupHost,
-  toggleLeafMultiSelection,
+  toggleMultiSelectionEntry,
 } from "../engine/multi-selection";
 import {
   crossAxisDimension,
@@ -333,6 +337,9 @@ import type {
   TilingLiveHitLogState,
   TilingMoveModeState,
   TilingMovePlacement,
+  MultiSelectionAction,
+  TilingMultiSelection,
+  TilingMultiSelectionEntry,
   TilingObservabilityColorConfig,
   TilingObservabilityColorEnableConfig,
   TilingPaneBodyRenderMode,
@@ -779,6 +786,11 @@ export interface DragHitInputs {
   readonly gated: ReadonlySet<string>;
   /** Whether grouping is on: with it off no tab strip or host drop element takes a join, so no part is measured. */
   readonly grouping: boolean;
+  /**
+   * `grouping.groupOnDrop`: with `false` no part forms or joins a group; only a dragged tab's own strip takes it back
+   * (a reorder). Absent: `true`.
+   */
+  readonly groupOnDrop?: boolean;
   /** Every pane's slot at the lift (viewport layout px), by leaf id. */
   readonly footprints: ReadonlyMap<string, TilingPaneFootprint>;
   /**
@@ -1220,7 +1232,11 @@ function createDragHitSession(
     container: { width: inputs.width, height: inputs.height },
     config: inputs.config,
     still: tilingStillTiles(inputs.layout, inputs.gated),
-    parts: tilingDragParts(parts),
+    parts: tilingDragParts(parts, {
+      groupOnDrop: inputs.groupOnDrop !== false,
+      // A tab torn off its group may still go back along its own strip; a whole group has no own strip to go back to.
+      ownGroupId: subject === "group" ? null : (findGroupContainingLeaf(inputs.layout, sourceLeafId)?.id ?? null),
+    }),
     foldOrder: inputs.foldOrder,
     ...(inputs.railOffset != null ? { railOffset: inputs.railOffset } : {}),
   });
@@ -2291,7 +2307,7 @@ export function restingRetainedPaneEntry(
     dropZone: null,
     preview: null,
     isMultiSelected: false,
-    canGroupMultiSelection: false,
+    multiSelectionAction: null,
     multiSelectionCount: 0,
   };
   return {
@@ -3084,7 +3100,7 @@ function DefaultTilingTile({
   onFocus,
   isMultiSelectGroupingEnabled,
   isMultiSelected,
-  canGroupMultiSelection: canGroupMultiSelectionNow,
+  multiSelectionAction: multiSelectionActionNow,
   onToggleMultiSelect,
   onGroupMultiSelection,
   dropIntentDebugPath,
@@ -3096,9 +3112,11 @@ function DefaultTilingTile({
   const theme: TilingTheme = useTilingTheme();
   const dragChrome: TilingThemeDragChromeTokens = resolveDragChrome(theme);
   const isNarrowHeader: boolean = paneWidthPx < 430;
-  // A selected pane offers the Group control once the selection is groupable
-  // (≥2 selected AND `group-leaves` would change the layout).
-  const showGroupButton: boolean = isMultiSelected && canGroupMultiSelectionNow;
+  // A selected pane offers the Group control while `group-multi-selection`
+  // would change the layout (its action is "group" or "add-to-group").
+  const showGroupButton: boolean =
+    isMultiSelected &&
+    (multiSelectionActionNow?.kind === "group" || multiSelectionActionNow?.kind === "add-to-group");
   const hideSubtitle: boolean = paneWidthPx < 340;
   const shouldRenderPaneContent: boolean =
     paneBodyRenderMode === "render-content";
@@ -3380,8 +3398,16 @@ function DefaultTilingTile({
             <button
               type="button"
               draggable={false}
-              title="group selected panes into a tabbed group"
-              aria-label={`group ${leafId} with the selected panes`}
+              title={
+                multiSelectionActionNow?.kind === "add-to-group"
+                  ? "add the selected panes to the selected group"
+                  : "group selected panes into a tabbed group"
+              }
+              aria-label={
+                multiSelectionActionNow?.kind === "add-to-group"
+                  ? "add the selected panes to the selected group"
+                  : `group ${leafId} with the selected panes`
+              }
               onPointerDown={(
                 event: React.PointerEvent<HTMLButtonElement>,
               ): void => {
@@ -5556,12 +5582,14 @@ const TilingRendererComponent = React.forwardRef<
   // visual affordance; the document keydown listener reads the latest via
   // `controller.getState().moveMode`.
   const moveModeState: TilingMoveModeState | null = controllerState.moveMode;
-  // Alt/Opt+click header multi-selection set (HT — paneSwitching.multiSelectGrouping).
-  // Insertion order is the group-member order (host slot resolves to the clicked
-  // pane, or focused-else-first for Alt+G). The document keydown listener
-  // (Escape) and the header pointer handlers read the latest via
-  // `controller.getState().multiSelect`.
-  const multiSelectedLeafIds: ReadonlySet<string> = controllerState.multiSelect;
+  // The multi-selection (paneSwitching.multiSelectGrouping): loose panes and
+  // whole groups, in selection order, as this render's layout has them (an
+  // entry that is no longer a loose pane or a whole group is not drawn as
+  // selected; the effect below drops it from the store). Empty while the
+  // feature is off. Handlers read the store through `controller.getState()`.
+  const multiSelection: ReadonlyArray<TilingMultiSelectionEntry> = isMultiSelectGroupingEnabled
+    ? pruneMultiSelection(controllerState.multiSelect, layout)
+    : EMPTY_MULTI_SELECTION;
   const paneHitZonesAlphaSafe: number = clampUnitInterval(paneHitZonesAlpha);
 
   // Where leaf motion draws a pane right now, in client coordinates (its drawn
@@ -6070,10 +6098,12 @@ const TilingRendererComponent = React.forwardRef<
       geometry: interactionCapabilities.dropHitZoneGeometry,
       gated: rearrangeGatedLeafIds,
       grouping: isGroupingEnabled,
+      groupOnDrop: interactionCapabilities.grouping.groupOnDrop,
       footprints: leafFootprintsById,
       foldOrder: drawnFoldOrder,
     }),
     [
+      interactionCapabilities.grouping.groupOnDrop,
       layout,
       config,
       viewportSize.width,
@@ -7894,25 +7924,30 @@ const TilingRendererComponent = React.forwardRef<
   // clear-on-every-interaction wiring never schedules a pointless re-render.
   const clearMultiSelection = React.useCallback((): void => {
     controller.setMultiSelect(
-      (current: ReadonlySet<string>): ReadonlySet<string> =>
-        current.size === 0 ? current : new Set<string>(),
+      (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
+        current.length === 0 ? current : EMPTY_MULTI_SELECTION,
     );
   }, [controller]);
 
-  // Toggle one pane in/out of the multi-selection set (Alt/Opt+click). A no-op
-  // when the feature is disabled. Does NOT touch focus — multi-selection and the
-  // single-focus pane are orthogonal.
+  // Toggle a pane's entry in/out of the multi-selection (Alt/Opt+click, a host
+  // control): the pane when it is loose, its whole group when it is a member (a
+  // member never enters the set). A no-op when the feature is disabled. Does
+  // NOT touch focus — multi-selection and the single-focus pane are orthogonal.
   const toggleMultiSelect = React.useCallback(
     (leafId: string): void => {
       if (!isMultiSelectGroupingEnabled) {
         return;
       }
+      const entry: TilingMultiSelectionEntry | null = multiSelectionEntryOf(layout, leafId);
+      if (entry == null) {
+        return;
+      }
       controller.setMultiSelect(
-        (current: ReadonlySet<string>): ReadonlySet<string> =>
-          toggleLeafMultiSelection(current, leafId),
+        (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
+          toggleMultiSelectionEntry(pruneMultiSelection(current, layout), entry),
       );
     },
-    [controller, isMultiSelectGroupingEnabled],
+    [controller, isMultiSelectGroupingEnabled, layout],
   );
 
   const setMaximizedLeaf = React.useCallback(
@@ -8087,7 +8122,7 @@ const TilingRendererComponent = React.forwardRef<
     (
       latest: Pick<
         TilingCommandState,
-        "stage" | "config" | "expectedTileIds" | "workspaces" | "domFocusLeafId" | "moveMode" | "measure"
+        "stage" | "config" | "expectedTileIds" | "workspaces" | "domFocusLeafId" | "moveMode" | "measure" | "multiSelection"
       >,
     ): TilingCommandState => ({
       gates: commandGates,
@@ -8121,6 +8156,8 @@ const TilingRendererComponent = React.forwardRef<
         domFocusLeafId: paneOfDocumentFocus(rootRef.current),
         moveMode: controller.getState().moveMode,
         measure: commandMeasure,
+        // Read live, like move mode: a command that emptied the set is seen by the next one in the handler.
+        multiSelection: isMultiSelectGroupingEnabled ? controller.getState().multiSelect : EMPTY_MULTI_SELECTION,
       });
     },
     [
@@ -8129,6 +8166,7 @@ const TilingRendererComponent = React.forwardRef<
       configRef,
       controller,
       expectedTileIdsRef,
+      isMultiSelectGroupingEnabled,
       readWorkspaceCommandState,
       viewportSizeRef,
     ],
@@ -8143,6 +8181,9 @@ const TilingRendererComponent = React.forwardRef<
       }
       if (step.layout !== undefined) {
         commitLayoutChange(step.layout);
+      }
+      if (step.clearMultiSelection === true) {
+        clearMultiSelection();
       }
       if (step.settle === true) {
         armLayoutIdleSettle();
@@ -8163,6 +8204,7 @@ const TilingRendererComponent = React.forwardRef<
     },
     [
       armLayoutIdleSettle,
+      clearMultiSelection,
       commitLayoutChange,
       controller,
       focusLeafElement,
@@ -8245,43 +8287,25 @@ const TilingRendererComponent = React.forwardRef<
     [readCommandState, requested],
   );
 
-  // Whether the selected panes offer the Group control: the router can run the
-  // `group-leaves` command Alt+G would dispatch for this selection (the host a
-  // click picks only changes which slot the group takes). Asked in render, so
-  // from this render's values; `group-leaves` never reads the workspace set.
-  const canGroupMultiSelectionNow: boolean = React.useMemo((): boolean => {
-    if (!isMultiSelectGroupingEnabled) {
-      return false;
-    }
-    const command: TilingCommand | null = resolveMultiSelectGroupCommand(
-      multiSelectedLeafIds,
-      resolveMultiSelectGroupHost(multiSelectedLeafIds, null, activeFocusedLeafId),
-    );
-    return (
-      command != null &&
-      canRunTilingCommand(
-        commandStateWith({
-          stage: viewportSize,
-          config,
-          expectedTileIds,
-          workspaces: null,
-          domFocusLeafId: null,
-          moveMode: controllerState.moveMode,
-          measure: RENDER_COMMAND_MEASURE,
-        }),
-        command,
-      )
-    );
-  }, [
-    activeFocusedLeafId,
-    commandStateWith,
-    config,
-    controllerState.moveMode,
-    expectedTileIds,
-    isMultiSelectGroupingEnabled,
-    multiSelectedLeafIds,
-    viewportSize,
-  ]);
+  // What `group-multi-selection` would do with this render's multi-selection
+  // (`multiSelectionAction` on every pane and the handle's read): the same
+  // reading of the set the router plans with, so "group" and "add-to-group" are
+  // exactly the values for which the command changes the layout. `null` while
+  // the feature is off (the set is then empty).
+  const multiSelectionActionNow: MultiSelectionAction | null = React.useMemo(
+    (): MultiSelectionAction | null => multiSelectionAction(layout, multiSelection),
+    [layout, multiSelection],
+  );
+  // The handle's read (`multiSelection()`): the set and its action in one
+  // object, the same object until either changes. Keyed on their values: a
+  // store array pruned to the same entries is no change.
+  const multiSelectionKey: string = multiSelectionKeyOf(multiSelection, multiSelectionActionNow);
+  const multiSelectionRead: TilingMultiSelection = React.useMemo(
+    (): TilingMultiSelection => ({ entries: multiSelection, action: multiSelectionActionNow }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the values, so an equal set keeps its object
+    [multiSelectionKey],
+  );
+  const multiSelectionReadRef = useLatestRef(multiSelectionRead);
 
   // How the default tile draws the controls that follow the router's verdict (the acquire-space arrows, collapse):
   // the verdict of each pane's command, asked in render. Keyed on what the answer reads and nothing else (the
@@ -8310,55 +8334,27 @@ const TilingRendererComponent = React.forwardRef<
     ],
   );
 
-  // Fold the multi-selection into one group via the EXISTING `group-leaves`
-  // command, then clear the selection — but ONLY on a successful group (the
-  // router returns `true`). Reuses the SAME router as the keyboard `Alt+G` /
-  // imperative `dispatch` path; the grouping capability gate still applies.
+  // The pane Group control: `group-multi-selection` with the clicked pane as
+  // the host, through the one command path (the router empties the set only
+  // when the layout changed).
   const groupMultiSelection = React.useCallback(
-    (clickedLeafId?: string): boolean => {
-      if (!isMultiSelectGroupingEnabled) {
-        return false;
-      }
-      const selection: ReadonlySet<string> = controller.getState().multiSelect;
-      // Host slot: the clicked pane (header Group button) when supplied; else
-      // (Alt+G, no click target) the focused pane if it is in the selection,
-      // else the first-selected pane.
-      const hostLeafId: string | null = resolveMultiSelectGroupHost(
-        selection,
-        clickedLeafId ?? null,
-        activeFocusedLeafId,
-      );
-      const command: TilingCommand | null = resolveMultiSelectGroupCommand(
-        selection,
-        hostLeafId,
-      );
-      if (command == null) {
-        return false;
-      }
-      if (dispatchCommand(command)) {
-        clearMultiSelection();
-        return true;
-      }
-      return false;
+    (clickedLeafId: string): void => {
+      dispatchCommand({ kind: "group-multi-selection", host: clickedLeafId });
     },
-    [
-      activeFocusedLeafId,
-      clearMultiSelection,
-      controller,
-      dispatchCommand,
-      isMultiSelectGroupingEnabled,
-    ],
+    [dispatchCommand],
   );
 
-  // Prune the multi-selection whenever a selected pane leaves the outer-slot
-  // leaf set (e.g. it was grouped away, removed, or folded into a group), so a
-  // vanished pane never lingers selected or re-highlights if its id reappears.
-  React.useEffect((): void => {
+  // The set's invariant: after any change to the layout, an entry that is no
+  // longer a loose pane or a whole group (a pane that joined a group, a group
+  // that dissolved, anything removed) leaves the set, in order; with the
+  // feature off the set is empty. A layout effect, so a listener told of this
+  // commit reads the pruned set.
+  React.useLayoutEffect((): void => {
     controller.setMultiSelect(
-      (current: ReadonlySet<string>): ReadonlySet<string> =>
-        pruneMultiSelection(current, leafIds),
+      (current: ReadonlyArray<TilingMultiSelectionEntry>): ReadonlyArray<TilingMultiSelectionEntry> =>
+        isMultiSelectGroupingEnabled ? pruneMultiSelection(current, layout) : current.length === 0 ? current : EMPTY_MULTI_SELECTION,
     );
-  }, [controller, leafIds]);
+  }, [controller, isMultiSelectGroupingEnabled, layout]);
 
   // Public imperative handle: a consumer holds a `ref` and drives the tiler
   // programmatically (the Hyprland `dispatch` analog), and asks first whether a
@@ -8372,8 +8368,9 @@ const TilingRendererComponent = React.forwardRef<
       canRun: canRunCommand,
       subscribe: commandNotice.subscribe,
       version: commandNotice.version,
+      multiSelection: (): TilingMultiSelection => multiSelectionReadRef.current,
     }),
-    [canRunCommand, commandNotice, dispatchCommand],
+    [canRunCommand, commandNotice, dispatchCommand, multiSelectionReadRef],
   );
 
   // Command-state notifications: a host asking `canRun` re-reads when a router
@@ -8390,14 +8387,16 @@ const TilingRendererComponent = React.forwardRef<
     readonly moveModeState: TilingMoveModeState | null;
     readonly config: TilingLayoutConfig;
     readonly expectedTileIds: ReadonlyArray<string>;
+    readonly multiSelection: TilingMultiSelection;
   } | null>(null);
   React.useLayoutEffect((): void => {
     const seen = seenCommandInputsRef.current;
-    seenCommandInputsRef.current = { readCommandState, moveModeState, config, expectedTileIds };
+    seenCommandInputsRef.current = { readCommandState, moveModeState, config, expectedTileIds, multiSelection: multiSelectionRead };
     if (
       seen == null ||
       seen.readCommandState !== readCommandState ||
       seen.moveModeState !== moveModeState ||
+      seen.multiSelection !== multiSelectionRead ||
       !sameData(seen.config, config) ||
       !sameData(seen.expectedTileIds, expectedTileIds)
     ) {
@@ -8476,7 +8475,7 @@ const TilingRendererComponent = React.forwardRef<
       // without also triggering an unrelated Escape binding (e.g. restore).
       if (
         event.code === "Escape" &&
-        controller.getState().multiSelect.size > 0
+        controller.getState().multiSelect.length > 0
       ) {
         preventDefault();
         clearMultiSelection();
@@ -8589,17 +8588,17 @@ const TilingRendererComponent = React.forwardRef<
         }
         return;
       }
-      // Alt+G (`toggle-group`) is rebound to the multi-selection grouping action
-      // whenever the feature is live: it folds the CURRENTLY multi-selected
-      // panes into one tabbed group via the SAME `group-leaves` path the header
-      // Group button uses (`groupMultiSelection`), then clears the selection.
-      // With an empty selection it is a deliberate NO-OP — it does NOT fall back
-      // to the legacy focused+neighbor `toggle-group`. When the feature is off
-      // (`multiSelectGrouping` / `grouping` disabled) it falls through to the
-      // legacy command below, so consumers without multi-select grouping keep
-      // their original Alt+G toggle.
-      if (action.kind === "toggle-group" && isMultiSelectGroupingEnabled) {
-        if (groupMultiSelection()) {
+      // Alt+G (the `toggleGroup` chord's default binding), one rule: while any
+      // entry is in the multi-selection it acts on the set
+      // (`group-multi-selection`, the host rule's focused-else-first; with one
+      // entry that does nothing); with none it is `toggle-group`. The switch
+      // lives here, on the chord: `toggle-group` itself never reads the set.
+      if (
+        action.kind === "toggle-group" &&
+        isMultiSelectGroupingEnabled &&
+        pruneMultiSelection(controller.getState().multiSelect, layout).length > 0
+      ) {
+        if (dispatchCommand({ kind: "group-multi-selection" }, "key")) {
           preventDefault();
         }
         return;
@@ -8624,7 +8623,7 @@ const TilingRendererComponent = React.forwardRef<
       paneTabLeafIds,
       clearMultiSelection,
       isMultiSelectGroupingEnabled,
-      groupMultiSelection,
+      layout,
     ],
   );
 
@@ -10020,6 +10019,13 @@ const TilingRendererComponent = React.forwardRef<
       group: TilingGroupNode,
       tabMemberId: string | null,
     ): boolean => {
+      // Alt/Opt+press on a strip is the group's multi-selection toggle (its
+      // click), never a pickup; the native focus is kept off so no plain focus
+      // clears the set.
+      if (isMultiSelectGroupingEnabled && isMultiSelectModifierActive(event)) {
+        event.preventDefault();
+        return false;
+      }
       const target: EventTarget | null = event.target;
       if (
         tabMemberId == null &&
@@ -10100,6 +10106,7 @@ const TilingRendererComponent = React.forwardRef<
       groupFrameClientRect,
       interactionCapabilities.touchDrag.enable,
       isLeafRearrangeEligible,
+      isMultiSelectGroupingEnabled,
       isTouchRearrangeEnabled,
       onLiveHitLogChange,
       setFocusedLeaf,
@@ -10537,9 +10544,10 @@ const TilingRendererComponent = React.forwardRef<
           group: groupContextForLeaf(groupContextByActiveLeafId, node.id, !isShownMode(hidden)),
           groupDropTargetRef: groupDropTargetRefFor(node.id),
           isMultiSelectGroupingEnabled,
-          isMultiSelected: multiSelectedLeafIds.has(node.id),
-          canGroupMultiSelection: canGroupMultiSelectionNow,
-          multiSelectionCount: multiSelectedLeafIds.size,
+          // A member reads its group's entry: a member is never in the set.
+          isMultiSelected: hasMultiSelectionEntry(multiSelection, multiSelectionEntryOf(layout, node.id)),
+          multiSelectionAction: multiSelectionActionNow,
+          multiSelectionCount: multiSelection.length,
           onToggleMultiSelect: (): void => {
             toggleMultiSelect(node.id);
           },
@@ -10561,7 +10569,7 @@ const TilingRendererComponent = React.forwardRef<
             // button seems to have no trigger" defect. The control's effect
             // lives in its own `onClick`, so swallowing this focus is inert.
             if (
-              controller.getState().multiSelect.size > 0 &&
+              controller.getState().multiSelect.length > 0 &&
               event?.target instanceof Element &&
               event.target.closest("button") != null
             ) {
@@ -11003,6 +11011,13 @@ const TilingRendererComponent = React.forwardRef<
               });
             }}
             stripTouchDrag={isStripDraggable && interactionCapabilities.touchDrag.enable}
+            onMultiSelectToggle={
+              isMultiSelectGroupingEnabled
+                ? (): void => {
+                    toggleMultiSelect(groupNode.activeMemberId);
+                  }
+                : undefined
+            }
             onStripPointerDown={
               isStripDraggable
                 ? (event: React.PointerEvent<HTMLElement>): void => {
@@ -11755,8 +11770,8 @@ const TilingRendererComponent = React.forwardRef<
       keptOrderKeys,
       keptOrderPlaces,
       isMultiSelectGroupingEnabled,
-      multiSelectedLeafIds,
-      canGroupMultiSelectionNow,
+      multiSelection,
+      multiSelectionActionNow,
       paneControlsByLeafId,
       toggleMultiSelect,
       groupMultiSelection,
@@ -13256,6 +13271,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           : routeOwnWorkspaceCommand(command) != null,
       subscribe: commandNotice.subscribe,
       version: commandNotice.version,
+      // The multi-selection of the workspace on screen; none while it is empty.
+      multiSelection: (): TilingMultiSelection =>
+        innerHandleRef.current != null && activeWorkspace(readSet())?.layout != null
+          ? innerHandleRef.current.multiSelection()
+          : EMPTY_MULTI_SELECTION_READ,
     }),
     [commandNotice, readSet, routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
   );

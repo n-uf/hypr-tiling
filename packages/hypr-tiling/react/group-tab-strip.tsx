@@ -43,6 +43,12 @@ export interface GroupTabStripProps {
    * Leave unset when touch drag is off: the strip then scrolls like the page.
    */
   stripTouchDrag?: boolean;
+  /**
+   * An Alt/Opt+click anywhere on the strip (a tab included) selects or
+   * deselects the whole group in the multi-selection, and does nothing else.
+   * Leave unset while multi-selection is off: the click is then a plain click.
+   */
+  onMultiSelectToggle?: () => void;
 }
 
 /** One item the shared strip paints. `selected` drives `aria-selected`. */
@@ -75,6 +81,8 @@ export interface TabStripProps {
   onTabPointerDown?: (event: React.PointerEvent<HTMLElement>, index: number) => boolean;
   /** Touches on the strip drag it: `touch-action: none`. */
   touchDrag?: boolean;
+  /** A click on the strip or any of its items, seen before them (capture). */
+  onClickCapture?: (event: React.MouseEvent<HTMLElement>) => void;
 }
 
 const TAB_MIN_WIDTH_PX: number = 56;
@@ -182,6 +190,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
     onPointerDown,
     onTabPointerDown,
     touchDrag,
+    onClickCapture,
   } = props;
   const tabRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const pendingFocusIndex = React.useRef<number | null>(null);
@@ -267,6 +276,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
           : stripThemeStyle(theme, height, nested)
       }
       onPointerDown={onPointerDown}
+      onClickCapture={onClickCapture}
       {...placementAttrs}
     >
       {nested ? (
@@ -394,6 +404,7 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
     onStripPointerDown,
     onTabPointerDown,
     stripTouchDrag,
+    onMultiSelectToggle,
   } = props;
   const theme = options.theme;
   const [hoveredControl, setHoveredControl] = React.useState<"eject" | "ungroup" | null>(null);
@@ -495,6 +506,18 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
       nested={nested}
       onPointerDown={onStripPointerDown}
       touchDrag={stripTouchDrag}
+      onClickCapture={
+        onMultiSelectToggle != null
+          ? (event: React.MouseEvent<HTMLElement>): void => {
+              // Alt/Opt+click selects the whole group; the tab or control under it does nothing.
+              if (event.altKey) {
+                event.stopPropagation();
+                event.preventDefault();
+                onMultiSelectToggle();
+              }
+            }
+          : undefined
+      }
       onTabPointerDown={
         onTabPointerDown != null
           ? (event: React.PointerEvent<HTMLElement>, index: number): boolean => {

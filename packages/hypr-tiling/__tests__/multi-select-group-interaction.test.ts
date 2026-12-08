@@ -122,7 +122,10 @@ function renderDocTile(args: TilingRenderTileProps): React.ReactElement {
       ),
     );
   }
-  if (args.isMultiSelected && args.canGroupMultiSelection) {
+  if (
+    args.isMultiSelected &&
+    (args.multiSelectionAction?.kind === "group" || args.multiSelectionAction?.kind === "add-to-group")
+  ) {
     controls.push(
       React.createElement(
         "button",
@@ -634,7 +637,7 @@ describe("onClearMultiSelection clears the whole selection from host chrome", ()
     expect(counts().every((count: number): boolean => count === 0)).toBe(true);
   });
 
-  it("clears every isMultiSelected and canGroupMultiSelection after two panes are toggled", (): void => {
+  it("clears every isMultiSelected and multiSelectionAction after two panes are toggled", (): void => {
     const argsByLeafId = new Map<string, TilingRenderTileProps>();
     const { container } = render(
       React.createElement(CaptureHarness, { argsByLeafId }),
@@ -645,7 +648,7 @@ describe("onClearMultiSelection clears the whole selection from host chrome", ()
 
     expect(query(container, '[data-testid="check-features"]')).not.toBeNull();
     expect(query(container, '[data-testid="check-install"]')).not.toBeNull();
-    expect(argsByLeafId.get("features")?.canGroupMultiSelection).toBe(true);
+    expect(argsByLeafId.get("features")?.multiSelectionAction).toEqual({ kind: "group" });
 
     act((): void => {
       argsByLeafId.get("model")?.onClearMultiSelection();
@@ -653,7 +656,7 @@ describe("onClearMultiSelection clears the whole selection from host chrome", ()
 
     for (const args of allPaneArgs(argsByLeafId)) {
       expect(args.isMultiSelected).toBe(false);
-      expect(args.canGroupMultiSelection).toBe(false);
+      expect(args.multiSelectionAction).toBeNull();
     }
     expect(query(container, '[data-testid^="check-"]')).toBeNull();
   });
@@ -752,23 +755,8 @@ describe("Alt+G is the keyboard twin of the Group button", (): void => {
     expect(query(container, ".hpt-group-tab-strip")).not.toBeNull();
   });
 
-  it("does NOTHING when there is no selection (no fallback to focused+neighbor)", (): void => {
-    const layouts: TilingLayoutNode[] = [];
-    const { container } = render(
-      React.createElement(Harness, {
-        onLayout: (layout: TilingLayoutNode): void => {
-          layouts.push(layout);
-        },
-      }),
-    );
-    engage(container);
-
-    pressAltG();
-
-    // No grouping happened: no layout write, no group node in the DOM.
-    expect(layouts.length).toBe(0);
-    expect(query(container, ".hpt-group-tab-strip")).toBeNull();
-  });
+  // With no selection Alt+G is `toggle-group`, and with one entry it does nothing: the P3 laws in
+  // `multi-selection-keys.test.tsx`.
 });
 
 describe("built-in group tab strip", (): void => {
