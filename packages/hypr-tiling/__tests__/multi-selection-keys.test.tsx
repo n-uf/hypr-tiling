@@ -21,7 +21,13 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { multiSelectionAction } from "../engine/multi-selection";
-import { collectGroups, findGroupContainingLeaf } from "../engine/state";
+import {
+  collectGroups,
+  findGroupContainingLeaf,
+  groupLeaves as groupLeavesOf,
+  layoutWithMaximizedGroupMember,
+  readLeafNodeIds,
+} from "../engine/state";
 import type {
   TilingCommand,
   TilingCommandHandle,
@@ -31,8 +37,9 @@ import type {
   TilingRenderTileProps,
   TilingTile,
 } from "../engine/types";
+import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { seeded } from "./golden/cases";
-import { allLeafIds, pick, randomLayout, type Random } from "./multi-selection-fixture";
+import { allLeafIds, allTileIds, pick, randomLayout, type Random } from "./multi-selection-fixture";
 
 beforeAll((): void => {
   const globalScope = globalThis as unknown as { ResizeObserver?: unknown };
@@ -74,42 +81,94 @@ interface Mounted {
   readonly dispatch: (command: TilingCommand) => void;
   /** Re-render the host with nothing changed but a counter. */
   readonly rerender: () => void;
+  /** The host hands the renderer a new layout (in a workspace set, the active workspace's). */
+  readonly setLayout: (layout: TilingLayoutNode) => void;
+  readonly focused: () => string | null;
+  readonly maximized: () => string | null;
 }
 
-function mount(initial: TilingLayoutNode, focused: string | null, interaction: TilingInteractionCapabilities = QUIET): Mounted {
+interface MountOptions {
+  readonly interaction?: TilingInteractionCapabilities;
+  /** Mount a workspace set: the layout is workspace "one"'s, beside a workspace "two" of one pane. */
+  readonly workspaceSet?: boolean;
+  readonly maximized?: string | null;
+}
+
+/** The second workspace's own pane, outside every seeded layout's ids. */
+const OTHER: TilingLayoutNode = { kind: "leaf", id: "W0", tileId: "tW0" };
+
+function mount(initial: TilingLayoutNode, focused: string | null, opts: MountOptions = {}): Mounted {
+  const interaction: TilingInteractionCapabilities = opts.interaction ?? QUIET;
   const ref = React.createRef<TilingCommandHandle>();
   const args = new Map<string, TilingRenderTileProps>();
   let current: TilingLayoutNode = initial;
+  let focusNow: string | null = focused;
+  let maximizedNow: string | null = opts.maximized ?? null;
   let changes = 0;
   let bump: () => void = (): void => undefined;
-  const tiles: TilingTile[] = allLeafIds(initial).map((id: string): TilingTile => ({ id: `t${id.slice(1)}`, title: id, accent: "amber" }));
+  let hostSetLayout: (layout: TilingLayoutNode) => void = (): void => undefined;
+  const tiles: TilingTile[] = [...allTileIds(initial), "tW0"].map((id: string): TilingTile => ({ id, title: id, accent: "amber" }));
+  const renderTile = (a: TilingRenderTileProps): React.ReactNode => {
+    args.set(a.leafId, a);
+    return (
+      <article data-leaf-id={a.leafId}>
+        <header data-testid={`header-${a.leafId}`}>{a.tile.title}</header>
+      </article>
+    );
+  };
+  const common = {
+    ref,
+    config: { gapPx: 8, minPaneSizePx: 40, handleSizePx: 6 },
+    interaction: opts.workspaceSet === true ? { ...interaction, workspaces: { enable: true, switch: { transition: "none" as const } } } : interaction,
+    renderTile,
+  };
 
   function Host(): React.ReactElement {
     const [layout, setLayout] = React.useState<TilingLayoutNode>(initial);
+    const [set, setSet] = React.useState<TilingWorkspaceSet>({
+      activeId: "one",
+      workspaces: [
+        { id: "one", name: "One", layout: initial },
+        { id: "two", name: "Two", layout: OTHER },
+      ],
+    });
     const [focus, setFocus] = React.useState<string | null>(focused);
+    const [maximized, setMaximized] = React.useState<string | null>(opts.maximized ?? null);
     const [, setTick] = React.useState(0);
     bump = (): void => setTick((n: number): number => n + 1);
+    focusNow = focus;
+    maximizedNow = maximized;
+    const control = { focusedLeafId: focus, onFocusedLeafChange: setFocus, maximizedLeafId: maximized, onMaximizedLeafChange: setMaximized };
+    if (opts.workspaceSet === true) {
+      current = set.workspaces.find((w) => w.id === set.activeId)?.layout ?? OTHER;
+      hostSetLayout = (next: TilingLayoutNode): void =>
+        setSet((s: TilingWorkspaceSet): TilingWorkspaceSet => ({ ...s, workspaces: s.workspaces.map((w) => (w.id === s.activeId ? { ...w, layout: next } : w)) }));
+      return (
+        <TilingRenderer
+          {...common}
+          {...control}
+          tiles={tiles}
+          workspaces={set}
+          onWorkspacesChange={(next: TilingWorkspaceSet): void => {
+            const before = set.workspaces.find((w) => w.id === set.activeId)?.layout;
+            const after = next.workspaces.find((w) => w.id === next.activeId)?.layout;
+            if (before !== after) changes += 1;
+            setSet(next);
+          }}
+        />
+      );
+    }
     current = layout;
+    hostSetLayout = setLayout;
     return (
       <TilingRenderer
-        ref={ref}
+        {...common}
+        {...control}
         layout={layout}
-        tiles={tiles}
-        config={{ gapPx: 8, minPaneSizePx: 40, handleSizePx: 6 }}
-        interaction={interaction}
-        focusedLeafId={focus}
-        onFocusedLeafChange={setFocus}
+        tiles={tiles.filter((t) => t.id !== "tW0")}
         onLayoutChange={(next: TilingLayoutNode): void => {
           changes += 1;
           setLayout(next);
-        }}
-        renderTile={(a: TilingRenderTileProps): React.ReactNode => {
-          args.set(a.leafId, a);
-          return (
-            <article data-leaf-id={a.leafId}>
-              <header data-testid={`header-${a.leafId}`}>{a.tile.title}</header>
-            </article>
-          );
         }}
       />
     );
@@ -124,6 +183,11 @@ function mount(initial: TilingLayoutNode, focused: string | null, interaction: T
     handle: (): TilingCommandHandle => ref.current!,
     layout: (): TilingLayoutNode => current,
     layoutChanges: (): number => changes,
+    setLayout: (next: TilingLayoutNode): void => {
+      act((): void => hostSetLayout(next));
+    },
+    focused: (): string | null => focusNow,
+    maximized: (): string | null => maximizedNow,
     toggle: (leafId: string): void => {
       act((): void => args.get(leafId)?.onToggleMultiSelect());
     },
@@ -222,10 +286,10 @@ describe("P3: Alt+G acts on the set while it has an entry, else it is toggle-gro
 
         // Multi-selection off: toggles do nothing and Alt+G is toggle-group.
         const offCaps: TilingInteractionCapabilities = { ...QUIET, paneSwitching: { ...QUIET.paneSwitching, multiSelectGrouping: false } };
-        const off: Mounted = mount(layout, focused, offCaps);
+        const off: Mounted = mount(layout, focused, { interaction: offCaps });
         for (const leafId of picked) off.toggle(leafId);
         off.altG();
-        const offTwin: Mounted = mount(layout, focused, offCaps);
+        const offTwin: Mounted = mount(layout, focused, { interaction: offCaps });
         offTwin.dispatch({ kind: "toggle-group" });
         seen.off += 1;
         if (json(off.layout()) !== json(offTwin.layout())) failures.push(`off: Alt+G is not toggle-group on ${json(layout)}`);
@@ -293,12 +357,15 @@ describe("P6 in the renderer: the set holds loose panes and whole groups", (): v
   });
 });
 
-describe("P7: the set on the handle", (): void => {
+describe.each([
+  ["a single layout", false],
+  ["a workspace set", true],
+])("P7: the set on the handle, in %s", (_name: string, workspaceSet: boolean): void => {
   it("P7: a set change tells subscribe once, changes version, keeps the tree; the read is stable; canRun agrees", (): void => {
     const seen = { changes: 0, stable: 0, canRunTrue: 0, canRunFalse: 0 };
     const failures: string[] = [];
-    for (const { layout, random } of cases(7153, 16)) {
-      const m: Mounted = mount(layout, pick(random, allLeafIds(layout)));
+    for (const { layout, random } of cases(workspaceSet ? 7253 : 7153, 16)) {
+      const m: Mounted = mount(layout, pick(random, allLeafIds(layout)), { workspaceSet });
       let told = 0;
       const unsubscribe = m.handle().subscribe((): void => {
         told += 1;
@@ -341,5 +408,79 @@ describe("P7: the set on the handle", (): void => {
     expect(seen.stable).toBeGreaterThanOrEqual(100);
     expect(seen.canRunTrue).toBeGreaterThanOrEqual(20);
     expect(seen.canRunFalse).toBeGreaterThanOrEqual(20);
+  });
+
+  it("P7: a tree change that drops an entry tells subscribe once, not once for the tree and again for the set", (): void => {
+    const seen = { byCommand: 0, byHost: 0 };
+    const failures: string[] = [];
+    for (const { layout, random } of cases(workspaceSet ? 7353 : 7453, 24)) {
+      const loose: string[] = slotLeaves(layout).filter((id) => findGroupContainingLeaf(layout, id) == null);
+      if (loose.length < 2) continue;
+      for (const via of ["command", "host"] as const) {
+        const m: Mounted = mount(layout, null, { workspaceSet });
+        // Select every slot, then group two loose panes outside the set's command: both leave the set as panes.
+        for (const id of slotLeaves(layout)) m.toggle(id);
+        const [a, b] = [loose[0], loose[1]];
+        const grouped: TilingLayoutNode = groupLeavesOf(layout, [a, b]);
+        let told = 0;
+        const unsubscribe = m.handle().subscribe((): void => {
+          told += 1;
+        });
+        const version: number = m.handle().version();
+        if (via === "command") m.dispatch({ kind: "group-leaves", leafIds: [a, b] });
+        else m.setLayout(grouped);
+        const entries = m.handle().multiSelection().entries;
+        if (entries.some((e) => e.kind === "pane" && (e.id === a || e.id === b))) failures.push(`${via}: an entry outlived its pane`);
+        if (told !== 1) failures.push(`${via}: the change told subscribers ${told} times`);
+        if (m.handle().version() === version) failures.push(`${via}: version kept`);
+        seen[via === "command" ? "byCommand" : "byHost"] += 1;
+        unsubscribe();
+        cleanup();
+      }
+      void random;
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+    expect(seen.byCommand).toBeGreaterThanOrEqual(10);
+    expect(seen.byHost).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe("group-multi-selection under a maximize", (): void => {
+  it("the focused pane is drawn after the command and after the restore that follows", (): void => {
+    let maximizedCases = 0;
+    const failures: string[] = [];
+    const drawn = (m: Mounted): ReadonlyArray<string> => readLeafNodeIds(layoutWithMaximizedGroupMember(m.layout(), m.maximized()));
+    for (const { layout, random } of cases(8153, 40)) {
+      const slots: string[] = slotLeaves(layout);
+      if (slots.length < 2) continue;
+      // Focus and maximize a pane that the command moves into a group as a hidden tab, or another selected pane.
+      const picked: string[] = slots.filter((): boolean => random() < 0.7);
+      if (picked.length < 2) picked.splice(0, picked.length, slots[0], slots[1]);
+      const maximized: string = pick(random, picked);
+      // Select while every pane is drawn, then maximize (a maximize leaves the set as it is).
+      const m: Mounted = mount(layout, maximized);
+      for (const id of picked) m.toggle(id);
+      m.dispatch({ kind: "maximize", leafId: maximized });
+      if (m.maximized() !== maximized || m.handle().multiSelection().entries.length < 2) {
+        failures.push(`the maximize of ${maximized} did not hold, or it changed the set`);
+        cleanup();
+        continue;
+      }
+      m.dispatch({ kind: "group-multi-selection", host: pick(random, picked) });
+      if (json(m.layout()) === json(layout)) {
+        cleanup();
+        continue;
+      }
+      maximizedCases += 1;
+      const afterCommand: string | null = m.focused();
+      if (afterCommand != null && !drawn(m).includes(afterCommand)) failures.push(`after the command ${afterCommand} is not drawn`);
+      m.dispatch({ kind: "restore" });
+      const afterRestore: string | null = m.focused();
+      if (m.maximized() != null) failures.push("restore left a pane maximized");
+      if (afterRestore != null && !drawn(m).includes(afterRestore)) failures.push(`after the restore ${afterRestore} is not drawn`);
+      cleanup();
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+    expect(maximizedCases).toBeGreaterThanOrEqual(20);
   });
 });

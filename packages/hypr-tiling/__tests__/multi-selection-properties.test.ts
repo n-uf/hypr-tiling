@@ -198,6 +198,41 @@ describe("P1: group-multi-selection on loose panes is group-leaves with the host
 // ─── P5 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("P5: the action is the command's verdict", (): void => {
+  it("P5: in each of P1's six no-op kinds the action is never group or add-to-group", (): void => {
+    const random: Random = seeded(5253);
+    const kinds = { empty: 0, onePane: 0, oneGroup: 0, severalGroups: 0, stale: 0, gateOff: 0 };
+    const failures: string[] = [];
+    for (let run = 0; run < 1500; run += 1) {
+      const layout: TilingLayoutNode = randomLayout(random);
+      const entries: TilingMultiSelectionEntry[] = randomEntries(random, layout);
+      const liveEntries: TilingMultiSelectionEntry[] = live(layout, entries);
+      const groups: number = liveEntries.filter((e) => e.kind === "group").length;
+      const gateOff: boolean = random() < 0.08;
+      let kind: keyof typeof kinds | null = null;
+      if (gateOff) kind = "gateOff";
+      else if (entries.length !== liveEntries.length && liveEntries.length < 2) kind = "stale";
+      else if (liveEntries.length === 0) kind = "empty";
+      else if (liveEntries.length === 1) kind = groups === 1 ? "oneGroup" : "onePane";
+      else if (groups >= 2) kind = "severalGroups";
+      if (kind == null) continue;
+      kinds[kind] += 1;
+      // With grouping off the set is empty (the renderer reads none), and the action is read from it.
+      const action: MultiSelectionAction | null = multiSelectionAction(layout, gateOff ? [] : entries);
+      if (action?.kind === "group" || action?.kind === "add-to-group") {
+        failures.push(`run ${run} (${kind}): the action reads ${action.kind} where the command changes nothing`);
+      }
+      const state: TilingCommandState = stateOf(random, layout, entries, gateOff ? { gates: { ...GATES_ON, groupingEnabled: false } } : {});
+      if (routeTilingCommand(state, GROUP_MULTI) !== null) failures.push(`run ${run} (${kind}): the command made a step`);
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+    expect(kinds.empty).toBeGreaterThanOrEqual(20);
+    expect(kinds.onePane).toBeGreaterThanOrEqual(20);
+    expect(kinds.oneGroup).toBeGreaterThanOrEqual(20);
+    expect(kinds.severalGroups).toBeGreaterThanOrEqual(20);
+    expect(kinds.stale).toBeGreaterThanOrEqual(10);
+    expect(kinds.gateOff).toBeGreaterThanOrEqual(20);
+  });
+
   it("P5: group / add-to-group exactly when the tree changes; add-to-group appends and keeps the rest; unavailable changes nothing", (): void => {
     const random: Random = seeded(5153);
     const rows = { group: 0, addToGroup: 0, unavailable: 0, none: 0 };
