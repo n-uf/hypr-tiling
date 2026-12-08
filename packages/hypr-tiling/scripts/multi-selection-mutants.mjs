@@ -80,8 +80,8 @@ export const MUTANTS = [
     file: `${PKG}/engine/command-router.ts`,
     find: "    candidate.focusLeafId !== state.focusedLeafId &&\n    drawnAfter.includes(candidate.focusLeafId)\n",
     replace: "    candidate.focusLeafId !== state.focusedLeafId &&\n    (drawnAfter.includes(candidate.focusLeafId) || true)\n",
-    tests: [KEYS],
-    grep: "under a maximize",
+    tests: [PROPERTIES],
+    grep: "under a maximize, focus stays",
   },
   {
     name: "a tree change that drops an entry tells subscribers twice",

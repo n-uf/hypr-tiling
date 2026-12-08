@@ -414,3 +414,49 @@ describe("P6: the set holds only loose panes and whole groups", (): void => {
     expect(leaves.groupMerged).toBeGreaterThanOrEqual(10);
   });
 });
+
+// ─── Focus under a maximize ───────────────────────────────────────────────────────────────────────────────────────
+
+describe("add-to-group moves focus only to a pane drawn after the step", (): void => {
+  it("under a maximize, focus stays on the maximized pane; without one it moves to the group's active tab", (): void => {
+    const random: Random = seeded(15381);
+    const cases = { maximized: 0, plain: 0 };
+    const failures: string[] = [];
+    for (let run = 0; run < 1500; run += 1) {
+      const layout: TilingLayoutNode = randomLayout(random);
+      const groups: ReadonlyArray<TilingGroupNode> = collectGroups(layout);
+      const loose: string[] = allLeafIds(layout).filter((id: string): boolean => findGroupContainingLeaf(layout, id) == null);
+      if (groups.length === 0 || loose.length === 0) continue;
+      const group: TilingGroupNode = pick(random, [...groups]);
+      const pane: string = pick(random, loose);
+      const maximized: boolean = random() < 0.5;
+      const entries: TilingMultiSelectionEntry[] = [
+        { kind: "group", id: group.id },
+        { kind: "pane", id: pane },
+      ];
+      const state: TilingCommandState = stateOf(random, layout, entries, {
+        focusedLeafId: pane,
+        maximizedLeafId: maximized ? pane : null,
+        moveMode: null,
+        folded: false,
+      });
+      const step: TilingCommandStep | null = routeTilingCommand(state, GROUP_MULTI);
+      if (step?.layout == null) {
+        failures.push(`run ${run}: no layout step`);
+        continue;
+      }
+      if (maximized) {
+        cases.maximized += 1;
+        if (step.focus !== undefined) failures.push(`run ${run}: focus moved to ${step.focus.leafId} under a maximize of ${pane}`);
+      } else {
+        cases.plain += 1;
+        if (step.focus?.leafId !== group.activeMemberId) {
+          failures.push(`run ${run}: focus ${String(step.focus?.leafId)}, expected the active tab ${group.activeMemberId}`);
+        }
+      }
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+    expect(cases.maximized).toBeGreaterThanOrEqual(200);
+    expect(cases.plain).toBeGreaterThanOrEqual(200);
+  });
+});
