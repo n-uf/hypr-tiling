@@ -194,29 +194,40 @@ function splitNodeOf(split: Split<string>): TilingSplitNode | undefined {
   return node?.kind === "split" ? node : undefined;
 }
 
-/** Each tree's least sizes by config: read once per tree and config, as the options are one per config. */
-const LEAST: WeakMap<TilingLayoutNode, WeakMap<TilingLayoutConfig, LeastSize<string>>> = new WeakMap<TilingLayoutNode, WeakMap<TilingLayoutConfig, LeastSize<string>>>();
+/** Each layout's least sizes by config: read once per layout and config (`paneLeastSize`). */
+const LEAST: WeakMap<TilingLayoutNode, WeakMap<TilingLayoutConfig, (pane: string) => { readonly width: number; readonly height: number }>> = new WeakMap();
+
+/** One `min` per config (see {@link treeLeastSize}). */
+const MIN: WeakMap<TilingLayoutConfig, LeastSize<string>> = new WeakMap<TilingLayoutConfig, LeastSize<string>>();
 
 /**
- * Each pane's least size in `layout` under `config` (`paneLeastSize`, keyed by tile), placement's `min` for a layout of
- * this tree: it depends on the tree (a pane's floor chain), so it is not part of the per-config options.
+ * Placement's `min` under `config`: each pane's least size in the tree being laid out, `paneLeastSize` of the layout
+ * `tree` (a root of {@link foldSplitOf}) stands for. A pane is owed its least size where it lands, so the answer is
+ * the tree's own, never the tree the change started from. One function per config, so the options stay one object
+ * per config.
+ * @internal
  */
-function leastOfTree(layout: TilingLayoutNode, config: TilingLayoutConfig): LeastSize<string> {
-  let byConfig: WeakMap<TilingLayoutConfig, LeastSize<string>> | undefined = LEAST.get(layout);
-  if (byConfig == null) {
-    byConfig = new WeakMap<TilingLayoutConfig, LeastSize<string>>();
-    LEAST.set(layout, byConfig);
-  }
-  let least: LeastSize<string> | undefined = byConfig.get(config);
-  if (least == null) {
-    least = paneLeastSize(layout, config);
-    byConfig.set(config, least);
-  }
-  return least;
+export function treeLeastSize(config: TilingLayoutConfig): LeastSize<string> {
+  const known: LeastSize<string> | undefined = MIN.get(config);
+  if (known != null) return known;
+  const min: LeastSize<string> = (pane: string, tree: Split<string>): { readonly width: number; readonly height: number } => {
+    const layout: TilingLayoutNode | undefined = NODE_OF_SPLIT.get(tree);
+    if (layout == null) throw new Error("hypr-tiling: placement asked a least size for a tree this adapter did not map (foldSplitOf)");
+    let byConfig = LEAST.get(layout);
+    if (byConfig == null) {
+      byConfig = new WeakMap();
+      LEAST.set(layout, byConfig);
+    }
+    let least = byConfig.get(config);
+    if (least == null) {
+      least = paneLeastSize(layout, config);
+      byConfig.set(config, least);
+    }
+    return least(pane);
+  };
+  MIN.set(config, min);
+  return min;
 }
-
-/** `options` with this tree's least sizes as placement's `min` (generic: the published options type has no `min` yet). */
-const withLeast = <O extends object>(options: O, layout: TilingLayoutNode, config: TilingLayoutConfig): O => ({ ...options, min: leastOfTree(layout, config) });
 
 /** One set of layout options per config (see {@link foldLayoutSplitOptions}). */
 const OPTIONS: WeakMap<TilingLayoutConfig, SplitOptions<string>> = new WeakMap<TilingLayoutConfig, SplitOptions<string>>();
@@ -230,7 +241,7 @@ const OPTIONS: WeakMap<TilingLayoutConfig, SplitOptions<string>> = new WeakMap<T
 export function foldLayoutSplitOptions(config: TilingLayoutConfig): SplitOptions<string> {
   const known: SplitOptions<string> | undefined = OPTIONS.get(config);
   if (known != null) return known;
-  const options: SplitOptions<string> = sizingSplitOptions<string>(config, (child: Split<string>): TilingLayoutNode | undefined => NODE_OF_SPLIT.get(child), splitNodeOf);
+  const options: SplitOptions<string> = sizingSplitOptions<string>(config, (child: Split<string>): TilingLayoutNode | undefined => NODE_OF_SPLIT.get(child), splitNodeOf, treeLeastSize(config));
   OPTIONS.set(config, options);
   return options;
 }
@@ -442,7 +453,7 @@ function layOutFolded(
   targetOrder: ReadonlyArray<string>,
 ): TilingFoldPlan {
   const laid: SplitLayout<string> = layoutSplitTree(foldSplitOf(layout), copy(container), {
-    ...withLeast(hostOf(config, fold).options, layout, config),
+    ...hostOf(config, fold).options,
     fold: foldOf(config, fold, facts, order, targetOrder),
   });
   const shownOf = (key: string): string | null => facts.shownOfKey.get(key) ?? null;
@@ -587,7 +598,7 @@ export function foldDragLayoutOf(
   config: TilingLayoutConfig,
   tiles: ReadonlyArray<string>,
 ): { readonly options: SplitOptions<string>; readonly fold?: SplitFold<string> } {
-  const options: SplitOptions<string> = withLeast(foldLayoutSplitOptions(config), layout, config);
+  const options: SplitOptions<string> = foldLayoutSplitOptions(config);
   const fold: false | TilingFoldConfig | undefined = config.fold;
   const facts: TreeFacts = factsOf(layout);
   if (!fold || !facts.usable) return { options };

@@ -2,12 +2,11 @@
  * Each pane's least size: the width and height under which it does not work, read the same way by every change a
  * drag or an expand lays out (`@n-uf/placement/tiling`'s `min`). See README, "Each pane's least size".
  */
-import type { LeastSize } from "@n-uf/placement/tiling";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "./types";
 import type { TilingDimension, TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "./types";
 
-/** A width and a height, px. */
-interface LeastPx {
+/** A width and a height, px. @internal */
+export interface LeastPx {
   readonly width: number;
   readonly height: number;
 }
@@ -99,7 +98,7 @@ export function shownTileOf(slot: TilingLeafNode | TilingGroupNode): string {
  * may. A split of panes needs the sum of its panes' along it, and the largest across: placement adds those up from
  * the panes. Read once per layout; a pane not in it is owed nothing.
  */
-export function paneLeastSize(layout: TilingLayoutNode | null, config: TilingLayoutConfig): LeastSize<string> {
+export function paneLeastSize(layout: TilingLayoutNode | null, config: TilingLayoutConfig): (pane: string) => LeastPx {
   const least = new Map<string, LeastPx>();
   const visit = (node: TilingLayoutNode, boundaries: Boundaries): void => {
     if (node.kind === "split") {
