@@ -68,6 +68,8 @@ export {
   type TilingTheme,
   type TilingThemeDividerTokens,
   type TilingThemeDragChromeTokens,
+  type TilingThemeFoldTokens,
+  type TilingThemeGroupTokens,
   type TilingThemeId,
   type TilingThemePaneHeaderTokens,
   type TilingThemePaneShellTokens,

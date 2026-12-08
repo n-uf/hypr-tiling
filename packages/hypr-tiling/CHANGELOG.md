@@ -25,6 +25,19 @@ the version number alone does not flag them.
   divider drag and a container resize tell once for each frame that commits a
   change. `version` moves by one exactly when listeners are told.
 
+### Theme
+
+- **New: `theme.group.frame`, `theme.fold.spine` and `theme.fold.spineEnabled`**
+  (optional slots; every existing theme still compiles). `group.frame` adds
+  classes to a tab group's box; `fold.spine` replaces the pane shell's classes
+  on every spine segment; `fold.spineEnabled` is added after it on a segment
+  that opens, never on one that cannot (focus selection off). New types:
+  `TilingThemeGroupTokens`, `TilingThemeFoldTokens`.
+- **Fixed: on a touch screen a tap on a spine beside a divider opens its pane**
+  instead of starting a resize. A fold's rail is drawn above a divider's
+  extended touch area; the divider keeps its drawn gutter and the rest of its
+  touch area.
+
 ### A pane that comes up short
 
 - **New: `defaultPaneShortLabel(event, title)`**, from the main entry: the

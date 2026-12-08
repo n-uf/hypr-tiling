@@ -273,6 +273,28 @@ export interface TilingThemeTopBarTokens {
   readonly switcherCardInactive: string;
 }
 
+/** Tokens for a tab group's box. */
+export interface TilingThemeGroupTokens {
+  /** Classes on the group's box (its strip and its drawn member): border, radius, background, shadow. */
+  readonly frame?: string;
+}
+
+/** Tokens for the spines of a folded layout. */
+export interface TilingThemeFoldTokens {
+  /**
+   * Every spine segment's look, at rest and when it cannot open. Replaces the
+   * pane shell classes a spine takes by default; the segment's layout classes
+   * stay the library's.
+   */
+  readonly spine?: string;
+  /**
+   * What only a spine that opens does: hover and press classes and its
+   * pointer cursor (`hover:bg-white/10 cursor-pointer`). Added after `spine`;
+   * never on a spine that cannot open (focus selection off).
+   */
+  readonly spineEnabled?: string;
+}
+
 /**
  * A complete theme: the static surface token groups plus the accent-composition
  * resolvers. The resolvers are the contract for "how per-pane accents compose
@@ -326,6 +348,10 @@ export interface TilingTheme {
   readonly divider: TilingThemeDividerTokens;
   /** Top-bar / tab-strip chrome tokens. */
   readonly topBar: TilingThemeTopBarTokens;
+  /** A tab group's box: its strip and its drawn member together. Optional: omitted, nothing is added. */
+  readonly group?: TilingThemeGroupTokens;
+  /** The spines of a folded layout. Optional: omitted, a spine looks as it does today. */
+  readonly fold?: TilingThemeFoldTokens;
   /** Resting pane accent composition (border tint + colored shadow). */
   readonly resolvePaneAccentSurface: (
     accent: TilingTileAccent | undefined,
