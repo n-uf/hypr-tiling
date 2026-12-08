@@ -1225,6 +1225,8 @@ function createDragHitSession(
   subject: DragSubject | undefined,
   parts: TilingDragPartGeometry,
 ): DragHitSession | null {
+  // `groupOnDrop` is ignored while grouping is off, as the resolved capability has it: a swap stays as it is.
+  const groupsOnDrop: boolean = !inputs.grouping || inputs.groupOnDrop !== false;
   const drag: TilingDrag<TilingDragTree, string> | null = createLayoutTilingDrag({
     layout: inputs.layout,
     sourceLeafId,
@@ -1233,11 +1235,11 @@ function createDragHitSession(
     config: inputs.config,
     still: tilingStillTiles(inputs.layout, inputs.gated),
     parts: tilingDragParts(parts, {
-      groupOnDrop: inputs.groupOnDrop !== false,
+      groupOnDrop: groupsOnDrop,
       // A tab torn off its group may still go back along its own strip; a whole group has no own strip to go back to.
       ownGroupId: subject === "group" ? null : (findGroupContainingLeaf(inputs.layout, sourceLeafId)?.id ?? null),
     }),
-    groupOnDrop: inputs.groupOnDrop !== false,
+    groupOnDrop: groupsOnDrop,
     foldOrder: inputs.foldOrder,
     ...(inputs.railOffset != null ? { railOffset: inputs.railOffset } : {}),
   });
