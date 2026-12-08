@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// Red controls for the multi-selection and `grouping.groupOnDrop` (P1-P7 in `__tests__/multi-selection-properties.test.ts`,
+// `__tests__/group-on-drop.test.ts` and `__tests__/multi-selection-keys.test.tsx`): each mutant is one way to get a
+// rule wrong, and the property named in its `grep` must fail on it, by name.
+//
+// The list is read by the repo's runner, which applies each mutant, runs the named test and puts the file back:
+//   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/multi-selection-mutants.mjs   (from the repo root)
+// Run this file directly to do the same: `node packages/hypr-tiling/scripts/multi-selection-mutants.mjs [runner flags]`.
+
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PKG = "packages/hypr-tiling";
+const SELECTION = `${PKG}/engine/multi-selection.ts`;
+const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+
+const PROPERTIES = "__tests__/multi-selection-properties.test.ts";
+const DROP = "__tests__/group-on-drop.test.ts";
+const KEYS = "__tests__/multi-selection-keys.test.tsx";
+
+export const MUTANTS = [
+  {
+    name: "a join place is offered with groupOnDrop false",
+    package: PKG,
+    file: `${PKG}/engine/tiling-drag-tree.ts`,
+    find: "  const joins: boolean = options.groupOnDrop !== false;\n",
+    replace: "  const joins: boolean = true;\n",
+    tests: [DROP],
+    grep: "P2",
+  },
+  {
+    name: "the set is cleared on a no-op",
+    package: PKG,
+    file: `${PKG}/engine/command-router.ts`,
+    find: "  const clearMultiSelection: boolean = candidate.clearMultiSelection === true && layout !== undefined;\n",
+    replace: "  const clearMultiSelection: boolean = candidate.clearMultiSelection === true;\n",
+    tests: [PROPERTIES],
+    grep: "P1",
+  },
+  {
+    name: "Alt+G falls back to toggle-group with one entry",
+    package: PKG,
+    file: RENDERER,
+    find: "pruneMultiSelection(controller.getState().multiSelect, layout).length > 0",
+    replace: "pruneMultiSelection(controller.getState().multiSelect, layout).length > 1",
+    tests: [KEYS],
+    grep: "P3",
+  },
+  {
+    name: "a member enters the set",
+    package: PKG,
+    file: SELECTION,
+    find: '  return group != null ? { kind: "group", id: group.id } : { kind: "pane", id: leafId };\n',
+    replace: '  return group != null ? { kind: "pane", id: leafId } : { kind: "pane", id: leafId };\n',
+    tests: [PROPERTIES, KEYS],
+    grep: "P6",
+  },
+  {
+    name: "an entry outlives its pane (a pane that joined a group stays in)",
+    package: PKG,
+    file: SELECTION,
+    find: "  return findLeafById(layout, entry.id) != null && findGroupContainingLeaf(layout, entry.id) == null;\n",
+    replace: "  return findLeafById(layout, entry.id) != null;\n",
+    tests: [PROPERTIES],
+    grep: "P6",
+  },
+  {
+    name: "an entry outlives its group (a dissolved or merged group stays in)",
+    package: PKG,
+    file: SELECTION,
+    find: "    return findGroupById(layout, entry.id) != null;\n",
+    replace: "    return true;\n",
+    tests: [PROPERTIES],
+    grep: "P6",
+  },
+  {
+    name: "the set change is not told to subscribers",
+    package: PKG,
+    file: RENDERER,
+    find: "      seen.multiSelection !== multiSelectionRead ||\n",
+    replace: "",
+    tests: [KEYS],
+    grep: "P7",
+  },
+];
+
+if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const run = spawnSync(
+    process.execPath,
+    [resolve(root, "scripts/mutants.mjs"), "--list-file", `${PKG}/scripts/multi-selection-mutants.mjs`, ...process.argv.slice(2)],
+    { cwd: root, stdio: "inherit" },
+  );
+  process.exit(run.status ?? 1);
+}
