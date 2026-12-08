@@ -14,6 +14,10 @@ import {
   type TilingTheme,
 } from "@n-uf/hypr-tiling";
 
+/** The selection can be grouped now: two or more loose panes form a group, or loose panes join the one selected group. */
+const canGroup = (args: TilingRenderTileProps): boolean =>
+  args.multiSelectionAction?.kind === "group" || args.multiSelectionAction?.kind === "add-to-group";
+
 // renderTile is a FULL-PANE render prop, not a content slot: it returns the
 // WHOLE pane — frame, header, body — and receives every interaction handle +
 // state flag the renderer computes. That means you can own the ENTIRE pane
@@ -95,7 +99,7 @@ function PrimitivesPane(args: TilingRenderTileProps): ReactElement {
           {args.tile.title}
         </span>
         <span style={{ display: "flex", gap: 6 }}>
-          {args.isMultiSelected && args.canGroupMultiSelection ? (
+          {args.isMultiSelected && canGroup(args) ? (
             <TilingPaneAction
               onClick={(): void => args.onGroupMultiSelection(args.leafId)}
               style={{ fontSize: 10, padding: "2px 6px", borderRadius: 6, border: "1px solid #fbbf2470", color: "#fde68a", background: "transparent" }}
@@ -177,7 +181,7 @@ function RawPane(args: TilingRenderTileProps): ReactElement {
           {args.tile.title}
         </span>
         <span style={{ display: "flex", gap: 6 }}>
-          {args.isMultiSelected && args.canGroupMultiSelection ? (
+          {args.isMultiSelected && canGroup(args) ? (
             <button
               type="button"
               onPointerDown={(e): void => e.stopPropagation()}
