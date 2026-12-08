@@ -124,6 +124,8 @@ type PaneFlags = Record<string, Pick<TilingRenderTileProps, "isMoveSource" | "mo
 
 interface Harness {
   readonly handle: () => TilingCommandHandle;
+  /** Select a pane (its group, for a member) in the multi-selection, as its header control would. */
+  readonly select: (leafId: string) => void;
   readonly snapshot: () => string;
   readonly setConfig: (config: TilingLayoutConfig) => void;
   readonly setInteraction: (interaction: TilingInteractionCapabilities) => void;
@@ -148,7 +150,8 @@ function mount(
 ): Harness {
   const ref = React.createRef<TilingCommandHandle>();
   const flags: PaneFlags = {};
-  let state = { set: SET, layout: W1, focused: "A" as string | null, maximized: initialMaximized };
+  const toggles: Record<string, () => void> = {};
+  let state ={ set: SET, layout: W1, focused: "A" as string | null, maximized: initialMaximized };
   let setConfigOut: (config: TilingLayoutConfig) => void = (): void => undefined;
   let setInteractionOut: (interaction: TilingInteractionCapabilities) => void = (): void => undefined;
 
@@ -158,6 +161,7 @@ function mount(
       moveTargetPlacement: args.moveTargetPlacement,
       isCollapsed: args.isCollapsed,
     };
+    toggles[args.leafId] = args.onToggleMultiSelect;
     return <article data-leaf-id={args.leafId}>{args.tile.title}</article>;
   };
 
@@ -193,6 +197,9 @@ function mount(
   render(<Host />);
   return {
     handle: (): TilingCommandHandle => ref.current!,
+    select: (leafId: string): void => {
+      act((): void => toggles[leafId]?.());
+    },
     snapshot: (): string => JSON.stringify({ state, flags }),
     setConfig: (next: TilingLayoutConfig): void => {
       act((): void => setConfigOut(next));
@@ -224,6 +231,11 @@ const SETUP: Partial<Record<TilingCommand["kind"], ReadonlyArray<TilingCommand>>
   "cancel-move-mode": [{ kind: "enter-move-mode", leafId: "A" }],
 };
 
+/** The panes a command needs selected first (the multi-selection's own command). */
+const SELECTED: Partial<Record<TilingCommand["kind"], ReadonlyArray<string>>> = {
+  "group-multi-selection": ["B", "C"],
+};
+
 /**
  * A maximized pane for the pane-switching kinds: with `focus` off they still move the maximized pane, so the
  * fixture gives them one (with nothing maximized and focus off they have nothing to do; see the state test below).
@@ -243,6 +255,9 @@ function hasEffect(
   const harness: Harness = mount(mode, caps, ROOMY, INITIAL_MAXIMIZED[command.kind] ?? null);
   for (const step of SETUP[command.kind] ?? []) {
     dispatch(harness, step);
+  }
+  for (const leafId of SELECTED[command.kind] ?? []) {
+    harness.select(leafId);
   }
   if (options.foldBeforeCommand === true) {
     harness.setConfig(FOLDED);
