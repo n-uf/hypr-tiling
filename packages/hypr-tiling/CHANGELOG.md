@@ -102,6 +102,21 @@ the version number alone does not flag them.
   the `swap-panes` command are not drops and swap as before. The option is
   ignored while `enable` is `false`.
 
+### Dragging
+
+- **New: `onDragActiveChange(active)` and the `isDragActive` render arg** say
+  when a pane drag is in flight: from the pickup (past the threshold, or a
+  touch long-press) until the release or cancel was carried out, so a drop's
+  `onLayoutChange`, `onExternalDrop` and `onPaneShort` come before `false`. A
+  group drag counts; a pane carried to another workspace by a spring-loaded
+  tab stays one drag; an unmount mid-drag calls `false`; the callback is not
+  called at mount. Keyboard move mode and divider resizing are not drags.
+- **Docs: the Held drag text says what 26.11.12 and 26.12.5 built.** A page
+  scroll or window resize that only moves the viewport keeps the pane's place;
+  an equal tree mid-drag changes nothing; another tree, size or `config`
+  rebuilds the drag's places and the preview is read again at once. It used to
+  say that either ended the hold.
+
 ## 26.12.8 — 2026-12-08
 
 Needs `@n-uf/placement` 26.12.16.

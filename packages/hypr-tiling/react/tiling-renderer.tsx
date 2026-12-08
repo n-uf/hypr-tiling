@@ -2301,6 +2301,7 @@ export function restingRetainedPaneEntry(
     seatCount,
     isHidden: true,
     isDragSource: false,
+    isDragActive: false,
     isDropTarget: false,
     isDropEligible: false,
     isHoveringDropCandidate: false,
@@ -4606,6 +4607,7 @@ const TilingRendererComponent = React.forwardRef<
     onPaneCollapsedChange,
     onPaneShort,
     paneShortLabel,
+    onDragActiveChange,
     onProjectedOverlayCountChange,
     showDropPreviewOverlays = true,
     observabilityColors = TILING_OBSERVABILITY_COLOR_DEFAULTS,
@@ -5481,6 +5483,33 @@ const TilingRendererComponent = React.forwardRef<
   React.useEffect((): void => {
     onDragGestureActiveChange?.(isDragGestureActive);
   }, [onDragGestureActiveChange, isDragGestureActive]);
+  // The public drag signal (`onDragActiveChange`, the `isDragActive` render
+  // arg): a pane or group drag from its pickup until its release or cancel was
+  // carried out. The settle effect calls the drop's callbacks before the
+  // machine is idle again, so `false` comes after them. A pane carried into
+  // another workspace is one drag: the queued rearm keeps it active from the
+  // claim to the continued drag. An armed press is no drag.
+  const isDragActive: boolean =
+    dragState.phase === "dragging" || dragState.phase === "settling" || pendingSpringLoadRearm != null;
+  const onDragActiveChangeRef = useLatestRef(onDragActiveChange);
+  // What the callback last reported: it starts from `false` and is not called at mount.
+  const reportedDragActiveRef = React.useRef<boolean>(false);
+  React.useLayoutEffect((): void => {
+    if (reportedDragActiveRef.current !== isDragActive) {
+      reportedDragActiveRef.current = isDragActive;
+      onDragActiveChangeRef.current?.(isDragActive);
+    }
+  }, [isDragActive, onDragActiveChangeRef]);
+  // An unmount mid-drag ends it for the host: a flag it keeps never stays stuck.
+  React.useEffect(
+    (): (() => void) => (): void => {
+      if (reportedDragActiveRef.current) {
+        reportedDragActiveRef.current = false;
+        onDragActiveChangeRef.current?.(false);
+      }
+    },
+    [onDragActiveChangeRef],
+  );
   // N3 — spring-load bridge (set-mode wrapper, `interaction.workspaces.
   // springLoad`). The wrapper's dwell FSM keys on the drag IDENTITY (phase +
   // pointer + source leaf), reported here only when one of those primitives
@@ -10514,6 +10543,7 @@ const TilingRendererComponent = React.forwardRef<
           paneBodyRenderMode,
           isHidden: !isShownMode(hidden),
           isDragSource: isDragSourceSlot,
+          isDragActive,
           isDropTarget: isDropTargetLeaf,
           isDropEligible:
             dragSourceLeafId != null && dragSourceLeafId !== node.id,
@@ -11745,6 +11775,7 @@ const TilingRendererComponent = React.forwardRef<
       maximizePathIds,
       dragSourceLeafId,
       dragState.phase,
+      isDragActive,
       presentationSourceLeafId,
       heldSlotLeafId,
       dragSubject,
