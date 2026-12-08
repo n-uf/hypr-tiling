@@ -1,9 +1,11 @@
-import { decideSplit, type SplitDecision } from "@n-uf/placement/tiling";
+import type { SplitDecision } from "@n-uf/placement/tiling";
 import {
   collectLeafFootprints,
   layoutDecisions,
+  layoutSplitDecisions,
   storedRatio,
   type TilingLeafFootprint,
+  type TilingRect,
   type TilingSplitDecisionInputs,
 } from "./leaf-geometry";
 import { splitAxisDimension } from "./pane-sizing";
@@ -792,14 +794,16 @@ export function measureLayoutFillSlackPx(
     return 0;
   }
   let maxSlackPx: number = 0;
-  const decisions = layoutDecisions(node, { x: 0, y: 0, width: widthPx, height: heightPx }, options.config);
-  for (const { split, geometry, a, b } of decisions.values()) {
+  const box: TilingRect = { x: 0, y: 0, width: widthPx, height: heightPx };
+  const laid: ReadonlyMap<string, SplitDecision> = layoutSplitDecisions(node, box, options.config);
+  for (const { split, geometry, a, b } of layoutDecisions(node, box, options.config).values()) {
     if (a.fixed?.keep === true && b.fixed?.keep === true) {
       continue;
     }
+    const decided: SplitDecision | undefined = laid.get(split.id);
+    if (decided == null) continue;
     const extentPx: number = split.axis === "horizontal" ? geometry.rect.width : geometry.rect.height;
     const gutterPx: number = splitGutterPx(split, options.config);
-    const decided: SplitDecision = decideSplit(extentPx, gutterPx, storedRatio(split.ratio), a, b);
     maxSlackPx = Math.max(maxSlackPx, Math.abs(decided.a + decided.b + gutterPx - extentPx));
   }
   return maxSlackPx;

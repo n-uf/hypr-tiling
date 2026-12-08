@@ -229,67 +229,21 @@ function fixedAlong(node: TilingLayoutNode, axis: TilingSplitAxis): FixedLength 
  * Both sides of a binary split as placement's decision reads them, from the tree alone: each side's fixed length
  * (its pin along the split, kept for a collapsed leaf) and its net (a pane's chrome floor and a nested split take
  * it off; a kept side keeps it on, as placement reads it). The needs are the layout's (`SplitGeometry.needs`): see
- * {@link layoutDecisions}. Given `reads`, the sides also carry their need and, where a pin decides the split, their
- * least size: the one place the drawn paths (the renderer, the repair, the fold plan) take a split's sides from.
+ * {@link layoutDecisions}; given `needs`, the sides carry them. A split is decided by placement's layout (with `min`,
+ * see {@link layoutSplitDecisions}): these sides are for a decision at a candidate ratio (a divider), where no pin
+ * decides the split and no least size is read.
  * @internal
  */
-export function splitSidesOf(split: TilingSplitNode, config: TilingLayoutConfig, reads?: SideReads): { a: SplitSide; b: SplitSide } {
-  const needs: readonly [number, number] | undefined = reads?.needsOf(split);
-  const pinned: boolean = reads != null && [split.first, split.second].some((child: TilingLayoutNode): boolean => usablePx(fixedAlong(child, split.axis)?.length));
+export function splitSidesOf(split: TilingSplitNode, config: TilingLayoutConfig, needs?: readonly [number, number]): { a: SplitSide; b: SplitSide } {
   const sideOf = (child: TilingLayoutNode, index: 0 | 1): SplitSide => {
     const fixed: FixedLength | undefined = fixedAlong(child, split.axis);
     const kept: boolean = fixed?.keep === true;
     const nested: boolean = child.kind === "split" && child.layoutMode !== "master";
     const net: boolean = kept || (!nested && paneFloor(child, split.axis, split.minPaneSizePx, config).net !== false);
     const need: number | undefined = needs?.[index];
-    return {
-      net,
-      ...(fixed == null ? {} : { fixed }),
-      ...(need == null ? {} : { need }),
-      ...(pinned && reads != null ? { least: sideLeast(child, split, need, config, reads) } : {}),
-    };
+    return { net, ...(fixed == null ? {} : { fixed }), ...(need == null ? {} : { need }) };
   };
   return { a: sideOf(split.first, 0), b: sideOf(split.second, 1) };
-}
-
-/** What a split's sides read of a layout of it: each split's needs (`SplitGeometry.needs`) and each pane's least size. @internal */
-export interface SideReads {
-  readonly needsOf: (split: TilingSplitNode) => readonly [number, number] | undefined;
-  readonly least: LeastSize<string>;
-}
-
-const usablePx = (px: number | undefined): px is number => px != null && Number.isFinite(px) && px > 0;
-
-/**
- * The least size of `child`, a direct child of `split`, along the split, as placement reads it for `SplitSide.least`:
- * a kept length; else its pane's least size (capped at a pin that is not kept), or for a split along the same axis its
- * sides' and the gutter, across it the larger of its sides'; never under its `need`. The across need of a nested side
- * is taken as its panes' floors alone.
- *
- * This is a mirror of placement's `Needs.least` and the only one in hypr-tiling: it is replaced once placement
- * exposes each side's least size (`SplitGeometry.leasts`) with the layout.
- */
-function sideLeast(child: TilingLayoutNode, split: TilingSplitNode, need: number | undefined, config: TilingLayoutConfig, reads: SideReads): number {
-  const fixed: FixedLength | undefined = fixedAlong(child, split.axis);
-  if (fixed?.keep === true && usablePx(fixed.length)) return fixed.length;
-  const within: number = leastWithin(child, split, config, reads);
-  const capped: number = child.kind !== "split" && usablePx(fixed?.length) ? Math.min(within, fixed.length) : within;
-  return Math.max(need ?? 0, capped);
-}
-
-/** `node`'s least size along `measuring`'s axis from what it holds: its pane's, or its sides'. */
-function leastWithin(node: TilingLayoutNode, measuring: TilingSplitNode, config: TilingLayoutConfig, reads: SideReads): number {
-  const axis: TilingSplitAxis = measuring.axis;
-  if (node.kind !== "split") return reads.least(shownTileOf(node))[splitAxisDimension(axis)];
-  if (node.layoutMode === "master") return 0;
-  if (node.axis === axis) {
-    const needs: readonly [number, number] | undefined = reads.needsOf(node);
-    const gutter: number = splitBoundaryGutterPx(node.gapPx ?? config.gapPx, config.handleSizePx);
-    return sideLeast(node.first, node, needs?.[0], config, reads) + gutter + sideLeast(node.second, node, needs?.[1], config, reads);
-  }
-  const across = (side: TilingLayoutNode): number =>
-    Math.max(side.kind === "split" ? 0 : paneFloor(side, axis, measuring.minPaneSizePx, config).min, leastWithin(side, measuring, config, reads));
-  return Math.max(across(node.first), across(node.second));
 }
 
 /**
@@ -692,10 +646,9 @@ export interface TilingSplitDecisionInputs {
 /**
  * Every binary split of `layout` in `container` (master splits aside), keyed by split id, from one placement layout:
  * the split's geometry and its two sides, each with its need as the layout measured it (`SplitGeometry.needs`), its
- * net and its fixed length ({@link splitSidesOf}). A host that decides a split again, at another extent or ratio (the
- * renderer at its drawn box, a divider drag at a candidate ratio, the repair), calls placement's `decideSplit` with
- * these sides and `storedRatio` of its ratio: the same decision the layout made. A need is the subtree's and does not
- * depend on the box, so the sides hold at any extent. A repeated split id keeps the one laid out last.
+ * net and its fixed length ({@link splitSidesOf}). A host that decides a split at a candidate ratio (a divider drag)
+ * calls placement's `decideSplit` with these sides: a need is the subtree's and does not depend on the box. A split as
+ * the layout drew it is {@link layoutSplitDecisions}'. A repeated split id keeps the one laid out last.
  * @internal
  */
 export function layoutDecisions(
@@ -705,24 +658,13 @@ export function layoutDecisions(
 ): ReadonlyMap<string, TilingSplitDecisionInputs> {
   const { mapped, laid } = layOut(layout, container.x, container.y, container.width, container.height, config);
   const out: Map<string, TilingSplitDecisionInputs> = new Map<string, TilingSplitDecisionInputs>();
-  const reads: SideReads = sideReadsOf(mapped, laid, layout, config);
   for (const [mappedId, geometry] of laid.splits) {
     const split: TilingSplitNode | undefined = mapped.splits.get(mappedId);
     if (split == null || split.layoutMode === "master" || geometry.needs == null) continue;
-    const sides = splitSidesOf(split, config, reads);
+    const sides = splitSidesOf(split, config, geometry.needs);
     out.set(split.id, { split, geometry, a: sides.a, b: sides.b });
   }
   return out;
-}
-
-/** The needs `laid` measured for the splits of `mapped`, and the least sizes of `root`'s panes, as {@link splitSidesOf} reads them. */
-function sideReadsOf(mapped: TilingSplitTree, laid: SplitLayout<TilingPaneKey>, root: TilingLayoutNode, config: TilingLayoutConfig): SideReads {
-  const needs: Map<TilingSplitNode, readonly [number, number]> = new Map<TilingSplitNode, readonly [number, number]>();
-  for (const [mappedId, geometry] of laid.splits) {
-    const node: TilingSplitNode | undefined = mapped.splits.get(mappedId);
-    if (node != null && geometry.needs != null) needs.set(node, geometry.needs);
-  }
-  return { needsOf: (split: TilingSplitNode) => needs.get(split), least: paneLeastSize(root, geometryConfigOf(config)) };
 }
 
 /**
@@ -734,8 +676,8 @@ function sideReadsOf(mapped: TilingSplitTree, laid: SplitLayout<TilingPaneKey>, 
 export function splitDecisionSides(split: TilingSplitNode, config: TilingLayoutConfig): { a: SplitSide; b: SplitSide } {
   if (split.layoutMode === "master") return splitSidesOf(split, config);
   // The root split is mapped first: its id is "0", whatever ids the splits under it repeat.
-  const { mapped, laid } = layOut(split, 0, 0, 0, 0, config);
-  return laid.splits.get("0")?.needs == null ? splitSidesOf(split, config) : splitSidesOf(split, config, sideReadsOf(mapped, laid, split, config));
+  const needs: readonly [number, number] | null | undefined = layOut(split, 0, 0, 0, 0, config).laid.splits.get("0")?.needs;
+  return splitSidesOf(split, config, needs ?? undefined);
 }
 
 /**
