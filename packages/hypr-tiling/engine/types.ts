@@ -525,6 +525,10 @@ export type TilingCommand =
   // selected, else the first selected. The selection is cleared only when the
   // layout changed.
   | { kind: "group-multi-selection"; host?: string }
+  // Empty the multi-selection. Changes no layout and adds no undo step. A
+  // no-op when the set is empty or multi-selection is off. Escape and the
+  // `onClearMultiSelection` render arg dispatch it.
+  | { kind: "clear-multi-selection" }
   // toggle: if the focused leaf is in a group → ungroup it; else group the
   // focused leaf with its reading-order neighbor. `leafId` omitted → focused.
   | { kind: "toggle-group"; leafId?: string }
@@ -695,8 +699,8 @@ export interface TilingCommandHandle {
   /**
    * Whether `command` would change anything now: `true` exactly when
    * `dispatch(command)` would change the layout, the focused or maximized
-   * pane, keyboard move mode, the pane holding document focus or the
-   * workspace set. It asks the same router `dispatch` runs, with the state of
+   * pane, keyboard move mode, the pane holding document focus, the workspace
+   * set or the multi-selection. It asks the same router `dispatch` runs, with the state of
    * the renderer's last commit and, inside a handler, what the commands before
    * it asked for. It is `false` for an expand with no room for its pane, and
    * `dispatch` of that expand still reports it through `onPaneShort`. A key
@@ -2492,8 +2496,9 @@ export interface TilingRenderTileProps {
    */
   onGroupMultiSelection: (clickedLeafId: string) => void;
   /**
-   * Clear the whole multi-selection set (all panes). No-op when the set is empty
-   * or the feature is off. Wire to a host "Cancel" control.
+   * Clear the whole multi-selection set (all panes): dispatches
+   * `{ kind: "clear-multi-selection" }`, as Escape does. No-op when the set is
+   * empty or the feature is off. Wire to a host "Cancel" control.
    */
   readonly onClearMultiSelection: () => void;
   /**

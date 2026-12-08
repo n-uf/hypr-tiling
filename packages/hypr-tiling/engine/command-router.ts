@@ -204,7 +204,10 @@ export interface TilingCommandStep {
   readonly workspaces?: TilingWorkspaceStep;
   /** An expand that opened its pane under its least size: the report the renderer passes to `onPaneShort`. Present only with `layout`. */
   readonly paneShort?: TilingPaneShortEvent;
-  /** `group-multi-selection` changed the layout: the renderer empties the multi-selection. Present only with `layout`. */
+  /**
+   * The renderer empties the multi-selection: `group-multi-selection` changed the layout (then present only with
+   * `layout`), or `clear-multi-selection` emptied a set that had an entry (then alone).
+   */
   readonly clearMultiSelection?: true;
 }
 
@@ -220,6 +223,8 @@ interface Candidate {
   readonly paneShort?: TilingPaneShortEvent;
   /** The multi-selection is emptied, but only where the step changes the layout. */
   readonly clearMultiSelection?: true;
+  /** The multi-selection is emptied on its own: a change exactly when the set has an entry. */
+  readonly emptyMultiSelection?: true;
 }
 
 type WorkspaceCommand = Extract<
@@ -543,13 +548,16 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
       : undefined;
   // The multi-selection is cleared only when the tree changed.
   const clearMultiSelection: boolean = candidate.clearMultiSelection === true && layout !== undefined;
+  // Emptied on its own: a change only where the set has an entry.
+  const emptiesSet: boolean = candidate.emptyMultiSelection === true && (state.multiSelection?.length ?? 0) > 0;
   if (
     layout === undefined &&
     moveMode === undefined &&
     focusLeafId === undefined &&
     maximizedLeafId === undefined &&
     domFocusLeafId === undefined &&
-    !clearMultiSelection
+    !clearMultiSelection &&
+    !emptiesSet
   ) {
     return null;
   }
@@ -563,7 +571,7 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
     ...(maximizedLeafId !== undefined ? { maximizedLeafId } : {}),
     ...(domFocusLeafId !== undefined ? { domFocusLeafId } : {}),
     ...(layout !== undefined && candidate.paneShort?.applied === true ? { paneShort: candidate.paneShort } : {}),
-    ...(clearMultiSelection ? { clearMultiSelection: true as const } : {}),
+    ...(clearMultiSelection || emptiesSet ? { clearMultiSelection: true as const } : {}),
   };
 }
 
@@ -882,6 +890,10 @@ function planCommand(state: TilingCommandState, command: TilingCommand): Candida
         ...(plan?.focusLeafId != null ? { focusLeafId: plan.focusLeafId } : {}),
         clearMultiSelection: true,
       };
+    }
+    case "clear-multi-selection": {
+      // Only the set: no layout, focus or undo step. A change exactly when it has an entry (`keepChanges`).
+      return { emptyMultiSelection: true };
     }
     case "toggle-group": {
       // The focused (or given) pane: grouped → ungroup; else group it with its reading-order neighbour (the

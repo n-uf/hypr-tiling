@@ -231,12 +231,14 @@ import {
   splitBoundaryGutterPx,
   titleBarSizingModeId,
 } from "../engine/pane-sizing";
+import { isKeyLeftToPage } from "./key-yield";
 import {
   advancePaneSwitcher,
   chordRequiresModifier,
   commitPaneSwitcher,
   isSwitcherHoldReleased,
   jumpPaneSwitcher,
+  matchKeyChord,
   matchKeymapAction,
   openPaneSwitcher,
   paneNumberOf,
@@ -8342,6 +8344,11 @@ const TilingRendererComponent = React.forwardRef<
     },
     [dispatchCommand],
   );
+  // The pane Cancel control (`onClearMultiSelection`): the `clear-multi-selection`
+  // command, the one path Escape takes too. Stable: a tile may hold it.
+  const dispatchClearMultiSelection = React.useCallback((): void => {
+    dispatchCommandRef.current({ kind: "clear-multi-selection" });
+  }, [dispatchCommandRef]);
 
   // The set's invariant: after any change to the layout, an entry that is no
   // longer a loose pane or a whole group (a pane that joined a group, a group
@@ -8482,15 +8489,13 @@ const TilingRendererComponent = React.forwardRef<
         }
         return;
       }
-      // Multi-selection is a transient mode: Escape cancels it (and consumes the
-      // press) before the general keymap path, so a stray selection clears
-      // without also triggering an unrelated Escape binding (e.g. restore).
-      if (
-        event.code === "Escape" &&
-        controller.getState().multiSelect.length > 0
-      ) {
+      // Multi-selection is a transient mode: Escape empties it (and consumes the
+      // press) before host bindings and the keymap, so a stray selection clears
+      // without also triggering another Escape binding (e.g. restore). The one
+      // path: the `clear-multi-selection` command, a change only while the set
+      // has an entry.
+      if (event.code === "Escape" && dispatchCommand({ kind: "clear-multi-selection" }, "key")) {
         preventDefault();
-        clearMultiSelection();
         return;
       }
       // Public binding registry, highest
@@ -8632,7 +8637,6 @@ const TilingRendererComponent = React.forwardRef<
       showSwitcherOverlay,
       keymap,
       paneTabLeafIds,
-      clearMultiSelection,
       isMultiSelectGroupingEnabled,
       layout,
     ],
@@ -8661,34 +8665,32 @@ const TilingRendererComponent = React.forwardRef<
       if (rootElement == null) {
         return;
       }
-      // A focused separator owns the arrow keys for keyboard resize (its own
-      // onKeyDown handles them) — never let the document-level focus-nav also
-      // consume the same press.
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.getAttribute("role") === "separator"
-      ) {
+      // The yield rule: a key another handler took, one inside a text
+      // composition, one typed in a text field or an editable element, and one
+      // on a divider (it owns the arrows for keyboard resize) are the page's.
+      if (isKeyLeftToPage(event)) {
         return;
       }
-      const target: EventTarget | null = event.target;
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLSelectElement ||
-        target instanceof HTMLTextAreaElement
-      ) {
+      const controllerSnapshot: TilingControllerState = controller.getState();
+      // One press does one thing: while a pane or group drag is in flight the
+      // key path takes no key, and the drag's own listener cancels on Escape.
+      if (controllerSnapshot.drag.phase === "dragging" || controllerSnapshot.drag.phase === "settling") {
         return;
       }
       const focusWithinRoot: boolean = rootElement.contains(
         document.activeElement,
       );
-      const controllerSnapshot: TilingControllerState = controller.getState();
       const engaged: boolean =
         controllerSnapshot.switcher != null ||
         controllerSnapshot.moveMode != null ||
         activeMaximizedLeafId != null ||
         focusWithinRoot ||
         isPointerWithinRootRef.current;
-      if (!engaged) {
+      // While the multi-selection has an entry, the keys that act on it
+      // (Escape and the `toggleGroup` chord) are taken wherever focus or the
+      // pointer is; every other key follows the engaged rule.
+      const isMultiSelectionKey: boolean = event.code === "Escape" || matchKeyChord(event, keymap.toggleGroup);
+      if (!engaged && !(controllerSnapshot.multiSelect.length > 0 && isMultiSelectionKey)) {
         return;
       }
       runTilingKeyDown(event, (): void => event.preventDefault());
@@ -8706,6 +8708,7 @@ const TilingRendererComponent = React.forwardRef<
     isMaximizeEnabled,
     isPaneSwitchingEnabled,
     isRearrangeEnabled,
+    keymap.toggleGroup,
     runTilingKeyDown,
   ]);
 
@@ -9355,7 +9358,10 @@ const TilingRendererComponent = React.forwardRef<
       dispatchDrag({ type: "POINTER_CANCEL", pointerId: owningPointerId });
     };
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") {
+      // Escape cancels the drag, unless a handler before this one took it or
+      // it ends a text composition: one press does one thing. The key path
+      // takes no key while the drag is in flight.
+      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
         dispatchDrag({ type: "ESCAPE" });
       }
     };
@@ -10564,7 +10570,7 @@ const TilingRendererComponent = React.forwardRef<
             toggleMultiSelect(node.id);
           },
           onGroupMultiSelection: groupMultiSelection,
-          onClearMultiSelection: clearMultiSelection,
+          onClearMultiSelection: dispatchClearMultiSelection,
           onFocus: (event?: React.SyntheticEvent<HTMLElement>): void => {
             // The renderer putting focus back after a move is not a choice.
             if (restoringFocusRef.current) {
@@ -11788,6 +11794,7 @@ const TilingRendererComponent = React.forwardRef<
       toggleMultiSelect,
       groupMultiSelection,
       clearMultiSelection,
+      dispatchClearMultiSelection,
       layout,
       setGroupTabStripRef,
       groupDropTargetRefFor,

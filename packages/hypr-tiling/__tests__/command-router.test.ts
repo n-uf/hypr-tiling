@@ -285,6 +285,7 @@ function randomCommands(random: Random, c: Case): ReadonlyArray<TilingCommand> {
     "adjust-master-ratio": { kind: "adjust-master-ratio", splitId: maybeSplit(), delta: random() < 0.5 ? 0.05 : -0.05 },
     "group-leaves": { kind: "group-leaves", leafIds: [leaf(), leaf()] },
     "group-multi-selection": { kind: "group-multi-selection", host: maybeLeaf() },
+    "clear-multi-selection": { kind: "clear-multi-selection" },
     "toggle-group": { kind: "toggle-group", leafId: maybeLeaf() },
     ungroup: { kind: "ungroup", groupId: maybeGroup() },
     "add-to-group": { kind: "add-to-group", groupId: group(), sourceLeafId: leaf() },

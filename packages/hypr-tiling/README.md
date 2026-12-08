@@ -1463,6 +1463,22 @@ master and group-tab chords included, is `TILING_KEYMAP_DEFAULTS` in
 `interaction.keyBindings`. A key is consumed only when its command changes
 something; otherwise it is left to the browser.
 
+The keys work while the layout is engaged: focus is in it, the pointer is over
+it, or something it opened is open (the pane switcher, move mode, a maximized
+pane). While the multi-selection has an entry, Escape and the `toggleGroup`
+chord (`Alt+G`) work wherever focus or the pointer is; every other key follows
+the engaged rule. While a pane drag is in flight no key does anything but
+Escape, which cancels the drag.
+
+Wherever it is, the layout leaves a key alone when a handler before it called
+`preventDefault`, during a text composition (`isComposing`), in a text field
+(`input`, `select`, `textarea`) or an editable element (`contenteditable`, on
+the target or an ancestor), and on a divider. The renderer listens on
+`document`, in the bubble phase: a handler of yours on the target or an
+ancestor runs first, one on `window` runs after. The renderer calls
+`preventDefault` on every key it uses. A target inside a shadow root is not
+covered.
+
 ### Title-bar controls and collapse
 
 The default tile's header carries maximize, the sizing modes (FLEX, H, W,
@@ -1640,7 +1656,12 @@ group; a group's member never enters it. On a member's args,
 host: leafId }`. The set is cleared only when the tree changed. Alt+G acts on
 the set while it has an entry (with one entry it does nothing) and is
 `toggle-group` when it is empty; `toggle-group` itself never reads the set.
-Escape clears the set, and so does `onClearMultiSelection()`.
+`{ kind: "clear-multi-selection" }` empties the set; Escape and
+`onClearMultiSelection()` dispatch it. It changes no layout and adds no undo
+step, and `canRun` of it is true exactly when the set has an entry. Escape
+clears the set ahead of your `keyBindings`; bind the command to another chord
+for a key of your own. While the set has an entry, Escape and Alt+G work from
+anywhere on the page (see [Keyboard](#keyboard)).
 
 The handle reads the set as `multiSelection()`: `{ entries, action }`, the same
 object until the set or its action changes. A change tells `subscribe` once and
