@@ -3663,12 +3663,28 @@ export interface TilingRendererCommonProps {
    * The words the renderer shows and announces for a pane that comes up short.
    * `title` is the short pane's tile title, or `null` where it has none or it is blank.
    * Return a string to use it, or `null` to show and announce nothing. Omitted:
-   * "Not enough height to open Logs." (an expand that stays collapsed), "Logs
-   * opened smaller than it needs." (an expand that opens cramped), "Not enough
-   * width for Logs here." (a drop), with "this pane" where there is no title.
-   * `onPaneShort` fires either way.
+   * `defaultPaneShortLabel(event, title)`, the exported default: "Not enough
+   * height to open Logs." (an expand that stays collapsed), "Logs opened
+   * smaller than it needs." (an expand that opens cramped), "Not enough width
+   * for Logs here." (a drop), with "this pane" where there is no title. For
+   * your words in one case and the default in the rest, return
+   * `defaultPaneShortLabel(event, title)` for the rest. `onPaneShort` fires
+   * either way. Each report is announced, also when its words equal the last.
    */
   paneShortLabel?: (event: TilingPaneShortEvent, title: string | null) => string | null;
+  /**
+   * An element of yours to hold the renderer's status line, instead of the
+   * renderer placing it by the pane; today the line carries the words for a
+   * pane that comes up short (`paneShortLabel`). The renderer mounts its one
+   * `role="status"` element in it, empty until words come, unplaced and
+   * unstyled: the words as text, in your element's type. Each report
+   * replaces the words, so the same words are announced again; they clear at
+   * the next pointer press or key, or after 4 seconds. An element, `null`
+   * (placed by the pane), or a function read on every render, so a container
+   * mounted later is used without remounting the renderer. On the server and
+   * in the hydration render the line is placed by the pane.
+   */
+  statusContainer?: HTMLElement | null | (() => HTMLElement | null);
   /**
    * Called when a pane drag starts (`true`) and when it is over (`false`).
    * It starts at the pickup: a press past the pickup threshold, or a touch

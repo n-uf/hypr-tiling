@@ -150,7 +150,7 @@ import {
 } from "../engine/workspace-memory";
 import { heldLeafIdsOf, liftEndOf, liftGiveBack, type TilingLiftEnd, type TilingLiftRecord } from "../engine/maximize-lift";
 import { expandLeavesToFit } from "../engine/expand";
-import { paneShortWords, TILING_PANE_SHORT_MESSAGE_MS } from "../engine/pane-short";
+import { defaultPaneShortLabel, TILING_PANE_SHORT_MESSAGE_MS } from "../engine/pane-short";
 import { settleStaleFocusAndMaximize, type TilingStaleSettle } from "../engine/command-step";
 import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
 import { createCommandNotice, sameData, type TilingCommandNotice } from "../engine/command-notice";
@@ -849,6 +849,8 @@ function settleKeeps(settle: DragSettle, point: DragMachinePoint, edge: number, 
 interface PaneShortNote {
   readonly text: string;
   readonly tile: string;
+  /** The report's number in this renderer: the key of the element that holds the words. */
+  readonly report: number;
 }
 
 /**
@@ -4615,6 +4617,7 @@ const TilingRendererComponent = React.forwardRef<
     onPaneCollapsedChange,
     onPaneShort,
     paneShortLabel,
+    statusContainer,
     onDragActiveChange,
     onProjectedOverlayCountChange,
     showDropPreviewOverlays = true,
@@ -4722,6 +4725,7 @@ const TilingRendererComponent = React.forwardRef<
   // pane in the one status element, until the next action or
   // `TILING_PANE_SHORT_MESSAGE_MS`.
   const [paneShortNote, setPaneShortNote] = React.useState<PaneShortNote | null>(null);
+  const paneShortReportsRef = React.useRef<number>(0);
   // Once per request: `onPaneShort` for each report, then the words of those
   // the label gives words for (one request may report two panes: the divider).
   const reportPaneShort = React.useCallback(
@@ -4739,13 +4743,16 @@ const TilingRendererComponent = React.forwardRef<
         const named: string | undefined = resolveTile(paneShortTilesRef.current, pane)?.title;
         const title: string | null = named?.trim() ? named : null;
         const label = paneShortLabelRef.current;
-        const text: string | null = label != null ? label(event, title) : paneShortWords(event, title);
+        const text: string | null = label != null ? label(event, title) : defaultPaneShortLabel(event, title);
         if (text != null && text !== "") {
           words.push(text);
           tile ??= pane;
         }
       }
-      setPaneShortNote(tile == null ? null : { text: words.join(" "), tile });
+      // Each report is a new note with its own number: the element that holds the words is replaced, so equal
+      // words are announced again.
+      paneShortReportsRef.current += 1;
+      setPaneShortNote(tile == null ? null : { text: words.join(" "), tile, report: paneShortReportsRef.current });
     },
     [onPaneShortRef, paneShortLabelRef, paneShortTilesRef],
   );
@@ -12310,6 +12317,15 @@ const TilingRendererComponent = React.forwardRef<
     };
   }, [paneShortNote]);
   const paneShortShown: PaneShortPlace | null = paneShortNote != null && paneShortAt?.note === paneShortNote ? paneShortAt : null;
+  // The host's element for the status line (`statusContainer`), read on every render so one mounted later is used.
+  // On the server and in the hydration render (so the markup matches), and where it resolves to `null`, the line is
+  // drawn by the pane.
+  const statusHost: HTMLElement | null =
+    !isClientOnlyRender
+      ? null
+      : typeof statusContainer === "function"
+        ? statusContainer()
+        : (statusContainer ?? null);
 
   return (
     <OverlayPortalContainerContext.Provider value={overlayPortalContainer}>
@@ -12437,9 +12453,18 @@ const TilingRendererComponent = React.forwardRef<
               }}
             />
           ) : null}
-          {/* The one status element: the words for a pane that came up short, by that pane (always mounted, so the
+          {/* The one status element: the words for a pane that came up short, in the host's `statusContainer` where
+              it resolves to an element (unplaced and unstyled), else by that pane (always mounted, so the
               announcement is heard; always visible, so empty means zero size with nothing in it; only the card inside
               comes and goes; never takes focus or a press). */}
+          {statusHost != null ? (
+            createPortal(
+              <div role="status" data-hpt-pane-short={paneShortNote != null ? paneShortNote.tile : undefined}>
+                {paneShortNote != null ? <span key={paneShortNote.report}>{paneShortNote.text}</span> : null}
+              </div>,
+              statusHost,
+            )
+          ) : (
           <div
             role="status"
             data-hpt-pane-short={paneShortShown != null ? paneShortShown.note.tile : undefined}
@@ -12473,10 +12498,11 @@ const TilingRendererComponent = React.forwardRef<
                 {paneShortShown.caret !== "none" ? (
                   <div aria-hidden="true" className={theme.topBar.switcherCard} style={paneShortCaretStyle(paneShortShown.caret)} />
                 ) : null}
-                <span className="text-slate-100">{paneShortShown.note.text}</span>
+                <span key={paneShortShown.note.report} className="text-slate-100">{paneShortShown.note.text}</span>
               </div>
             ) : null}
           </div>
+          )}
         </div>
         {showPaneTabStrip && paneTabStripOptions.placement === "bottom" ? (
           <div className="mt-1.5 shrink-0">
