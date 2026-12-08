@@ -26,6 +26,15 @@ export const MUTANTS = [
     tests: [RESTORE_TEST],
     grep: "never draws a pane under its floor at any frame of a restore",
   },
+  {
+    name: "a group's inactive tab pops in when it becomes drawn, as if it had opened",
+    package: PKG,
+    file: RENDERER,
+    find: "          !layoutHeldBefore.has(leafId)\n",
+    replace: "          true\n",
+    tests: [RESTORE_TEST],
+    grep: "a group's inactive tab that becomes drawn does not pop in",
+  },
 ];
 
 if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
