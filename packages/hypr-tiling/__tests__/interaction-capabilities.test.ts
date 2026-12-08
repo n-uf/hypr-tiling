@@ -619,6 +619,13 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       groupOnDrop: false,
       groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
+    // Ignored while grouping is off: swaps stay as they are.
+    expect(resolveInteractionCapabilities({ grouping: { enable: false, groupOnDrop: false } }).grouping).toEqual({
+      enable: false,
+      showGroupTabStrip: true,
+      groupOnDrop: true,
+      groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
+    });
   });
 
   it("merges groupTabStrip tokens over the defaults and keeps an explicit height of 0", (): void => {

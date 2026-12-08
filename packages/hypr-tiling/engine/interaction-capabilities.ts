@@ -403,12 +403,14 @@ function resolveGroupingCapability(
       groupTabStrip: resolveGroupTabStripOptions(undefined),
     };
   }
+  const enable: boolean = grouping?.enable ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.enable;
   return {
-    enable: grouping?.enable ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.enable,
+    enable,
     showGroupTabStrip:
       grouping?.showGroupTabStrip
       ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.showGroupTabStrip,
-    groupOnDrop: grouping?.groupOnDrop ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.groupOnDrop,
+    // Ignored while grouping is off: no drop groups then anyway, and a swap stays as it is.
+    groupOnDrop: !enable || (grouping?.groupOnDrop ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.groupOnDrop),
     groupTabStrip: resolveGroupTabStripOptions(grouping?.groupTabStrip),
   };
 }
