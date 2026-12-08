@@ -460,6 +460,48 @@ describe("repairWorkspaceSet geometry", (): void => {
     expect(result.reasons).toEqual([]);
     expect(result.set).toBe(sound);
   });
+
+  it("a tree that does not fit the size stays as saved, also where the size-free settle would change it (two pins in one row)", (): void => {
+    // The smallest tree the properties found: B and C pinned side by side in a row of four panes at 240 px, where the
+    // short room leaves B no width. The settle drops C's pin, and the settled tree does not fit either.
+    const row: TilingLayoutNode = {
+      kind: "split",
+      id: "w2s0",
+      axis: "horizontal",
+      ratio: 0.42,
+      first: {
+        kind: "split",
+        id: "w2s1",
+        axis: "horizontal",
+        ratio: 0.616,
+        first: {
+          kind: "split",
+          id: "w2s2",
+          axis: "horizontal",
+          ratio: 0.208,
+          first: { kind: "leaf", id: "L-B", tileId: "B", sizing: { width: "static", widthPx: 173 } },
+          second: { kind: "leaf", id: "L-C", tileId: "C", sizing: { width: "static", widthPx: 227 } },
+        },
+        second: {
+          kind: "group",
+          id: "G-D",
+          members: [
+            { kind: "leaf", id: "L-D", tileId: "D" },
+            { kind: "leaf", id: "L-Dx", tileId: "Dx" },
+          ],
+          activeMemberId: "L-D",
+        },
+      },
+      second: { kind: "leaf", id: "L-H", tileId: "H", resizeFloor: "body" },
+      gapPx: 13,
+    };
+    const geometry = { config: CONFIG, containerWidthPx: 240, containerHeightPx: 160 };
+    expect(assertLayoutIntegrity(row, geometry).ok).toBe(false);
+    const saved: TilingWorkspaceSet = { activeId: "w", workspaces: [{ id: "w", name: "W", layout: row }] };
+    const result = repairWorkspaceSet(saved, { geometry });
+    expect(result.reasons).toEqual([]);
+    expect(result.set).toBe(saved);
+  });
 });
 
 // ── properties of the repair ─────────────────────────────────────────────────

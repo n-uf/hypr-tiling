@@ -276,6 +276,27 @@ export const MUTANTS = [
   },
 
   // The repair.
+  // A ratio is written only where the returned tree's own layout reads it: the tree is laid out again after the write,
+  // and a split that read its ratio only in the first layout goes back to its stored ratio.
+  {
+    name: "repair: a ratio written from the first layout stays where the returned tree does not read it",
+    package: PKG,
+    file: `${PKG}/engine/layout-normalize.ts`,
+    find: "for (let rounds = countSplits(node); rounds > 0; rounds -= 1) {",
+    replace: "for (let rounds = 0; rounds > 0; rounds -= 1) {",
+    tests: [REPAIR],
+    grep: "S: repaired at a small size",
+  },
+  // A saved tree that does not fit the size stays as saved: the set's geometry step replaces it only by a tree that is ok there.
+  {
+    name: "workspace set: the settle of a tree that does not fit replaces the saved one",
+    package: PKG,
+    file: `${PKG}/engine/workspace-set.ts`,
+    find: "if (!assertLayoutIntegrity(fitted, size).ok) {",
+    replace: "if (false && !assertLayoutIntegrity(fitted, size).ok) {",
+    tests: ["__tests__/persisted-workspace-set.test.ts"],
+    grep: "does not fit the size stays as saved",
+  },
   {
     name: "repair: stores the drawn ratio whatever decides the split",
     package: PKG,
