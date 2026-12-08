@@ -695,8 +695,10 @@ describe("the renderer's second path (a split decided alone) reads no least size
     const alone: Readonly<Record<string, number>> = drawnSplitsDecidedAlone();
     // `fixed` is the one step where placement reads a least size; this path passes none, so no split seen and measured may be decided alone at all.
     expect(Object.keys(alone).filter((key: string): boolean => !key.startsWith("hidden ") && !key.startsWith("unmeasured "))).toEqual([]);
-    // No maximize here: the counter row "maximize path, fixed" is 0 (held at one case in `maximize-path-fixed.test.tsx`).
+    // No maximize here: the counter row "maximize path, fixed" is 0, seen or hidden (held at one case in `maximize-path-fixed.test.tsx`).
+    // The filter above lets a hidden key through, so both rows are named.
     expect(alone["maximize path fixed"] ?? 0).toBe(0);
+    expect(alone["hidden maximize path fixed"] ?? 0).toBe(0);
     // The control that it was exercised: a render decides at least one split before the viewport is measured.
     expect(alone["unmeasured ratio"] ?? 0).toBeGreaterThanOrEqual(renders);
   });
