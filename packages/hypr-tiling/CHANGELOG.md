@@ -58,8 +58,11 @@ the version number alone does not flag them.
   group's strip or a host drop element reads as over that pane, a tab still
   reorders inside its own strip, and a tab dragged out still leaves its group.
   No drop puts a pane in a group it was not in: a loose pane's swap over a
-  group's member trades places with the whole group, and a tab torn off its
-  group has no swap over a pane outside it.
+  group's member trades places with the whole group. A tab dragged out of its
+  group cannot trade places with a pane outside it; over that pane the drag
+  shows the tab's own place, and a release puts it back. Keyboard move mode and
+  the `swap-panes` command are not drops and swap as before. The option is
+  ignored while `enable` is `false`.
 
 ## 26.12.8 — 2026-12-08
 
