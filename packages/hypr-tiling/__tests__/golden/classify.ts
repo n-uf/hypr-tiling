@@ -14,8 +14,10 @@
  *   each need leaves the other (the stored ratio decides between those bounds), not in proportion to the needs;
  * - `pin cut for sibling`: a side with a fixed length lands under it because its sibling is held above its own need,
  *   where the old rects had the sibling at its need and the pin at the room that left. A pin is cut to what the
- *   sibling's least size (`min`) leaves, or, where no pin fits, to what the ratio leaves, not to what the sibling's
- *   need leaves. Facts only: the tag does not say which of the two held the sibling;
+ *   sibling's least size (`min`) leaves, not to what its need leaves; and where the two least sizes do not fit the
+ *   room, the room above the needs is shared in proportion to each side's least less its need (placement's rule:
+ *   needs 40 and 40, least sizes 96 and 96 in a room of 127.08 px: 56:56, so 63.54 each). Facts only: the tag does not
+ *   say which of the two held the sibling;
  * - `pin yields`: a side with a fixed length lands under it, and the old rects had it at the pin;
  * - `floor lands`: a side with no fixed length lands at or above its need (the net's 5 % included where the net applies)
  *   and the old rect was off it by what the old landing could miss: under it by at most {@link OLD_SHORTFALL_GUTTERS}
