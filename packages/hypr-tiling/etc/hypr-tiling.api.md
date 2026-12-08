@@ -164,6 +164,16 @@ export interface MoveTileToWorkspaceOptions {
 }
 
 // @public
+export type MultiSelectionAction = {
+    readonly kind: "group";
+} | {
+    readonly kind: "add-to-group";
+} | {
+    readonly kind: "unavailable";
+    readonly reason: "several-groups";
+};
+
+// @public
 export interface MultiSelectModifierState {
     readonly altKey: boolean;
 }
@@ -260,6 +270,7 @@ export interface ResolvedTilingDropHitZoneGeometryCapability {
 // @public
 export interface ResolvedTilingGroupingCapability {
     enable: boolean;
+    groupOnDrop: boolean;
     groupTabStrip: ResolvedTilingGroupTabStripOptions;
     showGroupTabStrip: boolean;
 }
@@ -662,6 +673,9 @@ export type TilingCommand = {
     leafIds: ReadonlyArray<string>;
     hostLeafId?: string;
 } | {
+    kind: "group-multi-selection";
+    host?: string;
+} | {
     kind: "toggle-group";
     leafId?: string;
 } | {
@@ -760,6 +774,7 @@ export interface TilingCommandGates {
 export interface TilingCommandHandle {
     canRun: (command: TilingCommand) => boolean;
     dispatch: (command: TilingCommand) => void;
+    multiSelection: () => TilingMultiSelection;
     subscribe: (listener: () => void) => () => void;
     version: () => number;
 }
@@ -858,6 +873,7 @@ export interface TilingFoldMinPanePx {
 // @public
 export interface TilingGroupingCapability {
     enable?: boolean;
+    groupOnDrop?: boolean;
     groupTabStrip?: TilingGroupTabStripOptions;
     showGroupTabStrip?: boolean;
 }
@@ -1119,6 +1135,18 @@ export interface TilingMinBBoxPx {
 export type TilingMovePlacement = "left" | "right" | "top" | "bottom";
 
 // @public
+export interface TilingMultiSelection {
+    readonly action: MultiSelectionAction | null;
+    readonly entries: ReadonlyArray<TilingMultiSelectionEntry>;
+}
+
+// @public
+export interface TilingMultiSelectionEntry {
+    readonly id: string;
+    readonly kind: "pane" | "group";
+}
+
+// @public
 export type TilingOnExternalDrop = (leafId: string, targetId: string, point: TilingClientPoint, hover: TilingExternalDragHover, subject: TilingExternalDropSubject) => void | boolean;
 
 // @public
@@ -1313,7 +1341,6 @@ export interface TilingRenderTileGroupContext {
 
 // @public
 export interface TilingRenderTileProps {
-    canGroupMultiSelection: boolean;
     collapsedDimension: TilingDimension | null;
     dropZone: TilingLeafDropZone | null;
     readonly group: TilingRenderTileGroupContext | null;
@@ -1340,6 +1367,7 @@ export interface TilingRenderTileProps {
     isTouchRearrangeEnabled?: boolean;
     leafId: string;
     moveTargetPlacement: TilingMovePlacement | null;
+    readonly multiSelectionAction: MultiSelectionAction | null;
     readonly multiSelectionCount: number;
     onAcquireSpace: (direction: TilingFocusDirection) => void;
     readonly onClearMultiSelection: () => void;

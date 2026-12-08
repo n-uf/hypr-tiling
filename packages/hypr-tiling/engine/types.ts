@@ -744,7 +744,9 @@ export interface TilingCommandHandle {
  * never an entry; selecting it selects its group.
  */
 export interface TilingMultiSelectionEntry {
+  /** A loose pane or a whole group. */
   readonly kind: "pane" | "group";
+  /** The pane's leaf id, or the group's id. */
   readonly id: string;
 }
 
