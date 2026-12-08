@@ -11299,9 +11299,21 @@ const TilingRendererComponent = React.forwardRef<
         reportMissingKeptSplit(node.id);
       }
       const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);
+      // The decision is the layout's (placement's, with `min`), read where the split is drawn at the box the layout
+      // gave it: the plan's for a kept split, else a layout of the tree at the viewport. A split drawn at another box
+      // (its sides don't fill it, and it is not a split with no room or two kept lengths) is decided from the sides.
+      const laidCandidate: SplitDecision | undefined =
+        kept != null
+          ? kept.decision
+          : isViewportMeasured
+            ? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get(node.id)
+            : undefined;
       const laidDecision: SplitDecision | undefined =
-        kept == null && isViewportMeasured
-          ? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get(node.id)
+        laidCandidate != null &&
+        (laidCandidate.step === "no-room" ||
+          laidCandidate.step === "kept" ||
+          Math.abs(laidCandidate.a + laidCandidate.b + boundaryGutterPx - axisContainerSizePx) < 0.01)
+          ? laidCandidate
           : undefined;
       const decision: SplitDecision =
         laidDecision ??

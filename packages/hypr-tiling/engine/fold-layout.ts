@@ -492,8 +492,18 @@ function layOutFolded(
       return;
     }
     if (geometry.needs != null) {
-      const sides = splitSidesOf(node, config, { needsOf: (split: TilingSplitNode) => laid.splits.get(split.id)?.needs ?? undefined, least: leastOfTree(layout, config) });
-      kept.set(node.id, { a: sides.a, b: sides.b });
+      const sides = splitSidesOf(node, config, geometry.needs);
+      // The decision the layout made: each side's length is its child's box along the split.
+      const boxOf = (child: TilingLayoutNode): { readonly width: number; readonly height: number } | undefined =>
+        child.kind === "split" ? (laid.splits.get(child.id)?.rect ?? foldById.get(child.id)?.rect) : laid.panes.get(shownTileOf(child));
+      const first = boxOf(node.first);
+      const second = boxOf(node.second);
+      const along = (box: { readonly width: number; readonly height: number }): number => (node.axis === "horizontal" ? box.width : box.height);
+      kept.set(node.id, {
+        a: sides.a,
+        b: sides.b,
+        ...(first != null && second != null ? { decision: { a: along(first), b: along(second), ratio: geometry.ratio, step: geometry.step, divider: geometry.divider != null } } : {}),
+      });
     }
     walk(node.first, enclosing);
     walk(node.second, enclosing);

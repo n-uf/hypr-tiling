@@ -1,4 +1,4 @@
-import type { SplitSide } from "@n-uf/placement/tiling";
+import type { SplitDecision, SplitSide } from "@n-uf/placement/tiling";
 import { resolveFoldLayout } from "./fold-layout";
 import { pushFocusHistory, type FocusHistory } from "./focus-history";
 import type { TilingLayoutGeometry, TilingRect, TilingSplitGeometry } from "./leaf-geometry";
@@ -93,13 +93,16 @@ export interface TilingFoldPlan extends TilingLayoutGeometry {
 
 /**
  * A kept split's two sides as the plan drew it: each side's need (of the forms chosen inside it, as placement measured
- * it), its net and its fixed length. A host that decides the split again, at its drawn extent or a candidate ratio (the
- * renderer, a divider), calls placement's `decideSplit` with these sides and `storedRatio` of its ratio: the decision
- * the plan made. @internal
+ * it), its net and its fixed length, and the decision the plan made (placement's, from the layout with `min`: the side
+ * lengths, the ratio in effect, the step, the divider). The renderer draws the decision; a divider decides at a
+ * candidate ratio with the sides (needs and net: no pin decides a split that has a divider). `decision` is absent where
+ * a child of the split has no box in the plan (a pane inside a spine), and the renderer then decides from the sides.
+ * @internal
  */
 export interface TilingKeptSplit {
   readonly a: SplitSide;
   readonly b: SplitSide;
+  readonly decision?: SplitDecision;
 }
 
 /**
