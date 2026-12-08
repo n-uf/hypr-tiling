@@ -77,11 +77,15 @@ function deepFreeze<T>(value: T): T {
 }
 
 describe("decideSplit: where a fold begins", () => {
-  it("squeezes both sides where the two needs do not fit, which is where a split folds", () => {
-    const squeezed = decideSplit(500, 20, 0.3, { need: 300 }, { need: 300 });
-    expect(squeezed.step).toBe("squeezed");
-    expect(squeezed.ratio).toBeCloseTo(0.5, 9);
-    expect(squeezed.a + squeezed.b + 20).toBeCloseTo(500, 9);
+  it("squeezes where the two needs do not fit, which is where a split folds; the room is shared by what each need leaves the other", () => {
+    // room 480, needs 300 and 300: each side holds between 180 and 300, the stored ratio deciding within those bounds.
+    for (const [ratio, a, b] of [[0.3, 180, 300], [0.5, 240, 240], [0.7, 300, 180]] as const) {
+      const squeezed = decideSplit(500, 20, ratio, { need: 300 }, { need: 300 });
+      expect(squeezed.step).toBe("squeezed");
+      expect(squeezed.a).toBeCloseTo(a, 9);
+      expect(squeezed.b).toBeCloseTo(b, 9);
+      expect(squeezed.a + squeezed.b + 20).toBeCloseTo(500, 9);
+    }
   });
 
   it("decides by the ratio, each side keeping its need, where both needs fit", () => {
