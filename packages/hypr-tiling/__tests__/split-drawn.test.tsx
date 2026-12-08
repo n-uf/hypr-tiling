@@ -32,7 +32,7 @@ import { decideSplit, type SplitSide } from "@n-uf/placement/tiling";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { resolveFoldPlan } from "../engine/fold-plan";
 import { crossAxisDimension, pinPx, splitBoundaryGutterPx } from "../engine/pane-sizing";
-import { resolveLayoutGeometry, splitDecisionSides, storedRatio, type TilingLayoutGeometry, type TilingRect } from "../engine/leaf-geometry";
+import { drawnSplitsDecidedAlone, resolveLayoutGeometry, splitDecisionSides, storedRatio, type TilingLayoutGeometry, type TilingRect } from "../engine/leaf-geometry";
 import { setLeafCollapsed } from "../engine/state";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
 import { CONFIGS, goldenTrees, shape } from "./golden/cases";
@@ -677,4 +677,18 @@ describe("a divider stops each side at its need", () => {
   });
 });
 
+// ---------------------------------------------------------------- the second path reads no least size
+
+describe("the renderer's second path (a split decided alone) reads no least size", () => {
+  it("over every render of this file, no split that is seen and measured is decided alone on a fixed length", () => {
+    const alone: Readonly<Record<string, number>> = drawnSplitsDecidedAlone();
+    // `fixed` is the one step where placement reads a least size; this path passes none, so none may land there.
+    expect(alone.fixed ?? 0).toBe(0);
+    // The control that it was exercised: the other steps decided alone (a box not the layout's, a viewport not measured yet).
+    const total: number = Object.values(alone).reduce((sum: number, n: number): number => sum + n, 0);
+    // Measured: 11,016 in this file, nearly all on the ratio step (a render before the viewport is measured).
+    expect(total).toBeGreaterThan(5000);
+    expect((alone.ratio ?? 0) + (alone["unmeasured ratio"] ?? 0)).toBeGreaterThan(5000);
+  });
+});
 

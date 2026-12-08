@@ -178,6 +178,7 @@ import {
   resolveMasterParams,
   resolveMasterStackCssFootprints,
   resolveMasterStackFootprints,
+  drawnSplitDecision,
   layoutSplitDecisions,
   slotRepresentativeLeafId,
   splitDecisionSides,
@@ -11301,29 +11302,25 @@ const TilingRendererComponent = React.forwardRef<
       const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);
       // The decision is the layout's (placement's, with `min`), read where the split is drawn at the box the layout
       // gave it: the plan's for a kept split, else a layout of the tree at the viewport. A split drawn at another box
-      // (its sides don't fill it, and it is not a split with no room or two kept lengths) is decided from the sides.
+      // (its sides don't fill it, and it is not a split with no room or two kept lengths) is decided from the sides:
+      // `drawnSplitDecision` says why that second path reads no least size, and flags it where it would.
       const laidCandidate: SplitDecision | undefined =
         kept != null
           ? kept.decision
           : isViewportMeasured
             ? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get(node.id)
             : undefined;
-      const laidDecision: SplitDecision | undefined =
-        laidCandidate != null &&
-        (laidCandidate.step === "no-room" ||
-          laidCandidate.step === "kept" ||
-          Math.abs(laidCandidate.a + laidCandidate.b + boundaryGutterPx - axisContainerSizePx) < 0.01)
-          ? laidCandidate
-          : undefined;
-      const decision: SplitDecision =
-        laidDecision ??
-        decideSplit(
-          axisContainerSizePx,
-          boundaryGutterPx,
-          storedRatio(node.ratio),
-          isViewportMeasured ? sides.a : {},
-          isViewportMeasured ? sides.b : {},
-        );
+      const { decision } = drawnSplitDecision({
+        splitId: node.id,
+        laid: laidCandidate,
+        extentPx: axisContainerSizePx,
+        gutterPx: boundaryGutterPx,
+        storedRatio: node.ratio,
+        measured: isViewportMeasured,
+        shown: isShownMode(hidden),
+        a: sides.a,
+        b: sides.b,
+      });
       const isDividerResizeEnabled: boolean = isResizeAxisEnabled(
         interactionCapabilities.resize,
         node.axis,
