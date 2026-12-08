@@ -224,12 +224,15 @@ export const MUTANTS = [
     replace: "? boundaryGutterPx",
     tests: [DRAWN],
   },
+  // The split's decision is the layout's; the sides it draws with now feed the divider's stops and the fixed-length
+  // checks, so the first side's need is dropped there.
   {
     name: "renderer: the first side drawn without its need",
     package: PKG,
     file: RENDERER,
-    find: "isViewportMeasured ? sides.a : {},",
-    replace: "{},",
+    find: "const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);",
+    replace:
+      "const sides: { a: SplitSide; b: SplitSide } = { a: { ...(kept ?? splitDecisionSides(node, config)).a, need: undefined }, b: (kept ?? splitDecisionSides(node, config)).b };",
     tests: [DRAWN],
   },
   // A drawing path passes no least size: the split is decided again from its sides (`decideSplit`), which never read a
