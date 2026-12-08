@@ -20,6 +20,7 @@ import {
   dropOnPane,
   layoutSplitTree,
   splitNeed,
+  type LeastSize,
   type MinLength,
   type PaneRegion,
   type Split,
@@ -42,10 +43,12 @@ import {
   mapLayoutToSplit,
   resolveLayoutGeometry,
   sizingSplitOptions,
+  layoutSplitDecisions,
   splitDecisionSides,
   splitSidesOf,
   storedRatio,
 } from "../engine/leaf-geometry";
+import { paneLeastSize, shownTileOf } from "../engine/least-size";
 import { createPersistedTilingLayout } from "../engine/persisted-layout";
 import { createMemoryStorage } from "../engine/persisted-shared";
 import { resolveAlongAxisFloor } from "../engine/pane-sizing";
@@ -293,7 +296,11 @@ function laidWith(tree: TilingLayoutNode, size: Size, tweak?: Tweak): Drawn & { 
   const nodeOf = (child: Split<number>): TilingLayoutNode | undefined =>
     "pane" in child ? slots[child.pane] : child.id !== undefined ? splitNodes.get(child.id) : undefined;
   const splitNodeOf = (split: Split<number>): TilingSplitNode | undefined => ("pane" in split || split.id === undefined ? undefined : splitNodes.get(split.id));
-  const base = sizingSplitOptions<number>(size.config, nodeOf, splitNodeOf);
+  // The oracle reads each pane's least size as the engine does (`min`): a pin that is not kept decides a split only up
+  // to what its sibling's least size leaves.
+  const least = paneLeastSize(tree, size.config);
+  const min: LeastSize<number> = (key) => least(shownTileOf(slots[key]!));
+  const base = sizingSplitOptions<number>(size.config, nodeOf, splitNodeOf, min);
   const options = tweak == null ? base : tweak(base, nodeOf, splitNodeOf, size.config);
   const laid = layoutSplitTree(mapped, boxOf(size), options);
   const leafRects = new Map<string, Rect>();
@@ -321,14 +328,19 @@ function laidWith(tree: TilingLayoutNode, size: Size, tweak?: Tweak): Drawn & { 
   return { leaves: leafRects, splits, boxes, mapped, options };
 }
 
-/** How a walk draws one split: its decision, where its second side starts with no room, and a pin across. */
+/**
+ * How a walk draws one split: its decision, where its second side starts with no room, and a pin across. A split's
+ * decision is the layout's (`laid`, from `layoutSplitDecisions`) where the walk's box has the layout's extent: a pin
+ * that decides it reads the siblings' least sizes, which only the layout call has. Where the extent is another one (a
+ * stand-in that changed a box above), it is decided again from the sides with `decideSplit`.
+ */
 interface WalkRules {
-  readonly decide: (extent: number, gutter: number, ratio: number, a: SplitSide, b: SplitSide) => SplitDecision;
+  readonly decide: (extent: number, gutter: number, ratio: number, a: SplitSide, b: SplitSide, laid: SplitDecision | undefined) => SplitDecision;
   readonly noRoomStart: (origin: number, extent: number, gutter: number) => number;
   readonly across: (pin: number | null, cross: number) => number;
 }
 const PLACEMENT_RULES: WalkRules = {
-  decide: decideSplit,
+  decide: (extent, gutter, ratio, a, b, laid) => laid ?? decideSplit(extent, gutter, ratio, a, b),
   noRoomStart: (origin, extent) => origin + Math.max(0, extent),
   across: (pin, cross) => (pin != null && pin < cross ? pin : cross),
 };
@@ -356,6 +368,7 @@ function childBoxes(split: TilingSplitNode, rect: Rect, d: SplitDecision, gutter
 function walkWith(rules: WalkRules): Draw {
   return (tree, size) => {
     const sides = layoutDecisions(tree, boxOf(size), size.config);
+    const decided = layoutSplitDecisions(tree, boxOf(size), size.config);
     const leafRects = new Map<string, Rect>();
     const splits = new Map<string, SplitRead>();
     const boxes = new Map<string, Rect>();
@@ -375,7 +388,8 @@ function walkWith(rules: WalkRules): Draw {
       const s = sides.get(node.id)!;
       const extent = node.axis === "horizontal" ? rect.width : rect.height;
       const gutter = gutterOf(node, size.config);
-      const d = rules.decide(extent, gutter, storedRatio(node.ratio), s.a, s.b);
+      const laidExtent = node.axis === "horizontal" ? s.geometry.rect.width : s.geometry.rect.height;
+      const d = rules.decide(extent, gutter, storedRatio(node.ratio), s.a, s.b, Math.abs(laidExtent - extent) <= 1e-9 ? decided.get(node.id) : undefined);
       splits.set(node.id, { node, rect, ratio: d.ratio, step: d.step, divider: d.divider, a: s.a, b: s.b });
       const [first, second] = childBoxes(node, rect, d, gutter, rules);
       visit(node.first, first);
@@ -775,10 +789,13 @@ function fFits(impl: Impl, cases: ReadonlyArray<TreeCase>, sizes: ReadonlyArray<
 }
 
 /**
- * X: the export is the layout. For every binary split, `decideSplit` at its box, with its gutter, the ratio reader's
- * reading of its stored ratio and the sides the code exports, equals placement's own layout of the mapped tree
- * (`layoutSplitTree`): the step, the ratio in effect and both children's rects. The exported sides equal the
- * oracle's (need, net, fixed length), and so do a split's sides laid out alone. The drawn leaves are placement's.
+ * X: the export is the layout. The oracle is placement's own layout of the mapped tree (`layoutSplitTree`, with the
+ * panes' least sizes as `min`). For every binary split the drawn decision equals it: the step, the ratio in effect and
+ * the split's box; the drawn leaves are placement's. The exported sides equal the oracle's (need, net, fixed length),
+ * and so do a split's sides laid out alone. Where no pin that is not kept decides the split, `decideSplit` at its box,
+ * with its gutter, the ratio reader's reading of its stored ratio and the exported sides also equals the layout (the
+ * step, the ratio and both children's rects); a pin that decides reads its sibling's least size, which only the layout
+ * call has, so there the drawn decision is checked against the layout's alone.
  */
 function xExport(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
   const t = tally();
@@ -802,6 +819,17 @@ function xExport(impl: Impl, cases: ReadonlyArray<Case>, quick = false): Tally {
       if (typeof want.node.ratio !== "number" || !Number.isFinite(want.node.ratio)) bump(t, "oddRatios");
       if (got.a.fixed?.keep || got.b.fixed?.keep) bump(t, "kept");
       else if (got.a.fixed != null || got.b.fixed != null) bump(t, "fixed");
+      // What is drawn is what the layout decided: the step, the ratio in effect and the split's box.
+      if (got.step !== want.step || !(Math.abs(got.ratio - want.ratio) <= 1e-9) || !rectsClose(got.rect, want.rect)) {
+        fail(t, c.name, c.tree, `${id}: drawn ${got.step} ${got.ratio} in ${JSON.stringify(got.rect)}, laid out ${want.step} ${want.ratio} in ${JSON.stringify(want.rect)}`);
+      }
+      // Where a pin that is not kept decides the split, the decision reads the siblings' least sizes, which `decideSplit` of the
+      // exported sides cannot: the layout's own step, ratio and box above are the whole check there. Elsewhere the exported
+      // sides decide it as the layout does.
+      if ([got.a, got.b].some((side) => side.fixed != null && side.fixed.keep !== true)) {
+        bump(t, "pinDecides");
+        continue;
+      }
       const gutter = gutterOf(want.node, c.size.config);
       const d = decideSplit(extentOf(want.node, want.rect), gutter, impl.ratioOf(want.node.ratio), got.a, got.b);
       if (d.step !== want.step || !(Math.abs(d.ratio - want.ratio) <= 1e-9)) fail(t, c.name, c.tree, `${id}: decided ${d.step} ${d.ratio}, laid out ${want.step} ${want.ratio}`);
@@ -1399,8 +1427,8 @@ const DRAW_STAND_INS: Record<string, Draw> = {
   // The ratio clamp before placement: each side's need against the extent less the gutter, 0.5 where both don't fit.
   "old ratio bound": walkWith({
     ...PLACEMENT_RULES,
-    decide: (E, g, ratio, a, b) => {
-      const d = decideSplit(E, g, ratio, a, b);
+    decide: (E, g, ratio, a, b, laid) => {
+      const d = laid ?? decideSplit(E, g, ratio, a, b);
       if (!d.divider || d.step === "no-room" || !(E - g > 0)) return d;
       if (d.step === "squeezed") return { ...d, ratio: 0.5, a: Math.max(0, E / 2 - g / 2), b: Math.max(0, E / 2 - g / 2) };
       const net = a.net !== false && b.net !== false ? Math.max(0, NET_SHARE * E - g / 2) : 0;
@@ -1505,13 +1533,14 @@ describe("the split model (properties)", () => {
     expect(counted(t, "shortPinnedSkipped")).toBeGreaterThanOrEqual(5);
   });
 
-  it("X: the export is the layout: decideSplit with the exported sides and storedRatio is placement's layout, split by split", () => {
+  it("X: the export is the layout: what is drawn is placement's layout split by split, and where no pin decides, decideSplit of the exported sides is too", () => {
     const t = record("X", xExport(REAL, [...MAIN_CASES, ...TINY_CASES]));
     expect(t.sample).toBeUndefined();
     expect(counted(t, "splits")).toBeGreaterThan(7000);
     expect(counted(t, "oddRatios")).toBeGreaterThan(200);
     expect(counted(t, "kept")).toBeGreaterThan(450);
     expect(counted(t, "fixed")).toBeGreaterThan(700);
+    expect(counted(t, "pinDecides")).toBeGreaterThan(700);
     // The walk the drawing stand-ins change one rule of draws placement's layout with placement's rules.
     const walk = walkWith(PLACEMENT_RULES);
     for (const c of [...MAIN_CASES, ...TINY_CASES].filter((_, i) => i % 3 === 0)) {
