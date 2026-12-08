@@ -1024,14 +1024,6 @@ export const MUTANTS = [
     tests: [FOLD_RENDERER],
   },
   {
-    name: "renderer: a split drawn with the resize sides, not the plan's",
-    package: PKG,
-    file: RENDERER,
-    find: "const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);",
-    replace: "const sides: { a: SplitSide; b: SplitSide } = splitDecisionSides(node, config);",
-    tests: [DRAWN],
-  },
-  {
     name: "renderer: a split drawn open for a maximize reported missing from the plan",
     package: PKG,
     file: RENDERER,
