@@ -53,6 +53,7 @@ const RESOLVED_DEFAULTS: ResolvedTilingInteractionCapabilities = {
   grouping: {
     enable: true,
     showGroupTabStrip: true,
+    groupOnDrop: true,
     groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
   },
   workspaces: {
@@ -558,11 +559,13 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
     expect(resolveInteractionCapabilities(undefined).grouping).toEqual({
       enable: true,
       showGroupTabStrip: true,
+      groupOnDrop: true,
       groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
     expect(resolveInteractionCapabilities({}).grouping).toEqual({
       enable: true,
       showGroupTabStrip: true,
+      groupOnDrop: true,
       groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
   });
@@ -574,6 +577,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       grouping: {
         enable: false,
         showGroupTabStrip: true,
+        groupOnDrop: true,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
     });
@@ -585,6 +589,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       grouping: {
         enable: true,
         showGroupTabStrip: false,
+        groupOnDrop: true,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
     });
@@ -593,6 +598,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       grouping: {
         enable: false,
         showGroupTabStrip: true,
+        groupOnDrop: true,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
     });
@@ -603,8 +609,15 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       grouping: {
         enable: false,
         showGroupTabStrip: false,
+        groupOnDrop: true,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
+    });
+    expect(resolveInteractionCapabilities({ grouping: { groupOnDrop: false } }).grouping).toEqual({
+      enable: true,
+      showGroupTabStrip: true,
+      groupOnDrop: false,
+      groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
   });
 
