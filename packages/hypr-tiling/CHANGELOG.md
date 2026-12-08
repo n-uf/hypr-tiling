@@ -83,9 +83,9 @@ Needs `@n-uf/placement` 26.12.16.
   | `MULTI_SELECT_GROUP_MIN_MEMBERS` | `MULTI_SELECTION_MIN_ENTRIES` |
 
 - **Behaviour: Alt+G acts on the set while it has an entry.** With two or more
-  entries it groups them; with one entry it does nothing (it used to fall back
-  to `toggle-group`); with none it is `toggle-group`, as before. A dispatched
-  `toggle-group` never reads the set.
+  entries it groups them; with one entry it does nothing, as before; with none
+  it now runs `toggle-group` (it used to do nothing while multi-selection was
+  on). A dispatched `toggle-group` never reads the set.
 - **Behaviour: Alt+click on a group's tab strip or a member's header selects
   the group**; on a loose pane's header, the pane. The built-in chrome draws no
   selection control; the README has a recipe for one with `TilingPaneAction`.
