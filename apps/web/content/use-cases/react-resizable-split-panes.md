@@ -4,7 +4,7 @@ description: "Build a react resizable split panel with hypr-tiling: drag divider
 h1: "Build a react resizable split panel with draggable dividers"
 mainKeyword: "react resizable split panel"
 kind: use-case
-draft: true
+draft: false
 published: 2026-12-08
 updated: 2026-12-08
 author: n-uf
