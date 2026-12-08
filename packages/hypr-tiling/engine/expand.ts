@@ -36,15 +36,14 @@ function paneFitOf(fit: { readonly pane: string; readonly dimension: "width" | "
 }
 
 /**
- * Expand the collapsed leaves `leafIds` of `layout` as ONE expand, laid out on `area` under `config`
- * (`layOutExpand`; hypr-tiling decides nothing of its own):
- * - the layout as stored, with the panes open: what a window of this size shows had they never been collapsed. It takes
- *   nothing from another pane and writes nothing; the first pane it leaves under its least size is reported in `short`;
- * - the exception: where the stored layout gives a pane no more than it holds collapsed, it opens at its least size as
- *   far as the other panes can spare (each keeps its least size, or what the stored layout gives it where that is
- *   less), and the ratios that do so are written; where nothing can be spared the expand is refused, all or nothing:
- *   `layout` comes back as it was, every pane stays collapsed and `short` names the pane the expand is refused for,
- *   with what it needs and gets along its fold.
+ * Expand the collapsed leaves `leafIds` of `layout` as ONE expand, laid out on `area` under `config`. It returns
+ * placement's `layOutExpand` result and nothing of its own: either
+ * - **opened**: `layout` is the stored layout with the panes open (what a window of this size shows had they never been
+ *   collapsed), with ratios written only where the stored layout gave a pane no more than it holds collapsed (it then
+ *   opens at its least size as far as the other panes can spare); `short` holds the first pane left under its least
+ *   size, if any; or
+ * - **refused** (placement's `refused`, all or nothing): where nothing can be spared, `layout` comes back as it was,
+ *   every pane stays collapsed and `short` holds the one pane the expand is refused for, with what it needs and gets.
  *
  * Leaves that are not collapsed, or not in `layout`, are left out. On an `area` with no width or no height (a stage
  * not measured yet) there is nothing to judge: each pane simply opens. A drop never looks ahead to an expand: in a
@@ -84,8 +83,10 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
 }
 
 /**
- * Expand the collapsed leaf `leafId` of `layout`: {@link expandLeavesToFit} of that one leaf. A leaf that is not
- * collapsed, or not in `layout`, comes back as it is, with no report.
+ * Expand the collapsed leaf `leafId` of `layout`: {@link expandLeavesToFit} of that one leaf, so placement's result as
+ * it maps there: the layout with the pane open (`short` its shortfall, if it opens under its least size) or, refused,
+ * the layout as it was with `short` naming the pane. A leaf that is not collapsed, or not in `layout`, comes back as it
+ * is, with no report.
  *
  * @internal
  */
