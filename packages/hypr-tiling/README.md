@@ -1481,7 +1481,8 @@ while `paneSwitching` is on.
 |---|---|---|
 | `enable` | `true` | Groups form and break: merge, eject, ungroup, a tab dragged out |
 | `showGroupTabStrip` | `true` | The built-in tab strip over a group of two or more |
-| `groupOnDrop` | `true` | A drop can form or join a group. With `false` no join place is offered: a pointer over another group's strip or a host drop element reads as over that pane, a tab still reorders inside its own strip, and a tab dragged out still leaves its group. Commands and the multi-selection still group |
+| `groupOnDrop` | `true` | A drop can form or join a group. With `false` no join place is offered: a pointer over another group's strip or a host drop element reads as over that pane, a tab still reorders inside its own strip, and a tab dragged out still leaves its group. A swap still trades places with a group member: the group keeps its size, with the other pane as that member. Commands and the multi-selection still group |
+
 The built-in strip is the canonical chrome: with `grouping.showGroupTabStrip`
 left at its default `true`, a group of two or more members paints a tab row
 (`role="tablist"`) above the pane header. Tabs are content-width and
