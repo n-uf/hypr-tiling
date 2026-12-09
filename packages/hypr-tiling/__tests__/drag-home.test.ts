@@ -283,12 +283,39 @@ describe("drag home — the drag's hit holds it (both bases)", (): void => {
   ];
   for (const basis of ["lift", "base"] as const) {
     it(`${basis}: holds inside home, edges included, 1 px past an edge, and lets go 7 px past it`, (): void => {
-      const run = hitRun(layoutDrag(LAYOUT, "A", AREA, CONFIG)!, basis);
-      for (const point of inside) {
-        expect(run.at(point).held).toEqual({ kind: "home" });
+      // The edges that face no run neighbor: A's top and its left (the stage's edges here).
+      for (const [one, seven] of [
+        [{ x: a.x + a.width / 2, y: a.y - 1 }, { x: a.x + a.width / 2, y: a.y - 7 }],
+        [{ x: a.x - 1, y: a.y + a.height / 2 }, { x: a.x - 7, y: a.y + a.height / 2 }],
+      ]) {
+        const run = hitRun(layoutDrag(LAYOUT, "A", AREA, CONFIG)!, basis);
+        for (const point of inside) {
+          expect(run.at(point).held).toEqual({ kind: "home" });
+        }
+        expect(run.at(one).held).toEqual({ kind: "home" });
+        expect(run.at(seven).held).not.toEqual({ kind: "home" });
       }
-      expect(run.at({ x: a.x + a.width / 2, y: a.y + a.height + 1 }).held).toEqual({ kind: "home" });
-      expect(run.at({ x: a.x + a.width / 2, y: a.y + a.height + 7 }).held).not.toEqual({ kind: "home" });
+    });
+
+    it(`${basis}: toward B, A's run neighbor, home reaches over B's facing band and lets go 7 px past it`, (): void => {
+      // On the lift B's band facing A (its top quarter, placement's facing band) is home itself, one place with A's
+      // rect: the hold stays home there and lets go 7 px past the band. On the base B grew into A's gap, so its band
+      // lies under home and A's bottom edge lets go 7 px past it as any edge does.
+      const drag = layoutDrag(LAYOUT, "A", AREA, CONFIG)!;
+      const b = (basis === "lift" ? drag.lift : drag.base).layout.get("b")!;
+      const run = hitRun(drag, basis);
+      const x = a.x + a.width / 2;
+      expect(run.at({ x, y: a.y + a.height / 2 }).held).toEqual({ kind: "home" });
+      if (basis === "lift") {
+        const band = b.height / 4;
+        for (const y of [b.y + 3, b.y + band / 2, b.y + band - 2]) {
+          expect(run.at({ x, y }).held).toEqual({ kind: "home" });
+        }
+        expect(run.at({ x, y: b.y + band + 7 }).held).toEqual({ kind: "swap", at: "b" });
+      } else {
+        expect(run.at({ x, y: a.y + a.height + 1 }).held).toEqual({ kind: "home" });
+        expect(run.at({ x, y: a.y + a.height + 7 }).held).not.toEqual({ kind: "home" });
+      }
     });
 
     it(`${basis}: holds again whenever the pointer comes back`, (): void => {

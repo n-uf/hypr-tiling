@@ -83,13 +83,15 @@ describe("the drag hit on synthetic geometry — characterization", (): void => 
     expect(hitRun(drag, "lift").at({ x: 300, y: 200 }).held).toEqual({ kind: "swap", at: "tile-b" });
   });
 
-  it("keeps an uncovered edge band as a side (across the run; along it, B next to A has no side: its strip is the swap's)", (): void => {
+  it("keeps an uncovered edge band as a side (across the run; along it, B next to A has no side: its facing band is home, then the swap)", (): void => {
     const drag = layoutDrag(twoLeafLayout(), "A", STAGE, CONFIG, undefined, {
       bands: new Map([["tile-b", [{ left: 0, top: 0, right: 192, height: 8 }]]]),
     })!;
     expect(hitRun(drag, "lift").at({ x: 300, y: 20 }).held).toEqual({ kind: "beside", at: "tile-b", side: "top" });
-    // B is the subject's run neighbor: its left strip belongs to the center.
-    expect(hitRun(drag, "lift").at({ x: 210, y: 200 }).held).toEqual({ kind: "swap", at: "tile-b" });
+    // B is the subject's run neighbor: no left side. Its band facing A (a quarter of B, 200..250) is home; past it the
+    // swap.
+    expect(hitRun(drag, "lift").at({ x: 210, y: 200 }).held).toEqual({ kind: "home" });
+    expect(hitRun(drag, "lift").at({ x: 270, y: 200 }).held).toEqual({ kind: "swap", at: "tile-b" });
   });
 
   it("ignores the drag source's own host element: its place is home", (): void => {
