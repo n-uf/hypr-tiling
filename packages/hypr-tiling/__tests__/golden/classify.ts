@@ -52,6 +52,12 @@
  *   would leave a pane under its least size and smaller than it is now, the room rule is withdrawn, and the panes give
  *   way so that what can fit does. Facts only: whether each verdict is right is the property "a drop breaks no pane"
  *   over the golden trees, which judges every place on hypr-tiling's own layout.
+ * - `facing band`: a `drag-home` or `drag-home-return` case whose every change is a step that now reads home where it
+ *   read something else, at a point in the facing band of a run neighbor of the dragged pane on that step's basis, or
+ *   within the hold's 6 px edge measure of it ({@link facingBandHome}). Placement made that band home: on a pane next
+ *   to the dragged one in its run, with the same bounds across, the end facing it (the centre's 56 % across, the
+ *   pane's edge band deep and at most a quarter of the pane along the run) is one place with the lift rect. The band
+ *   is computed here from the rects alone.
  *
  * How strong the match is depends on what the fixture records, and every case says which it got (`basis`):
  * - `rects`: the old fixture holds rects (`layouts`; `drag-stage` through the `layouts` entry of the same tree and
@@ -103,7 +109,8 @@ export type GoldenTag =
   | "1 px guard"
   | "repair"
   | "swap carries"
-  | "breaks no pane";
+  | "breaks no pane"
+  | "facing band";
 
 export const GOLDEN_TAGS: readonly GoldenTag[] = [
   "squeezed",
@@ -119,6 +126,7 @@ export const GOLDEN_TAGS: readonly GoldenTag[] = [
   "repair",
   "swap carries",
   "breaks no pane",
+  "facing band",
 ];
 
 /** How a case was matched; see the header. */
@@ -889,6 +897,99 @@ function classifyGrow(key: string, oldShape: string, newShape: string): Verdict 
   });
 }
 
+/**
+ * The facing bands of the run neighbors of `leafId`'s pane on a basis: a pane drawn next to the lift rect (no other pane
+ * between them) with the same bounds across, and on it the end facing the lift rect, laid out on the basis's rect:
+ * the centre's 56 % across (24 px at least), the pane's edge band deep (what the centre's 34 % along, 24 px at least,
+ * leaves on each side) and at most a quarter of the pane along.
+ */
+function facingBands(drag: NonNullable<ReturnType<typeof layoutDrag>>, basis: "lift" | "base"): TilingRect[] {
+  const home = drag.home;
+  if (home == null) return [];
+  const same = (a: number, b: number): boolean => Math.abs(a - b) <= 0.5;
+  const isHome = (o: TilingRect): boolean => same(o.x, home.x) && same(o.y, home.y) && same(o.width, home.width) && same(o.height, home.height);
+  // Next to the lift rect along the run: no overlap, and no other pane drawn in the gutter between them, whatever the
+  // tree's gap.
+  const clear = (tile: string, x0: number, y0: number, x1: number, y1: number): boolean =>
+    [...drag.lift.layout].every(
+      ([t, o]) => t === tile || isHome(o) || o.x + o.width <= x0 + 0.5 || o.x >= x1 - 0.5 || o.y + o.height <= y0 + 0.5 || o.y >= y1 - 0.5,
+    );
+  const out: TilingRect[] = [];
+  for (const [tile, at] of drag.lift.layout) {
+    const r = (basis === "lift" ? drag.lift : drag.base).layout.get(tile);
+    if (r == null || isHome(at)) continue;
+    let facing: "top" | "bottom" | "left" | "right" | null = null;
+    if (same(at.x, home.x) && same(at.width, home.width)) {
+      if (at.y - (home.y + home.height) >= -0.5 && clear(tile, home.x, home.y + home.height, home.x + home.width, at.y)) facing = "top";
+      else if (home.y - (at.y + at.height) >= -0.5 && clear(tile, home.x, at.y + at.height, home.x + home.width, home.y)) facing = "bottom";
+    } else if (same(at.y, home.y) && same(at.height, home.height)) {
+      if (at.x - (home.x + home.width) >= -0.5 && clear(tile, home.x + home.width, home.y, at.x, home.y + home.height)) facing = "left";
+      else if (home.x - (at.x + at.width) >= -0.5 && clear(tile, at.x + at.width, home.y, home.x, home.y + home.height)) facing = "right";
+    }
+    if (facing == null) continue;
+    const alongY = facing === "top" || facing === "bottom";
+    const along = alongY ? r.height : r.width;
+    const across = alongY ? r.width : r.height;
+    const depth = Math.min((along - Math.max(0.34 * along, Math.min(24, along))) / 2, along / 4);
+    const wide = Math.max(0.56 * across, Math.min(24, across));
+    const from = (alongY ? r.x : r.y) + (across - wide) / 2;
+    if (facing === "top") out.push({ x: from, y: r.y, width: wide, height: depth });
+    else if (facing === "bottom") out.push({ x: from, y: r.y + r.height - depth, width: wide, height: depth });
+    else if (facing === "left") out.push({ x: r.x, y: from, width: depth, height: wide });
+    else out.push({ x: r.x + r.width - depth, y: from, width: depth, height: wide });
+  }
+  return out;
+}
+
+/**
+ * A `drag-home` or `drag-home-return` case whose every change is a step that now reads home where it read something
+ * else, at a point (as `cases.ts` takes it) in a facing band of that basis or within the hold's 6 px edge measure of
+ * one. Null when any change is something else.
+ */
+function facingBandHome(fixture: string, key: string, old: Json, next: Json): string | null {
+  if (fixture !== "drag-home" && fixture !== "drag-home-return") return null;
+  const [name, leafId] = key.split("/");
+  const tree = goldenTree(name ?? "");
+  if (tree == null || leafId == null) return null;
+  const area = AREAS[0]!;
+  const r = resolveLayoutGeometry(tree, area, CONFIGS.default!).leaves.get(leafId);
+  const drag = layoutDrag(tree, leafId, area, CONFIGS.default!);
+  if (r == null || drag == null) return null;
+  const c = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  const atBottom = r.y + r.height + 1 > area.y + area.height;
+  const edge = atBottom ? r.y : r.y + r.height;
+  const sign = atBottom ? -1 : 1;
+  const points: Record<string, { x: number; y: number }> =
+    fixture === "drag-home"
+      ? { "0": { x: r.x + r.width, y: r.y + r.height }, "1": { x: r.x + r.width + 1, y: c.y }, "2": { x: r.x + r.width + 7, y: c.y }, "3": c }
+      : { lift: { x: c.x + 10, y: c.y }, away: { x: c.x, y: edge + sign }, gone: { x: c.x, y: edge + sign * 30 }, back: { x: c.x, y: r.y + 8 } };
+  const o = old as Record<string, string[] | null> | undefined;
+  const n = next as Record<string, string[] | null> | undefined;
+  let moved = 0;
+  for (const basis of ["lift", "base"] as const) {
+    const was = o?.[basis];
+    const now = n?.[basis];
+    if (was == null || now == null) {
+      if (was !== now) return null;
+      continue;
+    }
+    if (was.length !== now.length) return null;
+    const bands = facingBands(drag, basis);
+    for (let i = 0; i < now.length; i++) {
+      if (was[i] === now[i]) continue;
+      const split = fixture === "drag-home" ? null : /^(\w+): (.*)$/.exec(now[i]!);
+      const wasRead = fixture === "drag-home" ? was[i]! : (/^\w+: (.*)$/.exec(was[i]!)?.[1] ?? "");
+      const nowRead = split == null ? now[i]! : split[2]!;
+      const p = points[split == null ? String(i) : split[1]!];
+      if (p == null || !nowRead.startsWith("home /") || wasRead.startsWith("home /")) return null;
+      const inBand = bands.some((b) => p.x >= b.x - 6 && p.x <= b.x + b.width + 6 && p.y >= b.y - 6 && p.y <= b.y + b.height + 6);
+      if (!inBand) return null;
+      moved++;
+    }
+  }
+  return moved > 0 ? `${moved} step${moved === 1 ? "" : "s"} now home, each in a run neighbor's facing band (or within the 6 px edge measure of it)` : null;
+}
+
 function classifyDragHome(key: string): Verdict | null {
   const [name, leafId] = key.split("/");
   const tree = goldenTree(name ?? "");
@@ -1099,6 +1200,11 @@ export function classifyGolden(old: Sections, next: Sections): GoldenClassificat
       let verdict: Verdict | null = null;
       if (swapCarries(o[key], n[key])) {
         cases.push({ fixture, key, tags: ["swap carries"], basis: "relabel", facts: "each tile keeps its own leaf; places, splits and verdicts unchanged" });
+        continue;
+      }
+      const band = o[key] !== undefined && n[key] !== undefined ? facingBandHome(fixture, key, o[key], n[key]) : null;
+      if (band != null) {
+        cases.push({ fixture, key, tags: ["facing band"], basis: "facts only", facts: band });
         continue;
       }
       const move = o[key] !== undefined && n[key] !== undefined ? breaksNoPane(fixture, o[key], n[key]) : null;
