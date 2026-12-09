@@ -433,14 +433,20 @@ describe("tilingHitPaneCenter: the debug overlay's center is the hit's", () => {
   const leaf = (id: string): TilingLeafNode => ({ kind: "leaf", id, tileId: `t${id}` }) as TilingLeafNode;
   const regions = { regions: { centerX: 0.34, centerY: 0.34 } };
 
-  it("a run neighbor's swap spans the run's share across it and reaches the edges of its gone sides", () => {
+  it("a run neighbor's swap spans the run's share across it, reaches its far edge, and leaves the facing quarter to home", () => {
     const layout = { kind: "split", id: "r", axis: "horizontal", ratio: 0.5, first: leaf("A"), second: leaf("B") } as TilingLayoutNode;
     const hit = createLayoutTilingDrag({ layout, sourceLeafId: "A", container: AREA, config: CONFIG })!.hit("lift", regions);
-    const rect = resolveLeafRects(layout, AREA, CONFIG).get("B")!;
+    const rects = resolveLeafRects(layout, AREA, CONFIG);
+    const rect = rects.get("B")!;
     const center = tilingHitPaneCenter(hit, rect)!;
     const spans = [(center.right - center.left) / rect.width, (center.bottom - center.top) / rect.height].sort((a, b) => a - b);
-    expect(spans[1]).toBe(1);
+    // Along the run: from the far edge to the home band at the edge facing A, a quarter of the pane deep.
+    expect(spans[1]).toBeCloseTo(0.75, 2);
     expect(spans[0]).toBeCloseTo(0.56, 1);
+    const alongX = rect.x > rects.get("A")!.x;
+    const [facing, far] = alongX ? [center.left, rect.width - center.right] : [center.top, rect.height - center.bottom];
+    expect(far).toBe(0);
+    expect(facing).toBeCloseTo((alongX ? rect.width : rect.height) * 0.25, 0);
   });
 
   it("a pane that is no run neighbor keeps the configured center, and home has none", () => {

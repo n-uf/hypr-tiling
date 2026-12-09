@@ -356,14 +356,14 @@ describe("group drag — the title bar of a grouped pane moves the whole group",
     expect(holder!.style.height).toBe("600px");
     // The tree keeps no copy of it.
     expect(container.querySelectorAll('[data-group-id="g"]')).toHaveLength(1);
-    // Over a's centre (left of the group's home): a swap; the indicator marks
-    // the whole slot the group lands in.
-    await moveTo(480, 300);
+    // Over a's centre as laid out at the lift (left of the group's home, off a's band facing the group, which is
+    // home): a swap; the indicator marks the whole slot the group lands in.
+    await moveTo(250, 300);
     const indicator: Box | null = indicatorRect(container);
     expect(indicator).toEqual({ x: 0, y: 0, width: 500, height: 600 });
     GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
     GEOMETRY.set("c", { x: 0, y: STRIP_PX, width: 500, height: 600 - STRIP_PX });
-    await release(480, 300);
+    await release(250, 300);
     expect(changes).toHaveLength(1);
     const next: TilingLayoutNode = changes[0]!;
     expectGroupIntact(next);
@@ -400,10 +400,11 @@ describe("group drag — with the browser's keeping move", (): void => {
       groupLiftedGeometry();
       await moveTo(640, STRIP_PX + 40);
       expect(lifted(container)).not.toBeNull();
-      await moveTo(480, 300);
+      // a's centre at the lift: a swap (a's band facing the group is home).
+      await moveTo(250, 300);
       GEOMETRY.set("a", { x: 500, y: 0, width: 500, height: 600 });
       GEOMETRY.set("c", { x: 0, y: STRIP_PX, width: 500, height: 600 - STRIP_PX });
-      await release(480, 300);
+      await release(250, 300);
       expect(changes).toHaveLength(1);
       expect(recorder.plain).toEqual([]);
       expect(recorder.kept.length).toBeGreaterThan(0);

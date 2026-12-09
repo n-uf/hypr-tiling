@@ -345,9 +345,11 @@ describe("a held swap reopens the old place, marks where the partner lands, and 
   it("off the swap target the gap closes again and the wash goes", async (): Promise<void> => {
     const { container } = await holdTwoOverThree({ preview: "indicator", heldLook: "title-bar", changes: [] });
     expect(washOf(container)).not.toBeNull();
-    // Over the middle of 01 as the gap closed it (just above 02's old place, its home): a swap with 01, which lands
-    // in 02's old place.
+    // Over 01's band facing 02 (just above 02's old place, its home): home, so no wash (placement's facing band).
     await moveTo(250, 260);
+    expect(washOf(container)).toBeNull();
+    // Over the middle of 01: a swap with 01, which lands in 02's old place.
+    await moveTo(250, 150);
     expect(washOf(container)?.getAttribute("data-hpt-swap-partner") ?? null).toBe("one");
     expect(parseFloat(washOf(container)!.style.top)).toBe(OLD_PLACE.y);
     // Over 03's right edge: a side drop, no swap. The indicator marks over the layout at the lift: 01 in its own
@@ -359,7 +361,7 @@ describe("a held swap reopens the old place, marks where the partner lands, and 
 });
 
 describe("the pane hit-zone debug overlay draws the hit's zones", (): void => {
-  it("for 02 as the source: 01, its run neighbor, has its swap across the run's 56 % and no strip along it; 03 keeps the configured center", (): void => {
+  it("for 02 as the source: 01, its run neighbor, has its swap across the run's 56 %, no strip along it and its facing quarter home; 03 keeps the configured center", (): void => {
     restGeometry();
     const { container } = render(
       <TilingRendererWithObservability
@@ -378,9 +380,10 @@ describe("the pane hit-zone debug overlay draws the hit's zones", (): void => {
       return { left: parseFloat(center!.style.left), right: parseFloat(center!.style.right), top: parseFloat(center!.style.top), bottom: parseFloat(center!.style.bottom) };
     };
     const one = inset("L1");
-    // 01 above 02 in one column: no top or bottom strip; across, the middle 56 % is the swap.
+    // 01 above 02 in one column: no top or bottom strip; across, the middle 56 % is the swap. Along the run the swap
+    // reaches 01's top edge, and its bottom quarter, facing 02, is home (placement's facing band), not the swap.
     expect(one.top).toBe(0);
-    expect(one.bottom).toBe(0);
+    expect(one.bottom).toBeCloseTo(25, 0);
     expect(one.left).toBeCloseTo(22, 0);
     expect(one.right).toBeCloseTo(22, 0);
     const three = inset("L3");
