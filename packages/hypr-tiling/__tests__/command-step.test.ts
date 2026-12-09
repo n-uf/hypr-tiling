@@ -362,8 +362,10 @@ function floorsFor(arm: Arm): ReadonlyArray<string> {
       return arm.gates !== GATES_ON;
     }
     if (arm.mode === "single") {
-      // A stale maximize in a single layout needs the maximized pane to leave the tree: the walk meets it about once
-      // in 120 walks (0, 1, 1, 1 over four seeds once the command list grew), too rare for a floor of its own.
+      // The stale-maximize floor guarded that the echo host meets a maximize the step drops because its pane left the
+      // tree. In a single layout the walk meets it about once in 120 walks (0, 1, 1, 1 over four seeds once this wave
+      // added `clear-multi-selection` to the command list and shifted the random stream), so here a named case meets
+      // it on every run instead: "a single layout: the maximized group member swapped out of its group".
       return !/workspaces|switch|set|memory|maximize stale/.test(key);
     }
     if (key === "report layout") {
@@ -590,6 +592,18 @@ describe("named cases: each command reads the state the one before asked for", (
     ]);
     expect(log).toEqual(["focus B input", "workspaces", "focus A stale"]);
     expect(state.focusHistory.entries).not.toContain("B");
+  });
+
+  it("a single layout: the maximized group member swapped out of its group, restored as stale", (): void => {
+    // D, a member of G, maximized; after A swaps with it the held maximize names no leaf of the tree (the case the
+    // echo walk met in a single layout), so the step drops it as stale.
+    const { state, log } = run(single, [
+      { kind: "maximize", leafId: "D" },
+      { kind: "swap-panes", sourceLeafId: "A", targetLeafId: "D" },
+    ]);
+    expect(log[0]).toBe("maximize D input");
+    expect(log.filter((line: string): boolean => line === "maximize null stale")).toEqual(["maximize null stale"]);
+    expect(state.maximizedLeafId).toBeNull();
   });
 
   it("the maximized pane moved to another workspace: restored as stale", (): void => {
