@@ -70,7 +70,7 @@
   },
   "dependencies": {
     "@n-uf/motion": "26.12.15",
-    "@n-uf/placement": "26.12.16",
+    "@n-uf/placement": "26.12.17",
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.6.0"
   },
