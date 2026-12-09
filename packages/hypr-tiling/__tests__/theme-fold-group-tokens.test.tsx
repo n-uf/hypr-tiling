@@ -2,14 +2,16 @@
  * @jest-environment jsdom
  *
  * T1, the theme tokens for a tab group's frame and a fold's spine: over each built-in theme and generated custom
- * themes with and without each token, every spine segment holds `fold.spine` when it is set (and the pane shell's
- * classes when not); `fold.spineEnabled` is on exactly the segments that open (focus selection on); `group.frame` is
- * on every group's box exactly when it is set. Floors: 20 layouts with a fold, 20 with a group, 10 with focus
- * selection off.
+ * themes with and without each token, every spine segment holds `fold.spine` when it is set, and then none of the
+ * pane shell's classes (replaced, not added to; the segment's own layout classes aside), and the pane shell's classes
+ * when not; `fold.spineEnabled` is on exactly the segments that open (focus selection on); `group.frame` is on every
+ * group's box exactly when it is set. Floors: 20 layouts with a fold, 20 with a group, 10 with focus selection off,
+ * 20 segments whose shell had a class of its own to leave out.
  *
  * The touch area (T2) needs a browser's hit-testing: `scripts/fold-spine-touch-spec.mjs`.
  *
- * Red control (`scripts/theme-tokens-mutants.mjs`): `spineEnabled` on a segment that cannot open.
+ * Red controls (`scripts/theme-tokens-mutants.mjs`): `spineEnabled` on a segment that cannot open; `fold.spine`
+ * appended to the pane shell's classes instead of replacing them.
  */
 import { describe, expect, it } from "@jest/globals";
 import { cn } from "../react/cn";
@@ -27,6 +29,13 @@ const FOLDS: TilingLayoutConfig = { gapPx: 0, handleSizePx: 0, minPaneSizePx: 40
 function classesOf(token: string | undefined): string[] {
   return (token ?? "").split(/\s+/).filter((name: string): boolean => name !== "");
 }
+
+/** A spine segment's own layout classes, the library's whatever the theme says (as the renderer writes them). */
+const SEGMENT_LAYOUT: ReadonlySet<string> = new Set(
+  classesOf(
+    "absolute flex cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
+  ),
+);
 
 function holds(element: Element, token: string | undefined): boolean {
   const names: string[] = classesOf(token);
@@ -52,7 +61,7 @@ function themeFor(random: Random, n: number): TilingTheme {
 
 describe("T1, the group frame and fold spine tokens", (): void => {
   it("over built-in and generated themes, folded layouts and groups, focus selection on and off", (): void => {
-    const tally = { folded: 0, grouped: 0, focusOff: 0, segments: 0, groups: 0 };
+    const tally = { folded: 0, grouped: 0, focusOff: 0, segments: 0, groups: 0, replaced: 0 };
     for (let n = 0; n < 100; n += 1) {
       const random: Random = seeded(n * 6151 + 3);
       const layout: TilingLayoutNode = randomLayout(random, 6, 0.4);
@@ -65,6 +74,13 @@ describe("T1, the group frame and fold spine tokens", (): void => {
       for (const segment of segments) {
         if (theme.fold?.spine != null) {
           expect({ n, spine: holds(segment, theme.fold.spine) }).toEqual({ n, spine: true });
+          // Replaced, not added to: no class of the pane shell is on the segment, except the segment's own layout classes.
+          const kept: string[] = classesOf(theme.paneShell.surface).filter(
+            (name: string): boolean => segment.classList.contains(name) && !SEGMENT_LAYOUT.has(name),
+          );
+          expect({ n, shellKept: kept }).toEqual({ n, shellKept: [] });
+          // Counted only where the shell has a class of its own to leave out.
+          if (classesOf(theme.paneShell.surface).some((name: string): boolean => !SEGMENT_LAYOUT.has(name))) tally.replaced += 1;
         } else {
           // The pane shell's classes are applied (merged with the layout's): merging them in again changes nothing.
           const own: string[] = [...segment.classList].sort();
@@ -97,5 +113,6 @@ describe("T1, the group frame and fold spine tokens", (): void => {
     expect(tally.folded).toBeGreaterThanOrEqual(20);
     expect(tally.grouped).toBeGreaterThanOrEqual(20);
     expect(tally.focusOff).toBeGreaterThanOrEqual(10);
+    expect(tally.replaced).toBeGreaterThanOrEqual(20);
   });
 });

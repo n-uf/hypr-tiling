@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Red control for the theme tokens of a group's frame and a fold's spine (T1 in
+// Red controls for the theme tokens of a group's frame and a fold's spine (T1 in
 // `__tests__/theme-fold-group-tokens.test.tsx`). The spine's touch area (T2) needs a browser: its red controls are
 // `fold-spine-touch-mutants.mjs`.
 //
@@ -21,6 +21,15 @@ export const MUTANTS = [
     file: RENDERER,
     find: "                        isFocusSelectionEnabled ? theme.fold?.spineEnabled : undefined,\n",
     replace: "                        theme.fold?.spineEnabled,\n",
+    tests: [TOKENS],
+    grep: "T1",
+  },
+  {
+    name: "fold.spine appended to the pane shell's classes instead of replacing them",
+    package: PKG,
+    file: RENDERER,
+    find: "                        theme.fold?.spine ?? theme.paneShell.surface,\n",
+    replace: "                        theme.paneShell.surface,\n                        theme.fold?.spine,\n",
     tests: [TOKENS],
     grep: "T1",
   },
