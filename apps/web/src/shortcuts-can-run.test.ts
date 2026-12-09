@@ -13,6 +13,7 @@ import {
   type TilingCommand,
   type TilingCommandHandle,
   type TilingLayoutNode,
+  type TilingMultiSelection,
   type TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
 import { buildSections, HomeShortcuts } from "./shortcuts";
@@ -68,6 +69,8 @@ interface HandleDouble extends TilingCommandHandle {
 function handleDouble(answer: (command: TilingCommand) => boolean): HandleDouble {
   const listeners: Set<() => void> = new Set<() => void>();
   let version = 0;
+  // The handle returns the same object until the selection changes; this double never selects anything.
+  const noSelection: TilingMultiSelection = { entries: [], action: null };
   const double: HandleDouble = {
     answer,
     dispatched: [],
@@ -82,6 +85,7 @@ function handleDouble(answer: (command: TilingCommand) => boolean): HandleDouble
       };
     },
     version: (): number => version,
+    multiSelection: (): TilingMultiSelection => noSelection,
     notify: (): void => {
       version += 1;
       for (const listener of [...listeners]) {
