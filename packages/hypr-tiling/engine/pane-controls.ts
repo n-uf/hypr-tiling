@@ -59,8 +59,9 @@ export interface TilingPaneControlsAvailability {
   readonly collapse: TilingPaneControlAvailability;
   readonly acquireSpace: Readonly<Record<TilingFocusDirection, TilingPaneControlAvailability>>;
   /**
-   * Whether `toggle-collapse` of this pane would change anything: the router's answer for the state drawn, in a tab
-   * group too (where the control is hidden). `false` with the capability off and where an expand has no room (the one
+   * Whether `toggle-collapse` of this pane would change anything: the router's answer for the state drawn. A pane in a
+   * tab group does not collapse; the answer there is the router's, as everywhere (the control is hidden there).
+   * `false` with the capability off and where an expand has no room (the one
    * place the default tile's control stays live where this is `false`: its press says why).
    */
   readonly canToggleCollapse: boolean;

@@ -15,7 +15,8 @@
  * - C3, the host's case: a collapsed pane in a 700 px area can expand; shrunk to 200 px it cannot, in the same commit,
  *   with one tell and no host observer. Floor: both axes, 10 each.
  * - C4, hydration: the server render and the first client render give the same answers, and before the first measure
- *   nothing is refused for room (every arrow true with its capability on). Floors: 10 layouts, 100 arrows.
+ *   nothing is refused for room (every arrow, and every loose pane's collapse, true with its capability on). Floors:
+ *   10 layouts, 100 arrows, 20 loose collapses.
  * - C5, the config by value: a host re-render with an equal config as a new object asks the router for no answer
  *   again; a config with another gap or minimum pane size asks again. Floors: 10 of each.
  *
@@ -285,6 +286,7 @@ describe("C3, the host's case: a collapsed pane in a shrinking area", (): void =
 describe("C4, hydration: the server's answers are the first client render's", (): void => {
   it("over 10 layouts, and before the first measure nothing is refused for room", (): void => {
     let unmeasured = 0;
+    let looseCollapses = 0;
     for (let seed = 1; seed <= 10; seed += 1) {
       const random: Random = seeded(seed * 3571);
       const layout: TilingLayoutNode = randomLayout(random, 5);
@@ -314,9 +316,14 @@ describe("C4, hydration: the server's answers are the first client render's", ()
       const view = render(element(client), { container, hydrate: true });
       seen.push(server, client);
       expect({ seed, client }).toEqual({ seed, client: server });
-      // Not measured yet: nothing is refused for room, so with the capability on every arrow is true.
+      // Not measured yet: nothing is refused for room, so with the capability on every arrow is true, and so is a
+      // loose pane's collapse.
       for (const [leafId, answer] of Object.entries(server)) {
-        const [, arrows] = JSON.parse(answer) as [boolean, Record<TilingFocusDirection, boolean>];
+        const [collapse, arrows] = JSON.parse(answer) as [boolean, Record<TilingFocusDirection, boolean>];
+        if (!inGroup(layout, leafId)) {
+          looseCollapses += 1;
+          expect({ seed, leafId, collapse }).toEqual({ seed, leafId, collapse: true });
+        }
         for (const direction of DIRECTIONS) {
           unmeasured += 1;
           expect({ seed, leafId, direction, before: arrows[direction] }).toEqual({ seed, leafId, direction, before: true });
@@ -326,6 +333,7 @@ describe("C4, hydration: the server's answers are the first client render's", ()
       container.remove();
     }
     expect({ unmeasured: unmeasured >= 100 }).toEqual({ unmeasured: true });
+    expect({ looseCollapses: looseCollapses >= 20 }).toEqual({ looseCollapses: true });
   });
 });
 
