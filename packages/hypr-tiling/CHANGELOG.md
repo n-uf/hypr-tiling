@@ -7,6 +7,18 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+Needs `@n-uf/placement` 26.12.17.
+
+### Dragging
+
+- **Behaviour: an adjacent run neighbor's facing band reads home.** While
+  dragging a pane or a tab group, the band on the near end of an adjacent
+  same-axis run neighbor facing the dragged pane's lift rect reads as home
+  instead of committing a swap, matching `@n-uf/placement` 26.12.17. Moving
+  past the facing band reaches the neighbor's swap as before.
+
 ## 26.12.9 — 2026-12-08
 
 ### Command handle
