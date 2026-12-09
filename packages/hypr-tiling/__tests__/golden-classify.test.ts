@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
-import { classifyGolden, tagFocusCase, tagLayoutEntry, unitSquareReasons } from "./golden/classify";
+import { classifyGolden, tagFacingBand, tagFocusCase, tagLayoutEntry, unitSquareReasons } from "./golden/classify";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "../engine/types";
 import { AREAS, CONFIGS, goldenTrees } from "./golden/cases";
 
@@ -163,6 +163,54 @@ describe("golden classifier", () => {
       expect(keys).toHaveLength(74);
       expect(real.unmatched.map((c) => `${c.key}: ${c.facts}`)).toEqual([]);
       expect(real.byTag["unit square"]).toBe(74);
+    });
+  });
+
+  describe("facing band: a step now home in the facing band of a run neighbor, the tree's own run as placement reads it", () => {
+    const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, `golden/fixtures/${name}.json`), "utf8")) as Record<string, Record<string, string[]>>;
+    /** `answers` with step `i` of `basis` read as `read`. */
+    const withStep = (answers: Record<string, string[]>, basis: "lift" | "base", i: number, read: string) => ({
+      ...answers,
+      [basis]: answers[basis]!.map((s, j) => (j === i ? read : s)),
+    });
+    const tagsOf = (fx: string, key: string, old: Record<string, string[]>, next: Record<string, string[]>) =>
+      classifyGolden({ [fx]: { [key]: old } }, { [fx]: { [key]: next } }).cases.find((c) => c.key === key)?.tags ?? [];
+
+    it("a step in a run neighbor's band is tagged: rich-115's B, gone into C's top end on the lift", () => {
+      // rich-115: v(A, B, C, D) at a 13 px gutter. B's "gone" point lies 30 px under its bottom edge, in C's facing band.
+      const next = fixture("drag-home-return")["rich-115/L-B"]!;
+      expect(next.lift![2]).toBe("gone: home / lift");
+      const old = withStep(next, "lift", 2, "gone: swap C / lift");
+      expect(tagsOf("drag-home-return", "rich-115/L-B", old, next)).toEqual(["facing band"]);
+    });
+
+    it("a step across a master split is not: rich-104's A toward B and rich-125's C toward D, aligned but on the master's two sides", () => {
+      // rich-104: A (0, 187.64, 498.68 x 30.56) and B (504.68, same row) are drawn side by side by the master split s2;
+      // the point 7 px past A's right edge lies where a rect-only rule puts B's band. rich-125: C and D the same.
+      const drag = fixture("drag-home");
+      for (const key of ["rich-104/L-A", "rich-125/L-C"]) {
+        const old = drag[key]!;
+        expect(old.lift![2]).toMatch(/^left of /);
+        expect(tagsOf("drag-home", key, old, withStep(old, "lift", 2, "home / lift"))).not.toContain("facing band");
+      }
+    });
+
+    it("on an aligned 2x2 grid V(H(A,B), H(C,D)): B is A's run neighbor, C (across the vertical split) is not", () => {
+      const grid: TilingLayoutNode = {
+        kind: "split",
+        id: "s",
+        axis: "vertical",
+        ratio: 0.5,
+        first: { kind: "split", id: "t", axis: "horizontal", ratio: 0.5, first: leaf("A"), second: leaf("B") },
+        second: { kind: "split", id: "u", axis: "horizontal", ratio: 0.5, first: leaf("C"), second: leaf("D") },
+      };
+      // drag-home: step 2 is 7 px past A's right edge, in B's left end.
+      const home = { lift: ["home / lift", "home / lift", "swap B / lift", "home / lift"], base: ["home / lift", "home / lift", "swap B / -", "home / lift"] };
+      expect(tagFacingBand(grid, "A", "drag-home", home, withStep(home, "lift", 2, "home / lift"))).not.toBeNull();
+      // drag-home-return: "gone" is 30 px under A's bottom edge, in C's top end, which lines up with A across the grid.
+      const steps = ["lift: home / lift", "away: home / lift", "gone: swap C / lift", "back: home / lift", "release: cancel"];
+      const ret = { lift: steps, base: steps };
+      expect(tagFacingBand(grid, "A", "drag-home-return", ret, withStep(ret, "lift", 2, "gone: home / lift"))).toBeNull();
     });
   });
 });
