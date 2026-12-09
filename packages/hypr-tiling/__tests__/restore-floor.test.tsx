@@ -549,10 +549,7 @@ describe("only a pane that opens pops in", (): void => {
     Object.defineProperty(HTMLElement.prototype, "offsetParent", {
       configurable: true,
       get(this: HTMLElement): unknown {
-        for (let node: HTMLElement | null = this; node != null; node = node.parentElement) {
-          if (node.style.display === "none") return null;
-        }
-        return this.parentElement;
+        return this.closest('[style*="display: none"]') != null ? null : this.parentElement;
       },
     });
     try {
