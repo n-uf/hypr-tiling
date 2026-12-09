@@ -60,6 +60,15 @@ export const MUTANTS = [
     tests: [KEYS],
     grep: "the drag row",
   },
+  {
+    name: "the drag's Escape cancels a prevented or composing key",
+    package: PKG,
+    file: RENDERER,
+    find: '      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {\n',
+    replace: '      if (event.key === "Escape") {\n',
+    tests: [KEYS],
+    grep: "the drag's Escape yields",
+  },
 ];
 
 if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

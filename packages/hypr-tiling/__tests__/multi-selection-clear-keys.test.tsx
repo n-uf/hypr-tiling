@@ -19,11 +19,13 @@
  * - K4, the host's case: two panes picked, the pointer over a page header, focus on the body: Escape clears, Alt+G
  *   groups; with an empty set Alt+L from the header does nothing. Floor: 10 per branch.
  * - The drag row: while a pane drag is in flight no key changes anything, and one Escape cancels the drag and leaves
- *   the set as it was. Floor: 10 per key.
+ *   the set as it was. Floor: 10 per key. The drag's Escape yields to a key a handler already prevented and to a
+ *   composition: the drag stays in flight, and a plain Escape after it cancels. Floor: 10 each.
  *
  * Red controls (`scripts/clear-keys-mutants.mjs`): the yield rule without its `defaultPrevented` check (K3); clear
  * tells on an empty set (K1); Escape's clear bypasses the command (K2); a bare arrow taken from outside while only the
- * set engages (K3); one Escape clears the set and cancels the drag (the drag row).
+ * set engages (K3); one Escape clears the set and cancels the drag (the drag row); the drag's Escape cancels a
+ * prevented or composing key (the drag row's yield case).
  */
 import { afterAll, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import { act } from "@testing-library/react";
@@ -415,6 +417,61 @@ describe("the drag row: while a pane drag is in flight", (): void => {
       probe.unmount();
     }
     for (const spec of KEYS) expect(perKey.get(spec.name) ?? 0).toBeGreaterThanOrEqual(10);
+  });
+
+  it("the drag's Escape yields to a key a handler already prevented and to a composition: the drag stays in flight", async (): Promise<void> => {
+    const perCase = new Map<string, number>();
+    const escape: KeySpec = KEYS.find((spec) => spec.name === "Escape")!;
+    for (let n = 0; n < 20; n += 1) {
+      const yielded: "prevented" | "composing" = n % 2 === 0 ? "prevented" : "composing";
+      const probe: Probe = mountProbe({
+        layout: SCENE,
+        interaction: ON,
+        focused: "A",
+        props: { paneIdentity: "stable", dragPreview: "indicator", heldLook: "none" },
+      });
+      probe.pointerIn();
+      GEOMETRY.set("a", { x: 0, y: 0, width: 300, height: 600 });
+      GEOMETRY.set("b", { x: 300, y: 0, width: 350, height: 300 });
+      GEOMETRY.set("c", { x: 300, y: 300, width: 350, height: 300 });
+      GEOMETRY.set("d", { x: 650, y: 0, width: 350, height: 600 });
+      await act(async (): Promise<void> => {
+        pointer(probe.header("A"), "pointerdown", 100, 20);
+        await wait(5);
+      });
+      for (const [x, y] of [
+        [130, 60],
+        [160, 80],
+      ]) {
+        await act(async (): Promise<void> => {
+          pointer(window, "pointermove", x, y);
+          await wait(30);
+        });
+      }
+      const drags = (): boolean[] =>
+        probe.events().filter((event) => event.kind === "drag").map((event) => (event as { active: boolean }).active);
+      expect(drags()).toEqual([true]);
+      const before = state(probe);
+      press(document.activeElement ?? document.body, escape, { [yielded]: true });
+      await act(async (): Promise<void> => {
+        await wait(20);
+      });
+      expect({ n, yielded, delta: delta(before, state(probe)), drags: drags() }).toEqual({ n, yielded, delta: {}, drags: [true] });
+      // Still in flight: a plain Escape now cancels it.
+      press(document.activeElement ?? document.body, escape);
+      await act(async (): Promise<void> => {
+        await wait(20);
+      });
+      expect({ n, yielded, drags: drags() }).toEqual({ n, yielded, drags: [true, false] });
+      await act(async (): Promise<void> => {
+        pointer(window, "pointerup", 160, 80);
+        await wait(20);
+      });
+      perCase.set(yielded, (perCase.get(yielded) ?? 0) + 1);
+      probe.unmount();
+    }
+    expect(perCase.get("prevented") ?? 0).toBeGreaterThanOrEqual(10);
+    expect(perCase.get("composing") ?? 0).toBeGreaterThanOrEqual(10);
   });
 });
 
