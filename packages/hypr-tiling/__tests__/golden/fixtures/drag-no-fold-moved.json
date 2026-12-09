@@ -37,7 +37,7 @@
     ]
   },
   "rich-111/L-B": {
-    "recordedBefore": "9a21e34d552173fe4543371bcef347353e93a37315f11f9983e1cf0c87ffeffa",
+    "recordedBefore": "f1754397f2c1d093b96b470ab5a5a86962eeb8ddfb3e6d9494c64e26babf7ceb",
     "places": [
       {
         "place": "{\"kind\":\"beside\",\"at\":\"A\",\"side\":\"top\"}",
@@ -351,7 +351,7 @@
     ]
   },
   "rich-119/L-B": {
-    "recordedBefore": "9b04cde449e2f18bc262467ebd6597968b27eb1b84062327a920db6ffa0bbdc6",
+    "recordedBefore": "2499849b67844c36c435b373fce5951d2bdd785815902a2a0797e62de8126487",
     "places": [
       {
         "place": "{\"kind\":\"join\",\"at\":\"C\"}",
@@ -435,7 +435,7 @@
     ]
   },
   "rich-120/L-B": {
-    "recordedBefore": "ff5cae2b8fdd1acad012991acc0313ae5fff531cc02f4b98ad25a3ea5c043ce7",
+    "recordedBefore": "a0939e8686757ac826c473264289c45b44307ec111f2460cedddfd8a910ee074",
     "places": [
       {
         "place": "{\"kind\":\"swap\",\"at\":\"E\"}",
@@ -496,7 +496,7 @@
     ]
   },
   "rich-122/L-B": {
-    "recordedBefore": "b25cd78bf7cd62c33eaf12471cb53d1a7505ca53ce279985f006a0e1ad99fe88",
+    "recordedBefore": "2950846cfdb2f89f2649536aa651e163d1f52776a809f6bc4e1cfcc13c4b5d73",
     "places": [
       {
         "place": "{\"kind\":\"swap\",\"at\":\"D\"}",
