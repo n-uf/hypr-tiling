@@ -311,11 +311,40 @@ describe("drag home — the drag's hit holds it (both bases)", (): void => {
         for (const y of [b.y + 3, b.y + band / 2, b.y + band - 2]) {
           expect(run.at({ x, y }).held).toEqual({ kind: "home" });
         }
+        expect(run.at({ x, y: b.y + band + 1 }).held).toEqual({ kind: "home" });
         expect(run.at({ x, y: b.y + band + 7 }).held).toEqual({ kind: "swap", at: "b" });
       } else {
         expect(run.at({ x, y: a.y + a.height + 1 }).held).toEqual({ kind: "home" });
-        expect(run.at({ x, y: a.y + a.height + 7 }).held).not.toEqual({ kind: "home" });
+        expect(run.at({ x, y: a.y + a.height + 7 }).held).toEqual({ kind: "swap", at: "b" });
       }
+    });
+
+    it(`${basis}: an edge inside the stage that faces no run neighbor holds 1 px past it and lets go 7 px past it, into that pane`, (): void => {
+      // (A over B) beside C: A's right edge faces C, which is not in A's run (the vertical split ends at the horizontal
+      // one), so C has no facing band: the hold reaches 6 px past A's edge as at the stage's edges, then C's place wins.
+      // No handle, so the gutter is the 6 px gap and 7 px past A's edge is inside C.
+      const config: TilingLayoutConfig = { ...CONFIG, handleSizePx: 0 };
+      const layout: TilingLayoutNode = {
+        kind: "split",
+        id: "root",
+        axis: "horizontal",
+        ratio: 0.5,
+        first: LAYOUT,
+        second: { kind: "leaf", id: "C", tileId: "c" },
+      };
+      const area = { x: 0, y: 0, width: 800, height: 500 };
+      const home = resolveLayoutGeometry(layout, area, config).leaves.get("A")!;
+      const drag = layoutDrag(layout, "A", area, config)!;
+      const c = (basis === "lift" ? drag.lift : drag.base).layout.get("c")!;
+      const y = home.y + home.height / 2;
+      const run = hitRun(drag, basis);
+      expect(run.at({ x: home.x + home.width / 2, y }).held).toEqual({ kind: "home" });
+      expect(run.at({ x: home.x + home.width + 1, y }).held).toEqual({ kind: "home" });
+      expect(c.x).toBeLessThan(home.x + home.width + 7);
+      const past = run.at({ x: home.x + home.width + 7, y }).held;
+      expect(past).not.toBeNull();
+      expect(past).not.toEqual({ kind: "home" });
+      expect(past != null && past.kind !== "home" && past.at).toBe("c");
     });
 
     it(`${basis}: holds again whenever the pointer comes back`, (): void => {
