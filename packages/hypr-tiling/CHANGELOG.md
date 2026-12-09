@@ -58,10 +58,11 @@ the version number alone does not flag them.
 - **New: the render args `canToggleCollapse` and `canAcquireSpace`** (one
   boolean per direction): whether a press on this pane's collapse or
   acquire-space control would change anything, as `canRun` answers for that
-  render. `canToggleCollapse` is `false` in a tab group, with the capability
-  off, and where an expand has no room (a press still reports it through
-  `onPaneShort`). Before the layout is measured both are `true` wherever the
-  control is on. `isCollapseEnabled` and `isTitleBarAcquireSpaceEnabled` keep
+  render. `canToggleCollapse` is `false` with the capability off and where an
+  expand has no room (a press still reports it through `onPaneShort`). A pane
+  in a tab group does not collapse; the answer there is the router's, as
+  everywhere. Before the layout is measured both are `true` wherever the
+  control is on (collapse: outside a tab group). `isCollapseEnabled` and `isTitleBarAcquireSpaceEnabled` keep
   their meaning: whether to show the control.
 - **Changed: the default tile's collapse and arrow controls answer from the
   whole `config`**, as `canRun` does (they used one built from the gap and

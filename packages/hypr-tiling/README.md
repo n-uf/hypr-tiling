@@ -1553,9 +1553,10 @@ whether a press would change anything, as `canRun` of the same command does
 for that render. A container resize that changes them re-renders the pane, so
 a custom header needs no observer of its own. `canToggleCollapse` is `false`
 where an expand has no room for the pane; the default tile keeps that control
-live, and a press says why (`onPaneShort`). Before the layout is measured
-(the server render, the first client render) both are `true` wherever the
-control is on (collapse: outside a tab group).
+live, and a press says why (`onPaneShort`). A pane in a tab group does not
+collapse; the answer there is the router's, as everywhere. Before the layout
+is measured (the server render, the first client render) both are `true`
+wherever the control is on (collapse: outside a tab group).
 
 ## Tab groups
 

@@ -2393,12 +2393,13 @@ export interface TilingRenderTileProps {
   isCollapseEnabled: boolean;
   /**
    * Whether a press on this pane's collapse control would change anything:
-   * `canRun({ kind: "toggle-collapse", leafId })` for this render. `false` in
-   * a tab group, with `paneTitleBarControls.collapse` off, and where
-   * expanding has no room for the pane (a press there changes nothing and
-   * still reports it through `onPaneShort`, so a control may stay live to say
-   * why, as the default tile's does). Before the layout is measured, `true`
-   * wherever the control is on and the pane is not in a tab group. A resize
+   * `canRun({ kind: "toggle-collapse", leafId })` for this render. `false`
+   * with `paneTitleBarControls.collapse` off and where expanding has no room
+   * for the pane (a press there changes nothing and still reports it through
+   * `onPaneShort`, so a control may stay live to say why, as the default
+   * tile's does). A pane in a tab group does not collapse; the answer there is
+   * the router's, as everywhere. Before the layout is measured, `true`
+   * wherever the control is on and the pane is outside a tab group. A resize
    * that changes it re-renders the pane and tells `subscribe`.
    */
   readonly canToggleCollapse: boolean;
