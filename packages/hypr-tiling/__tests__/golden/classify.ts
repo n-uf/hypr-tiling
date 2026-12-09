@@ -56,8 +56,10 @@
  *   read something else, at a point in the facing band of a run neighbor of the dragged pane on that step's basis, or
  *   within the hold's 6 px edge measure of it ({@link facingBandHome}). Placement made that band home: on a pane next
  *   to the dragged one in its run, with the same bounds across, the end facing it (the centre's 56 % across, the
- *   pane's edge band deep and at most a quarter of the pane along the run) is one place with the lift rect. The band
- *   is computed here from the rects alone.
+ *   pane's edge band deep and at most a quarter of the pane along the run) is one place with the lift rect. The run
+ *   neighbor is read off the tree as placement reads it: a whole pane next to the dragged one in a same-axis run that
+ *   is not a master split, never a pane that merely lines up across a master split or a split across. The edge
+ *   measure is placement's: 6 px, at most a quarter of the band per axis, round at the corners.
  *
  * How strong the match is depends on what the fixture records, and every case says which it got (`basis`):
  * - `rects`: the old fixture holds rects (`layouts`; `drag-stage` through the `layouts` entry of the same tree and
@@ -93,7 +95,7 @@ import { layoutDecisions, resolveLayoutGeometry, type TilingRect } from "../../e
 import { findLeafByTileId } from "../../engine/drag-landing";
 import { TILING_GROUP_MEMBER_DROPPED_FIELDS, findLeafById, growLeafToward, readLeafNodeIds, removeLeafTile } from "../../engine/state";
 import { resolveAlongAxisFloor } from "../../engine/pane-sizing";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../../engine/types";
+import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "../../engine/types";
 import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
 
 export type GoldenTag =
@@ -897,36 +899,64 @@ function classifyGrow(key: string, oldShape: string, newShape: string): Verdict 
   });
 }
 
+/** The tile a pane shows: a leaf's, or its group's active member's (the first member's, when none is active). */
+const shownTile = (node: TilingLeafNode | TilingGroupNode): string =>
+  node.kind === "leaf" ? node.tileId : ((node.members.find((m) => m.id === node.activeMemberId) ?? node.members[0])?.tileId ?? "");
+
 /**
- * The facing bands of the run neighbors of `leafId`'s pane on a basis: a pane drawn next to the lift rect (no other pane
- * between them) with the same bounds across, and on it the end facing the lift rect, laid out on the basis's rect:
- * the centre's 56 % across (24 px at least), the pane's edge band deep (what the centre's 34 % along, 24 px at least,
- * leaves on each side) and at most a quarter of the pane along.
+ * The run neighbors of `leafId`'s pane in `tree`, as placement reads them (`goneSides`): the run is a split's same-axis
+ * splits flattened (a master split is never part of one, and a split across ends it); a neighbor is the whole pane (a
+ * leaf or a group) just before or after the dragged pane in that run. Each comes with the side of it that faces the
+ * dragged pane. A pane past a nested split across, a master split's other side, or a pane two places along is none.
  */
-function facingBands(drag: NonNullable<ReturnType<typeof layoutDrag>>, basis: "lift" | "base"): TilingRect[] {
+function runNeighbors(tree: TilingLayoutNode, leafId: string): Array<{ readonly tile: string; readonly axis: "x" | "y"; readonly facing: "top" | "bottom" | "left" | "right" }> {
+  const isPane = (n: TilingLayoutNode): n is TilingLeafNode | TilingGroupNode => n.kind !== "split";
+  const holds = (n: TilingLayoutNode): boolean => (n.kind === "leaf" ? n.id === leafId : n.kind === "group" && n.members.some((m) => m.id === leafId));
+  const runOf = (n: TilingLayoutNode, axis: TilingSplitNode["axis"]): TilingLayoutNode[] =>
+    n.kind !== "split" || n.layoutMode === "master" || n.axis !== axis ? [n] : [...runOf(n.first, axis), ...runOf(n.second, axis)];
+  const find = (n: TilingLayoutNode): { axis: TilingSplitNode["axis"]; run: TilingLayoutNode[]; i: number } | null => {
+    if (n.kind !== "split") return null;
+    if (n.layoutMode === "master") return find(n.first) ?? find(n.second);
+    const run = runOf(n, n.axis);
+    const i = run.findIndex((e) => isPane(e) && holds(e));
+    if (i >= 0) return { axis: n.axis, run, i };
+    for (const e of run) {
+      const f = find(e);
+      if (f != null) return f;
+    }
+    return null;
+  };
+  const found = find(tree);
+  if (found == null) return [];
+  const x = found.axis === "horizontal";
+  const out: Array<{ tile: string; axis: "x" | "y"; facing: "top" | "bottom" | "left" | "right" }> = [];
+  for (const [j, facing] of [
+    [found.i - 1, x ? "right" : "bottom"],
+    [found.i + 1, x ? "left" : "top"],
+  ] as const) {
+    const e = found.run[j];
+    if (e != null && isPane(e)) out.push({ tile: shownTile(e), axis: x ? "x" : "y", facing });
+  }
+  return out;
+}
+
+/**
+ * The facing bands of the run neighbors of `leafId`'s pane on a basis ({@link runNeighbors}, placement's `goneSides`):
+ * a whole pane next to the dragged one in its non-master same-axis run, with the same bounds across as the lift rect
+ * (±0.5 px), and on it the end facing the lift rect, laid out on the basis's rect: the centre's 56 % across (24 px at
+ * least), the pane's edge band deep (what the centre's 34 % along, 24 px at least, leaves on each side) and at most a
+ * quarter of the pane along.
+ */
+export function facingBands(tree: TilingLayoutNode, leafId: string, drag: NonNullable<ReturnType<typeof layoutDrag>>, basis: "lift" | "base"): TilingRect[] {
   const home = drag.home;
   if (home == null) return [];
   const same = (a: number, b: number): boolean => Math.abs(a - b) <= 0.5;
-  const isHome = (o: TilingRect): boolean => same(o.x, home.x) && same(o.y, home.y) && same(o.width, home.width) && same(o.height, home.height);
-  // Next to the lift rect along the run: no overlap, and no other pane drawn in the gutter between them, whatever the
-  // tree's gap.
-  const clear = (tile: string, x0: number, y0: number, x1: number, y1: number): boolean =>
-    [...drag.lift.layout].every(
-      ([t, o]) => t === tile || isHome(o) || o.x + o.width <= x0 + 0.5 || o.x >= x1 - 0.5 || o.y + o.height <= y0 + 0.5 || o.y >= y1 - 0.5,
-    );
   const out: TilingRect[] = [];
-  for (const [tile, at] of drag.lift.layout) {
+  for (const { tile, axis, facing } of runNeighbors(tree, leafId)) {
+    const at = drag.lift.layout.get(tile);
     const r = (basis === "lift" ? drag.lift : drag.base).layout.get(tile);
-    if (r == null || isHome(at)) continue;
-    let facing: "top" | "bottom" | "left" | "right" | null = null;
-    if (same(at.x, home.x) && same(at.width, home.width)) {
-      if (at.y - (home.y + home.height) >= -0.5 && clear(tile, home.x, home.y + home.height, home.x + home.width, at.y)) facing = "top";
-      else if (home.y - (at.y + at.height) >= -0.5 && clear(tile, home.x, at.y + at.height, home.x + home.width, home.y)) facing = "bottom";
-    } else if (same(at.y, home.y) && same(at.height, home.height)) {
-      if (at.x - (home.x + home.width) >= -0.5 && clear(tile, home.x + home.width, home.y, at.x, home.y + home.height)) facing = "left";
-      else if (home.x - (at.x + at.width) >= -0.5 && clear(tile, at.x + at.width, home.y, home.x, home.y + home.height)) facing = "right";
-    }
-    if (facing == null) continue;
+    if (at == null || r == null) continue;
+    if (axis === "y" ? !same(at.x, home.x) || !same(at.width, home.width) : !same(at.y, home.y) || !same(at.height, home.height)) continue;
     const alongY = facing === "top" || facing === "bottom";
     const along = alongY ? r.height : r.width;
     const across = alongY ? r.width : r.height;
@@ -951,6 +981,15 @@ function facingBandHome(fixture: string, key: string, old: Json, next: Json): st
   const [name, leafId] = key.split("/");
   const tree = goldenTree(name ?? "");
   if (tree == null || leafId == null) return null;
+  return tagFacingBand(tree, leafId, fixture, old, next);
+}
+
+/**
+ * {@link facingBandHome} on any tree: the dragged leaf `leafId`'s `drag-home` or `drag-home-return` answers, old and
+ * new, in the first golden area at the default config. The facts when every change is a step now home in a facing band
+ * (or within the edge measure of one), else null.
+ */
+export function tagFacingBand(tree: TilingLayoutNode, leafId: string, fixture: "drag-home" | "drag-home-return", old: Json, next: Json): string | null {
   const area = AREAS[0]!;
   const r = resolveLayoutGeometry(tree, area, CONFIGS.default!).leaves.get(leafId);
   const drag = layoutDrag(tree, leafId, area, CONFIGS.default!);
@@ -963,6 +1002,16 @@ function facingBandHome(fixture: string, key: string, old: Json, next: Json): st
     fixture === "drag-home"
       ? { "0": { x: r.x + r.width, y: r.y + r.height }, "1": { x: r.x + r.width + 1, y: c.y }, "2": { x: r.x + r.width + 7, y: c.y }, "3": c }
       : { lift: { x: c.x + 10, y: c.y }, away: { x: c.x, y: edge + sign }, gone: { x: c.x, y: edge + sign * 30 }, back: { x: c.x, y: r.y + 8 } };
+  // The hold's edge measure: 6 px, at most a quarter of the band's extent per axis, round at the corners.
+  const near = (b: TilingRect, p: { x: number; y: number }): boolean => {
+    const ex = Math.min(6, 0.25 * b.width);
+    const ey = Math.min(6, 0.25 * b.height);
+    const dx = Math.max(b.x - p.x, 0, p.x - (b.x + b.width));
+    const dy = Math.max(b.y - p.y, 0, p.y - (b.y + b.height));
+    if (dx === 0 && dy === 0) return true;
+    if ((dx > 0 && ex <= 0) || (dy > 0 && ey <= 0)) return false;
+    return (ex > 0 ? (dx / ex) ** 2 : 0) + (ey > 0 ? (dy / ey) ** 2 : 0) <= 1;
+  };
   const o = old as Record<string, string[] | null> | undefined;
   const n = next as Record<string, string[] | null> | undefined;
   let moved = 0;
@@ -974,7 +1023,7 @@ function facingBandHome(fixture: string, key: string, old: Json, next: Json): st
       continue;
     }
     if (was.length !== now.length) return null;
-    const bands = facingBands(drag, basis);
+    const bands = facingBands(tree, leafId, drag, basis);
     for (let i = 0; i < now.length; i++) {
       if (was[i] === now[i]) continue;
       const split = fixture === "drag-home" ? null : /^(\w+): (.*)$/.exec(now[i]!);
@@ -982,8 +1031,7 @@ function facingBandHome(fixture: string, key: string, old: Json, next: Json): st
       const nowRead = split == null ? now[i]! : split[2]!;
       const p = points[split == null ? String(i) : split[1]!];
       if (p == null || !nowRead.startsWith("home /") || wasRead.startsWith("home /")) return null;
-      const inBand = bands.some((b) => p.x >= b.x - 6 && p.x <= b.x + b.width + 6 && p.y >= b.y - 6 && p.y <= b.y + b.height + 6);
-      if (!inBand) return null;
+      if (!bands.some((b) => near(b, p))) return null;
       moved++;
     }
   }
