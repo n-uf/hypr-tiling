@@ -32,11 +32,11 @@ export const MUTANTS = [
     grep: "C4",
   },
   {
-    name: "a group member's answer is forced false, not canRun's",
+    name: "a group member's answer is forced true, not canRun's",
     package: PKG,
     file: `${PKG}/engine/pane-controls.ts`,
     find: '      canToggleCollapse: "step" in collapseVerdict,\n',
-    replace: '      canToggleCollapse: !inGroup && "step" in collapseVerdict,\n',
+    replace: '      canToggleCollapse: inGroup || "step" in collapseVerdict,\n',
     tests: [ANSWERS],
     grep: "C1",
   },
