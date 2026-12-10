@@ -225,6 +225,7 @@ function rule(c: Case): { row: string; taken: boolean } {
     c.engaged === "pointer" || c.engaged === "maximize" || c.engaged === "move" ? c.engaged : c.target === "layout" ? "focus" : null;
   if (by != null) return { row: `engaged ${by}`, taken: true };
   if (c.set) {
+    if (c.target === "other") return { row: "set, in other layout", taken: false };
     const setKey: boolean = c.key.name === "Escape" || c.key.name === "Alt+G";
     return { row: `set, outside: ${c.key.name}`, taken: setKey };
   }
@@ -280,7 +281,7 @@ describe("K3, the rule: which keys the layout takes", (): void => {
     const perRow = new Map<string, number>();
     const random: Random = seeded(9001);
     // Cases are drawn at random; a case whose row already has 20 is skipped, until every row has its floor.
-    for (let n = 0; n < 4000 && [...perRow.values()].filter((count: number): boolean => count >= 15).length < 14; n += 1) {
+    for (let n = 0; n < 4000 && [...perRow.values()].filter((count: number): boolean => count >= 15).length < 15; n += 1) {
       const target: Target = pick(random, TARGETS);
       const engaged: Engaged = pick(random, ENGAGED);
       const c: Case = {
@@ -330,6 +331,7 @@ describe("K3, the rule: which keys the layout takes", (): void => {
       "set, outside: Alt+G",
       "set, outside: ArrowRight",
       "set, outside: Alt+L",
+      "set, in other layout",
     ]) {
       expect({ row, enough: (perRow.get(row) ?? 0) >= 15 }).toEqual({ row, enough: true });
     }
@@ -367,6 +369,94 @@ describe("K4, the host's case", (): void => {
       }
       header.remove();
     }
+  });
+});
+
+describe("two mounted layouts on one page: keys targeting layout B never act on layout A's multi-selection", (): void => {
+  const OTHER_SCENE: TilingLayoutNode = {
+    kind: "split",
+    id: "other-root",
+    axis: "horizontal",
+    ratio: 0.5,
+    first: leaf("X", "x"),
+    second: leaf("Y", "y"),
+  };
+
+  function mountPair(order: "A-first" | "B-first"): { layoutA: Probe; layoutB: Probe; targetInB: HTMLElement } {
+    const mountA = (): Probe => mountProbe({ layout: SCENE, interaction: ON, focused: "A" });
+    const mountB = (): Probe => mountProbe({ layout: OTHER_SCENE, interaction: ON, focused: "X" });
+    const layoutA: Probe = order === "A-first" ? mountA() : mountB();
+    const layoutB: Probe = order === "A-first" ? mountB() : mountA();
+    const a: Probe = order === "A-first" ? layoutA : layoutB;
+    const b: Probe = order === "A-first" ? layoutB : layoutA;
+    a.pointerOut();
+    b.pointerOut();
+    const targetInB: HTMLElement = b.container.querySelector<HTMLElement>('[data-leaf-id="X"]')!;
+    act((): void => targetInB.focus());
+    return { layoutA: a, layoutB: b, targetInB };
+  }
+
+  it.each(["A-first", "B-first"] as const)(
+    "mount order %s: Escape and Alt+G targeting layout B leave layout A's multi-selection intact",
+    (order): void => {
+      for (const key of [KEYS[2], KEYS[1]]) {
+        const { layoutA, layoutB, targetInB } = mountPair(order);
+        pick2(layoutA, ["B", "C"]);
+        const beforeA = state(layoutA);
+        press(targetInB, key);
+        expect(delta(beforeA, state(layoutA))).toEqual({});
+        expect(layoutA.handle().multiSelection().entries).toEqual([
+          { kind: "pane", id: "B" },
+          { kind: "pane", id: "C" },
+        ]);
+        layoutA.unmount();
+        layoutB.unmount();
+      }
+    },
+  );
+
+  it.each(["A-first", "B-first"] as const)(
+    "mount order %s: when both layouts have multi-selections, Escape and Alt+G in B act only on B",
+    (order): void => {
+      // Escape inside B clears B's selection without touching A's.
+      {
+        const { layoutA, layoutB, targetInB } = mountPair(order);
+        pick2(layoutA, ["B", "C"]);
+        pick2(layoutB, ["X", "Y"]);
+        const beforeA = state(layoutA);
+        press(targetInB, KEYS[2]);
+        expect(delta(beforeA, state(layoutA))).toEqual({});
+        expect(layoutB.handle().multiSelection().entries).toEqual([]);
+        layoutA.unmount();
+        layoutB.unmount();
+      }
+      // Alt+G inside B groups B's selection without touching A's.
+      {
+        const { layoutA, layoutB, targetInB } = mountPair(order);
+        pick2(layoutA, ["B", "C"]);
+        pick2(layoutB, ["X", "Y"]);
+        const beforeA = state(layoutA);
+        press(targetInB, KEYS[1]);
+        expect(delta(beforeA, state(layoutA))).toEqual({});
+        expect(JSON.stringify(layoutB.layout())).toContain('"kind":"group"');
+        expect(layoutB.handle().multiSelection().entries).toEqual([]);
+        layoutA.unmount();
+        layoutB.unmount();
+      }
+    },
+  );
+
+  it("keys targeting outside any layout (document.body) still act on layout A's multi-selection", (): void => {
+    const { layoutA, layoutB } = mountPair("A-first");
+    pick2(layoutA, ["B", "C"]);
+    act((): void => (document.activeElement as HTMLElement | null)?.blur());
+    press(document.body, KEYS[2]);
+    expect(layoutA.handle().multiSelection().entries).toEqual([]);
+    pick2(layoutA, ["B", "C"]);
+    press(document.body, KEYS[1]);
+    expect(JSON.stringify(layoutA.layout())).toContain('"kind":"group"');
+    layoutA.unmount();
+    layoutB.unmount();
   });
 });
 
