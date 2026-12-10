@@ -5,10 +5,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
-import { classifyGolden, tagFacingBand, tagFocusCase, tagLayoutEntry, unitSquareReasons } from "./golden/classify";
+import { classifyGolden, parseShape, tagFacingBand, tagFocusCase, tagLayoutEntry, tagRatioKept, unitSquareReasons } from "./golden/classify";
 import { resolveLayoutGeometry } from "../engine/leaf-geometry";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "../engine/types";
-import { AREAS, CONFIGS, goldenTrees } from "./golden/cases";
+import { AREAS, CONFIGS, goldenTrees, shape } from "./golden/cases";
 
 const leaf = (id: string, extra: Partial<TilingLeafNode> = {}): TilingLeafNode => ({ kind: "leaf", id, tileId: id, ...extra });
 const pair = (a: TilingLayoutNode, b: TilingLayoutNode, ratio: number, axis: "horizontal" | "vertical" = "horizontal"): TilingLayoutNode => ({
@@ -269,6 +269,108 @@ describe("golden classifier", () => {
         splitOffsets: { s5: { dw: 20 } },
       });
       expect(tagLayoutEntry(treeNamed("rich-122"), AREAS[2]!, CONFIGS.default!, rich122ChromeOld)).not.toContain("group floor");
+    });
+  });
+
+  describe("ratio kept: strict decision-equivalent split ratio preservation", () => {
+    // s0: horizontal split of A (min 200) and B (static width 900) in 1280x800 (default config: gap 6, handle 4, min 96).
+    // Because B is pinned at 900 px (fits comfortably alongside A's 370 px), decideSplit uses step "fixed" and draws
+    // identical pane rects whether s0's stored ratio is 0.5 or 0.186.
+    const fixedTree = (ratio: number): TilingLayoutNode => ({
+      kind: "split",
+      id: "s0",
+      axis: "horizontal",
+      ratio,
+      first: leaf("L-A", { minBBoxPx: { widthPx: 200, heightPx: 100 }, resizeFloor: "body" }),
+      second: leaf("L-B", { sizing: { width: "static", widthPx: 900 } }),
+    });
+    const freeTree = (ratio: number): TilingLayoutNode => ({
+      kind: "split",
+      id: "s0",
+      axis: "horizontal",
+      ratio,
+      first: leaf("L-A"),
+      second: leaf("L-B"),
+    });
+
+    it("parseShape round-trips every golden tree losslessly", () => {
+      for (const { tree } of goldenTrees()) {
+        const printed = shape(tree);
+        const parsed = parseShape(printed);
+        expect(parsed).not.toBeNull();
+        expect(shape(parsed)).toBe(printed);
+      }
+    });
+
+    it("tags decision-equivalent ratio differences in drops, edits, drag-home, and drag-home-return", () => {
+      const oldShape = shape(fixedTree(0.5));
+      const newShape = shape(fixedTree(0.186));
+      expect(oldShape).not.toBe(newShape);
+
+      // drops
+      const dropOld = { tree: oldShape, landing: [0, 0, 370, 800], valid: [1, 1, 1, 1] };
+      const dropNew = { tree: newShape, landing: [0, 0, 370, 800], valid: [1, 1, 1, 1] };
+      expect(tagRatioKept("drops", dropOld, dropNew)).toContain("s0");
+      const dropClass = classifyGolden({ drops: { k: dropOld } }, { drops: { k: dropNew } });
+      expect(dropClass.cases[0]?.tags).toEqual(["ratio kept"]);
+      expect(dropClass.cases[0]?.basis).toBe("rects");
+
+      // edits
+      expect(tagRatioKept("edits", oldShape, newShape)).toContain("s0");
+      expect(classifyGolden({ edits: { "move/rich-1/left": oldShape } }, { edits: { "move/rich-1/left": newShape } }).cases[0]?.tags).toEqual(["ratio kept"]);
+
+      // drag-home & drag-home-return
+      const homeOld = { lift: ["home / lift"], base: [`swap B / ${oldShape}`] };
+      const homeNew = { lift: ["home / lift"], base: [`swap B / ${newShape}`] };
+      expect(tagRatioKept("drag-home", homeOld, homeNew)).toContain("s0");
+      expect(classifyGolden({ "drag-home": { k: homeOld } }, { "drag-home": { k: homeNew } }).cases[0]?.tags).toEqual(["ratio kept"]);
+
+      const retOld = { lift: ["lift: home / lift", "release: cancel"], base: [`gone: swap B / ${oldShape}`, `release: commit ${oldShape}`] };
+      const retNew = { lift: ["lift: home / lift", "release: cancel"], base: [`gone: swap B / ${newShape}`, `release: commit ${newShape}`] };
+      expect(tagRatioKept("drag-home-return", retOld, retNew)).toContain("s0");
+      expect(classifyGolden({ "drag-home-return": { k: retOld } }, { "drag-home-return": { k: retNew } }).cases[0]?.tags).toEqual(["ratio kept"]);
+    });
+
+    it("rejects ratio differences that move a drawn rect or change verdicts, landings, places, or non-ratio fields", () => {
+      // 1. Ratio difference on a free split actually moves drawn rects -> NOT "ratio kept".
+      const movedOld = shape(freeTree(0.5));
+      const movedNew = shape(freeTree(0.3));
+      expect(tagRatioKept("edits", movedOld, movedNew)).toBeNull();
+      expect(classifyGolden({ edits: { "move/plain-1/left": movedOld } }, { edits: { "move/plain-1/left": movedNew } }).cases[0]?.tags).not.toContain("ratio kept");
+
+      const equivOld = shape(fixedTree(0.5));
+      const equivNew = shape(fixedTree(0.186));
+
+      // 2. Verdict changed in drops -> NOT "ratio kept".
+      expect(
+        tagRatioKept(
+          "drops",
+          { tree: equivOld, landing: [0, 0, 370, 800], valid: [1, 0, 1, 1] },
+          { tree: equivNew, landing: [0, 0, 370, 800], valid: [1, 1, 1, 1] },
+        ),
+      ).toBeNull();
+
+      // 3. Landing rect changed in drops (> 1e-9) -> NOT "ratio kept".
+      expect(
+        tagRatioKept(
+          "drops",
+          { tree: equivOld, landing: [0, 0, 370, 800], valid: [1, 1, 1, 1] },
+          { tree: equivNew, landing: [0, 0, 371, 800], valid: [1, 1, 1, 1] },
+        ),
+      ).toBeNull();
+
+      // 4. Step place label changed in drag-home-return -> NOT "ratio kept".
+      expect(
+        tagRatioKept(
+          "drag-home-return",
+          { lift: ["lift: home / lift"], base: [`gone: swap B / ${equivOld}`] },
+          { lift: ["lift: home / lift"], base: [`gone: swap C / ${equivNew}`] },
+        ),
+      ).toBeNull();
+
+      // 5. Non-ratio field changed on the split (gapPx) -> NOT "ratio kept".
+      const withGap = shape({ ...(fixedTree(0.186) as Extract<TilingLayoutNode, { kind: "split" }>), gapPx: 12 });
+      expect(tagRatioKept("edits", equivOld, withGap)).toBeNull();
     });
   });
 });

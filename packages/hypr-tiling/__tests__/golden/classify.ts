@@ -63,6 +63,11 @@
  *   neighbor is read off the tree as placement reads it: a whole pane next to the dragged one in a same-axis run that
  *   is not a master split, never a pane that merely lines up across a master split or a split across. The edge
  *   measure is placement's: 6 px, at most a quarter of the band per axis, round at the corners.
+ * - `ratio kept`: a `drops`, `edits`, `drag-home`, or `drag-home-return` case whose every non-shape field (`valid`,
+ *   `landing` to `1e-9`, step labels, hit/release prefixes) is identical, whose differing tree shapes are byte-identical
+ *   once split ratios are stripped (with at least one ratio differing), and where re-laying out both parsed trees
+ *   through `resolveLayoutGeometry` proves identical drawn pane rects (`<= 1e-6` px). `layOutChange` now skips writing
+ *   ratios on splits whose `decideSplit` result is already unchanged, keeping the stored ratio.
  *
  * How strong the match is depends on what the fixture records, and every case says which it got (`basis`):
  * - `rects`: the old fixture holds rects (`layouts`; `drag-stage` through the `layouts` entry of the same tree and
@@ -99,7 +104,7 @@ import { findLeafByTileId } from "../../engine/drag-landing";
 import { TILING_GROUP_MEMBER_DROPPED_FIELDS, findLeafById, growLeafToward, readLeafNodeIds, removeLeafTile } from "../../engine/state";
 import { resolveAlongAxisFloor, resolveAlongAxisMinPaneSizePx } from "../../engine/pane-sizing";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "../../engine/types";
-import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
+import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag, shape } from "./cases";
 
 export type GoldenTag =
   | "squeezed"
@@ -116,7 +121,8 @@ export type GoldenTag =
   | "repair"
   | "swap carries"
   | "breaks no pane"
-  | "facing band";
+  | "facing band"
+  | "ratio kept";
 
 export const GOLDEN_TAGS: readonly GoldenTag[] = [
   "squeezed",
@@ -134,6 +140,7 @@ export const GOLDEN_TAGS: readonly GoldenTag[] = [
   "swap carries",
   "breaks no pane",
   "facing band",
+  "ratio kept",
 ];
 
 /** How a case was matched; see the header. */
@@ -1145,6 +1152,273 @@ function sizedSwapFlip(fixture: string, key: string, old: Json, next: Json): str
   return moved.length > 0 ? `a swap whose pane ${moved.join(" and ")} takes its own pin or floor along; the fit rule judges it there` : null;
 }
 
+// ---------------------------------------------------------------- ratio kept (decision-equivalent stored ratios)
+
+const RATIO_KEPT_FIXTURES: ReadonlySet<string> = new Set(["drops", "edits", "drag-home", "drag-home-return"]);
+
+/** Split a `shape()` header's `|`-delimited fields without splitting inside JSON strings/objects/arrays. */
+function splitHeaderFields(header: string): string[] {
+  const fields: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < header.length; i++) {
+    const ch = header[i]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") depth--;
+    else if (ch === "|" && depth === 0) {
+      fields.push(header.slice(start, i));
+      start = i + 1;
+    }
+  }
+  fields.push(header.slice(start));
+  return fields;
+}
+
+/**
+ * Losslessly parse a `shape()` string (`cases.ts`) back into a `TilingLayoutNode`, verifying exact round-trip
+ * `shape(parsed) === text`. Returns `null` on `"∅"` or any malformed input.
+ */
+export function parseShape(text: string): TilingLayoutNode | null {
+  if (text === "∅" || text.length === 0) return null;
+  let pos = 0;
+  const readBracket = (): string | null => {
+    if (text[pos] !== "[") return null;
+    pos++;
+    const start = pos;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    while (pos < text.length) {
+      const ch = text[pos]!;
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        pos++;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === "{" || ch === "[") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === "]") {
+        if (depth === 0) {
+          const inner = text.slice(start, pos);
+          pos++;
+          return inner;
+        }
+        depth--;
+      }
+      pos++;
+    }
+    return null;
+  };
+  const applyExtras = (target: Record<string, unknown>, extras: readonly string[]): boolean => {
+    for (const pair of extras) {
+      const eq = pair.indexOf("=");
+      if (eq <= 0) return false;
+      const key = pair.slice(0, eq);
+      try {
+        target[key] = JSON.parse(pair.slice(eq + 1));
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+  const readNode = (): TilingLayoutNode | null => {
+    const tag = text[pos++];
+    if (tag === "L") {
+      const inner = readBracket();
+      if (inner == null) return null;
+      const fields = splitHeaderFields(inner);
+      const colon = fields[0]!.indexOf(":");
+      if (colon <= 0) return null;
+      const leaf: Record<string, unknown> = {
+        kind: "leaf",
+        id: fields[0]!.slice(0, colon),
+        tileId: fields[0]!.slice(colon + 1),
+      };
+      if (!applyExtras(leaf, fields.slice(1))) return null;
+      return leaf as unknown as TilingLeafNode;
+    }
+    if (tag === "G") {
+      const inner = readBracket();
+      if (inner == null || text[pos] !== "(") return null;
+      pos++;
+      const fields = splitHeaderFields(inner);
+      if (fields.length !== 3) return null;
+      const members: TilingLeafNode[] = [];
+      while (pos < text.length && text[pos] !== ")") {
+        const member = readNode();
+        if (member == null || member.kind !== "leaf") return null;
+        members.push(member);
+        if (text[pos] === ",") pos++;
+        else if (text[pos] !== ")") return null;
+      }
+      if (text[pos] !== ")") return null;
+      pos++;
+      const group: Record<string, unknown> = { kind: "group", id: fields[0]!, activeMemberId: fields[1]!, members };
+      if (fields[2] !== "") {
+        try {
+          group.sizing = JSON.parse(fields[2]!);
+        } catch {
+          return null;
+        }
+      }
+      return group as unknown as TilingGroupNode;
+    }
+    if (tag === "S") {
+      const inner = readBracket();
+      if (inner == null || text[pos] !== "(") return null;
+      pos++;
+      const fields = splitHeaderFields(inner);
+      if (fields.length < 3) return null;
+      const axis = fields[1] === "h" ? "horizontal" : fields[1] === "v" ? "vertical" : null;
+      const ratio = Number(fields[2]);
+      if (axis == null || !Number.isFinite(ratio)) return null;
+      const first = readNode();
+      if (first == null || text[pos] !== ",") return null;
+      pos++;
+      const second = readNode();
+      if (second == null || text[pos] !== ")") return null;
+      pos++;
+      const split: Record<string, unknown> = { kind: "split", id: fields[0]!, axis, ratio, first, second };
+      if (!applyExtras(split, fields.slice(3))) return null;
+      return split as unknown as TilingSplitNode;
+    }
+    return null;
+  };
+  const parsed = readNode();
+  if (parsed == null || pos !== text.length) return null;
+  return shape(parsed) === text ? parsed : null;
+}
+
+/** Whether two laid-out leaf maps have the exact same leaf ids and rects within `EPS` (1e-6 px). */
+function sameDrawnRects(a: ReadonlyMap<string, TilingRect>, b: ReadonlyMap<string, TilingRect>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, ra] of a) {
+    const rb = b.get(id);
+    if (rb == null) return false;
+    if (
+      Math.abs(ra.x - rb.x) > EPS ||
+      Math.abs(ra.y - rb.y) > EPS ||
+      Math.abs(ra.width - rb.width) > EPS ||
+      Math.abs(ra.height - rb.height) > EPS
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Check that two `shape()` strings differ ONLY in split ratios (byte-identical once split ratio numbers are stripped,
+ * with >= 1 ratio differing) AND that re-laying out both parsed trees on `(area, config)` produces identical drawn
+ * pane rects (`<= 1e-6` px). Returns the changed split ids, or `null` if any condition fails.
+ */
+function ratioKeptShapePair(oldShape: string, newShape: string, area: TilingRect, config: TilingLayoutConfig): string[] | null {
+  if (oldShape === newShape || oldShape === "∅" || newShape === "∅") return null;
+  const { ids, sameApartFromRatios } = ratioChanges(oldShape, newShape);
+  if (!sameApartFromRatios || ids.length === 0) return null;
+  const oldTree = parseShape(oldShape);
+  const newTree = parseShape(newShape);
+  if (oldTree == null || newTree == null) return null;
+  const oldLeaves = resolveLayoutGeometry(oldTree, area, config).leaves;
+  const newLeaves = resolveLayoutGeometry(newTree, area, config).leaves;
+  if (!sameDrawnRects(oldLeaves, newLeaves)) return null;
+  return ids;
+}
+
+/**
+ * Strict `"ratio kept"` classifier for `drops`, `edits`, `drag-home`, and `drag-home-return`:
+ * matches ONLY IF:
+ * 1. every non-shape field (`valid`, `landing` to `1e-9`, step labels, hit/release prefixes) is identical;
+ * 2. every differing tree shape is byte-identical once split ratios are stripped, with >= 1 split ratio changed; AND
+ * 3. re-laying out `before` vs `after` on `(area, config)` produces identical drawn pane rects (`<= 1e-6` px).
+ */
+export function tagRatioKept(
+  fixture: string,
+  old: Json,
+  next: Json,
+  area: TilingRect = AREAS[0]!,
+  config: TilingLayoutConfig = CONFIGS.default!,
+): string | null {
+  if (!RATIO_KEPT_FIXTURES.has(fixture)) return null;
+  const changedSplits = new Set<string>();
+  let pairs = 0;
+
+  if (fixture === "drops") {
+    if (old == null || next == null || typeof old !== "object" || typeof next !== "object" || Array.isArray(old) || Array.isArray(next)) return null;
+    const oe = old as Record<string, Json>;
+    const ne = next as Record<string, Json>;
+    const keys = new Set([...Object.keys(oe), ...Object.keys(ne)]);
+    for (const k of keys) {
+      if (k === "tree") continue;
+      if (!(k in oe) || !(k in ne) || differs(oe[k], ne[k])) return null;
+    }
+    if (typeof oe.tree !== "string" || typeof ne.tree !== "string") return null;
+    const ids = ratioKeptShapePair(oe.tree, ne.tree, area, config);
+    if (ids == null) return null;
+    ids.forEach((id) => changedSplits.add(id));
+    pairs = 1;
+  } else if (fixture === "edits") {
+    if (typeof old !== "string" || typeof next !== "string") return null;
+    const ids = ratioKeptShapePair(old, next, area, config);
+    if (ids == null) return null;
+    ids.forEach((id) => changedSplits.add(id));
+    pairs = 1;
+  } else {
+    // drag-home / drag-home-return: `{ lift: string[] | null, base: string[] | null }`
+    if (old == null || next == null || typeof old !== "object" || typeof next !== "object" || Array.isArray(old) || Array.isArray(next)) return null;
+    const o = old as Record<string, Json>;
+    const n = next as Record<string, Json>;
+    const keys = new Set([...Object.keys(o), ...Object.keys(n)]);
+    for (const basis of keys) {
+      if (!(basis in o) || !(basis in n)) return null;
+      const was = o[basis];
+      const now = n[basis];
+      if (was === now) continue;
+      if (!Array.isArray(was) || !Array.isArray(now) || was.length !== now.length) return null;
+      const wasArr = was as readonly Json[];
+      const nowArr = now as readonly Json[];
+      for (let i = 0; i < nowArr.length; i++) {
+        const a: Json = wasArr[i];
+        const b: Json = nowArr[i];
+        if (a === b) continue;
+        if (typeof a !== "string" || typeof b !== "string") return null;
+        let shapeA: string;
+        let shapeB: string;
+        if (a.startsWith("release: commit ") && b.startsWith("release: commit ")) {
+          shapeA = a.slice("release: commit ".length);
+          shapeB = b.slice("release: commit ".length);
+        } else {
+          const at = a.indexOf(" / ");
+          const bt = b.indexOf(" / ");
+          if (at < 0 || bt < 0 || a.slice(0, at) !== b.slice(0, bt)) return null;
+          shapeA = a.slice(at + 3);
+          shapeB = b.slice(bt + 3);
+        }
+        const ids = ratioKeptShapePair(shapeA, shapeB, area, config);
+        if (ids == null) return null;
+        ids.forEach((id) => changedSplits.add(id));
+        pairs++;
+      }
+    }
+  }
+
+  if (pairs === 0 || changedSplits.size === 0) return null;
+  return `${pairs} decision-equivalent shape${pairs === 1 ? "" : "s"} (${[...changedSplits].sort().join(", ")} kept stored ratio; identical drawn rects <= 1e-6 px)`;
+}
+
 // ---------------------------------------------------------------- a drop breaks no pane
 
 /** The fixtures that record a move's verdicts and commits. */
@@ -1303,6 +1577,11 @@ export function classifyGolden(old: Sections, next: Sections): GoldenClassificat
       const band = o[key] !== undefined && n[key] !== undefined ? facingBandHome(fixture, key, o[key], n[key]) : null;
       if (band != null) {
         cases.push({ fixture, key, tags: ["facing band"], basis: "facts only", facts: band });
+        continue;
+      }
+      const keptRatio = o[key] !== undefined && n[key] !== undefined ? tagRatioKept(fixture, o[key], n[key]) : null;
+      if (keptRatio != null) {
+        cases.push({ fixture, key, tags: ["ratio kept"], basis: "rects", facts: keptRatio });
         continue;
       }
       const move = o[key] !== undefined && n[key] !== undefined ? breaksNoPane(fixture, o[key], n[key]) : null;
