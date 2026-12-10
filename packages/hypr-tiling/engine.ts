@@ -191,9 +191,18 @@ export {
   createPersistedTilingLayout,
   type CreatePersistedTilingLayoutOptions,
   type PersistedTilingLayout,
+  type PersistedTilingLayoutErrorOperation,
+  type PersistedTilingLayoutLoad,
+  type PersistedTilingLayoutOmitDefaultOptions,
+  type PersistedTilingLayoutStatus,
   type TilingLayoutContainerSize,
+  type TilingLayoutHealMode,
   type TilingLayoutStorage,
 } from "./engine/persisted-layout";
+export {
+  layoutsEquivalent,
+  type TilingLayoutEquivalenceOptions,
+} from "./engine/layout-equivalence";
 export {
   createPersistedTilingWorkspaceSet,
   type CreatePersistedTilingWorkspaceSetOptions,

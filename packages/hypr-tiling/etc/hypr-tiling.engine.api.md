@@ -93,10 +93,14 @@ export function createPersistedTilingLayout(options: CreatePersistedTilingLayout
 export interface CreatePersistedTilingLayoutOptions {
     config: TilingLayoutConfig;
     expectedTileIds: ReadonlyArray<string>;
-    fallbackLayout: TilingLayoutNode;
+    fallbackLayout: TilingLayoutNode | (() => TilingLayoutNode);
+    heal?: TilingLayoutHealMode;
+    omitDefault?: boolean | PersistedTilingLayoutOmitDefaultOptions;
+    onError?: (error: unknown, operation: PersistedTilingLayoutErrorOperation) => void;
     resolveContainerSize?: () => TilingLayoutContainerSize;
     storage?: TilingLayoutStorage;
     storageKey: string;
+    tiles?: TilingTileMinBBoxSource | (() => TilingTileMinBBoxSource);
 }
 
 // @public
@@ -361,6 +365,9 @@ export function layoutContainsStaticPane(node: TilingLayoutNode): boolean;
 export function layoutCoversExpectedTiles(candidate: TilingLayoutNode, expectedTileIds: ReadonlyArray<string>): boolean;
 
 // @public
+export function layoutsEquivalent(a: TilingLayoutNode, b: TilingLayoutNode, options?: TilingLayoutEquivalenceOptions): boolean;
+
+// @public
 export interface LayoutTileIntegrityReport {
     readonly duplicateTileIds: ReadonlyArray<string>;
     readonly hasCollapsedRatio: boolean;
@@ -436,10 +443,31 @@ export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null;
 
 // @public
 export interface PersistedTilingLayout {
+    clear(): TilingLayoutNode;
     commit(layout: TilingLayoutNode): TilingLayoutNode;
+    has(): boolean;
     load(): TilingLayoutNode;
+    loadWithStatus(): PersistedTilingLayoutLoad;
     reset(): TilingLayoutNode;
 }
+
+// @public
+export type PersistedTilingLayoutErrorOperation = "load" | "commit" | "clear" | "reset";
+
+// @public
+export interface PersistedTilingLayoutLoad {
+    readonly layout: TilingLayoutNode;
+    readonly saved: boolean;
+    readonly status: PersistedTilingLayoutStatus;
+}
+
+// @public
+export interface PersistedTilingLayoutOmitDefaultOptions {
+    readonly tolerancePx?: number;
+}
+
+// @public
+export type PersistedTilingLayoutStatus = "absent" | "unreadable" | "incompatible" | "sound" | "repaired";
 
 // @public
 export interface PersistedTilingWorkspaceSet {
@@ -890,10 +918,25 @@ export interface TilingLayoutContainerSize {
 }
 
 // @public
+export interface TilingLayoutEquivalenceOptions {
+    readonly config?: TilingLayoutConfig;
+    readonly container?: {
+        readonly width: number;
+        readonly height: number;
+    };
+    readonly ratioTolerance?: number;
+    readonly tiles?: TilingTileMinBBoxSource;
+    readonly tolerancePx?: number;
+}
+
+// @public
 export interface TilingLayoutGeometry {
     leaves: ReadonlyMap<string, TilingRect>;
     splits: ReadonlyMap<string, TilingSplitGeometry>;
 }
+
+// @public
+export type TilingLayoutHealMode = "structure" | "structure+size";
 
 // @public
 export type TilingLayoutNode = TilingLeafNode | TilingSplitNode | TilingGroupNode;

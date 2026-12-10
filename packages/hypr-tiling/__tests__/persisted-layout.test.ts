@@ -127,16 +127,17 @@ describe("createPersistedTilingLayout", () => {
     expect(fake.raw()[STORAGE_KEY]).toBe("}{ not json");
   });
 
-  it("load resets when the stored value is structurally malformed", () => {
+  it("load returns fallback without writing when the stored value is structurally malformed", () => {
+    const rawMalformed: string = JSON.stringify({ kind: "split", id: "x" });
     const persisted = makePersisted({
-      [STORAGE_KEY]: JSON.stringify({ kind: "split", id: "x" }),
+      [STORAGE_KEY]: rawMalformed,
     });
     const loaded = persisted.load();
     expect(loaded).toBe(FALLBACK_LAYOUT);
-    expect(JSON.parse(fake.raw()[STORAGE_KEY]!)).toEqual(FALLBACK_LAYOUT);
+    expect(fake.raw()[STORAGE_KEY]).toBe(rawMalformed);
   });
 
-  it("load resets when a stored tree is missing an expected tile", () => {
+  it("load returns fallback without writing when a stored tree is missing an expected tile", () => {
     const missingReview: TilingLayoutNode = {
       kind: "split",
       id: "root",
@@ -145,12 +146,13 @@ describe("createPersistedTilingLayout", () => {
       first: { kind: "leaf", id: "leaf-cases", tileId: "cases" },
       second: { kind: "leaf", id: "leaf-document", tileId: "document" },
     };
+    const rawMissing: string = JSON.stringify(missingReview);
     const persisted = makePersisted({
-      [STORAGE_KEY]: JSON.stringify(missingReview),
+      [STORAGE_KEY]: rawMissing,
     });
     const loaded = persisted.load();
     expect(loaded).toBe(FALLBACK_LAYOUT);
-    expect(JSON.parse(fake.raw()[STORAGE_KEY]!)).toEqual(FALLBACK_LAYOUT);
+    expect(fake.raw()[STORAGE_KEY]).toBe(rawMissing);
   });
 
   it("load resets when a stored tree carries an unknown tile", () => {

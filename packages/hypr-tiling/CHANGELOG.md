@@ -9,7 +9,59 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math.max` tab-group floor aggregation, lift-frozen drags, and quiet rest-time reactivity.
+Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math.max` tab-group floor aggregation, lift-frozen drags, and quiet rest-time reactivity; plus persisted-layout default tracking (`createPersistedTilingLayout` upgrades) and standalone `layoutsEquivalent`.
+
+### Persisted layout & layout equivalence
+
+- **New: `layoutsEquivalent(a, b, options?)`** (exported on `.` and `./engine`,
+  with `TilingLayoutEquivalenceOptions`). Compares two layout trees by `tileId`
+  (never by generated `leafId` / `splitId` / `groupId`) via three checks:
+  semantic state (tile set, tab-group partition, tab order, active tab, and
+  group sizing; per-tile `collapsed`, `collapsedDimension`, `collapsedRestore`,
+  normalized `sizing` modes and pinned `widthPx`/`heightPx`, `resizeFloor`, and
+  tree-stored `minBBoxPx`; per-subtree static split sizing and master
+  `layoutMode` / `masterCount` / `masterOrientation`), unclamped `[0, 1] × [0, 1]`
+  unit-box split ratios (invariant to binary re-association of flexible
+  same-axis runs while catching clamped stored ratios and keeping omitted /
+  degenerate containers `leafId`-invariant), and drawn leaf rects (forwarding
+  optional live `tiles`) when a finite `container` (`width > 1 && height > 1`)
+  is provided. Reflexive and symmetric; default `tolerancePx` is `2` (`<= 0`
+  requires exact match).
+- **New on `createPersistedTilingLayout`:**
+  - `loadWithStatus(): PersistedTilingLayoutLoad` returning
+    `{ layout, saved, status }` with
+    `PersistedTilingLayoutStatus = "absent" | "unreadable" | "incompatible" | "sound" | "repaired"`
+    and `saved === (status === "sound" || status === "repaired")`.
+  - `has(): boolean` checking validated usability (`has() === loadWithStatus().saved`)
+    without writing, throwing, or evaluating `fallbackLayout` or
+    `resolveContainerSize`.
+  - `clear(): TilingLayoutNode` removing `storageKey` (writing nothing) and
+    returning the resolved `fallbackLayout`.
+  - Lazy dynamic `fallbackLayout: TilingLayoutNode | (() => TilingLayoutNode)`
+    (called only when the default is needed; `0` calls on `has()`, `"sound"`, or
+    `"repaired"`).
+  - `heal?: TilingLayoutHealMode` (`"structure" | "structure+size"`, default
+    `"structure+size"`): `"structure"` repairs tiles/structure only without
+    calling `resolveContainerSize` or rewriting split ratios; under
+    `"structure+size"`, a caller-supplied `resolveContainerSize` returning
+    degenerate (`<= 1` or non-finite) dimensions degrades cleanly to
+    structure-only healing instead of fabricating `1280×800`.
+  - Top-level `tiles?: TilingTileMinBBoxSource | (() => TilingTileMinBBoxSource)`
+    forwarded to both `"structure+size"` healing and `omitDefault` equivalence.
+  - Opt-in `omitDefault?: boolean | PersistedTilingLayoutOmitDefaultOptions`
+    (default `false`): when enabled, `commit()` removes `storageKey` and
+    returns `healed` (preserving live node ids and focus) whenever `healed` is
+    equivalent to the resolved `fallbackLayout`, and removes `storageKey` on
+    hard integrity failure.
+  - `onError?: (error: unknown, operation: PersistedTilingLayoutErrorOperation) => void`
+    with `PersistedTilingLayoutErrorOperation = "load" | "commit" | "clear" | "reset"`.
+- **Behaviour: `createPersistedTilingLayout` aligns read-only loads, SSR-safe
+  storage, and error handling with `createPersistedTilingWorkspaceSet`.**
+  `load()` and `loadWithStatus()` no longer write `fallbackLayout` to storage
+  when an unreadable or incompatible entry is found; default `storage` looks up
+  `window.localStorage` lazily per call (falling back to one per-adapter
+  in-memory store when no DOM exists); and all storage read/write/remove throws
+  are caught and forwarded to `onError` so no persistence method throws.
 
 ### Live per-tile minimum bounding boxes
 
