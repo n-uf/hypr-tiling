@@ -4,7 +4,7 @@ description: "Comparing dockview React alternatives? FlexLayout, rc-dock, Golden
 h1: "A dockview React alternative: five options compared by what they do"
 mainKeyword: "dockview react alternative"
 kind: comparison
-draft: true
+draft: false
 published: 2026-12-10
 updated: 2026-12-10
 author: n-uf
