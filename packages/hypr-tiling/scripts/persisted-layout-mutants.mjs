@@ -305,11 +305,11 @@ export const MUTANTS = [
     package: PKG,
     file: PERSISTED,
     find: [
-      "  const readTiles = (): TilingTileMinBBoxSource | undefined =>",
+      "  const readTiles = (): TilingTileSizingSource | undefined =>",
       '    typeof tilesOption === "function" ? tilesOption() : tilesOption;',
       "",
     ].join("\n"),
-    replace: "  const readTiles = (): TilingTileMinBBoxSource | undefined => undefined;\n",
+    replace: "  const readTiles = (): TilingTileSizingSource | undefined => undefined;\n",
     tests: [PROPS_TEST],
     grep: "P3|P4",
   },
