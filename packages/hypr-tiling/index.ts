@@ -215,9 +215,18 @@ export {
   createPersistedTilingLayout,
   type CreatePersistedTilingLayoutOptions,
   type PersistedTilingLayout,
+  type PersistedTilingLayoutErrorOperation,
+  type PersistedTilingLayoutLoad,
+  type PersistedTilingLayoutOmitDefaultOptions,
+  type PersistedTilingLayoutStatus,
   type TilingLayoutContainerSize,
+  type TilingLayoutHealMode,
   type TilingLayoutStorage,
 } from "./engine/persisted-layout";
+export {
+  layoutsEquivalent,
+  type TilingLayoutEquivalenceOptions,
+} from "./engine/layout-equivalence";
 // The workspace-set sibling: load, repair and save a whole set.
 export {
   createPersistedTilingWorkspaceSet,

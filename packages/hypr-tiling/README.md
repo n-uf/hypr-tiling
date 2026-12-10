@@ -446,30 +446,62 @@ persistence feature — the integrity APIs stay usable with or without this
 helper. The storage key, expected tile ids, and fallback tree stay app-owned.
 
 ```ts
-import { createPersistedTilingLayout } from "@n-uf/hypr-tiling";
+import {
+  createPersistedTilingLayout,
+  layoutsEquivalent,
+} from "@n-uf/hypr-tiling";
 // also available from "@n-uf/hypr-tiling/engine"
 
 const persisted = createPersistedTilingLayout({
   storageKey: "workspace.layout",
   expectedTileIds: ["editor", "preview", "terminal"],
-  fallbackLayout: DEFAULT_LAYOUT,
+  fallbackLayout: () => buildDefaultLayout(), // static tree or lazy getter
   config: DEFAULT_TILING_LAYOUT_CONFIG,
-  // storage? — defaults to window.localStorage (in-memory when no DOM)
-  // resolveContainerSize? — defaults to window.innerWidth/innerHeight
+  // storage? — defaults to window.localStorage looked up lazily per call (SSR-safe)
+  // resolveContainerSize? — caller <= 1 / non-finite degrades to structure-only; omitted uses window → 1280×800
+  // heal?: "structure+size" (default) | "structure"
+  // tiles? — static or dynamic live tile minimums forwarded to sized healing & omitDefault
+  // omitDefault?: boolean | { tolerancePx?: number } — default false
+  // onError?: (error, operation: "load" | "commit" | "clear" | "reset") => void
 });
 
 const [layout, setLayout] = useState<TilingLayoutNode>(() => persisted.load());
+// const { layout, saved, status } = persisted.loadWithStatus();
+// persisted.has() — true iff storage holds a usable saved tree (=== loadWithStatus().saved)
 // onLayoutChange={(next) => setLayout(persisted.commit(next))}
-// persisted.reset() restores + persists the fallback tree
+// persisted.clear() — removes storageKey (writes nothing) and returns resolved fallback
+// persisted.reset() — writes and returns resolved fallback
+// !layoutsEquivalent(layout, currentDefault, { container, config, tiles }) — check for Reset UX
 ```
 
-`load()` reads → structurally validates → checks integrity → returns a repaired
-copy (or the fallback when nothing is stored / a saved tree fails hard
-integrity). `commit()` validates → repairs → persists the healed tree. A
-stored tree must have the documented shape: a tab group holds leaves only,
-and every optional field present has its documented type; anything else
-loads as the fallback. For a whole workspace set, see "Persist a workspace
-set" below: its `commit()` saves without repairing.
+- `load()` and `loadWithStatus()` read → validate → heal without ever writing to
+  storage or throwing (`loadWithStatus()` returns `{ layout, saved, status }`
+  with `status` in `"absent" | "unreadable" | "incompatible" | "sound" | "repaired"`
+  and `saved === (status === "sound" || status === "repaired")`).
+- `has()` checks whether storage currently holds a usable saved tree (valid
+  JSON, valid shape, and passing hard tile integrity against `expectedTileIds`),
+  always matching `loadWithStatus().saved`, without writing, throwing, or
+  calling `fallbackLayout` / `resolveContainerSize`.
+- `commit()` validates → repairs → persists the healed tree (routing storage
+  errors to `onError` instead of throwing). When `omitDefault` is enabled and
+  the healed tree matches the resolved `fallbackLayout` via `layoutsEquivalent`,
+  `commit()` removes `storageKey` and returns the healed tree (preserving live
+  node ids and focus).
+- `clear()` removes `storageKey` and returns the resolved fallback (prefer this
+  over `reset()` when an uncustomized app should keep following a derived
+  default).
+- `layoutsEquivalent(a, b, options?)` compares two layouts by `tileId` (never by
+  generated `leafId`/`splitId`/`groupId`) using three checks: semantic state
+  (tile set, tab-group partition/order/active tab/sizing, collapse state and
+  restore snapshot, static sizing modes and pinned px, `resizeFloor`, tree
+  `minBBoxPx`, static split sizing, and master mode/count/orientation),
+  unclamped `[0, 1] × [0, 1]` unit-box ratios, and drawn leaf rects (forwarding
+  optional live `tiles`) when a non-degenerate `container` (`> 1 × > 1`) is
+  supplied.
+- A stored tree must have the documented shape: a tab group holds leaves only,
+  and every optional field present has its documented type; anything else loads
+  as the fallback. For a whole workspace set, see "Persist a workspace set"
+  below: its `commit()` saves without repairing.
 
 ### Focus-outline handling (SDK-controlled)
 
