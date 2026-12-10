@@ -250,6 +250,7 @@ export type {
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
+  TilingMaxBBoxPx,
   TilingMinBBoxPx,
   TilingResizeFloor,
   TilingSplitNode,
@@ -268,6 +269,7 @@ export type {
   // Tiles & accents
   TilingTile,
   TilingTileMinBBoxSource,
+  TilingTileSizingSource,
   TilingTileAccent,
   TilingTileAccentSwatch,
   // Interaction capabilities (input + resolved)

@@ -14,7 +14,7 @@ import type {
   TilingLeafNode,
   TilingMasterOrientation,
   TilingPaneSizing,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 
 const DEFAULT_EQUIVALENCE_LAYOUT_CONFIG: TilingLayoutConfig = {
@@ -58,10 +58,10 @@ export interface TilingLayoutEquivalenceOptions {
    */
   readonly ratioTolerance?: number;
   /**
-   * Optional live per-tile minimum bounding boxes forwarded to
+   * Optional live per-tile minimum/maximum bounding boxes forwarded to
    * `resolveLeafRects` when `container` is non-degenerate.
    */
-  readonly tiles?: TilingTileMinBBoxSource;
+  readonly tiles?: TilingTileSizingSource;
 }
 
 interface GroupSummary {

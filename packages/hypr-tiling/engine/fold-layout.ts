@@ -3,6 +3,7 @@ import {
   panesOf,
   type LeastSize,
   type MasterOptions,
+  type MaxSize,
   type Split,
   type SplitFold,
   type SplitFoldGeometry,
@@ -21,12 +22,14 @@ import {
 } from "./leaf-geometry";
 import {
   paneLeastSize,
+  paneMaxSize,
   positivePx,
   resolveLeafMinBBoxPx,
-  tileMinEntryForLayout,
-  tileMinEntryForSource,
-  type FrozenTileMinBBoxMap,
-  type TileMinEntry,
+  tileSizingEntryForLayout,
+  tileSizingEntryForSource,
+  type FrozenTileSizingMap,
+  type MaxPx,
+  type TileSizingEntry,
 } from "./least-size";
 import { pinnedFloorPx, resolveAlongAxisFloor, splitBoundaryGutterPx } from "./pane-sizing";
 import {
@@ -39,7 +42,7 @@ import {
   type TilingLeafNode,
   type TilingMasterOrientation,
   type TilingSplitNode,
-  type TilingTileMinBBoxSource,
+  type TilingTileSizingSource,
 } from "./types";
 
 /**
@@ -86,7 +89,7 @@ export function foldPaneFloorPx(
   boundary: TilingSplitNode | null,
   config: TilingLayoutConfig,
   fold: TilingFoldConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): number {
   return pinnedFloorPx(pane, dimension, paneFloorPx(pane, dimension, boundary, config, fold, tiles));
 }
@@ -98,7 +101,7 @@ function paneFloorPx(
   boundary: TilingSplitNode | null,
   config: TilingLayoutConfig,
   fold: TilingFoldConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): number {
   const splitFloor: number | undefined =
     boundary?.minPaneSizePx != null && Number.isFinite(boundary.minPaneSizePx) && boundary.minPaneSizePx >= 0
@@ -227,53 +230,56 @@ function splitNodeOf(split: Split<string>): TilingSplitNode | undefined {
   return node?.kind === "split" ? node : undefined;
 }
 
-/** Bounded per-config cache entries keyed by canonical `tileMinKey`. */
-const TILE_MIN_CACHE_LIMIT: number = 8;
+/** Bounded per-config cache entries keyed by canonical `tileSizingKey`. */
+const TILE_SIZING_CACHE_LIMIT: number = 8;
 
-interface TileMinCacheSlot {
+interface TileSizingCacheSlot {
   readonly key: string;
-  readonly tileMins: FrozenTileMinBBoxMap | undefined;
+  readonly tileSizing: FrozenTileSizingMap | undefined;
+  readonly hasCaps: boolean;
   min?: LeastSize<string>;
+  max?: MaxSize<string>;
   options?: SplitOptions<string>;
   hosts?: WeakMap<TilingFoldConfig, FoldHost>;
   least?: WeakMap<TilingLayoutNode, (pane: string) => { readonly width: number; readonly height: number }>;
+  caps?: WeakMap<TilingLayoutNode, MaxSize<string> | null>;
 }
 
-/** Fast path (`tileMinKey === ""`): one cache slot per `config`. */
-const EMPTY_CACHE: WeakMap<TilingLayoutConfig, TileMinCacheSlot> = new WeakMap();
-/** Non-empty `tileMinKey`: bounded LRU per `config`. */
-const KEYED_CACHE: WeakMap<TilingLayoutConfig, Array<TileMinCacheSlot>> = new WeakMap();
+/** Fast path (`tileSizingKey === ""`): one cache slot per `config`. */
+const EMPTY_CACHE: WeakMap<TilingLayoutConfig, TileSizingCacheSlot> = new WeakMap();
+/** Non-empty `tileSizingKey`: bounded LRU per `config`. */
+const KEYED_CACHE: WeakMap<TilingLayoutConfig, Array<TileSizingCacheSlot>> = new WeakMap();
 
-function cacheSlotOf(config: TilingLayoutConfig, entry: TileMinEntry): TileMinCacheSlot {
+function cacheSlotOf(config: TilingLayoutConfig, entry: TileSizingEntry): TileSizingCacheSlot {
   if (entry.key.length === 0) {
-    let slot: TileMinCacheSlot | undefined = EMPTY_CACHE.get(config);
+    let slot: TileSizingCacheSlot | undefined = EMPTY_CACHE.get(config);
     if (slot == null) {
-      slot = { key: "", tileMins: undefined };
+      slot = { key: "", tileSizing: undefined, hasCaps: false };
       EMPTY_CACHE.set(config, slot);
     }
     return slot;
   }
-  let list: Array<TileMinCacheSlot> | undefined = KEYED_CACHE.get(config);
+  let list: Array<TileSizingCacheSlot> | undefined = KEYED_CACHE.get(config);
   if (list == null) {
     list = [];
     KEYED_CACHE.set(config, list);
   }
-  const index: number = list.findIndex((candidate: TileMinCacheSlot): boolean => candidate.key === entry.key);
+  const index: number = list.findIndex((candidate: TileSizingCacheSlot): boolean => candidate.key === entry.key);
   if (index >= 0) {
-    const found: TileMinCacheSlot = list[index]!;
+    const found: TileSizingCacheSlot = list[index]!;
     if (index > 0) {
       list.splice(index, 1);
       list.unshift(found);
     }
     return found;
   }
-  const created: TileMinCacheSlot = { key: entry.key, tileMins: entry.map };
+  const created: TileSizingCacheSlot = { key: entry.key, tileSizing: entry.map, hasCaps: entry.hasCaps };
   list.unshift(created);
-  if (list.length > TILE_MIN_CACHE_LIMIT) list.pop();
+  if (list.length > TILE_SIZING_CACHE_LIMIT) list.pop();
   return created;
 }
 
-function minOfSlot(config: TilingLayoutConfig, slot: TileMinCacheSlot): LeastSize<string> {
+function minOfSlot(config: TilingLayoutConfig, slot: TileSizingCacheSlot): LeastSize<string> {
   if (slot.min != null) return slot.min;
   const leastByLayout: WeakMap<TilingLayoutNode, (pane: string) => { readonly width: number; readonly height: number }> =
     slot.least ?? new WeakMap();
@@ -286,7 +292,7 @@ function minOfSlot(config: TilingLayoutConfig, slot: TileMinCacheSlot): LeastSiz
     if (!ROOTS.has(tree)) throw new Error("hypr-tiling: placement asked a least size for a subtree, not for the tree being laid out (a root of foldSplitOf)");
     let least = leastByLayout.get(layout);
     if (least == null) {
-      least = paneLeastSize(layout, config, slot.tileMins);
+      least = paneLeastSize(layout, config, slot.tileSizing);
       leastByLayout.set(layout, least);
     }
     return least(pane);
@@ -295,20 +301,41 @@ function minOfSlot(config: TilingLayoutConfig, slot: TileMinCacheSlot): LeastSiz
   return min;
 }
 
-function optionsOfSlot(config: TilingLayoutConfig, slot: TileMinCacheSlot): SplitOptions<string> {
+function maxOfSlot(slot: TileSizingCacheSlot): MaxSize<string> | undefined {
+  if (!slot.hasCaps || slot.tileSizing == null) return undefined;
+  if (slot.max != null) return slot.max;
+  const capsByLayout: WeakMap<TilingLayoutNode, MaxSize<string> | null> = slot.caps ?? new WeakMap();
+  slot.caps = capsByLayout;
+  const max: MaxSize<string> = (pane: string, tree: Split<string>): MaxPx | undefined => {
+    const layout: TilingLayoutNode | undefined = NODE_OF_SPLIT.get(tree);
+    if (layout == null) throw new Error("hypr-tiling: placement asked a max size for a tree this adapter did not map (foldSplitOf)");
+    if (!ROOTS.has(tree)) throw new Error("hypr-tiling: placement asked a max size for a subtree, not for the tree being laid out (a root of foldSplitOf)");
+    let caps = capsByLayout.get(layout);
+    if (caps === undefined) {
+      caps = paneMaxSize(layout, slot.tileSizing) ?? null;
+      capsByLayout.set(layout, caps);
+    }
+    return caps == null ? undefined : caps(pane, tree);
+  };
+  slot.max = max;
+  return max;
+}
+
+function optionsOfSlot(config: TilingLayoutConfig, slot: TileSizingCacheSlot): SplitOptions<string> {
   if (slot.options != null) return slot.options;
   const options: SplitOptions<string> = sizingSplitOptions<string>(
     config,
     (child: Split<string>): TilingLayoutNode | undefined => NODE_OF_SPLIT.get(child),
     splitNodeOf,
     minOfSlot(config, slot),
-    slot.tileMins,
+    slot.tileSizing,
+    maxOfSlot(slot),
   );
   slot.options = options;
   return options;
 }
 
-function hostOfSlot(config: TilingLayoutConfig, fold: TilingFoldConfig, slot: TileMinCacheSlot): FoldHost {
+function hostOfSlot(config: TilingLayoutConfig, fold: TilingFoldConfig, slot: TileSizingCacheSlot): FoldHost {
   let byFold: WeakMap<TilingFoldConfig, FoldHost> | undefined = slot.hosts;
   if (byFold == null) {
     byFold = new WeakMap<TilingFoldConfig, FoldHost>();
@@ -321,7 +348,7 @@ function hostOfSlot(config: TilingLayoutConfig, fold: TilingFoldConfig, slot: Ti
     floor: (node: Split<string>, axis: "x" | "y", split: Split<string> | null): number => {
       const pane: TilingLayoutNode | undefined = NODE_OF_SPLIT.get(node);
       if (pane == null) return 1;
-      return foldPaneFloorPx(pane, axis === "x" ? "width" : "height", split == null ? null : (splitNodeOf(split) ?? null), config, fold, slot.tileMins);
+      return foldPaneFloorPx(pane, axis === "x" ? "width" : "height", split == null ? null : (splitNodeOf(split) ?? null), config, fold, slot.tileSizing);
     },
     spine: spinePxOf(fold),
     segmentFloor: foldSegmentFloorPx(fold),
@@ -330,36 +357,36 @@ function hostOfSlot(config: TilingLayoutConfig, fold: TilingFoldConfig, slot: Ti
   return host;
 }
 
-function entryFor(layout: TilingLayoutNode | null | undefined, tiles: TilingTileMinBBoxSource | undefined): TileMinEntry {
-  return layout != null ? tileMinEntryForLayout(layout, tiles) : tileMinEntryForSource(tiles);
+function entryFor(layout: TilingLayoutNode | null | undefined, tiles: TilingTileSizingSource | undefined): TileSizingEntry {
+  return layout != null ? tileSizingEntryForLayout(layout, tiles) : tileSizingEntryForSource(tiles);
 }
 
 /**
  * Placement's `min` under `config` (and optional active live `tiles`): each pane's least size in the tree being laid
  * out, `paneLeastSize` of the layout `tree` (a root of {@link foldSplitOf}) stands for. A pane is owed its least size
  * where it lands, so the answer is the tree's own, never the tree the change started from. One function per
- * `(config, tileMinKey)`, so the options stay one object while effective minimums are unchanged.
+ * `(config, tileSizingKey)`, so the options stay one object while effective sizing constraints are unchanged.
  * @internal
  */
 export function treeLeastSize(
   config: TilingLayoutConfig,
   layout?: TilingLayoutNode | null,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): LeastSize<string> {
   return minOfSlot(config, cacheSlotOf(config, entryFor(layout, tiles)));
 }
 
 /**
  * The layout options of every tree mapped by {@link foldSplitOf} under `config` (and optional active live `tiles`):
- * the gap and handle, and each mapped child's fixed lengths and floors, read off the node it stands for
- * (`sizingSplitOptions`). One object per `(config, tileMinKey)`, so the renderer's layout, each flip preview and a
- * drag over the same config and live minimums share placement's step memo.
+ * the gap and handle, and each mapped child's fixed lengths, floors, and caps, read off the node it stands for
+ * (`sizingSplitOptions`). One object per `(config, tileSizingKey)`, so the renderer's layout, each flip preview and a
+ * drag over the same config and live sizing constraints share placement's step memo.
  * @internal
  */
 export function foldLayoutSplitOptions(
   config: TilingLayoutConfig,
   layout?: TilingLayoutNode | null,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): SplitOptions<string> {
   return optionsOfSlot(config, cacheSlotOf(config, entryFor(layout, tiles)));
 }
@@ -444,7 +471,7 @@ interface PlanInputs {
   readonly layout: TilingLayoutNode;
   readonly container: TilingRect;
   readonly config: TilingLayoutConfig;
-  readonly slot: TileMinCacheSlot;
+  readonly slot: TileSizingCacheSlot;
   readonly laid: SplitLayout<string>;
   readonly order: ReadonlyArray<string>;
   readonly targetOrder: ReadonlyArray<string>;
@@ -491,7 +518,7 @@ const toEdge = (side: SplitFoldGeometry<string>["edge"]): TilingFoldEdge => side
 function foldOf(
   config: TilingLayoutConfig,
   fold: TilingFoldConfig,
-  slot: TileMinCacheSlot,
+  slot: TileSizingCacheSlot,
   facts: TreeFacts,
   order: ReadonlyArray<string>,
   targetOrder: ReadonlyArray<string>,
@@ -537,7 +564,7 @@ function layOutFolded(
   container: TilingRect,
   config: TilingLayoutConfig,
   fold: TilingFoldConfig,
-  cacheSlot: TileMinCacheSlot,
+  cacheSlot: TileSizingCacheSlot,
   facts: TreeFacts,
   order: ReadonlyArray<string>,
   targetOrder: ReadonlyArray<string>,
@@ -593,7 +620,7 @@ function layOutFolded(
       return;
     }
     if (geometry.needs != null) {
-      const sides = splitSidesOf(node, config, geometry.needs, cacheSlot.tileMins);
+      const sides = splitSidesOf(node, config, geometry.needs, cacheSlot.tileSizing, geometry.caps);
       // The decision the layout made: each side's length is its child's box along the split.
       const boxOf = (child: TilingLayoutNode): { readonly width: number; readonly height: number } | undefined =>
         child.kind === "split" ? (laid.splits.get(child.id)?.rect ?? foldById.get(child.id)?.rect) : laid.panes.get(shownTileOf(child));
@@ -640,7 +667,7 @@ export function resolveFoldLayout(
   config: TilingLayoutConfig,
   focusedLeafId: string | null,
   recentLeafIds: ReadonlyArray<string> = [],
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingFoldPlan {
   const fold: false | TilingFoldConfig | undefined = config.fold;
   const facts: TreeFacts = factsOf(layout);
@@ -654,7 +681,7 @@ export function resolveFoldLayout(
     order.push(key);
     if (facts.shown.has(leafId)) targetOrder.push(key);
   }
-  const slot: TileMinCacheSlot = cacheSlotOf(config, tileMinEntryForLayout(layout, tiles));
+  const slot: TileSizingCacheSlot = cacheSlotOf(config, tileSizingEntryForLayout(layout, tiles));
   return layOutFolded(layout, container, config, fold, slot, facts, order, targetOrder);
 }
 
@@ -670,13 +697,13 @@ export function resolveFoldLayoutInOrder(
   container: TilingRect,
   config: TilingLayoutConfig,
   tiles: ReadonlyArray<string>,
-  tileMins?: TilingTileMinBBoxSource,
+  tileSizing?: TilingTileSizingSource,
 ): TilingFoldPlan {
   const fold: false | TilingFoldConfig | undefined = config.fold;
   const facts: TreeFacts = factsOf(layout);
-  if (!fold || !facts.usable) return unfolded(resolveLayoutGeometry(layout, container, config, tileMins));
+  if (!fold || !facts.usable) return unfolded(resolveLayoutGeometry(layout, container, config, tileSizing));
   const { order, targetOrder } = keysOfTiles(facts, tiles);
-  const slot: TileMinCacheSlot = cacheSlotOf(config, tileMinEntryForLayout(layout, tileMins));
+  const slot: TileSizingCacheSlot = cacheSlotOf(config, tileSizingEntryForLayout(layout, tileSizing));
   return layOutFolded(layout, container, config, fold, slot, facts, order, targetOrder);
 }
 
@@ -691,9 +718,9 @@ export function foldDragLayoutOf(
   layout: TilingLayoutNode,
   config: TilingLayoutConfig,
   tiles: ReadonlyArray<string>,
-  tileMins?: TilingTileMinBBoxSource,
+  tileSizing?: TilingTileSizingSource,
 ): { readonly options: SplitOptions<string>; readonly fold?: SplitFold<string>; readonly min: LeastSize<string> } {
-  const slot: TileMinCacheSlot = cacheSlotOf(config, tileMinEntryForLayout(layout, tileMins));
+  const slot: TileSizingCacheSlot = cacheSlotOf(config, tileSizingEntryForLayout(layout, tileSizing));
   const options: SplitOptions<string> = optionsOfSlot(config, slot);
   const min: LeastSize<string> = minOfSlot(config, slot);
   const fold: false | TilingFoldConfig | undefined = config.fold;

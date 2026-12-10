@@ -79,7 +79,7 @@ import type {
   TilingPaneShortEvent,
   TilingPaneSizing,
   TilingSplitNode,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 import {
   cycleWorkspace,
@@ -154,8 +154,8 @@ export interface TilingCommandState {
   readonly stage: TilingCommandSize;
   readonly config: TilingLayoutConfig;
   readonly expectedTileIds: ReadonlyArray<string>;
-  /** Optional live per-tile minimum bounding boxes read by expand and move commands. */
-  readonly tiles?: TilingTileMinBBoxSource;
+  /** Optional live per-tile minimum/maximum bounding boxes read by expand and move commands. */
+  readonly tiles?: TilingTileSizingSource;
   /** The along-axis extent a collapsed pane keeps. */
   readonly collapsedExtentPx: number;
   readonly measure: TilingCommandMeasure;

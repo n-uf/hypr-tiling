@@ -42,10 +42,12 @@ export type {
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingLeafNode,
+  TilingMaxBBoxPx,
   TilingMinBBoxPx,
   TilingSplitAxis,
   TilingSplitNode,
   TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./engine/types";
 
 // ── Layout tree — folds: where a split that doesn't fit folds into a spine (derived, never stored) ──

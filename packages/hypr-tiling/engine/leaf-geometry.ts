@@ -7,6 +7,7 @@ import {
   type FixedLength,
   type LeastSize,
   type MasterOptions,
+  type MaxSize,
   type MinLength,
   type Split,
   type SplitGeometry,
@@ -15,7 +16,13 @@ import {
   type SplitDecision,
   type SplitSide,
 } from "@n-uf/placement/tiling";
-import { paneLeastSize, shownTileOf, tileMinEntryForLayout, type FrozenTileMinBBoxMap } from "./least-size";
+import {
+  paneLeastSize,
+  paneMaxSize,
+  shownTileOf,
+  tileSizingEntryForLayout,
+  type FrozenTileSizingMap,
+} from "./least-size";
 import { crossAxisDimension, pinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension } from "./pane-sizing";
 import type {
   TilingGroupNode,
@@ -26,7 +33,7 @@ import type {
   TilingPaneFootprint,
   TilingSplitAxis,
   TilingSplitNode,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 
 /**
@@ -170,7 +177,8 @@ export function sizingSplitOptions<K>(
   nodeOf: (child: Split<K>) => TilingLayoutNode | undefined,
   splitNodeOf: (split: Split<K>) => TilingSplitNode | undefined,
   min?: LeastSize<K>,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
+  max?: MaxSize<K>,
 ): SplitOptions<K> {
   const config: TilingLayoutConfig = geometryConfigOf(liveConfig);
   const fixed = (child: Split<K>, axis: "x" | "y"): FixedLength | undefined => {
@@ -193,7 +201,15 @@ export function sizingSplitOptions<K>(
     }
     return paneFloor(node, engineAxis(axis), splitNodeOf(split)?.minPaneSizePx, config, tiles);
   };
-  return { gap: config.gapPx, handle: config.handleSizePx, fixed, fixedAcross, floor, ...(min != null ? { min } : {}) };
+  return {
+    gap: config.gapPx,
+    handle: config.handleSizePx,
+    fixed,
+    fixedAcross,
+    floor,
+    ...(min != null ? { min } : {}),
+    ...(max != null ? { max } : {}),
+  };
 }
 
 /**
@@ -218,7 +234,7 @@ function paneFloor(
   axis: TilingSplitAxis,
   splitMinPaneSizePx: number | undefined,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): MinLength {
   const resolved = resolveAlongAxisFloor(node, axis, splitMinPaneSizePx, config, tiles);
   const floor: number = Math.max(resolved.floorPx, LEAST_PANE_PX);
@@ -247,7 +263,8 @@ export function splitSidesOf(
   split: TilingSplitNode,
   config: TilingLayoutConfig,
   needs?: readonly [number, number],
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
+  caps?: readonly [number, number] | null,
 ): { a: SplitSide; b: SplitSide } {
   const sideOf = (child: TilingLayoutNode, index: 0 | 1): SplitSide => {
     const fixed: FixedLength | undefined = fixedAlong(child, split.axis);
@@ -255,7 +272,14 @@ export function splitSidesOf(
     const nested: boolean = child.kind === "split" && child.layoutMode !== "master";
     const net: boolean = kept || (!nested && paneFloor(child, split.axis, split.minPaneSizePx, config, tiles).net !== false);
     const need: number | undefined = needs?.[index];
-    return { net, ...(fixed == null ? {} : { fixed }), ...(need == null ? {} : { need }) };
+    const cap: number | undefined = caps?.[index];
+    const max: number | undefined = cap != null && Number.isFinite(cap) && cap > 0 ? cap : undefined;
+    return {
+      net,
+      ...(fixed == null ? {} : { fixed }),
+      ...(need == null ? {} : { need }),
+      ...(max == null ? {} : { max }),
+    };
   };
   return { a: sideOf(split.first, 0), b: sideOf(split.second, 1) };
 }
@@ -267,7 +291,7 @@ export function splitSidesOf(
 function toSplitTree(
   layout: TilingLayoutNode,
   liveConfig: TilingLayoutConfig,
-  tileMins?: FrozenTileMinBBoxMap,
+  tileSizing?: FrozenTileSizingMap,
 ): TilingSplitTree {
   const slots: Array<TilingLeafNode | TilingGroupNode> = [];
   const shown: Array<string | null> = [];
@@ -299,16 +323,22 @@ function toSplitTree(
   const splitNodeOf = (split: Split<TilingPaneKey>): TilingSplitNode | undefined =>
     "pane" in split || split.id === undefined ? undefined : splits.get(split.id);
 
-  // Each pane's least size, read once per tree under the config and active tile minimums (the memo's key), keyed by slot.
-  const least = paneLeastSize(layout, geometryConfigOf(liveConfig), tileMins);
+  // Each pane's least size and live max cap, read once per tree under the config and active tile sizing (the memo's key), keyed by slot.
+  const least = paneLeastSize(layout, geometryConfigOf(liveConfig), tileSizing);
   const min: LeastSize<TilingPaneKey> = (key: TilingPaneKey) => least(shownTileOf(slots[key]!));
+  const maxByTile: MaxSize<string> | undefined = paneMaxSize(layout, tileSizing);
+  const max: MaxSize<TilingPaneKey> | undefined =
+    maxByTile == null
+      ? undefined
+      : (key: TilingPaneKey, splitTree: Split<TilingPaneKey>) =>
+          maxByTile(shownTileOf(slots[key]!), splitTree as unknown as Split<string>);
 
   return {
     tree,
     slots,
     shown,
     splits,
-    options: sizingSplitOptions(liveConfig, nodeOf, splitNodeOf, min, tileMins),
+    options: sizingSplitOptions(liveConfig, nodeOf, splitNodeOf, min, tileSizing, max),
   };
 }
 
@@ -341,9 +371,9 @@ function layOut(
   width: number,
   height: number,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): { mapped: TilingSplitTree; laid: SplitLayout<TilingPaneKey> } {
-  const tileEntry = tileMinEntryForLayout(layout, tiles);
+  const tileEntry = tileSizingEntryForLayout(layout, tiles);
   const baseKey: string = configKeyOf(config);
   const configKey: string = tileEntry.key.length === 0 ? baseKey : `${baseKey}|${tileEntry.key}`;
   let entries: Array<MemoEntry> | undefined = MEMO.get(layout);
@@ -574,7 +604,7 @@ export function collectLeafFootprints(
   width: number,
   height: number,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): ReadonlyArray<TilingLeafFootprint> {
   const { mapped, laid } = layOut(node, left, top, width, height, config, tiles);
   return footprintsOf(mapped, laid);
@@ -650,7 +680,7 @@ export function resolveLayoutGeometry(
   layout: TilingLayoutNode,
   container: TilingRect,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingLayoutGeometry {
   const { mapped, laid } = layOut(layout, container.x, container.y, container.width, container.height, config, tiles);
   const leaves: Map<string, TilingRect> = new Map<string, TilingRect>(
@@ -689,47 +719,47 @@ export function layoutDecisions(
   layout: TilingLayoutNode,
   container: TilingRect,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): ReadonlyMap<string, TilingSplitDecisionInputs> {
   const { mapped, laid } = layOut(layout, container.x, container.y, container.width, container.height, config, tiles);
   const out: Map<string, TilingSplitDecisionInputs> = new Map<string, TilingSplitDecisionInputs>();
   for (const [mappedId, geometry] of laid.splits) {
     const split: TilingSplitNode | undefined = mapped.splits.get(mappedId);
     if (split == null || split.layoutMode === "master" || geometry.needs == null) continue;
-    const sides = splitSidesOf(split, config, geometry.needs, tiles);
+    const sides = splitSidesOf(split, config, geometry.needs, tiles, geometry.caps);
     out.set(split.id, { split, geometry, a: sides.a, b: sides.b });
   }
   return out;
 }
 
 /**
- * A binary split's two sides with their needs, as `decideSplit` reads them for this split wherever it is drawn: a need
- * is the subtree's own (it does not depend on the box or on what lies above the split), so the split is laid out alone
- * in an empty box, from the memo after the first call. The renderer decides each split it draws with these.
+ * A binary split's two sides with their needs and caps, as `decideSplit` reads them for this split wherever it is drawn:
+ * a need and cap are the subtree's own (they do not depend on the box or on what lies above the split), so the split is
+ * laid out alone in an empty box, from the memo after the first call. The renderer decides each split it draws with these.
  * @internal
  */
 export function splitDecisionSides(
   split: TilingSplitNode,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): { a: SplitSide; b: SplitSide } {
   if (split.layoutMode === "master") return splitSidesOf(split, config, undefined, tiles);
   // The root split is mapped first: its id is "0", whatever ids the splits under it repeat.
-  const needs: readonly [number, number] | null | undefined = layOut(split, 0, 0, 0, 0, config, tiles).laid.splits.get("0")?.needs;
-  return splitSidesOf(split, config, needs ?? undefined, tiles);
+  const geometry: SplitGeometry | undefined = layOut(split, 0, 0, 0, 0, config, tiles).laid.splits.get("0");
+  return splitSidesOf(split, config, geometry?.needs ?? undefined, tiles, geometry?.caps);
 }
 
 /**
- * Every binary split of `layout` in `container` as placement's layout decided it (with `min`), keyed by split id: the
- * lengths of its two sides (the extent of each child's box along the split), the ratio in effect, the step and whether
- * it has a divider. No `decideSplit` of our own: what is drawn is what the layout laid out. Master splits are left out.
+ * Every binary split of `layout` in `container` as placement's layout decided it (with `min` and `max`), keyed by split
+ * id: the lengths of its two sides (the extent of each child's box along the split), the ratio in effect, the step and
+ * whether it has a divider. No `decideSplit` of our own: what is drawn is what the layout laid out. Master splits are left out.
  * @internal
  */
 export function layoutSplitDecisions(
   layout: TilingLayoutNode,
   container: TilingRect,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): ReadonlyMap<string, SplitDecision> {
   const { mapped, laid } = layOut(layout, container.x, container.y, container.width, container.height, config, tiles);
   const idOf: Map<TilingLayoutNode, string> = new Map<TilingLayoutNode, string>();
@@ -862,7 +892,7 @@ export function resolveLeafRects(
   layout: TilingLayoutNode,
   container: TilingRect,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): ReadonlyMap<string, TilingRect> {
   return resolveLayoutGeometry(layout, container, config, tiles).leaves;
 }

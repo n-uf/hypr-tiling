@@ -172,8 +172,8 @@ import {
   normalizeLayout,
 } from "../engine/layout-normalize";
 import {
-  tileMinEntryForLayout,
-  type FrozenTileMinBBoxMap,
+  tileSizingEntryForLayout,
+  type FrozenTileSizingMap,
 } from "../engine/least-size";
 import {
   collectLeafFootprints,
@@ -375,7 +375,7 @@ import type {
   TilingSplitResizeState,
   TilingTile,
   TilingTileAccent,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
   TilingTileAccentSwatch,
   TilingTitleBarSizingMode,
 } from "../engine/types";
@@ -784,8 +784,8 @@ const DRAG_SNAP_INSET_PX: number = 24;
 export interface DragHitInputs {
   readonly layout: TilingLayoutNode;
   readonly config: TilingLayoutConfig;
-  /** Optional live per-tile minimum bounding boxes (frozen on lift in {@link createDragHitSession}). */
-  readonly tiles?: TilingTileMinBBoxSource;
+  /** Optional live per-tile minimum/maximum bounding boxes (frozen on lift in {@link createDragHitSession}). */
+  readonly tiles?: TilingTileSizingSource;
   readonly width: number;
   readonly height: number;
   readonly basis: TilingBasis;
@@ -953,8 +953,8 @@ function paneShortCaretStyle(caret: "up" | "down" | "left"): React.CSSProperties
 export interface DragHitSession {
   readonly layout: TilingLayoutNode;
   readonly config: TilingLayoutConfig;
-  /** Normalized lift-time snapshot of live per-tile minimum bounding boxes, frozen for this drag session. */
-  readonly tiles: FrozenTileMinBBoxMap | undefined;
+  /** Normalized lift-time snapshot of live per-tile minimum/maximum bounding boxes, frozen for this drag session. */
+  readonly tiles: FrozenTileSizingMap | undefined;
   readonly sourceLeafId: string;
   readonly subject: DragSubject | undefined;
   readonly basis: TilingBasis;
@@ -1246,8 +1246,8 @@ function createDragHitSession(
 ): DragHitSession | null {
   // `groupOnDrop` is ignored while grouping is off, as the resolved capability has it: a swap stays as it is.
   const groupsOnDrop: boolean = !inputs.grouping || inputs.groupOnDrop !== false;
-  // Freeze lift-time normalized tile least sizes so mid-drag tile min updates keep the drag and its hold intact.
-  const frozenTiles: FrozenTileMinBBoxMap | undefined = tileMinEntryForLayout(inputs.layout, inputs.tiles).map;
+  // Freeze lift-time normalized tile minimums and maximum caps so mid-drag updates keep the drag and its hold intact.
+  const frozenTiles: FrozenTileSizingMap | undefined = tileSizingEntryForLayout(inputs.layout, inputs.tiles).map;
   const drag: TilingDrag<TilingDragTree, string> | null = createLayoutTilingDrag({
     layout: inputs.layout,
     sourceLeafId,
@@ -1789,8 +1789,8 @@ function dividerRatio(
     extentPx,
     gutterPx,
     storedRatio(candidate),
-    { need: first.need, net: first.net },
-    { need: second.need, net: second.net },
+    { need: first.need, net: first.net, ...(first.max != null ? { max: first.max } : {}) },
+    { need: second.need, net: second.net, ...(second.max != null ? { max: second.max } : {}) },
   ).ratio;
 }
 
@@ -5098,17 +5098,18 @@ const TilingRendererComponent = React.forwardRef<
   const isViewportMeasured: boolean =
     viewportSize.width > 1 && viewportSize.height > 1;
   // Canonical active-layout fingerprint and value-stabilized normalized map
-  // for live per-tile `minBBoxPx`. Fresh equal `tiles` containers, unrelated
-  // tile fields, non-positive/non-finite flips, and inactive-workspace tiles
-  // all produce the exact same `tileMinKey` and keep `activeTileMins` stable.
-  const activeTileMinEntry = tileMinEntryForLayout(layout, tiles);
-  const tileMinKey: string = activeTileMinEntry.key;
-  const activeTileMins: FrozenTileMinBBoxMap | undefined = React.useMemo(
-    (): FrozenTileMinBBoxMap | undefined => activeTileMinEntry.map,
+  // for live per-tile `minBBoxPx` and `maxBBoxPx`. Fresh equal `tiles`
+  // containers, unrelated tile fields, non-positive/non-finite flips, and
+  // inactive-workspace tiles all produce the exact same `tileSizingKey` and
+  // keep `activeTileSizing` stable.
+  const activeTileSizingEntry = tileSizingEntryForLayout(layout, tiles);
+  const tileSizingKey: string = activeTileSizingEntry.key;
+  const activeTileSizing: FrozenTileSizingMap | undefined = React.useMemo(
+    (): FrozenTileSizingMap | undefined => activeTileSizingEntry.map,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on canonical active-layout value key so fresh equal tiles keep identity
-    [tileMinKey],
+    [tileSizingKey],
   );
-  const activeTileMinsRef = useLatestRef<FrozenTileMinBBoxMap | undefined>(activeTileMins);
+  const activeTileSizingRef = useLatestRef<FrozenTileSizingMap | undefined>(activeTileSizing);
   const tilesRef = useLatestRef<ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>>(tiles);
   // Whether the layout folds at this size (`config.fold`). Which splits fold
   // doesn't depend on focus, so this asks with none. A drag reads the folded
@@ -5128,9 +5129,9 @@ const TilingRendererComponent = React.forwardRef<
         config,
         null,
         [],
-        activeTileMins,
+        activeTileSizing,
       ).folds.length > 0,
-    [activeTileMins, config, layout, viewportSize.height, viewportSize.width],
+    [activeTileSizing, config, layout, viewportSize.height, viewportSize.width],
   );
   // The rearrange gate for a pointer drag, folded or not; a drag that is live
   // keeps its targets and its look whatever folds meanwhile.
@@ -5955,7 +5956,7 @@ const TilingRendererComponent = React.forwardRef<
     (
       tree: TilingLayoutNode,
       order: ReadonlyArray<string> = drawnFoldOrder,
-      tileMinsOverride: FrozenTileMinBBoxMap | undefined = activeTileMins,
+      tileSizingOverride: FrozenTileSizingMap | undefined = activeTileSizing,
     ): TilingFoldPlan | null => {
       if (
         !config.fold ||
@@ -5970,11 +5971,11 @@ const TilingRendererComponent = React.forwardRef<
         { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height },
         config,
         order,
-        tileMinsOverride,
+        tileSizingOverride,
       );
     },
     [
-      activeTileMins,
+      activeTileSizing,
       drawnFoldOrder,
       activeMaximizedLeafId,
       config,
@@ -6016,10 +6017,10 @@ const TilingRendererComponent = React.forwardRef<
                 viewportSize.width,
                 viewportSize.height,
                 config,
-                activeTileMins,
+                activeTileSizing,
               ),
             ),
-      [activeTileMins, config, layout, layoutFoldPlan, viewportSize.height, viewportSize.width],
+      [activeTileSizing, config, layout, layoutFoldPlan, viewportSize.height, viewportSize.width],
     );
   const paneStripTabs: ReadonlyArray<TilingPaneTab> = React.useMemo(
     (): ReadonlyArray<TilingPaneTab> =>
@@ -6203,7 +6204,7 @@ const TilingRendererComponent = React.forwardRef<
     (): DragHitInputs => ({
       layout,
       config,
-      tiles: activeTileMins,
+      tiles: activeTileSizing,
       width: viewportSize.width,
       height: viewportSize.height,
       basis: dragHitBasis,
@@ -6216,7 +6217,7 @@ const TilingRendererComponent = React.forwardRef<
       foldOrder: drawnFoldOrder,
     }),
     [
-      activeTileMins,
+      activeTileSizing,
       interactionCapabilities.grouping.groupOnDrop,
       layout,
       config,
@@ -6336,10 +6337,10 @@ const TilingRendererComponent = React.forwardRef<
   });
   const dragHitNow: DragHitSession | null = dragHitShown?.session ?? null;
   // While a drag is in flight (or settling its commit), drawn geometry uses
-  // the session's lift-frozen tile minimums so shown always equals landed; at
-  // rest it immediately reads the latest active-layout live minimums.
-  const drawnTileMins: FrozenTileMinBBoxMap | undefined =
-    dragHitNow != null ? dragHitNow.tiles : activeTileMins;
+  // the session's lift-frozen tile sizing snapshot so shown always equals
+  // landed; at rest it immediately reads the latest active-layout live sizing.
+  const drawnTileSizing: FrozenTileSizingMap | undefined =
+    dragHitNow != null ? dragHitNow.tiles : activeTileSizing;
   // The lift the hit was built at: where the lifted wrapper is laid out and whether it draws a title bar.
   const dragLift: DragLift | null = dragHitShown?.lift ?? null;
   // The still panes, for a commit tree made without the drag's own drag.
@@ -6355,13 +6356,13 @@ const TilingRendererComponent = React.forwardRef<
         subject: dragSubject,
         container: viewportSize,
         config,
-        tiles: drawnTileMins,
+        tiles: drawnTileSizing,
         drag: dragHitNow?.drag ?? null,
         still: dragStill,
       }),
     // `dragStill` follows `layout` and the gated leaves, which key it here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dragSourceLeafId, dragSubject, dropState, layout, viewportSize, config, drawnTileMins, dragHitNow, rearrangeGatedLeafIds],
+    [dragSourceLeafId, dragSubject, dropState, layout, viewportSize, config, drawnTileSizing, dragHitNow, rearrangeGatedLeafIds],
   );
   // While the hit holds home (the pane's place at the lift, or a place whose
   // release gives the lift back), the layout is the one at the lift.
@@ -6462,7 +6463,7 @@ const TilingRendererComponent = React.forwardRef<
         subject: dragState.subject,
         container: viewportSize,
         config,
-        tiles: drawnTileMins,
+        tiles: drawnTileSizing,
         // The drag the frame drew the held place with (kept until idle).
         drag: dragHitNow?.drag ?? null,
         still: dragStill,
@@ -6471,7 +6472,7 @@ const TilingRendererComponent = React.forwardRef<
       });
       // `dragStill` follows `layout` and the gated leaves.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dragState, layout, liveDragModeEnabled, viewportSize, config, drawnTileMins, rearrangeGatedLeafIds, dragHitNow, interactionCapabilities.grouping.groupOnDrop]);
+    }, [dragState, layout, liveDragModeEnabled, viewportSize, config, drawnTileSizing, rearrangeGatedLeafIds, dragHitNow, interactionCapabilities.grouping.groupOnDrop]);
   // How a drag that commits no tree ends under a fold: a carry that is
   // cancelled opens the carried pane, and a release that places nothing after
   // a park opened a spine keeps what was drawn; Escape undoes every open. From
@@ -6525,10 +6526,10 @@ const TilingRendererComponent = React.forwardRef<
   // runs), by split id.
   const displayFoldPlan: TilingFoldPlan | null = React.useMemo(
     (): TilingFoldPlan | null =>
-      displayLayout === layout && displayFoldOrder == null && drawnTileMins === activeTileMins
+      displayLayout === layout && displayFoldOrder == null && drawnTileSizing === activeTileSizing
         ? layoutFoldPlan
-        : resolveFoldPlanFor(displayLayout, displayFoldOrder ?? undefined, drawnTileMins),
-    [activeTileMins, displayFoldOrder, displayLayout, drawnTileMins, layout, layoutFoldPlan, resolveFoldPlanFor],
+        : resolveFoldPlanFor(displayLayout, displayFoldOrder ?? undefined, drawnTileSizing),
+    [activeTileSizing, displayFoldOrder, displayLayout, drawnTileSizing, layout, layoutFoldPlan, resolveFoldPlanFor],
   );
   // What the tree reads from the plan as it draws (folds, rails, fitted
   // ratios), and each sideways fold's preview: its folded side is drawn from
@@ -6554,10 +6555,10 @@ const TilingRendererComponent = React.forwardRef<
         return null;
       }
       const viewport: TilingRect = { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height };
-      const plan: TilingFoldPlan = resolveFoldLayoutInOrder(displayLayout, viewport, config, drawnFoldOrder, drawnTileMins);
+      const plan: TilingFoldPlan = resolveFoldLayoutInOrder(displayLayout, viewport, config, drawnFoldOrder, drawnTileSizing);
       return foldLookupOf(plan, foldPreviewsOf(plan));
     },
-    [activeMaximizedLeafId, config, displayLayout, drawnFoldOrder, drawnTileMins, viewportSize.height, viewportSize.width],
+    [activeMaximizedLeafId, config, displayLayout, drawnFoldOrder, drawnTileSizing, viewportSize.height, viewportSize.width],
   );
   const foldBySplitId: ReadonlyMap<string, TilingFold> | null = displayFoldLookup.foldBySplitId;
   // While the pane is held, a leaf of the display tree that carries it (the
@@ -7242,12 +7243,12 @@ const TilingRendererComponent = React.forwardRef<
           viewportSize.width,
           viewportSize.height,
           config,
-          drawnTileMins,
+          drawnTileSizing,
         ),
       [
         config,
         dragSourceLeafId,
-        drawnTileMins,
+        drawnTileSizing,
         dropState,
         layout,
         projectedDropLayout,
@@ -7282,7 +7283,7 @@ const TilingRendererComponent = React.forwardRef<
             subject: dragSubject,
             container: viewportSize,
             config,
-            tiles: drawnTileMins,
+            tiles: drawnTileSizing,
           });
     // The zones are the hit's, on the layout drawn here (the lift): the drag's own while it marks on it, else one
     // built for this source.
@@ -7352,7 +7353,7 @@ const TilingRendererComponent = React.forwardRef<
     dragHitNow,
     dragSourceLeafId,
     dragSubject,
-    drawnTileMins,
+    drawnTileSizing,
     interactionCapabilities.dropHitZoneGeometry,
     isRearrangeEnabled,
     layout,
@@ -7626,14 +7627,14 @@ const TilingRendererComponent = React.forwardRef<
         containerHeightPx: viewportSizeRef.current.height,
         config: configRef.current,
         expectedTileIds: expectedTileIdsRef.current,
-        tiles: activeTileMinsRef.current,
+        tiles: activeTileSizingRef.current,
       });
       if (normalized !== tree) {
         commitLayoutChange(normalized);
       }
       return normalized;
     },
-    [activeTileMinsRef, commitLayoutChange, configRef, expectedTileIdsRef, viewportSizeRef],
+    [activeTileSizingRef, commitLayoutChange, configRef, expectedTileIdsRef, viewportSizeRef],
   );
 
   const armLayoutIdleSettle = React.useCallback((): void => {
@@ -7688,6 +7689,7 @@ const TilingRendererComponent = React.forwardRef<
         containerWidthPx: viewportSize.width,
         containerHeightPx: viewportSize.height,
         config,
+        tiles: activeTileSizingRef.current,
       });
       fillSlackBroken = slackPx >= LAYOUT_FILL_SLACK_TOLERANCE_PX;
       if (fillSlackBroken) {
@@ -7708,6 +7710,7 @@ const TilingRendererComponent = React.forwardRef<
     }
     commitNormalizedLayout(layout);
   }, [
+    activeTileSizingRef,
     commitNormalizedLayout,
     config,
     dragState.phase,
@@ -7810,7 +7813,7 @@ const TilingRendererComponent = React.forwardRef<
         containerHeightPx: viewportSizeRef.current.height,
         config: configRef.current,
         expectedTileIds: expectedTileIdsRef.current,
-        tiles: activeTileMinsRef.current,
+        tiles: activeTileSizingRef.current,
       });
       if (reportedTree == null || !layoutsEqual(normalized, reportedTree)) {
         commitLayoutChange(normalized);
@@ -7848,7 +7851,7 @@ const TilingRendererComponent = React.forwardRef<
         resizeRafHandleRef.current = null;
       }
     };
-  }, [activeTileMinsRef, armLayoutIdleSettle, commitLayoutChange, configRef, expectedTileIdsRef, readLayout, resizeState, viewportSizeRef]);
+  }, [activeTileSizingRef, armLayoutIdleSettle, commitLayoutChange, configRef, expectedTileIdsRef, readLayout, resizeState, viewportSizeRef]);
 
   React.useEffect((): (() => void) => {
     return (): void => {
@@ -7888,7 +7891,7 @@ const TilingRendererComponent = React.forwardRef<
         { x: 0, y: 0, width: stage.width, height: stage.height },
         config,
         collapsedExtentPx,
-        activeTileMinsRef.current,
+        activeTileSizingRef.current,
       );
       if (next !== current) {
         commitLayoutChange(next);
@@ -7901,7 +7904,7 @@ const TilingRendererComponent = React.forwardRef<
         }),
       );
     },
-    [activeTileMinsRef, config, isCollapseEnabled, readLayout, commitLayoutChange, measurementPort, reportPaneShort, viewportSizeRef],
+    [activeTileSizingRef, config, isCollapseEnabled, readLayout, commitLayoutChange, measurementPort, reportPaneShort, viewportSizeRef],
   );
 
   const beginResize = React.useCallback(
@@ -7997,15 +8000,25 @@ const TilingRendererComponent = React.forwardRef<
         : "ArrowDown";
       const SEPARATOR_RATIO_STEP: number = 0.02;
       const SEPARATOR_RATIO_PAGE_STEP: number = 0.1;
+      // Step from the drawn ratio (clamped by floors and caps) rather than raw
+      // `node.ratio`, so pressing an arrow key on a cap- or floor-clamped
+      // divider moves immediately on the first keypress with zero dead travel.
+      const drawnRatio: number = dividerRatio(
+        node.ratio,
+        containerSizePx,
+        gutterPx,
+        sides.a,
+        sides.b,
+      );
       let nextRatio: number | null = null;
       if (event.code === decreaseKey) {
-        nextRatio = node.ratio - SEPARATOR_RATIO_STEP;
+        nextRatio = drawnRatio - SEPARATOR_RATIO_STEP;
       } else if (event.code === increaseKey) {
-        nextRatio = node.ratio + SEPARATOR_RATIO_STEP;
+        nextRatio = drawnRatio + SEPARATOR_RATIO_STEP;
       } else if (event.code === "PageUp") {
-        nextRatio = node.ratio - SEPARATOR_RATIO_PAGE_STEP;
+        nextRatio = drawnRatio - SEPARATOR_RATIO_PAGE_STEP;
       } else if (event.code === "PageDown") {
-        nextRatio = node.ratio + SEPARATOR_RATIO_PAGE_STEP;
+        nextRatio = drawnRatio + SEPARATOR_RATIO_PAGE_STEP;
       } else if (event.code === "Home") {
         nextRatio = 0;
       } else if (event.code === "End") {
@@ -8483,10 +8496,10 @@ const TilingRendererComponent = React.forwardRef<
         collapsedExtentPx: resolvedCollapsedExtentPx,
         viewport: isViewportMeasured ? { width: viewportSize.width, height: viewportSize.height } : null,
         config: paneControlsConfig,
-        tiles: activeTileMins,
+        tiles: activeTileSizing,
       }),
     [
-      activeTileMins,
+      activeTileSizing,
       commandGates,
       paneControlsConfig,
       isViewportMeasured,
@@ -8556,7 +8569,7 @@ const TilingRendererComponent = React.forwardRef<
     readonly moveModeState: TilingMoveModeState | null;
     readonly config: TilingLayoutConfig;
     readonly expectedTileIds: ReadonlyArray<string>;
-    readonly tileMinKey: string;
+    readonly tileSizingKey: string;
     readonly multiSelection: TilingMultiSelection;
     readonly viewportWidth: number;
     readonly viewportHeight: number;
@@ -8568,7 +8581,7 @@ const TilingRendererComponent = React.forwardRef<
       moveModeState,
       config,
       expectedTileIds,
-      tileMinKey,
+      tileSizingKey,
       multiSelection: multiSelectionRead,
       viewportWidth: viewportSize.width,
       viewportHeight: viewportSize.height,
@@ -8580,7 +8593,7 @@ const TilingRendererComponent = React.forwardRef<
       seen.multiSelection !== multiSelectionRead ||
       seen.viewportWidth !== viewportSize.width ||
       seen.viewportHeight !== viewportSize.height ||
-      seen.tileMinKey !== tileMinKey ||
+      seen.tileSizingKey !== tileSizingKey ||
       !sameData(seen.config, config) ||
       !sameData(seen.expectedTileIds, expectedTileIds)
     ) {
@@ -9632,8 +9645,8 @@ const TilingRendererComponent = React.forwardRef<
     // carries on from where each leaf is drawn into whatever layout the settle
     // commits (or back into the untouched layout on a cancel).
     // A swap commits `tilingDrag`'s `after(swap).tree`, the tree its frame drew.
-    const commitTileMins: FrozenTileMinBBoxMap | undefined =
-      dragHitRef.current != null ? dragHitRef.current.session.tiles : activeTileMinsRef.current;
+    const commitTileSizing: FrozenTileSizingMap | undefined =
+      dragHitRef.current != null ? dragHitRef.current.session.tiles : activeTileSizingRef.current;
     const committed: TilingAfter<TilingDragTree, string> | null =
       dragState.outcome === "commit" && dragState.resolvedTarget != null
         ? deriveDropCommit({
@@ -9643,7 +9656,7 @@ const TilingRendererComponent = React.forwardRef<
             subject: dragState.subject,
             container: viewportSizeRef.current,
             config: configRef.current,
-            tiles: commitTileMins,
+            tiles: commitTileSizing,
             drag: dragHitRef.current?.session.drag ?? null,
             still: dragStill,
             foldOrder: drawnFoldOrder,
@@ -9675,7 +9688,7 @@ const TilingRendererComponent = React.forwardRef<
         containerHeightPx: viewportSizeRef.current.height,
         config: configRef.current,
         expectedTileIds,
-        tiles: commitTileMins,
+        tiles: commitTileSizing,
       });
       commitLayoutChange(reconciledTree);
       armLayoutIdleSettle();
@@ -10038,7 +10051,7 @@ const TilingRendererComponent = React.forwardRef<
               subject: dragSourceLeafId != null ? dragSubject : undefined,
               container: viewportSize,
               config,
-              tiles: drawnTileMins,
+              tiles: drawnTileSizing,
             });
       // The center as the hit has it (layout px), scaled to the pane as measured.
       const hitCenter: TilingPaneCenterZone | null =
@@ -10131,7 +10144,7 @@ const TilingRendererComponent = React.forwardRef<
       config,
       dragSourceLeafId,
       dragSubject,
-      drawnTileMins,
+      drawnTileSizing,
       dropState,
       layout,
       leafFootprintsById,
@@ -11522,8 +11535,8 @@ const TilingRendererComponent = React.forwardRef<
       if (lookup.keptBySplitId != null && kept == null && maximizePathIds.size === 0 && hidden === "shown") {
         reportMissingKeptSplit(node.id);
       }
-      const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config, drawnTileMins);
-      // The decision is the layout's (placement's, with `min`), read where the split is drawn at the box the layout
+      const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config, drawnTileSizing);
+      // The decision is the layout's (placement's, with `min` and `max`), read where the split is drawn at the box the layout
       // gave it: the plan's for a kept split, else a layout of the tree at the viewport. A split drawn at another box
       // (its sides don't fill it, and it is not a split with no room or two kept lengths) is decided from the sides:
       // `drawnSplitDecision` says why that second path reads no least size, and flags it where it would.
@@ -11531,7 +11544,7 @@ const TilingRendererComponent = React.forwardRef<
         kept != null
           ? kept.decision
           : isViewportMeasured
-            ? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config, drawnTileMins).get(node.id)
+            ? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config, drawnTileSizing).get(node.id)
             : undefined;
       const { decision } = drawnSplitDecision({
         splitId: node.id,
@@ -11919,7 +11932,7 @@ const TilingRendererComponent = React.forwardRef<
       handleSeparatorKeyDown,
       isViewportMeasured,
       displayLayout,
-      drawnTileMins,
+      drawnTileSizing,
       viewportSize.width,
       viewportSize.height,
       moveModeState,
