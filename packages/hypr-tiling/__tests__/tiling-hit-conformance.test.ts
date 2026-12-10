@@ -47,13 +47,40 @@ const options: TilingDragOptions<TilingDragTree, string> = {
 
 /** The properties checked only under a fold. */
 const FOLD_ONLY: ReadonlySet<TilingHitProperty> = new Set<TilingHitProperty>(["spine-no-place", "named-case-refused"]);
+/** The property checked only when the adapter withholds places (returns `null`). */
+const WITHHELD_ONLY: ReadonlySet<TilingHitProperty> = new Set<TilingHitProperty>(["withheld-refused"]);
 
 describe("the drag's hit on hypr-tiling's adapter: the seven properties", () => {
   it("hold on splits, a tab group and the home column, both bases", () => {
     const run = tilingHitConformance<TilingDragTree, string>([three, grouped, column, four].map((layout) => ({ layout })), options);
     expect(run.failures).toEqual([]);
     for (const [name, c] of Object.entries(run.counts)) {
-      if (!FOLD_ONLY.has(name as TilingHitProperty)) expect(c.checked).toBeGreaterThan(0);
+      if (!FOLD_ONLY.has(name as TilingHitProperty) && !WITHHELD_ONLY.has(name as TilingHitProperty)) {
+        expect(c.checked).toBeGreaterThan(0);
+      }
+    }
+    expect(run.ok).toBe(true);
+  });
+
+  it("hold under grouping.groupOnDrop: false, with an explicit floor on withheld-refused", () => {
+    const strip = { top: 0, height: 30, left: 4, gap: 4, widths: new Map(tiles.map((t: string, i: number): [string, number] => [t, 110 + 10 * (i % 3)])) };
+    const noGroupParts = tilingDragParts(
+      {
+        strips: new Map([["g", strip]]),
+        bands: new Map(tiles.map((t: string): [string, ReadonlyArray<{ left: number; top: number; right: number; height: number }>] => [t, [{ left: 0, top: 0, right: 0, height: 37 }]])),
+      },
+      { groupOnDrop: false, ownGroupId: "g" },
+    );
+    const run = tilingHitConformance<TilingDragTree, string>([three, grouped, column, four].map((layout) => ({ layout })), {
+      ...options,
+      ops: createTilingDragOps({ parts: noGroupParts, groupOnDrop: false }),
+    });
+    expect(run.failures).toEqual([]);
+    expect(run.counts["withheld-refused"].checked).toBeGreaterThan(0);
+    for (const [name, c] of Object.entries(run.counts)) {
+      if (!FOLD_ONLY.has(name as TilingHitProperty)) {
+        expect(c.checked).toBeGreaterThan(0);
+      }
     }
     expect(run.ok).toBe(true);
   });

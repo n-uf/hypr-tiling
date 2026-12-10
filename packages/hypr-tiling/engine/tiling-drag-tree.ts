@@ -156,7 +156,8 @@ export interface TilingDragOpsOptions {
   /**
    * `grouping.groupOnDrop`. With `false` a swap keeps every pane in the group it was in, or in none: a loose pane over
    * a group's drawn member trades slots with the whole group, and a swap with no such tree (a tab torn off its group,
-   * over a pane outside that group) makes no change, so the drag reads the place as home. Default `true`.
+   * over a pane outside that group) returns `null`, so the drag withholds the place (`{ code: "withheld" }`) instead of
+   * reading it as home. Default `true`.
    */
   readonly groupOnDrop?: boolean;
 }
@@ -187,7 +188,8 @@ function swapKeepingGroups(layout: TilingLayoutNode, leaf: TilingLeafNode, targe
  *   reads as home;
  * - `swap`: `swapLeafTiles` for a pane (the two leaves trade places whole, in a group or not), `swapGroupWithSlot` for a
  *   whole group (it trades slots with the slot `at` is drawn in); with `groupOnDrop: false`, a pane's swap keeps every
- *   pane in its group or in none (`swapKeepingGroups`), and where it has no such swap the tree is left as it is;
+ *   pane in its group or in none (`swapKeepingGroups`), and where it has no such swap returns `null` so the drag
+ *   withholds the place (`{ code: "withheld" }`);
  * - `beside`: `insertLeafAdjacent` / `insertGroupAdjacent` of the loose node on `at`'s side, half and half, the axis
  *   the side's;
  * - `join`: `mergeDraggedLeafIntoTarget` / `mergeGroupIntoTarget` of the loose node into `at`'s group (made one
@@ -270,7 +272,7 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
           : insertLeafAdjacent(back.tree, back.loose.id, target.id, side, placeOptions);
       return layout === back.tree ? released : { layout };
     },
-    swap(tree: TilingDragTree, subject: TilingSubject<string>, at: string): TilingDragTree {
+    swap(tree: TilingDragTree, subject: TilingSubject<string>, at: string): TilingDragTree | null {
       const layout: TilingLayoutNode | null = tree.layout;
       const target: TilingLeafNode | null = leafOfTile(layout, at);
       if (layout == null || target == null) {
@@ -284,9 +286,9 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
         return tree;
       }
       if (!groupsOnDrop) {
-        // No swap that keeps the groups: the tree as it is, which the drag reads as home (the place is withheld).
+        // No swap that keeps the groups: withhold the place (`{ code: "withheld" }`) so the drag shows it as refused, not home.
         const kept: TilingLayoutNode | null = swapKeepingGroups(layout, leaf, target);
-        return kept == null ? tree : { layout: kept };
+        return kept == null ? null : { layout: kept };
       }
       return { layout: swapLeafTiles(layout, leaf.id, target.id) };
     },

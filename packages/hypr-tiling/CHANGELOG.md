@@ -94,6 +94,20 @@ Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math
   fresh equal `tiles` containers, unrelated tile fields, invalid-value flips,
   and inactive-workspace tiles emit zero tells.
 
+### Dragging
+
+- **Behaviour: withheld torn-tab swaps under `grouping.groupOnDrop: false` now
+  show refused-drop feedback instead of home.** Needs `@n-uf/placement`
+  `26.12.18`. Dragging a tab out of its group over the centre of a pane outside
+  its group now withholds the swap (`{ code: "withheld" }`) instead of
+  masquerading as `home`: in `snap` preview the rest layout stays drawn with the
+  tab detached (no longer snapping back into its strip), the custom drag cursor
+  shows the invalid `not-allowed` badge when enabled, no drop indicator or swap
+  wash renders, `data-hpt-drag-held` reports `"refused:withheld"`,
+  `onDropIntentChange` reports `blockedReason: "withheld"`, releasing puts the
+  tab back without firing `onPaneShort`, and dragging onto that pane's edges
+  still ungroups the tab beside it.
+
 ### Fixes
 
 - **Fixed: tab-group collapse is refused up front, and no-op collapse or sizing
