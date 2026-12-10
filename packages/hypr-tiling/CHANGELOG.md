@@ -7,6 +7,39 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### Live per-tile minimum bounding boxes
+
+- **New: `TilingTile.minBBoxPx?: TilingMinBBoxPx`.** Supply live per-tile
+  minimum dimensions (CSS px) on `tiles` without writing them into
+  `TilingLayoutNode` or persisting them. Resolved independently per dimension
+  with precedence `leaf.minBBoxPx > tile.minBBoxPx > split.minPaneSizePx (>= 0) > fold.minPanePx > config.minPaneSizePx`;
+  undefined, non-positive, and non-finite components fall through. Read by
+  moves, collapsed-pane expands, non-kept static pin give-way, folding
+  (`config.fold`), and interactive resize under `resizeFloor: "body"`
+  (`resizeFloor: "chrome"` and `acquire-space` stay unchanged).
+- **New: `TilingTileMinBBoxSource`** (exported on `.` and `./engine`):
+  React-free structural lookup
+  `ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>`
+  accepted as optional trailing `tiles?` on `./engine` `resolveLayoutGeometry`,
+  `resolveLeafRects`, and `resolveFoldPlan`, and as optional `tiles?` on
+  `NormalizeLayoutOptions`, `RepairLayoutOptions`,
+  `AssessLayoutTileIntegrityOptions`, and `AssertLayoutIntegrityOptions`.
+- **Behaviour: unified `Math.max` tab-group floor aggregation.** A direct-child
+  tab group now enforces the largest of its members' resolved floors per
+  dimension across folding (`config.fold`) and `resizeFloor: "body"` resizing,
+  matching least-size enforcement for moves, expands, and non-kept pin give-way.
+- **Behaviour: lift-frozen drag minimums and quiet rest-time reactivity.**
+  In-flight drags freeze lift-time normalized tile minimums so mid-drag
+  updates never reset the hold and shown always equals landed; external
+  layout, viewport, or config rebuilds capture fresh minimums. At rest,
+  changing an active-layout tile's positive `minBBoxPx` updates drawn
+  geometry, folding, `canRun`, and `canToggleCollapse` and tells `subscribe`
+  once per commit (bumping `version` by 1) with zero `onLayoutChange` calls;
+  fresh equal `tiles` containers, unrelated tile fields, invalid-value flips,
+  and inactive-workspace tiles emit zero tells.
+
 ## 26.12.10 — 2026-12-09
 
 Needs `@n-uf/placement` 26.12.17.

@@ -717,8 +717,8 @@ export interface TilingCommandHandle {
    * - focus, the drawn maximize, a fold, keyboard move mode;
    * - the multi-selection or its action;
    * - the capabilities, the `config`, the tiles the layout is expected to
-   *   seat, the workspace set and its seed (by value: a new but equal one is
-   *   no change);
+   *   seat and their active-layout `minBBoxPx`, the workspace set and its seed
+   *   (by value: a new but equal one is no change);
    * - the tiling viewport's size, in whole pixels (by value), its first
    *   measure included.
    * Never once per frame of a pane drag: what moves with the pointer while a
@@ -1754,7 +1754,48 @@ export interface TilingTile {
    * {@link TilingHeldLook}.
    */
   heldLook?: TilingHeldLook;
+  /**
+   * Live per-tile minimum bounding box (CSS px), read off `tiles` without
+   * writing into {@link TilingLayoutNode} or persisting to storage. Never
+   * emits `onLayoutChange` at rest.
+   *
+   * Resolved independently per dimension with this precedence (most specific
+   * wins):
+   * 1. {@link TilingLeafNode.minBBoxPx} — an explicit floor stored on the leaf.
+   * 2. `tile.minBBoxPx` (this field) — the tile's live minimum.
+   * 3. {@link TilingSplitNode.minPaneSizePx} — pinned to the boundary split (`>= 0`).
+   * 4. {@link TilingFoldConfig.minPanePx} — while folding is on (least size and fold floors).
+   * 5. {@link TilingLayoutConfig.minPaneSizePx} — the library-wide default.
+   *
+   * An `undefined`, non-positive, or non-finite component falls through
+   * independently per dimension. Read by moves (drag, keyboard move mode,
+   * move commands), collapsed-pane expands, non-kept static pin give-way,
+   * folding ({@link TilingLayoutConfig.fold}), and interactive resize under
+   * `resizeFloor: "body"`; a direct-child tab group takes the largest floor
+   * across all its members. Under the default `resizeFloor: "chrome"` a
+   * person's own resize may still take the pane past this box; a move or
+   * expand does not.
+   *
+   * Changing an active-layout tile's positive `minBBoxPx` at rest updates
+   * drawn geometry, folding, `canRun`, and `canToggleCollapse` and tells
+   * {@link TilingCommandHandle.subscribe} once per commit without emitting
+   * `onLayoutChange`. While a pane drag is in flight, the drag freezes the
+   * tile minimums captured at lift so mid-drag reflow never resets the hold;
+   * updated minimums take effect once the drag ends (or on an external
+   * layout, viewport, or config rebuild).
+   */
+  minBBoxPx?: TilingMinBBoxPx;
 }
+
+/**
+ * React-free, DOM-free lookup of live per-tile minimum bounding-box floors
+ * accepted by pure `./engine` geometry, fold, normalize, and integrity
+ * helpers. Any `ReadonlyArray<TilingTile>` or `ReadonlyMap<string, TilingTile>`
+ * passes directly with zero conversion.
+ */
+export type TilingTileMinBBoxSource =
+  | ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">>
+  | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>;
 
 /**
  * Which floor an interactive resize (pointer drag / keyboard) bounds a pane
@@ -1771,8 +1812,9 @@ export interface TilingTile {
  *   `sizing: "static"` pin. Settle-on-release (snapping to a fixed size when
  *   released near the chrome floor) is intentionally NOT implemented.
  * - `"body"` — the ordinary content floor: the min-pane precedence chain
- *   ({@link TilingLeafNode.minBBoxPx} → {@link TilingSplitNode.minPaneSizePx}
- *   → {@link TilingLayoutConfig.minPaneSizePx}). A resize cannot shrink the
+ *   ({@link TilingLeafNode.minBBoxPx} → {@link TilingTile.minBBoxPx} →
+ *   {@link TilingSplitNode.minPaneSizePx} →
+ *   {@link TilingLayoutConfig.minPaneSizePx}). A resize cannot shrink the
  *   pane below its usable content size. Opt in per-leaf via
  *   {@link TilingLeafNode.resizeFloor} or library-wide via
  *   {@link TilingLayoutConfig.resizeFloor} for consumers that want the old
@@ -1796,15 +1838,15 @@ export type TilingResizeFloor = "body" | "chrome";
 export type TilingCollapseBodyMode = "keep-mounted" | "unmount";
 
 /**
- * Leaf-scoped minimum bounding-box floor (CSS px), one optional component per
- * dimension. See {@link TilingLeafNode.minBBoxPx} for the precedence this
- * floor takes over {@link TilingSplitNode.minPaneSizePx} and
- * {@link TilingLayoutConfig.minPaneSizePx}.
+ * Per-pane minimum bounding-box floor (CSS px), one optional component per
+ * dimension. Used on {@link TilingLeafNode.minBBoxPx} (persisted on the tree)
+ * and {@link TilingTile.minBBoxPx} (live, off the tree). See
+ * {@link TilingTile.minBBoxPx} for the per-dimension precedence chain.
  */
 export interface TilingMinBBoxPx {
-  /** Minimum width (CSS px) this leaf's pane must retain during resize. */
+  /** Minimum width (CSS px) this pane must retain. Non-positive or non-finite values fall through. */
   widthPx?: number;
-  /** Minimum height (CSS px) this leaf's pane must retain during resize. */
+  /** Minimum height (CSS px) this pane must retain. Non-positive or non-finite values fall through. */
   heightPx?: number;
 }
 
@@ -1833,8 +1875,9 @@ export interface TilingLeafNode {
    * precedence (most specific wins):
    *
    * 1. `leaf.minBBoxPx[alongDimension]` (this field) — travels with the pane.
-   * 2. {@link TilingSplitNode.minPaneSizePx} — pinned to that split boundary.
-   * 3. {@link TilingLayoutConfig.minPaneSizePx} — the library-wide default.
+   * 2. {@link TilingTile.minBBoxPx} — live per-tile floor read off `tiles`.
+   * 3. {@link TilingSplitNode.minPaneSizePx} — pinned to that split boundary.
+   * 4. {@link TilingLayoutConfig.minPaneSizePx} — the library-wide default.
    *
    * An undefined or non-positive per-dimension value falls through to the
    * next precedence level.
@@ -1927,10 +1970,11 @@ export interface TilingSplitNode {
   /**
    * Optional per-split minimum pane extent (CSS px) enforced on resize. Sits
    * in the MIDDLE of the min-pane precedence chain: a direct child leaf's own
-   * {@link TilingLeafNode.minBBoxPx} (along-axis component) wins over this;
-   * this wins over {@link TilingLayoutConfig.minPaneSizePx}. Unlike
-   * `minBBoxPx`, this floor is pinned to THIS split boundary and does not
-   * travel with either child across rearrange.
+   * {@link TilingLeafNode.minBBoxPx} and {@link TilingTile.minBBoxPx}
+   * (along-axis component) win over this; this wins over
+   * {@link TilingLayoutConfig.minPaneSizePx}. Unlike `minBBoxPx`, this floor
+   * is pinned to THIS split boundary and does not travel with either child
+   * across rearrange.
    */
   minPaneSizePx?: number;
   /** Per-dimension static/flexible sizing. Undefined dimensions are flexible. */
@@ -1989,9 +2033,9 @@ export interface TilingLayoutConfig {
   /**
    * Library-wide default minimum pane extent (CSS px) a resize divider will
    * not shrink a pane below — the LAST-resort fallback in the min-pane
-   * precedence chain, behind a direct child leaf's own
-   * {@link TilingLeafNode.minBBoxPx} (along-axis component) and behind
-   * {@link TilingSplitNode.minPaneSizePx}.
+   * precedence chain, behind a direct child's own
+   * {@link TilingLeafNode.minBBoxPx}, its live {@link TilingTile.minBBoxPx}
+   * (along-axis component), and {@link TilingSplitNode.minPaneSizePx}.
    */
   minPaneSizePx: number;
   /**
@@ -2063,10 +2107,12 @@ export interface TilingFoldConfig {
    * keeps more panes on their floors than keeping it, counting what the
    * splits inside it can fold. Each pane's floor, most specific first: a
    * static child's px pin along the axis (a collapsed leaf's title bar), a
-   * leaf's own {@link TilingLeafNode.minBBoxPx}, the split's
+   * leaf's own {@link TilingLeafNode.minBBoxPx}, its live
+   * {@link TilingTile.minBBoxPx}, the split's
    * {@link TilingSplitNode.minPaneSizePx}, this value, then
-   * {@link TilingLayoutConfig.minPaneSizePx}; a group with no active member
-   * keeps its floor too. The fold floor is its own: `resizeFloor` and
+   * {@link TilingLayoutConfig.minPaneSizePx} (a direct-child tab group takes
+   * the largest floor across all its members; a group with no active member
+   * keeps its floor too). The fold floor is its own: `resizeFloor` and
    * `collapsedExtentPx`, which bound a resize, don't enter it (resize floors
    * larger than these can still hold a divider back). A split that stays
    * open but whose drawn ratio leaves a side short is laid out with its

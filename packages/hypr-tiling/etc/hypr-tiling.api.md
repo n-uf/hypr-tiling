@@ -1617,6 +1617,7 @@ export interface TilingTile {
     description?: string;
     heldLook?: TilingHeldLook;
     id: string;
+    minBBoxPx?: TilingMinBBoxPx;
     rows?: ReadonlyArray<string>;
     title: string;
     titleBarContent?: React_2.ReactNode;
@@ -1631,6 +1632,9 @@ export interface TilingTileAccentSwatch {
     label: string;
     swatchClassName: string;
 }
+
+// @public
+export type TilingTileMinBBoxSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>;
 
 // @public
 export type TilingTitleBarSizingMode = "flexible" | "static-height" | "static-width" | "static-both";

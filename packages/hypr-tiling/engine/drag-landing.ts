@@ -8,6 +8,7 @@ import type {
   TilingLeafNode,
   TilingPaneFootprint,
   TilingProjectedLandingOverlay,
+  TilingTileMinBBoxSource,
 } from "./types";
 
 /**
@@ -72,6 +73,7 @@ export function resolveTileRect(
   container: { readonly width: number; readonly height: number },
   config: TilingLayoutConfig,
   groupStrip: DragLandingGroupStrip = NO_DRAG_LANDING_GROUP_STRIP,
+  tiles?: TilingTileMinBBoxSource,
 ): TilingRect | null {
   const leaf: TilingLeafNode | null = findLeafByTileId(layout, tileId);
   if (leaf == null) {
@@ -81,6 +83,7 @@ export function resolveTileRect(
     layout,
     { x: 0, y: 0, width: container.width, height: container.height },
     config,
+    tiles,
   );
   const rect: TilingRect | undefined = rects.get(leaf.id);
   if (rect == null) {
@@ -176,12 +179,13 @@ export function resolveProjectedLandingOverlays(
   viewportWidth: number,
   viewportHeight: number,
   config: TilingLayoutConfig,
+  tiles?: TilingTileMinBBoxSource,
 ): ReadonlyArray<TilingProjectedLandingOverlay> {
   if (projectedLayout == null || sourceLeafId == null || dropState == null || viewportWidth <= 0 || viewportHeight <= 0) {
     return [];
   }
   const projectedFootprints: ReadonlyMap<string, TilingPaneFootprint> = footprintsByLeafId(
-    collectLeafFootprints(projectedLayout, 0, 0, viewportWidth, viewportHeight, config),
+    collectLeafFootprints(projectedLayout, 0, 0, viewportWidth, viewportHeight, config, tiles),
   );
   if (dropState.action === "swap") {
     return resolveSwapLandingOverlays(sourceLeafId, dropState.leafId, projectedFootprints);

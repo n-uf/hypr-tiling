@@ -297,7 +297,7 @@ describe("the folded layout's adapter against the recorded plans", () => {
     expect(population.length).toBe(14_221);
     let previews = 0;
     for (const p of population) previews += RECORDED.layouts[p.key]?.flips.length ?? 0;
-    expect(previews).toBe(8_725);
+    expect(previews).toBe(8_727);
     expect(Object.keys(RECORDED.layouts).length).toBe(layouts.length);
   });
 
@@ -316,7 +316,7 @@ describe("the folded layout's adapter against the recorded plans", () => {
 
   it("flip previews: 0 differences", () => {
     const { compared, differ } = replay(() => true, true);
-    expect(compared).toBeGreaterThanOrEqual(8_725);
+    expect(compared).toBeGreaterThanOrEqual(8_727);
     expect(firstOf(differ)).toEqual([]);
   });
 });

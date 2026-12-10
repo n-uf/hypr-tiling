@@ -37,7 +37,16 @@ export {
   type TilingSplitGeometry,
 } from "./engine/leaf-geometry";
 // The tree and the geometry config those take
-export type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitAxis, TilingSplitNode } from "./engine/types";
+export type {
+  TilingGroupNode,
+  TilingLayoutConfig,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingMinBBoxPx,
+  TilingSplitAxis,
+  TilingSplitNode,
+  TilingTileMinBBoxSource,
+} from "./engine/types";
 
 // ── Layout tree — folds: where a split that doesn't fit folds into a spine (derived, never stored) ──
 export {

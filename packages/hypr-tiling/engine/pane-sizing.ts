@@ -1,3 +1,4 @@
+import { resolveLeafMinBBoxPx } from "./least-size";
 import type {
   TilingLayoutConfig,
   TilingLayoutNode,
@@ -7,6 +8,7 @@ import type {
   TilingPaneSizing,
   TilingPaneSizingMode,
   TilingResizeFloor,
+  TilingTileMinBBoxSource,
   TilingTitleBarSizingMode,
 } from "./types";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "./types";
@@ -123,43 +125,51 @@ export function isStaticOnCrossAxis(
 }
 
 /**
- * A leaf's own `minBBoxPx` floor (CSS px) for `dimension`, or `undefined` when
- * absent or non-positive (a non-positive floor is meaningless and falls
- * through to the next precedence level). @internal
- */
-function leafMinBBoxFloorPx(leaf: TilingLeafNode, dimension: TilingDimension): number | undefined {
-  const floorPx: number | undefined =
-    dimension === "width" ? leaf.minBBoxPx?.widthPx : leaf.minBBoxPx?.heightPx;
-  return floorPx != null && Number.isFinite(floorPx) && floorPx > 0 ? floorPx : undefined;
-}
-
-/**
  * Resolve the ALONG-AXIS min-pane floor (CSS px) for a split's DIRECT child,
  * by precedence (most specific wins):
  *
- * 1. `child.minBBoxPx[alongDimension]` — a leaf-owned floor that TRAVELS WITH
+ * 1. `leaf.minBBoxPx[alongDimension]` — a leaf-owned floor that TRAVELS WITH
  *    the pane across rearrange (it lives on the leaf node itself, not the
  *    split boundary), so a leaf dragged into a different split still carries
  *    its own floor.
- * 2. `splitMinPaneSizePx` — the split boundary's own override
- *    ({@link TilingSplitNode.minPaneSizePx}), pinned to THIS boundary only.
- * 3. `configMinPaneSizePx` — the library-wide default
+ * 2. `tile.minBBoxPx[alongDimension]` — live per-tile floor read off `tiles`
+ *    without writing into the layout tree.
+ * 3. `splitMinPaneSizePx` — the split boundary's own override
+ *    ({@link TilingSplitNode.minPaneSizePx}, finite `>= 0`; `0` opts out),
+ *    pinned to THIS boundary only.
+ * 4. `configMinPaneSizePx` — the library-wide default
  *    ({@link TilingLayoutConfig.minPaneSizePx}).
  *
- * Only a bare LEAF direct child carries `minBBoxPx` — a nested split/group
- * child has no leaf floor at THIS boundary (its own descendant leaves apply
- * their floor at their own immediate parent boundary instead), the same
- * direct-child convention as a `sizing` pin ({@link pinPx}).
+ * A direct-child `group` resolves each member's floor through the same chain
+ * and takes `Math.max` across all members (an empty group falls back to the
+ * boundary/config floor). A nested split child has no leaf floor at THIS
+ * boundary (its own descendant slots apply their floor at their own immediate
+ * parent boundary instead).
  */
 export function resolveAlongAxisMinPaneSizePx(
   child: TilingLayoutNode,
   axis: TilingSplitAxis,
   splitMinPaneSizePx: number | undefined,
   configMinPaneSizePx: number,
+  tiles?: TilingTileMinBBoxSource,
 ): number {
-  const leafFloorPx: number | undefined =
-    child.kind === "leaf" ? leafMinBBoxFloorPx(child, splitAxisDimension(axis)) : undefined;
-  return leafFloorPx ?? splitMinPaneSizePx ?? configMinPaneSizePx;
+  const dimension: TilingDimension = splitAxisDimension(axis);
+  const splitFloorPx: number | undefined =
+    splitMinPaneSizePx != null && Number.isFinite(splitMinPaneSizePx) && splitMinPaneSizePx >= 0
+      ? splitMinPaneSizePx
+      : undefined;
+  const fallbackPx: number = splitFloorPx ?? configMinPaneSizePx;
+  if (child.kind === "leaf") {
+    return resolveLeafMinBBoxPx(child, dimension, tiles) ?? fallbackPx;
+  }
+  if (child.kind === "group" && child.members.length > 0) {
+    let maxFloorPx: number = 0;
+    for (const member of child.members) {
+      maxFloorPx = Math.max(maxFloorPx, resolveLeafMinBBoxPx(member, dimension, tiles) ?? fallbackPx);
+    }
+    return maxFloorPx;
+  }
+  return fallbackPx;
 }
 
 /**
@@ -187,14 +197,16 @@ export interface AlongAxisFloorResolution {
  * `"chrome"` REPLACES the body floor with `config.collapsedExtentPx` (→
  * {@link TILING_DEFAULT_COLLAPSED_EXTENT_PX}) — the size-out floor is the
  * library default, not layered on top of {@link resolveAlongAxisMinPaneSizePx}.
- * `"body"` delegates to `resolveAlongAxisMinPaneSizePx` unchanged (the
- * `minBBoxPx` → `split.minPaneSizePx` → `config.minPaneSizePx` chain).
+ * `"body"` delegates to `resolveAlongAxisMinPaneSizePx` (the
+ * `leaf.minBBoxPx` → `tile.minBBoxPx` → `split.minPaneSizePx` →
+ * `config.minPaneSizePx` chain, with `Math.max` across tab-group members).
  */
 export function resolveAlongAxisFloor(
   child: TilingLayoutNode,
   axis: TilingSplitAxis,
   splitMinPaneSizePx: number | undefined,
   config: TilingLayoutConfig,
+  tiles?: TilingTileMinBBoxSource,
 ): AlongAxisFloorResolution {
   const resizeFloor: TilingResizeFloor =
     (child.kind === "leaf" ? child.resizeFloor : undefined) ?? config.resizeFloor ?? "chrome";
@@ -207,7 +219,7 @@ export function resolveAlongAxisFloor(
   }
 
   return {
-    floorPx: resolveAlongAxisMinPaneSizePx(child, axis, splitMinPaneSizePx, config.minPaneSizePx),
+    floorPx: resolveAlongAxisMinPaneSizePx(child, axis, splitMinPaneSizePx, config.minPaneSizePx, tiles),
     isChromeFloor: false,
   };
 }
