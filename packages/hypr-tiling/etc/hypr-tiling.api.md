@@ -53,7 +53,7 @@ export interface CreatePersistedTilingLayoutOptions {
     resolveContainerSize?: () => TilingLayoutContainerSize;
     storage?: TilingLayoutStorage;
     storageKey: string;
-    tiles?: TilingTileMinBBoxSource | (() => TilingTileMinBBoxSource);
+    tiles?: TilingTileSizingSource | (() => TilingTileSizingSource);
 }
 
 // @public
@@ -1083,7 +1083,7 @@ export interface TilingLayoutEquivalenceOptions {
         readonly height: number;
     };
     readonly ratioTolerance?: number;
-    readonly tiles?: TilingTileMinBBoxSource;
+    readonly tiles?: TilingTileSizingSource;
     readonly tolerancePx?: number;
 }
 
@@ -1165,6 +1165,12 @@ export interface TilingLinearViewSection {
 
 // @public
 export type TilingMasterOrientation = "left" | "right" | "top" | "bottom";
+
+// @public
+export interface TilingMaxBBoxPx {
+    heightPx?: number;
+    widthPx?: number;
+}
 
 // @public
 export interface TilingMaximizeCapability {
@@ -1660,6 +1666,7 @@ export interface TilingTile {
     description?: string;
     heldLook?: TilingHeldLook;
     id: string;
+    maxBBoxPx?: TilingMaxBBoxPx;
     minBBoxPx?: TilingMinBBoxPx;
     rows?: ReadonlyArray<string>;
     title: string;
@@ -1677,7 +1684,10 @@ export interface TilingTileAccentSwatch {
 }
 
 // @public
-export type TilingTileMinBBoxSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>;
+export type TilingTileMinBBoxSource = TilingTileSizingSource;
+
+// @public
+export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>;
 
 // @public
 export type TilingTitleBarSizingMode = "flexible" | "static-height" | "static-width" | "static-both";
