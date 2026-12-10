@@ -326,14 +326,33 @@ work, read the same way by every move:
   moves, expands, non-kept static pin give-way, folding, and
   `resizeFloor: "body"`).
 
-Changing an active-layout tile's `minBBoxPx` at rest updates drawn geometry,
-folding, `canRun`, and `canToggleCollapse` and tells `subscribe` once per
-commit without emitting `onLayoutChange`. While a pane drag is in flight, the
-drag freezes the lift-time tile minimums so mid-drag reflow never resets the
-hold and what is shown matches what lands; updated minimums apply once the drag
-ends (or on an external layout, viewport, or config rebuild). Pure `./engine`
-geometry, fold, normalize, and integrity helpers accept an optional React-free
-`tiles?: TilingTileMinBBoxSource` (`ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>`).
+Changing an active-layout tile's `minBBoxPx` or `maxBBoxPx` at rest updates
+drawn geometry, folding, `canRun`, and `canToggleCollapse` and tells `subscribe`
+once per commit without emitting `onLayoutChange`. While a pane drag is in
+flight, the drag freezes the lift-time tile minimums and maximum caps so
+mid-drag reflow never resets the hold and what is shown matches what lands;
+updated constraints apply once the drag ends (or on an external layout,
+viewport, or config rebuild). Pure `./engine` geometry, fold, normalize,
+equivalence, persistence, and integrity helpers accept an optional React-free
+`tiles?: TilingTileSizingSource` (`ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>`;
+`TilingTileMinBBoxSource` remains exported as a backwards-compatible alias).
+
+**Each pane's maximum cap (`TilingTile.maxBBoxPx`)** is a live upper bound
+(`widthPx` / `heightPx`, CSS px) read off `tiles` without writing into
+`TilingLayoutNode` or persisting to storage:
+
+- undefined, non-positive, or non-finite components mean uncapped in that
+  dimension;
+- minimums (`leaf.minBBoxPx`, `tile.minBBoxPx`, split/fold/config floors) and
+  explicit static or collapsed pins always take precedence over `maxBBoxPx`;
+- user sizes smaller than the cap are preserved; growing the window stops the
+  pane at its cap and gives extra room to flexible siblings without ratcheting
+  stored split ratios (`repairRatios` / `normalizeLayout` stay cap-free);
+- when both sides of a split are capped and share surplus room, there is no
+  empty hole — both panes get at least their cap and the divider stays usable
+  across the surplus;
+- a tab group takes `Math.max` per dimension across all its members (uncapped =
+  `Infinity`), so switching tabs never makes the layout jump.
 
 A pane is owed its least size **in the place it lands** (the tree the move
 makes, so the floor of the split it lands under and the group it joins), or

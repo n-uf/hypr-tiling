@@ -53,7 +53,7 @@ export interface AssessLayoutTileIntegrityOptions {
     containerWidthPx?: number;
     // (undocumented)
     expectedTileIds?: ReadonlyArray<string>;
-    readonly tiles?: TilingTileMinBBoxSource;
+    readonly tiles?: TilingTileSizingSource;
 }
 
 // @public
@@ -100,7 +100,7 @@ export interface CreatePersistedTilingLayoutOptions {
     resolveContainerSize?: () => TilingLayoutContainerSize;
     storage?: TilingLayoutStorage;
     storageKey: string;
-    tiles?: TilingTileMinBBoxSource | (() => TilingTileMinBBoxSource);
+    tiles?: TilingTileSizingSource | (() => TilingTileSizingSource);
 }
 
 // @public
@@ -429,7 +429,7 @@ export interface NormalizeLayoutOptions {
     containerWidthPx: number;
     expectedTileIds?: ReadonlyArray<string>;
     fallbackLayout?: TilingLayoutNode;
-    readonly tiles?: TilingTileMinBBoxSource;
+    readonly tiles?: TilingTileSizingSource;
 }
 
 // @public
@@ -579,16 +579,16 @@ export interface ResolvedTilingWorkspaceSwitchCapability {
 export function resolveFocusCurrentOrLast(history: FocusHistory, currentLeafId: string | null): string | null;
 
 // @public
-export function resolveFoldPlan(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, focusedLeafId: string | null, recentLeafIds?: ReadonlyArray<string>, tiles?: TilingTileMinBBoxSource): TilingFoldPlan;
+export function resolveFoldPlan(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, focusedLeafId: string | null, recentLeafIds?: ReadonlyArray<string>, tiles?: TilingTileSizingSource): TilingFoldPlan;
 
 // @public
 export function resolveKeymap(keymap?: TilingKeymap | null): ResolvedTilingKeymap;
 
 // @public
-export function resolveLayoutGeometry(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, tiles?: TilingTileMinBBoxSource): TilingLayoutGeometry;
+export function resolveLayoutGeometry(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, tiles?: TilingTileSizingSource): TilingLayoutGeometry;
 
 // @public
-export function resolveLeafRects(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, tiles?: TilingTileMinBBoxSource): ReadonlyMap<string, TilingRect>;
+export function resolveLeafRects(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, tiles?: TilingTileSizingSource): ReadonlyMap<string, TilingRect>;
 
 // @public
 export function resolveMaximizeToggle(currentMaximizedLeafId: string | null, focusedLeafId: string | null): string | null;
@@ -925,7 +925,7 @@ export interface TilingLayoutEquivalenceOptions {
         readonly height: number;
     };
     readonly ratioTolerance?: number;
-    readonly tiles?: TilingTileMinBBoxSource;
+    readonly tiles?: TilingTileSizingSource;
     readonly tolerancePx?: number;
 }
 
@@ -959,6 +959,12 @@ export interface TilingLeafNode {
     resizeFloor?: TilingResizeFloor;
     sizing?: TilingPaneSizing;
     tileId: string;
+}
+
+// @public
+export interface TilingMaxBBoxPx {
+    heightPx?: number;
+    widthPx?: number;
 }
 
 // @public
@@ -1123,7 +1129,10 @@ export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
 export type TilingSwipePastEnd = "first" | "last";
 
 // @public
-export type TilingTileMinBBoxSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>;
+export type TilingTileMinBBoxSource = TilingTileSizingSource;
+
+// @public
+export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>;
 
 // @public
 export interface TilingWorkspace {

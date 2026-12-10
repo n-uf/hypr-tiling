@@ -63,6 +63,35 @@ Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math
   in-memory store when no DOM exists); and all storage read/write/remove throws
   are caught and forwarded to `onError` so no persistence method throws.
 
+### Live per-tile maximum bounding boxes
+
+- **New: `TilingTile.maxBBoxPx?: TilingMaxBBoxPx`** (with `TilingMaxBBoxPx`
+  exported on `.` and `./engine`; needs `@n-uf/placement` `26.12.18`). Supply
+  live per-tile maximum width and/or height caps (CSS px) on `tiles` without
+  writing them into `TilingLayoutNode`, persisting them, or emitting
+  `onLayoutChange` at rest. Undefined, non-positive, and non-finite components
+  mean uncapped; minimums, fold floors, and explicit static or collapsed pins
+  always take precedence over `maxBBoxPx`. User sizes below the cap are kept
+  untouched, surplus room routes to flexible siblings, both-sides-capped splits
+  with surplus keep zero dead space with a usable divider, and tab groups
+  aggregate caps by `Math.max` across all members (uncapped = `Infinity`) so
+  switching tabs never jumps layout.
+- **New: `TilingTileSizingSource`** (exported on `.` and `./engine`, with
+  `TilingTileMinBBoxSource = TilingTileSizingSource` kept as a
+  backwards-compatible alias): unified React-free structural lookup
+  `ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>`
+  accepted as optional `tiles?` across `./engine` geometry, fold, normalize,
+  repair, integrity, equivalence, and persistence helpers.
+- **Behaviour: anti-ratcheting `repairRatios` / `normalizeLayout`, lift-frozen
+  drag caps, and quiet rest-time reactivity.** `repairRatios` stays cap-free so
+  clean default `{ ratio: 0.5 }` trees remain integrity-`ok` and wide → narrow →
+  wide resize cycles never ratchet stored ratios. In-flight drags freeze both
+  `minBBoxPx` and `maxBBoxPx` at lift so mid-drag updates never reset the hold
+  and shown always equals landed; rest-time active-layout `maxBBoxPx` changes
+  (including hidden tab-group members) update drawn geometry, folds, and
+  `canToggleCollapse` and tell `subscribe` once per commit (`version` + 1) with
+  zero `onLayoutChange` calls.
+
 ### Live per-tile minimum bounding boxes
 
 - **New: `TilingTile.minBBoxPx?: TilingMinBBoxPx`.** Supply live per-tile
@@ -127,6 +156,11 @@ Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math
   panes across multiple existing tab groups) now renders the built-in header
   `GROUP` / `GRP` button disabled (`aria-disabled="true"`) with a descriptive
   `title` and `aria-label` instead of hiding it.
+- **Fixed: keyboard resize on cap- or floor-clamped dividers moves on the first
+  keypress.** Arrow and PageUp/PageDown keys on a focused `[role="separator"]`
+  now step from the drawn clamped ratio (`dividerRatio(node.ratio, ...)`)
+  instead of the raw stored `node.ratio`, eliminating dead keypresses through
+  clamped ranges.
 - **Fixed: built-in title-bar controls sit above divider touch extensions on
   coarse pointers without covering the divider gutter.** Header interactive
   controls (`button`, `[role="button"]`, `[role="group"]`) stack above adjacent
