@@ -146,7 +146,7 @@ describe("M2: mid-drag hold survival and lift-time snapshot preservation", () =>
       () => ({}),
     );
     expect(duringDrag).toBe(initial);
-    expect(duringDrag!.tiles?.get("A")?.minBBoxPx.widthPx).toBe(100);
+    expect(duringDrag!.tiles?.get("A")?.minBBoxPx?.widthPx).toBe(100);
 
     // deriveDropCommit using the session drag commits the lift-time layout (shown === landed)
     // even though fresh tiles (800px each) would refuse the insert.
@@ -194,7 +194,7 @@ describe("M2: mid-drag hold survival and lift-time snapshot preservation", () =>
       () => ({}),
     );
     expect(rebuilt).not.toBe(initial);
-    expect(rebuilt!.tiles?.get("A")?.minBBoxPx.widthPx).toBe(800);
+    expect(rebuilt!.tiles?.get("A")?.minBBoxPx?.widthPx).toBe(800);
   });
 
   it("preserves hold and shown === landed across >= 30 seeded live drags (swap, beside, join; mouse & touch; snap & indicator) with >= 10 mid-drag tiles updates each", async () => {
