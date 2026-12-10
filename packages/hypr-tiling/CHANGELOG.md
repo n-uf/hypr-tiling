@@ -9,6 +9,8 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math.max` tab-group floor aggregation, lift-frozen drags, and quiet rest-time reactivity.
+
 ### Live per-tile minimum bounding boxes
 
 - **New: `TilingTile.minBBoxPx?: TilingMinBBoxPx`.** Supply live per-tile
