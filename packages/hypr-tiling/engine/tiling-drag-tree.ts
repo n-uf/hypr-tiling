@@ -15,6 +15,7 @@ import {
   type TilingSubject,
   type TilingTree,
   type LeastSize,
+  type MaxSize,
 } from "@n-uf/placement/tiling";
 import type { DragResolvedTarget, DragSubject } from "./drag-machine";
 import type { TilingDropIntentState, TilingEdgeZone } from "./drop-intent-resolver";
@@ -40,7 +41,7 @@ import type {
   TilingLeafNode,
   TilingMovePlacement,
   TilingSplitAxis,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 
 /**
@@ -350,7 +351,7 @@ function collapseGroupsOfOne(layout: TilingLayoutNode): TilingLayoutNode {
 export function tilingDragSplitOptions(
   config: TilingLayoutConfig,
   layout?: TilingLayoutNode | null,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): SplitOptions<string> {
   return foldLayoutSplitOptions(config, layout, tiles);
 }
@@ -391,14 +392,19 @@ export interface LayoutTilingDragParams {
   /** The stage the layout is laid out in (the renderer's viewport, at the origin). */
   readonly container: { readonly width: number; readonly height: number };
   readonly config: TilingLayoutConfig;
-  /** Optional live per-tile minimum bounding boxes. */
-  readonly tiles?: TilingTileMinBBoxSource;
+  /** Optional live per-tile minimum/maximum bounding boxes. */
+  readonly tiles?: TilingTileSizingSource;
   /**
    * Each pane's least size (`tilingDrag`'s `min`): a change is refused only where it leaves a pane under it and smaller
    * than it is now, and laid out so that what can fit does. Default: `paneLeastSize` of the tree being laid out
    * (the place the pane lands in) under `config` and `tiles`, as placement asks it per tree (`treeLeastSize`).
    */
   readonly min?: LeastSize<string>;
+  /**
+   * Optional override for each pane's live maximum cap (`tilingDrag`'s `max`).
+   * Default: derived from `tiles` via `foldDragLayoutOf`.
+   */
+  readonly max?: MaxSize<string>;
   /** Tiles whose panes take no drop (a statically gated leaf's). */
   readonly still?: (tile: string) => boolean;
   /** The panes' parts, as {@link TilingDragOpsOptions.parts}. */
@@ -439,6 +445,7 @@ export function createLayoutTilingDrag(params: LayoutTilingDragParams): TilingDr
     }),
     area,
     min: params.min ?? laid.min,
+    ...(params.max != null ? { max: params.max } : {}),
     ...(params.still != null ? { still: params.still } : {}),
     ...(params.railOffset != null ? { railOffset: params.railOffset } : {}),
   };
@@ -723,8 +730,8 @@ export interface DropCommitParams {
   readonly subject?: DragSubject;
   readonly container: { readonly width: number; readonly height: number };
   readonly config: TilingLayoutConfig;
-  /** Optional live (or lift-frozen) per-tile minimum bounding boxes for a drag made here. */
-  readonly tiles?: TilingTileMinBBoxSource;
+  /** Optional live (or lift-frozen) per-tile minimum/maximum bounding boxes for a drag made here. */
+  readonly tiles?: TilingTileSizingSource;
   /** The drag the frame drew the held place with: used when it lifted `layout` itself. */
   readonly drag?: TilingDrag<TilingDragTree, string> | null;
   readonly still?: (tile: string) => boolean;
@@ -902,8 +909,8 @@ export function resolveTilingMove(params: {
   readonly move: TilingKeyboardMove;
   readonly container: { readonly width: number; readonly height: number };
   readonly config: TilingLayoutConfig;
-  /** Optional live per-tile minimum bounding boxes. */
-  readonly tiles?: TilingTileMinBBoxSource;
+  /** Optional live per-tile minimum/maximum bounding boxes. */
+  readonly tiles?: TilingTileSizingSource;
   /** The still leaves ({@link collectStaticGatedLeafIds}); computed from `layout` when left out. */
   readonly gated?: ReadonlySet<string>;
 }): TilingMoveResult {

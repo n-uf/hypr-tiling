@@ -8,7 +8,7 @@ import type {
   TilingLeafNode,
   TilingPaneFootprint,
   TilingProjectedLandingOverlay,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 
 /**
@@ -73,7 +73,7 @@ export function resolveTileRect(
   container: { readonly width: number; readonly height: number },
   config: TilingLayoutConfig,
   groupStrip: DragLandingGroupStrip = NO_DRAG_LANDING_GROUP_STRIP,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingRect | null {
   const leaf: TilingLeafNode | null = findLeafByTileId(layout, tileId);
   if (leaf == null) {
@@ -179,7 +179,7 @@ export function resolveProjectedLandingOverlays(
   viewportWidth: number,
   viewportHeight: number,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): ReadonlyArray<TilingProjectedLandingOverlay> {
   if (projectedLayout == null || sourceLeafId == null || dropState == null || viewportWidth <= 0 || viewportHeight <= 0) {
     return [];

@@ -2,7 +2,7 @@ import type { SplitDecision, SplitSide } from "@n-uf/placement/tiling";
 import { resolveFoldLayout } from "./fold-layout";
 import { pushFocusHistory, type FocusHistory } from "./focus-history";
 import type { TilingLayoutGeometry, TilingRect, TilingSplitGeometry } from "./leaf-geometry";
-import type { TilingFocusDirection, TilingLayoutConfig, TilingLayoutNode, TilingSplitAxis, TilingTileMinBBoxSource } from "./types";
+import type { TilingFocusDirection, TilingLayoutConfig, TilingLayoutNode, TilingSplitAxis, TilingTileSizingSource } from "./types";
 
 /**
  * The fold plan: the layout keeps open the most panes it can guarantee, whichever pane is focused.
@@ -133,7 +133,7 @@ export function resolveFoldPlan(
   config: TilingLayoutConfig,
   focusedLeafId: string | null,
   recentLeafIds: ReadonlyArray<string> = [],
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingFoldPlan {
   return resolveFoldLayout(layout, container, config, focusedLeafId, recentLeafIds, tiles);
 }
@@ -148,7 +148,7 @@ export function previewFoldFlip(
   config: TilingLayoutConfig,
   fold: TilingFold,
   history: FocusHistory,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingFoldPlan | null {
   const target: string | null = fold.targetLeafId;
   if (target == null) return null;

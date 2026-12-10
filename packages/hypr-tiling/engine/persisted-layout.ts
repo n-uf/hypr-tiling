@@ -13,7 +13,7 @@ import {
 import type {
   TilingLayoutConfig,
   TilingLayoutNode,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 import { layoutsEqual } from "./workspace-set";
 
@@ -171,11 +171,11 @@ export interface CreatePersistedTilingLayoutOptions {
    */
   heal?: TilingLayoutHealMode;
   /**
-   * Optional live per-tile minimum bounding boxes (static or getter evaluated
-   * per call), forwarded to `"structure+size"` healing and to `omitDefault`
-   * equivalence checks.
+   * Optional live per-tile minimum/maximum bounding boxes (static or getter
+   * evaluated per call), forwarded to `"structure+size"` healing and to
+   * `omitDefault` equivalence checks.
    */
-  tiles?: TilingTileMinBBoxSource | (() => TilingTileMinBBoxSource);
+  tiles?: TilingTileSizingSource | (() => TilingTileSizingSource);
   /**
    * When enabled, `commit(layout)` removes `storageKey` (writing nothing) and
    * returns the healed tree whenever it is equivalent to the resolved
@@ -308,12 +308,12 @@ export function createPersistedTilingLayout(
   const readFallback = (): TilingLayoutNode =>
     typeof fallbackLayout === "function" ? fallbackLayout() : fallbackLayout;
 
-  const readTiles = (): TilingTileMinBBoxSource | undefined =>
+  const readTiles = (): TilingTileSizingSource | undefined =>
     typeof tilesOption === "function" ? tilesOption() : tilesOption;
 
   function healNode(
     node: TilingLayoutNode,
-    liveTiles: TilingTileMinBBoxSource | undefined,
+    liveTiles: TilingTileSizingSource | undefined,
     callerSize?: TilingLayoutContainerSize,
   ): TilingLayoutNode {
     if (healMode === "structure") {
@@ -439,7 +439,7 @@ export function createPersistedTilingLayout(
     if (integrity.requiresRebuild) {
       return failCommit();
     }
-    const liveTiles: TilingTileMinBBoxSource | undefined =
+    const liveTiles: TilingTileSizingSource | undefined =
       healMode === "structure+size" || omitDefaultEnabled ? readTiles() : undefined;
     const callerSize: TilingLayoutContainerSize | undefined =
       resolveContainerSize != null && (healMode === "structure+size" || omitDefaultEnabled)
@@ -492,7 +492,7 @@ export function createPersistedTilingLayout(
         status: stored.status,
       };
     }
-    const liveTiles: TilingTileMinBBoxSource | undefined =
+    const liveTiles: TilingTileSizingSource | undefined =
       healMode === "structure+size" ? readTiles() : undefined;
     const healed: TilingLayoutNode = healNode(stored.parsed, liveTiles);
     const status: PersistedTilingLayoutStatus =

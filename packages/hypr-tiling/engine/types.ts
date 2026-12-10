@@ -717,8 +717,8 @@ export interface TilingCommandHandle {
    * - focus, the drawn maximize, a fold, keyboard move mode;
    * - the multi-selection or its action;
    * - the capabilities, the `config`, the tiles the layout is expected to
-   *   seat and their active-layout `minBBoxPx`, the workspace set and its seed
-   *   (by value: a new but equal one is no change);
+   *   seat and their active-layout `minBBoxPx` / `maxBBoxPx`, the workspace
+   *   set and its seed (by value: a new but equal one is no change);
    * - the tiling viewport's size, in whole pixels (by value), its first
    *   measure included.
    * Never once per frame of a pane drag: what moves with the pointer while a
@@ -1787,17 +1787,50 @@ export interface TilingTile {
    * layout, viewport, or config rebuild).
    */
   minBBoxPx?: TilingMinBBoxPx;
+  /**
+   * Live per-tile maximum bounding-box cap (CSS px) along splits, read off
+   * `tiles` without writing into {@link TilingLayoutNode} or persisting to
+   * storage. Never emits `onLayoutChange` at rest.
+   *
+   * Undefined, non-positive, or non-finite components mean uncapped in that
+   * dimension. Minimums ({@link TilingLeafNode.minBBoxPx},
+   * {@link TilingTile.minBBoxPx}, split/fold/config floors) and explicit
+   * static or collapsed pins always take precedence over `maxBBoxPx`.
+   *
+   * Along a split, user sizes smaller than the cap are kept untouched; growing
+   * the container stops the pane at its cap and routes surplus to flexible
+   * siblings without mutating stored split ratios. When both sides of a split
+   * are capped and have surplus room, neither drops below its cap and the
+   * divider stays usable across the surplus with zero dead space. A tab group
+   * takes `Math.max` per dimension across all its members (uncapped =
+   * `Infinity`), so switching tabs never jumps the layout.
+   *
+   * Changing an active-layout tile's positive `maxBBoxPx` at rest updates
+   * drawn geometry, folding, `canRun`, and `canToggleCollapse` and tells
+   * {@link TilingCommandHandle.subscribe} once per commit without emitting
+   * `onLayoutChange`. While a pane drag is in flight, the drag freezes the
+   * tile caps captured at lift so mid-drag reflow never resets the hold;
+   * updated caps take effect once the drag ends (or on an external layout,
+   * viewport, or config rebuild).
+   */
+  maxBBoxPx?: TilingMaxBBoxPx;
 }
 
 /**
- * React-free, DOM-free lookup of live per-tile minimum bounding-box floors
- * accepted by pure `./engine` geometry, fold, normalize, and integrity
- * helpers. Any `ReadonlyArray<TilingTile>` or `ReadonlyMap<string, TilingTile>`
- * passes directly with zero conversion.
+ * React-free, DOM-free lookup of live per-tile minimum and maximum
+ * bounding-box constraints accepted by pure `./engine` geometry, fold,
+ * normalize, equivalence, persistence, and integrity helpers. Any
+ * `ReadonlyArray<TilingTile>` or `ReadonlyMap<string, TilingTile>` passes
+ * directly with zero conversion.
  */
-export type TilingTileMinBBoxSource =
-  | ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">>
-  | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>;
+export type TilingTileSizingSource =
+  | ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">>
+  | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>;
+
+/**
+ * Backwards-compatible alias for {@link TilingTileSizingSource}.
+ */
+export type TilingTileMinBBoxSource = TilingTileSizingSource;
 
 /**
  * Which floor an interactive resize (pointer drag / keyboard) bounds a pane
@@ -1849,6 +1882,18 @@ export interface TilingMinBBoxPx {
   /** Minimum width (CSS px) this pane must retain. Non-positive or non-finite values fall through. */
   widthPx?: number;
   /** Minimum height (CSS px) this pane must retain. Non-positive or non-finite values fall through. */
+  heightPx?: number;
+}
+
+/**
+ * Live maximum bounding-box cap (CSS px), one optional component per
+ * dimension. Passed on {@link TilingTile.maxBBoxPx} (never written into
+ * {@link TilingLayoutNode} or persisted to storage).
+ */
+export interface TilingMaxBBoxPx {
+  /** Maximum width (CSS px) along a horizontal split when a sibling can absorb surplus. Non-positive or non-finite values mean uncapped. */
+  widthPx?: number;
+  /** Maximum height (CSS px) along a vertical split when a sibling can absorb surplus. Non-positive or non-finite values mean uncapped. */
   heightPx?: number;
 }
 

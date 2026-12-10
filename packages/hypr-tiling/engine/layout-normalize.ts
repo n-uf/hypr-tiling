@@ -10,6 +10,7 @@ import {
 } from "./leaf-geometry";
 import { splitAxisDimension } from "./pane-sizing";
 import { splitGutterPx } from "./fold-layout";
+import { tileMinOnlyForLayout } from "./least-size";
 import {
   demoteAlongAxisStatic,
   normalizeStaticAxisFill,
@@ -23,7 +24,7 @@ import type {
   TilingLeafNode,
   TilingSplitAxis,
   TilingTile,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "./types";
 
@@ -68,10 +69,11 @@ export interface NormalizeLayoutOptions {
    */
   fallbackLayout?: TilingLayoutNode;
   /**
-   * Optional live per-tile minimum bounding boxes forwarded to geometry
-   * resolution and ratio repair. Never written into the returned tree.
+   * Optional live per-tile minimum/maximum bounding boxes forwarded to geometry
+   * resolution (`repairRatios` stays cap-free so caps never ratchet stored
+   * ratios). Never written into the returned tree.
    */
-  readonly tiles?: TilingTileMinBBoxSource;
+  readonly tiles?: TilingTileSizingSource;
 }
 
 /** Result of {@link assessLayoutTileIntegrity} / {@link assertLayoutIntegrity}. */
@@ -140,10 +142,10 @@ export interface AssessLayoutTileIntegrityOptions {
   containerHeightPx?: number;
   config?: TilingLayoutConfig;
   /**
-   * Optional live per-tile minimum bounding boxes forwarded to geometry checks
-   * and repair assessment.
+   * Optional live per-tile minimum/maximum bounding boxes forwarded to geometry
+   * checks and repair assessment.
    */
-  readonly tiles?: TilingTileMinBBoxSource;
+  readonly tiles?: TilingTileSizingSource;
 }
 
 /**
@@ -245,9 +247,12 @@ export function repairRatios(
   heightPx: number,
   config: TilingLayoutConfig,
   bound: number = splitDepth(node),
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): { readonly tree: TilingLayoutNode; readonly passes: number } {
   const container: TilingRect = { x: 0, y: 0, width: widthPx, height: heightPx };
+  // Anti-ratcheting rule: strip `maxBBoxPx` so ratio repair runs with `need` and `net` only (no `max`),
+  // preventing wide -> normalize -> narrow cycles from baking cap-clamped ratios into stored splits.
+  const capFreeTiles: TilingTileSizingSource | undefined = tileMinOnlyForLayout(node, tiles);
   /**
    * `current` (the tree with some ratios written, the same shape as `original`) with each split's ratio set from its
    * own layout: the ratio in effect of the stored ratio of `original` in its box where a ratio decides it, else that
@@ -287,7 +292,7 @@ export function repairRatios(
   let current: TilingLayoutNode = node;
   let passes: number = 0;
   while (passes < bound) {
-    const next: TilingLayoutNode = write(node, current, layoutDecisions(current, container, config, tiles));
+    const next: TilingLayoutNode = write(node, current, layoutDecisions(current, container, config, capFreeTiles));
     passes += 1;
     if (next === current) {
       break;
@@ -302,7 +307,7 @@ function normalizeLayoutNode(
   widthPx: number,
   heightPx: number,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingLayoutNode {
   return repairRatios(node, widthPx, heightPx, config, undefined, tiles).tree;
 }
@@ -366,7 +371,7 @@ function assessGeometryIntegrity(
   widthPx: number,
   heightPx: number,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): {
   hasZeroAreaLeaf: boolean;
   hasOverlappingLeaves: boolean;
@@ -536,7 +541,7 @@ function sizedGeometry(
   containerWidthPx: number;
   containerHeightPx: number;
   config: TilingLayoutConfig;
-  readonly tiles?: TilingTileMinBBoxSource;
+  readonly tiles?: TilingTileSizingSource;
 } | null {
   const { containerWidthPx, containerHeightPx, config, tiles } = options;
   return containerWidthPx != null && containerHeightPx != null && config != null && containerWidthPx > 1 && containerHeightPx > 1
@@ -646,7 +651,7 @@ function geometryNormalizeLayout(
   widthPx: number,
   heightPx: number,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingLayoutNode {
   const collapsedExtentPx: number =
     config.collapsedExtentPx ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
@@ -750,7 +755,7 @@ export interface SavedLayoutFit {
   readonly config: TilingLayoutConfig;
   readonly containerWidthPx: number;
   readonly containerHeightPx: number;
-  readonly tiles?: TilingTileMinBBoxSource;
+  readonly tiles?: TilingTileSizingSource;
 }
 
 /**

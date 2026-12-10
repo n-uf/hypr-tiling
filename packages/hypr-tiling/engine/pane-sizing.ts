@@ -8,7 +8,7 @@ import type {
   TilingPaneSizing,
   TilingPaneSizingMode,
   TilingResizeFloor,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
   TilingTitleBarSizingMode,
 } from "./types";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "./types";
@@ -151,7 +151,7 @@ export function resolveAlongAxisMinPaneSizePx(
   axis: TilingSplitAxis,
   splitMinPaneSizePx: number | undefined,
   configMinPaneSizePx: number,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): number {
   const dimension: TilingDimension = splitAxisDimension(axis);
   const splitFloorPx: number | undefined =
@@ -206,7 +206,7 @@ export function resolveAlongAxisFloor(
   axis: TilingSplitAxis,
   splitMinPaneSizePx: number | undefined,
   config: TilingLayoutConfig,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): AlongAxisFloorResolution {
   const resizeFloor: TilingResizeFloor =
     (child.kind === "leaf" ? child.resizeFloor : undefined) ?? config.resizeFloor ?? "chrome";

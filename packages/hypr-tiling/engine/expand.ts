@@ -14,7 +14,7 @@ import type {
   TilingLayoutNode,
   TilingLeafNode,
   TilingPaneFit,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "./types";
 
 /** What {@link expandLeafToFit} gives: the layout to commit, and the pane's shortfall when it opens cramped or stays collapsed. */
@@ -67,7 +67,7 @@ export function expandLeavesToFit(
   area: Rect,
   config: TilingLayoutConfig,
   collapsedExtentPx: number,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingExpandMany {
   const ids: string[] = [...new Set(leafIds)].filter((id) => findLeafById(layout, id)?.collapsed === true);
   if (ids.length === 0) return { layout, short: [] };
@@ -110,7 +110,7 @@ export function expandLeafToFit(
   area: Rect,
   config: TilingLayoutConfig,
   collapsedExtentPx: number,
-  tiles?: TilingTileMinBBoxSource,
+  tiles?: TilingTileSizingSource,
 ): TilingExpand {
   const { layout: next, short } = expandLeavesToFit(layout, [leafId], area, config, collapsedExtentPx, tiles);
   return { layout: next, short: short[0] ?? null };
