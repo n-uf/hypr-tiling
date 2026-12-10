@@ -3129,6 +3129,7 @@ function DefaultTilingTile({
   isMultiSelectGroupingEnabled,
   isMultiSelected,
   multiSelectionAction: multiSelectionActionNow,
+  multiSelectionCount,
   onToggleMultiSelect,
   onGroupMultiSelection,
   dropIntentDebugPath,
@@ -3140,11 +3141,21 @@ function DefaultTilingTile({
   const theme: TilingTheme = useTilingTheme();
   const dragChrome: TilingThemeDragChromeTokens = resolveDragChrome(theme);
   const isNarrowHeader: boolean = paneWidthPx < 430;
-  // A selected pane offers the Group control while `group-multi-selection`
-  // would change the layout (its action is "group" or "add-to-group").
-  const showGroupButton: boolean =
-    isMultiSelected &&
-    (multiSelectionActionNow?.kind === "group" || multiSelectionActionNow?.kind === "add-to-group");
+  // A selected pane offers the Group control whenever at least two entries are
+  // selected: live when `group-multi-selection` would change the layout
+  // ("group" or "add-to-group"), or disabled with a reason when the selection
+  // cannot be grouped (such as two or more tab groups selected).
+  const groupButtonLive: boolean =
+    multiSelectionActionNow?.kind === "group" || multiSelectionActionNow?.kind === "add-to-group";
+  const groupButtonUnavailable: boolean =
+    multiSelectionActionNow?.kind === "unavailable" ||
+    (multiSelectionCount >= 2 && multiSelectionActionNow == null);
+  const showGroupButton: boolean = isMultiSelected && (groupButtonLive || groupButtonUnavailable);
+  const groupButtonAvailability: TilingPaneControlAvailability = groupButtonLive ? "live" : "disabled";
+  const groupButtonReason: string =
+    multiSelectionActionNow?.kind === "unavailable" && multiSelectionActionNow.reason === "several-groups"
+      ? "cannot group: multiple tabbed groups are selected (deselect to at most one group)"
+      : "cannot group the current selection";
   const hideSubtitle: boolean = paneWidthPx < 340;
   const shouldRenderPaneContent: boolean =
     paneBodyRenderMode === "render-content";
@@ -3426,15 +3437,20 @@ function DefaultTilingTile({
             <button
               type="button"
               draggable={false}
+              {...disabledControlProps(groupButtonAvailability)}
               title={
                 multiSelectionActionNow?.kind === "add-to-group"
                   ? "add the selected panes to the selected group"
-                  : "group selected panes into a tabbed group"
+                  : multiSelectionActionNow?.kind === "group"
+                    ? "group selected panes into a tabbed group"
+                    : groupButtonReason
               }
               aria-label={
                 multiSelectionActionNow?.kind === "add-to-group"
                   ? "add the selected panes to the selected group"
-                  : `group ${leafId} with the selected panes`
+                  : multiSelectionActionNow?.kind === "group"
+                    ? `group ${leafId} with the selected panes`
+                    : groupButtonReason
               }
               onPointerDown={(
                 event: React.PointerEvent<HTMLButtonElement>,
@@ -3443,7 +3459,9 @@ function DefaultTilingTile({
               }}
               onClick={(event: React.MouseEvent<HTMLButtonElement>): void => {
                 event.stopPropagation();
-                onGroupMultiSelection(leafId);
+                if (groupButtonLive) {
+                  onGroupMultiSelection(leafId);
+                }
               }}
               className={cn(
                 "flex shrink-0 items-center justify-center rounded-md border font-mono uppercase leading-none tracking-[0.1em] transition-colors",
@@ -3451,10 +3469,10 @@ function DefaultTilingTile({
                   ? "h-4 px-1.5 text-[9px]"
                   : "h-5 px-2 text-[10px]",
                 theme.paneHeader.controlFocus,
-                headerControlClasses(theme, true, false),
+                headerControlClasses(theme, groupButtonLive, !groupButtonLive),
               )}
             >
-              {isNarrowHeader ? "GRP" : "GROUP"}
+              <span>{isNarrowHeader ? "GRP" : "GROUP"}</span>
             </button>
           ) : null}
           {paneControls.collapse !== "hidden" ? (
