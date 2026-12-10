@@ -981,3 +981,172 @@ describe("built-in group tab strip", (): void => {
     window.matchMedia = original;
   });
 });
+
+describe("built-in tile Group button availability", (): void => {
+  function twoGroupsAndTwoLooseTree(): TilingLayoutNode {
+    const g1: TilingGroupNode = {
+      kind: "group",
+      id: "g1",
+      members: [leaf("a1"), leaf("a2")],
+      activeMemberId: "a1",
+    };
+    const g2: TilingGroupNode = {
+      kind: "group",
+      id: "g2",
+      members: [leaf("b1"), leaf("b2")],
+      activeMemberId: "b1",
+    };
+    return split(
+      "root",
+      "horizontal",
+      split("left", "vertical", g1, g2),
+      split("right", "vertical", leaf("loose1"), leaf("loose2")),
+    );
+  }
+
+  const BUILTIN_TILES: ReadonlyArray<TilingTile> = [
+    "a1",
+    "a2",
+    "b1",
+    "b2",
+    "loose1",
+    "loose2",
+  ].map((id: string): TilingTile => ({ id, title: id, accent: "amber" }));
+
+  function BuiltInHarness(props: {
+    initial?: TilingLayoutNode;
+    onLayout?: (layout: TilingLayoutNode) => void;
+  }): React.ReactElement {
+    const [layout, setLayout] = React.useState<TilingLayoutNode>(
+      props.initial ?? twoGroupsAndTwoLooseTree(),
+    );
+    return React.createElement(TilingRenderer, {
+      layout,
+      tiles: BUILTIN_TILES,
+      config: { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 },
+      focusedLeafId: "loose1",
+      onLayoutChange: (next: TilingLayoutNode): void => {
+        setLayout(next);
+        props.onLayout?.(next);
+      },
+    });
+  }
+
+  function tileHeader(container: HTMLElement, leafId: string): HTMLElement {
+    const header: HTMLElement | null = container.querySelector<HTMLElement>(
+      `[data-leaf-id="${leafId}"] header`,
+    );
+    if (header == null) {
+      throw new Error(`expected built-in header for ${leafId}`);
+    }
+    return header;
+  }
+
+  function groupButton(container: HTMLElement, leafId: string): HTMLButtonElement | null {
+    const buttons: HTMLButtonElement[] = [
+      ...container.querySelectorAll<HTMLButtonElement>(`[data-leaf-id="${leafId}"] header button`),
+    ];
+    return (
+      buttons.find((button: HTMLButtonElement): boolean => {
+        const text: string = (button.textContent ?? "").trim();
+        return text === "GROUP" || text === "GRP";
+      }) ?? null
+    );
+  }
+
+  function altClickHeader(container: HTMLElement, leafId: string): void {
+    act((): void => {
+      fireEvent.click(tileHeader(container, leafId), { altKey: true });
+    });
+  }
+
+  it("hides the Group button when only 1 pane is selected", (): void => {
+    const { container } = render(React.createElement(BuiltInHarness, {}));
+    altClickHeader(container, "loose1");
+    expect(groupButton(container, "loose1")).toBeNull();
+    expect(groupButton(container, "loose2")).toBeNull();
+  });
+
+  it("shows an enabled Group button when 2 loose panes are selected and groups them on click", (): void => {
+    const layouts: TilingLayoutNode[] = [];
+    const { container } = render(
+      React.createElement(BuiltInHarness, {
+        onLayout: (next: TilingLayoutNode): void => {
+          layouts.push(next);
+        },
+      }),
+    );
+    altClickHeader(container, "loose1");
+    altClickHeader(container, "loose2");
+    const button: HTMLButtonElement | null = groupButton(container, "loose1");
+    expect(button).not.toBeNull();
+    expect(button!.getAttribute("aria-disabled")).toBeNull();
+    expect(button!.getAttribute("title")).toContain("group selected panes");
+    expect(button!.getAttribute("aria-label")).toContain("group loose1");
+
+    act((): void => {
+      fireEvent.click(button!);
+    });
+    expect(layouts.length).toBe(1);
+    const groups: ReadonlyArray<TilingGroupNode> = collectGroups(layouts[0]);
+    expect(groups.length).toBe(3);
+  });
+
+  it("shows an enabled Group button when 1 group and 1 loose pane are selected and adds the pane on click", (): void => {
+    const layouts: TilingLayoutNode[] = [];
+    const { container } = render(
+      React.createElement(BuiltInHarness, {
+        onLayout: (next: TilingLayoutNode): void => {
+          layouts.push(next);
+        },
+      }),
+    );
+    altClickHeader(container, "a1");
+    altClickHeader(container, "loose1");
+    const button: HTMLButtonElement | null = groupButton(container, "loose1");
+    expect(button).not.toBeNull();
+    expect(button!.getAttribute("aria-disabled")).toBeNull();
+    expect(button!.getAttribute("title")).toContain("add the selected panes to the selected group");
+    expect(button!.getAttribute("aria-label")).toContain("add the selected panes to the selected group");
+
+    act((): void => {
+      fireEvent.click(button!);
+    });
+    expect(layouts.length).toBe(1);
+    const g1: TilingGroupNode | undefined = collectGroups(layouts[0]).find((g) => g.id === "g1");
+    expect(g1?.members.map((m) => m.id)).toEqual(["a1", "a2", "loose1"]);
+  });
+
+  it("shows a disabled Group button with a clear reason when 2 groups are selected, and clicking does nothing", (): void => {
+    const layouts: TilingLayoutNode[] = [];
+    const { container } = render(
+      React.createElement(BuiltInHarness, {
+        onLayout: (next: TilingLayoutNode): void => {
+          layouts.push(next);
+        },
+      }),
+    );
+    altClickHeader(container, "a1");
+    altClickHeader(container, "b1");
+
+    const buttonA: HTMLButtonElement | null = groupButton(container, "a1");
+    const buttonB: HTMLButtonElement | null = groupButton(container, "b1");
+    expect(buttonA).not.toBeNull();
+    expect(buttonB).not.toBeNull();
+    for (const button of [buttonA!, buttonB!]) {
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.getAttribute("title")).toMatch(/cannot group/i);
+      expect(button.getAttribute("title")).toMatch(/group/i);
+      expect(button.getAttribute("aria-label")).toBe(button.getAttribute("title"));
+    }
+
+    // Clicking the disabled Group button changes nothing and preserves the multi-selection.
+    act((): void => {
+      fireEvent.pointerDown(buttonA!);
+      fireEvent.click(buttonA!);
+    });
+    expect(layouts.length).toBe(0);
+    expect(groupButton(container, "a1")?.getAttribute("aria-disabled")).toBe("true");
+    expect(groupButton(container, "b1")?.getAttribute("aria-disabled")).toBe("true");
+  });
+});
