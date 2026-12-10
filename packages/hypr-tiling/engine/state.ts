@@ -89,6 +89,24 @@ export function updateSplitRatio(
   };
 }
 
+function samePaneSizing(
+  a: TilingPaneSizing | undefined,
+  b: TilingPaneSizing | undefined,
+): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (a == null || b == null) {
+    return false;
+  }
+  return (
+    a.width === b.width &&
+    a.widthPx === b.widthPx &&
+    a.height === b.height &&
+    a.heightPx === b.heightPx
+  );
+}
+
 function writeLeafSizing(
   node: TilingLayoutNode,
   leafId: string,
@@ -100,9 +118,13 @@ function writeLeafSizing(
     }
     const hasStatic: boolean =
       sizing != null && (sizing.width === "static" || sizing.height === "static");
+    const nextSizing: TilingPaneSizing | undefined = hasStatic ? sizing : undefined;
+    if (samePaneSizing(node.sizing, nextSizing)) {
+      return node;
+    }
     return {
       ...node,
-      sizing: hasStatic ? sizing : undefined,
+      sizing: nextSizing,
     };
   }
 
@@ -117,16 +139,25 @@ function writeLeafSizing(
     }
     const hasStatic: boolean =
       sizing != null && (sizing.width === "static" || sizing.height === "static");
+    const nextSizing: TilingPaneSizing | undefined = hasStatic ? sizing : undefined;
+    if (samePaneSizing(node.sizing, nextSizing)) {
+      return node;
+    }
     return {
       ...node,
-      sizing: hasStatic ? sizing : undefined,
+      sizing: nextSizing,
     };
   }
 
+  const nextFirst: TilingLayoutNode = writeLeafSizing(node.first, leafId, sizing);
+  const nextSecond: TilingLayoutNode = writeLeafSizing(node.second, leafId, sizing);
+  if (nextFirst === node.first && nextSecond === node.second) {
+    return node;
+  }
   return {
     ...node,
-    first: writeLeafSizing(node.first, leafId, sizing),
-    second: writeLeafSizing(node.second, leafId, sizing),
+    first: nextFirst,
+    second: nextSecond,
   };
 }
 
@@ -305,7 +336,8 @@ export function setLeafSizing(
   leafId: string,
   sizing: TilingPaneSizing | undefined,
 ): TilingLayoutNode {
-  return normalizeStaticAxisFill(writeLeafSizing(node, leafId, sizing));
+  const written: TilingLayoutNode = writeLeafSizing(node, leafId, sizing);
+  return written === node ? node : normalizeStaticAxisFill(written);
 }
 
 /**
@@ -452,16 +484,15 @@ export function setLeafCollapsed(
   collapsed: boolean,
   collapsedExtentPx: number,
 ): TilingLayoutNode {
-  return normalizeStaticAxisFill(
-    writeLeafCollapsed(
-      node,
-      leafId,
-      collapsed,
-      collapsedExtentPx,
-      ROOT_LEAF_COLLAPSE_AXIS,
-      null,
-    ),
+  const written: TilingLayoutNode = writeLeafCollapsed(
+    node,
+    leafId,
+    collapsed,
+    collapsedExtentPx,
+    ROOT_LEAF_COLLAPSE_AXIS,
+    null,
   );
+  return written === node ? node : normalizeStaticAxisFill(written);
 }
 
 /** Whether the leaf `leafId` is currently collapsed to titlebar-only. */

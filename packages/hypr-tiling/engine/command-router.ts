@@ -608,7 +608,16 @@ function changedLayout(state: TilingCommandState, next: TilingLayoutNode): Tilin
  * or, with nothing to spare, stays collapsed (`layout` comes back as it was: nothing changes). Where it opens under its
  * least size or stays collapsed, the candidate carries the report for `onPaneShort`.
  */
-function collapsedChange(state: TilingCommandState, layout: TilingLayoutNode, id: string, collapsed: boolean): Candidate {
+function collapsedChange(
+  state: TilingCommandState,
+  layout: TilingLayoutNode,
+  id: string,
+  collapsed: boolean,
+): Candidate | null {
+  // A tab-group member cannot collapse or expand independently: refuse before touching the tree.
+  if (findGroupContainingLeaf(layout, id) != null) {
+    return null;
+  }
   const stage: TilingCommandSize = state.measure.viewport() ?? state.stage;
   if (collapsed || findLeafById(layout, id)?.collapsed !== true || !(stage.width > 0 && stage.height > 0)) {
     return { layout: setLeafCollapsed(layout, id, collapsed, state.collapsedExtentPx) };

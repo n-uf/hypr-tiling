@@ -124,4 +124,37 @@ describe("paneControlsAvailability", () => {
     expect(availabilityOf({ ...INPUTS, layout: single }, "S").acquireSpace).toEqual(arrows("disabled", "disabled", "disabled", "disabled"));
     expect(availabilityOf({ ...INPUTS, layout: single }, "S").collapse).toBe("live");
   });
+
+  it("reports canToggleCollapse === false for tab-group members even when another branch is unsettled", () => {
+    const unsettledWithGroup: TilingLayoutNode = {
+      kind: "split",
+      id: "root",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: {
+        kind: "split",
+        id: "stale-collapsed",
+        axis: "horizontal",
+        ratio: 0.5,
+        first: {
+          kind: "leaf",
+          id: "C",
+          tileId: "tC",
+          collapsed: true,
+          collapsedDimension: "height",
+          sizing: { height: "static", heightPx: 40 },
+        },
+        second: leaf("B"),
+      },
+      second: { kind: "group", id: "G", activeMemberId: "D", members: [leaf("D"), leaf("E")] },
+    };
+    const inputs: TilingPaneControlsInputs = { ...INPUTS, layout: unsettledWithGroup };
+    expect(availabilityOf(inputs, "D").collapse).toBe("hidden");
+    expect(availabilityOf(inputs, "D").canToggleCollapse).toBe(false);
+    expect(availabilityOf(inputs, "E").collapse).toBe("hidden");
+    expect(availabilityOf(inputs, "E").canToggleCollapse).toBe(false);
+    // Loose panes outside the group remain toggleable.
+    expect(availabilityOf(inputs, "B").canToggleCollapse).toBe(true);
+    expect(availabilityOf(inputs, "C").canToggleCollapse).toBe(true);
+  });
 });

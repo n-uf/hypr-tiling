@@ -148,8 +148,8 @@ export function paneControlsAvailability(
   const leafIds: ReadonlySet<string> = new Set([...readLeafNodeIds(inputs.layout), ...readGroupMemberIds(inputs.layout)]);
   for (const leafId of leafIds) {
     const inGroup: boolean = findGroupContainingLeaf(inputs.layout, leafId) != null;
-    // Asked in a group too: the answer is `canRun`'s wherever the pane is (a member's collapse changes nothing of the
-    // member, so it is `false` unless the tree itself still had something to settle); only the control is hidden.
+    // Asked in a group too: the router refuses collapsing any tab-group member, so `canToggleCollapse` is always
+    // `false` there and agrees with `canRun`; the built-in control is hidden there.
     const collapseVerdict: TilingCommandVerdict = routeTilingCommandVerdict(state, paneControlCommand(leafId, { kind: "collapse" }));
     const collapse: TilingPaneControlAvailability = inGroup ? "hidden" : availabilityOf(collapseVerdict, false);
     const acquireSpace = {} as Record<TilingFocusDirection, TilingPaneControlAvailability>;

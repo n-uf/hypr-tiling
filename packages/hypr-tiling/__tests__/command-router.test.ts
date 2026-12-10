@@ -667,6 +667,105 @@ describe("the command router and the can-run predicate", (): void => {
     const state: TilingCommandState = baseState({ kind: "leaf", id: "A", tileId: "ta" });
     expect(routeTilingCommand({ ...state, focusedLeafId: "A" }, { kind: "enter-move-mode" })).toBeNull();
   });
+
+  it("refused and no-op collapse/sizing commands change nothing even on an unsettled tree", (): void => {
+    // An unsettled tree: a collapsed leaf pinned along the wrong axis beside a tab group, plus a sibling pair with
+    // both panes pinned along their split axis. Refused or no-op commands on unrelated panes must NOT settle the tree.
+    const unsettled: TilingLayoutNode = {
+      kind: "split",
+      id: "root",
+      axis: "horizontal",
+      ratio: 0.5,
+      first: {
+        kind: "split",
+        id: "left-col",
+        axis: "horizontal",
+        ratio: 0.5,
+        first: {
+          kind: "leaf",
+          id: "C",
+          tileId: "tc",
+          collapsed: true,
+          collapsedDimension: "height",
+          sizing: { height: "static", heightPx: 28 },
+        },
+        second: { kind: "leaf", id: "L", tileId: "tl" },
+      },
+      second: {
+        kind: "split",
+        id: "right-col",
+        axis: "vertical",
+        ratio: 0.5,
+        first: {
+          kind: "group",
+          id: "G",
+          activeMemberId: "M1",
+          members: [
+            { kind: "leaf", id: "M1", tileId: "tm1" },
+            { kind: "leaf", id: "M2", tileId: "tm2" },
+          ],
+        },
+        second: {
+          kind: "split",
+          id: "pinned-pair",
+          axis: "horizontal",
+          ratio: 0.5,
+          first: { kind: "leaf", id: "P1", tileId: "tp1", sizing: { width: "static", widthPx: 180 } },
+          second: { kind: "leaf", id: "P2", tileId: "tp2", sizing: { width: "static", widthPx: 180 } },
+        },
+      },
+    };
+    const state: TilingCommandState = baseState(unsettled);
+    // Collapsing or toggling collapse on any tab-group member is refused by rule, changes nothing, and reports canRun=false.
+    for (const memberId of ["M1", "M2"]) {
+      for (const command of [
+        { kind: "toggle-collapse", leafId: memberId },
+        { kind: "set-collapsed", leafId: memberId, collapsed: true },
+        { kind: "set-collapsed", leafId: memberId, collapsed: false },
+      ] as const) {
+        expect(routeTilingCommandVerdict(state, command)).toEqual({ refused: "rule" });
+        expect(routeTilingCommand(state, command)).toBeNull();
+        expect(canRunTilingCommand(state, command)).toBe(false);
+      }
+    }
+    // Idempotent set-collapsed on loose panes (already collapsed or already expanded) is refused as no-change.
+    expect(routeTilingCommandVerdict(state, { kind: "set-collapsed", leafId: "C", collapsed: true })).toEqual({
+      refused: "no-change",
+    });
+    expect(routeTilingCommandVerdict(state, { kind: "set-collapsed", leafId: "L", collapsed: false })).toEqual({
+      refused: "no-change",
+    });
+    // Idempotent set-sizing on an already-flexible pane is refused as no-change and never settles unrelated splits.
+    expect(routeTilingCommandVerdict(state, { kind: "set-sizing", leafId: "L", mode: "flexible" })).toEqual({
+      refused: "no-change",
+    });
+    expect(canRunTilingCommand(state, { kind: "set-sizing", leafId: "L", mode: "flexible" })).toBe(false);
+  });
+
+  it("property: tab-group members always refuse toggle-collapse and set-collapsed across seeded states", (): void => {
+    const random: Random = seeded(7585);
+    let checkedMembers = 0;
+    for (let run = 0; run < 200; run += 1) {
+      const c: Case = randomCase(random);
+      const state: TilingCommandState = { ...c.state, gates: ALL_GATES_ON };
+      for (const group of groupsOf(state.layout)) {
+        for (const member of group.members) {
+          checkedMembers += 1;
+          for (const command of [
+            { kind: "toggle-collapse", leafId: member.id },
+            { kind: "set-collapsed", leafId: member.id, collapsed: true },
+            { kind: "set-collapsed", leafId: member.id, collapsed: false },
+          ] as const) {
+            const verdict = routeTilingCommandVerdict(state, command);
+            expect("refused" in verdict).toBe(true);
+            expect(routeTilingCommand(state, command)).toBeNull();
+            expect(canRunTilingCommand(state, command)).toBe(false);
+          }
+        }
+      }
+    }
+    expect(checkedMembers).toBeGreaterThanOrEqual(50);
+  });
 });
 
 function baseState(layout: TilingLayoutNode): TilingCommandState {
