@@ -235,7 +235,7 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
       if (a === b) continue;
       const from = findGroupContainingLeaf(layout, a);
       const to = findGroupContainingLeaf(layout, b);
-      const out = ops.swap({ layout }, { kind: "pane", pane: leafTile(layout, a)! }, leafTile(layout, b)!).layout;
+      const out = ops.swap({ layout }, { kind: "pane", pane: leafTile(layout, a)! }, leafTile(layout, b)!)?.layout;
       if (out == null) {
         failures.push(`run ${run}: the swap emptied the tree`);
         continue;
