@@ -36,9 +36,9 @@ export const MUTANTS = [
     package: PKG,
     file: RENDERER,
     find: "      reportPaneShort(\n        short.map(",
-    replace: "      void (\n        short.map(",
+    replace: "      if (Boolean(0)) reportPaneShort(\n        short.map(",
     tests: [EXPAND_TEST],
-    grep: "the divider between two collapsed panes reports each pane that opens cramped",
+    grep: "the divider between two collapsed panes opens both as stored and reports the first one under its least size",
   },
   {
     name: "fire only from the title-bar control: the imperative dispatch silent",
@@ -76,7 +76,7 @@ export const MUTANTS = [
     find: "          reportPaneShort([verdict.paneShort]);\n",
     replace: "",
     tests: [EXPAND_TEST],
-    grep: "a pane that would get no more than its title bar stays collapsed, still live, and reports once",
+    grep: "a pane the expand is refused for stays collapsed, still live, and reports once",
   },
   {
     name: "keep a stale refusal when the hit is not read (rearranging switched off mid-drag)",
