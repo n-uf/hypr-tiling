@@ -87,28 +87,33 @@ unrounded, by the same pass the renderer lays panes out with
 - React: `^19`
 - React DOM: `^19`
 - Both are optional peers: `./engine` alone needs neither, so an engine-only project installs without them
-- Tailwind scanning: required (`content` glob or v4 `@source`)
+- Tailwind scanning: optional for layout — required only for the built-in visual themes (`neon-terminal`, `clean-flat`, `mosaic`) or Tailwind utility classes in custom `theme` tokens (`content` glob or v4 `@source`)
 - Runtime: browser DOM (React renderer package)
 
 ### Tailwind content requirement
 
-The renderer styles its **visual** surfaces (pane shells, header, dividers,
-focus frame, drop indicator) by emitting Tailwind utility class strings (via `clsx` +
-`tailwind-merge`) — those classes only resolve to real styles if Tailwind scans
-this package's built output and generates the matching CSS. If you do not
-register the package in your Tailwind `content` glob, those surfaces render
-**unstyled**.
+Structural layout CSS — root sizing, viewport flex layout, splits, leaf wrappers,
+tab groups, tab strips, fold rails and spines, resize dividers, default tile
+structure, in-root overlays, and button resets — ships directly from the package
+as a stylesheet **scoped to `.hpt-root`** inside `@layer base` (React 19
+`<style href="hypr-tiling-chrome-structure">` hoisting), alongside inline
+structural styles on portaled overlays (such as the drag cursor badge) and the
+unlayered critical chrome stylesheets (resize-divider cursors, touch hit areas,
+leaf-motion overflow, and focus-outline handling). As a result,
+`@n-uf/hypr-tiling` lays out with exact geometry even when your host does not
+use Tailwind or does not scan this package. Because the structural rules live in
+`@layer base`, any Tailwind utility (`className="h-[320px]"`, `p-2`, or
+`theme.*` overrides) wins automatically in both Tailwind v3 and v4.
 
-> **Critical chrome ships as CSS, not purge-dependent classes.** The functional
-> chrome the tiler cannot work without — resize-divider `col-resize` /
-> `row-resize` cursors and the focus-outline handling below — is emitted by the
-> renderer as a small stylesheet **scoped to `.hpt-root`** (React 19
-> `<style href>` hoisting), keyed off data attributes rather than Tailwind
-> `cursor-*` utilities. So resize cursors resolve correctly **even if your
-> Tailwind build never scans our dist**. Tailwind scanning affects only the
-> *visual* theme utilities, not these affordances.
+Tailwind scanning is required **only** when you use the built-in visual themes
+(`neon-terminal`, `clean-flat`, `mosaic`) or Tailwind utility classes inside
+custom `theme` tokens. Those visual surfaces (colors, borders, radii, shadows,
+focus rings, drop indicator paint) are emitted as Tailwind utility class strings
+(via `clsx` + `tailwind-merge`), which resolve to styles only if Tailwind scans
+this package's built output.
 
-Add `@n-uf/hypr-tiling` to your Tailwind `content` configuration:
+Add `@n-uf/hypr-tiling` to your Tailwind `content` configuration when using the
+built-in themes or Tailwind-based custom themes:
 
 ```js
 // tailwind.config.js
@@ -130,10 +135,12 @@ stylesheet:
 ```
 
 A custom `overlayPortalContainer` does not change that scan: library
-`dragChrome` tokens still come from this package's dist. If the drag cursor
-renders **host-only** Tailwind utilities (classes declared only in the
-host app), those still need the host's own `content` / `@source` globs —
-the portal mount does not pull them into the library scan.
+`dragChrome` visual tokens still come from this package's dist, while portaled
+overlay positioning and `pointer-events: none` are applied inline so they work
+outside `.hpt-root` without Tailwind. If the drag cursor renders **host-only**
+Tailwind utilities (classes declared only in the host app), those still need the
+host's own `content` / `@source` globs — the portal mount does not pull them
+into the library scan.
 
 ## Styling contract
 

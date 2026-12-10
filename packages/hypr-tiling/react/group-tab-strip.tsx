@@ -366,7 +366,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
               {...indexAttrs}
             >
               <span
-                className="min-w-0 overflow-hidden text-left"
+                className="hpt-group-tab-label min-w-0 overflow-hidden text-left"
                 style={{ textOverflow: "ellipsis", whiteSpace: "nowrap" }}
               >
                 {renderItemLabel(item, index)}
@@ -376,7 +376,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
         })}
       </div>
       {trailing != null ? (
-        <div className="ml-auto flex shrink-0 items-center">{trailing}</div>
+        <div className="hpt-tab-strip-trailing ml-auto flex shrink-0 items-center">{trailing}</div>
       ) : null}
     </div>
   );

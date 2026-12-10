@@ -13,6 +13,7 @@
     "page:spec": "node scripts/page-stage-spec.mjs",
     "scroll:spec": "node scripts/scroll-move-spec.mjs",
     "fold:spec": "node scripts/fold-spine-touch-spec.mjs",
+    "structure:spec": "node scripts/structural-css-spec.mjs",
     "predev": "node scripts/content-index.mjs --show-drafts",
     "dev": "vite",
     "pretypecheck": "node scripts/content-index.mjs",
