@@ -38,6 +38,9 @@
  *   larger need put them: a `squeezed` split's old sides in the ratio of its needs with that side's need raised by
  *   more than 0 and at most that much; at any other step the old side at its need raised by that much, and the new
  *   side shorter. Rects only;
+ * - `group floor`: under `resizeFloor: "body"`, a direct-child or descendant tab group now takes `Math.max` of its
+ *   members' `minBBoxPx` along the split instead of falling back to the split or config floor, raising that side's
+ *   need so the side grows from its old length up to at most its effective need. Rects only;
  * - `repair`: a `normalize` or `edits` case whose stored ratio changed for a split whose step is `ratio`, or `squeezed`
  *   with a divider, or a master split (a fixed or kept length decides the others, and the repair keeps their stored
  *   ratio).
@@ -94,7 +97,7 @@ import { layoutSplitTree, type Split } from "@n-uf/placement/tiling";
 import { layoutDecisions, resolveLayoutGeometry, type TilingRect } from "../../engine/leaf-geometry";
 import { findLeafByTileId } from "../../engine/drag-landing";
 import { TILING_GROUP_MEMBER_DROPPED_FIELDS, findLeafById, growLeafToward, readLeafNodeIds, removeLeafTile } from "../../engine/state";
-import { resolveAlongAxisFloor } from "../../engine/pane-sizing";
+import { resolveAlongAxisFloor, resolveAlongAxisMinPaneSizePx } from "../../engine/pane-sizing";
 import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode } from "../../engine/types";
 import { AREAS, CONFIGS, DROP_ZONES, GROW_CONSTRAINTS, NORMALIZE_AREA, dropCommit, dropTrees, goldenTrees, healedTree, layoutDrag } from "./cases";
 
@@ -107,6 +110,7 @@ export type GoldenTag =
   | "cross cut"
   | "kept exact"
   | "pin need"
+  | "group floor"
   | "unit square"
   | "1 px guard"
   | "repair"
@@ -123,6 +127,7 @@ export const GOLDEN_TAGS: readonly GoldenTag[] = [
   "cross cut",
   "kept exact",
   "pin need",
+  "group floor",
   "unit square",
   "1 px guard",
   "repair",
@@ -347,6 +352,41 @@ function pinGiveBack(node: TilingLayoutNode, dim: "width" | "height", measuring:
   return Math.max(0, floor - pin);
 }
 
+/**
+ * What tab groups inside `node` add to its need along `dim` under `resizeFloor: "body"`: each non-empty group's
+ * `Math.max` member floor (`resolveAlongAxisMinPaneSizePx`, at least 1 px) less the split/config fallback (at least
+ * 1 px), summed along same-axis binary splits and taken as `Math.max` across cross-axis ones.
+ */
+function groupFloorLift(
+  node: TilingLayoutNode,
+  dim: "width" | "height",
+  measuring: TilingSplitNode,
+  config: TilingLayoutConfig,
+): number {
+  if ((config.resizeFloor ?? "chrome") !== "body") return 0;
+  if (node.kind === "split" && node.layoutMode !== "master") {
+    if (dimOf(node.axis) === dim) {
+      return groupFloorLift(node.first, dim, node, config) + groupFloorLift(node.second, dim, node, config);
+    }
+    return Math.max(groupFloorLift(node.first, dim, measuring, config), groupFloorLift(node.second, dim, measuring, config));
+  }
+  if (node.kind === "group" && node.members.length > 0) {
+    const splitFloor =
+      measuring.minPaneSizePx != null && Number.isFinite(measuring.minPaneSizePx) && measuring.minPaneSizePx >= 0
+        ? measuring.minPaneSizePx
+        : undefined;
+    const fallback = splitFloor ?? config.minPaneSizePx;
+    const floor = resolveAlongAxisMinPaneSizePx(
+      node,
+      dim === "width" ? "horizontal" : "vertical",
+      measuring.minPaneSizePx,
+      config.minPaneSizePx,
+    );
+    return Math.max(0, Math.max(floor, 1) - Math.max(fallback, 1));
+  }
+  return 0;
+}
+
 // ---------------------------------------------------------------- the tags of one layout
 
 interface SplitFinding {
@@ -510,6 +550,16 @@ function splitFindings(m: Measure): SplitFinding[] {
         if (raised > EPS && raised <= back + EPS) {
           tags.add("pin need");
           notes.push(`${id}: side ${i} need ${need.toFixed(3)} was ${(need + raised).toFixed(3)} (pins under their floors give back ${back.toFixed(3)})`);
+        }
+      });
+      sides.forEach((side, i) => {
+        const lift = groupFloorLift(nodes[i]!, dim, split, m.config);
+        if (lift <= EPS) return;
+        const need = side.need ?? 0;
+        const needEff = step === "ratio" && netOn ? Math.max(need, 0.05 * extent - g / 2) : need;
+        if (newLen[i]! > oldLen[i]! + EPS && newLen[i]! <= needEff + EPS) {
+          tags.add("group floor");
+          notes.push(`${id}: side ${i} grew ${oldLen[i]!.toFixed(3)} → ${newLen[i]!.toFixed(3)} to need ${needEff.toFixed(3)} (group floor lift ${lift.toFixed(3)})`);
         }
       });
     }

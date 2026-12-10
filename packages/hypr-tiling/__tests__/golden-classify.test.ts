@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 import { classifyGolden, tagFacingBand, tagFocusCase, tagLayoutEntry, unitSquareReasons } from "./golden/classify";
+import { resolveLayoutGeometry } from "../engine/leaf-geometry";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode } from "../engine/types";
 import { AREAS, CONFIGS, goldenTrees } from "./golden/cases";
 
@@ -211,6 +212,63 @@ describe("golden classifier", () => {
       const steps = ["lift: home / lift", "away: home / lift", "gone: swap C / lift", "back: home / lift", "release: cancel"];
       const ret = { lift: steps, base: steps };
       expect(tagFacingBand(grid, "A", "drag-home-return", ret, withStep(ret, "lift", 2, "gone: home / lift"))).toBeNull();
+    });
+  });
+
+  describe("group floor: a tab group under body resize floor lifts its side's need to Math.max of member minBBoxPx", () => {
+    const treeNamed = (name: string): TilingLayoutNode => goldenTrees().find((t) => t.name === name)!.tree;
+    const perturbedEntry = (
+      tree: TilingLayoutNode,
+      rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+      cfg: TilingLayoutConfig,
+      adjust: {
+        readonly leafOffsets?: Readonly<Record<string, { readonly dw?: number; readonly dh?: number }>>;
+        readonly splitOffsets?: Readonly<Record<string, { readonly dw?: number; readonly dh?: number }>>;
+      },
+    ) => {
+      const g = resolveLayoutGeometry(tree, rect, cfg);
+      return {
+        leaves: [...g.leaves].map(([id, r]) => {
+          const d = adjust.leafOffsets?.[id];
+          return [id, r.x, r.y, r.width + (d?.dw ?? 0), r.height + (d?.dh ?? 0)];
+        }),
+        splits: [...g.splits].map(([id, s]) => {
+          const d = adjust.splitOffsets?.[id];
+          return [id, s.rect.x, s.rect.y, s.rect.width + (d?.dw ?? 0), s.rect.height + (d?.dh ?? 0), s.ratio];
+        }),
+      };
+    };
+
+    it("tags perturbed old layouts for rich-122/bare/2 and rich-125/body/1 where the group side was shorter", () => {
+      // rich-122/bare/2: group G-E (active L-E) on horizontal split s4 grew from 136 to its 139 px member floor.
+      const rich122Old = perturbedEntry(treeNamed("rich-122"), AREAS[2]!, CONFIGS.bare!, {
+        leafOffsets: { "L-E": { dw: -3 }, "L-F": { dw: 3 }, "L-G": { dw: 3 } },
+        splitOffsets: { s5: { dw: 3 } },
+      });
+      expect(tagLayoutEntry(treeNamed("rich-122"), AREAS[2]!, CONFIGS.bare!, rich122Old)).toContain("group floor");
+
+      // rich-125/body/1: group G-F (active L-Fx) on vertical split s6 grew above the 96 px fallback to its member floor.
+      const rich125Now = resolveLayoutGeometry(treeNamed("rich-125"), AREAS[1]!, CONFIGS.body!).leaves.get("L-Fx")!;
+      const deltaH = rich125Now.height - 96;
+      expect(deltaH).toBeGreaterThan(0);
+      const rich125Old = perturbedEntry(treeNamed("rich-125"), AREAS[1]!, CONFIGS.body!, {
+        leafOffsets: { "L-Fx": { dh: -deltaH }, "L-G": { dh: deltaH } },
+      });
+      expect(tagLayoutEntry(treeNamed("rich-125"), AREAS[1]!, CONFIGS.body!, rich125Old)).toContain("group floor");
+    });
+
+    it("does not tag a plain tree without a group (plain-1/bare/0) or a chrome-floor layout (rich-122/default/2)", () => {
+      const plain1Old = perturbedEntry(treeNamed("plain-1"), AREAS[0]!, CONFIGS.bare!, {
+        leafOffsets: { "L-A": { dh: -20 } },
+        splitOffsets: { s1: { dh: 20 } },
+      });
+      expect(tagLayoutEntry(treeNamed("plain-1"), AREAS[0]!, CONFIGS.bare!, plain1Old)).not.toContain("group floor");
+
+      const rich122ChromeOld = perturbedEntry(treeNamed("rich-122"), AREAS[2]!, CONFIGS.default!, {
+        leafOffsets: { "L-E": { dw: -20 }, "L-F": { dw: 20 }, "L-G": { dw: 20 } },
+        splitOffsets: { s5: { dw: 20 } },
+      });
+      expect(tagLayoutEntry(treeNamed("rich-122"), AREAS[2]!, CONFIGS.default!, rich122ChromeOld)).not.toContain("group floor");
     });
   });
 });
