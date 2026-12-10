@@ -1439,8 +1439,10 @@ export interface TilingGroupingCapability {
    * group stays outside, and a member stays in its own group or leaves it. So a
    * swap of a loose pane over a group's member trades the pane's slot with the
    * whole group. A tab dragged out of its group cannot trade places with a pane
-   * outside it; over that pane the drag shows the tab's own place, and a
-   * release puts it back. What a drop does besides stays on: dragging a tab
+   * outside it; over that pane's centre the swap is refused (rest layout in
+   * `snap` preview with the tab still detached, invalid custom cursor when
+   * enabled, no drop indicator or swap wash, no `onPaneShort`), and a release
+   * puts the tab back. What a drop does besides stays on: dragging a tab
    * along its own group's strip reorders it, and dragging a member out of its
    * group (beside a pane) ungroups it. Keyboard move mode and the `swap-panes`
    * command are not drops and swap as before. Every grouping command

@@ -7,7 +7,9 @@
  *   another group than before. Outside the dragged tab's own strip the hit reads every point as the same drag with no
  *   strip and no drop element would (a point over a strip is over that pane); over its own strip a tab still reorders.
  *   Over a group's drawn member a loose pane's swap trades its slot with the whole group; a tab torn off its group has
- *   no such swap over a pane outside it, so that place is withheld and reads as home. Floors on the points over other
+ *   no such swap over a pane outside it, so that place is withheld (`{ code: "withheld" }`) and shows refused feedback
+ *   (rest layout in `snap`, invalid custom cursor, no indicator or swap wash, no `onPaneShort`, release restores lift).
+ *   Floors on the points over other
  *   strips, over drop elements, over drawn members, on the reorders, the whole-group swaps and the withheld swaps; the
  *   `true` twin over the same points joins and swaps panes into groups, with floors, so the sampling reaches both.
  * - P2, the swaps that stay allowed (positive oracle, by slot): two loose panes each take the other's slot; a loose
@@ -22,12 +24,20 @@
  * whole group does nothing, two tabs of one group no longer swap, all with the option off.
  */
 import { describe, expect, it } from "@jest/globals";
-import type { TilingHeld } from "@n-uf/placement/tiling";
+import type { TilingBasis, TilingHeld } from "@n-uf/placement/tiling";
+import { resolveDragCursorPresentation } from "../engine/drag-cursor";
 import { TILING_INTERACTION_CAPABILITY_DEFAULTS, resolveInteractionCapabilities } from "../engine/interaction-capabilities";
 import { collectGroups, findGroupContainingLeaf } from "../engine/state";
-import { createTilingDragOps, type TilingDragPartGeometry, type TilingDragStripGeometry } from "../engine/tiling-drag-tree";
+import {
+  createTilingDragOps,
+  deriveDropCommit,
+  resolveTilingSwapPreview,
+  tilingDragZoneRefusals,
+  type TilingDragPartGeometry,
+  type TilingDragStripGeometry,
+} from "../engine/tiling-drag-tree";
 import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
-import { nextDragHitSession, type DragHitInputs, type DragHitSession } from "../react/tiling-renderer";
+import { nextDragHitSession, readDragHit, type DragHitInputs, type DragHitSession } from "../react/tiling-renderer";
 import { seeded } from "./golden/cases";
 import { allLeafIds, allTileIds, pick, randomLayout, type Random } from "./multi-selection-fixture";
 
@@ -189,11 +199,19 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
             }
           }
           // A tab torn off its group, over the body of a pane outside it (loose, or another group's): no swap keeps the
-          // groups, so the place is withheld and reads as home.
+          // groups, so the place is withheld (`{ code: "withheld" }`) rather than reading as home.
           if (inBody && subject !== "group" && ownGroup != null && target?.id !== ownGroup.id) {
             const heldOff = placeOff != null ? off.hit.heldOf(placeOff) : null;
             if (heldOff?.kind === "swap") failures.push(`run ${run} ${x},${y}: a torn tab holds ${placeOff}`);
-            if (heldOff == null || heldOff.kind === "home") seen.withheld += 1;
+            const readOff = off.hit.read({ shown: null }, p);
+            if (readOff.refused?.kind === "swap") {
+              seen.withheld += 1;
+              if (placeOff !== null) failures.push(`run ${run} ${x},${y}: withheld swap returned placeAt ${placeOff}, expected null`);
+              const refusal = off.drag.after(readOff.refused).refusal;
+              if (refusal?.code !== "withheld") {
+                failures.push(`run ${run} ${x},${y}: withheld swap refusal was ${refusal?.code ?? "null"}, expected withheld`);
+              }
+            }
           }
           if (onOwnStrip) {
             if (placeOff != null && off.hit.heldOf(placeOff)?.kind === "join") seen.reorder += 1;
@@ -235,7 +253,13 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
       if (a === b) continue;
       const from = findGroupContainingLeaf(layout, a);
       const to = findGroupContainingLeaf(layout, b);
-      const out = ops.swap({ layout }, { kind: "pane", pane: leafTile(layout, a)! }, leafTile(layout, b)!)?.layout;
+      const raw = ops.swap({ layout }, { kind: "pane", pane: leafTile(layout, a)! }, leafTile(layout, b)!);
+      if (from != null && (to == null || to.id !== from.id)) {
+        seen.withheld += 1;
+        if (raw !== null) failures.push(`run ${run}: a torn tab's swap with ${b} was not withheld (expected null)`);
+        continue;
+      }
+      const out = raw?.layout;
       if (out == null) {
         failures.push(`run ${run}: the swap emptied the tree`);
         continue;
@@ -254,9 +278,6 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
         const expected = before.map((id) => (id === a ? b : id === b ? a : id));
         const after = collectGroups(out).find((g) => g.id === from.id)?.members.map((m) => m.id);
         if (after?.join() !== expected.join()) failures.push(`run ${run}: the tabs ${a} and ${b} did not trade places in ${from.id}`);
-      } else {
-        seen.withheld += 1;
-        if (out !== layout) failures.push(`run ${run}: a torn tab's swap with ${b} changed the tree`);
       }
     }
     expect(failures.slice(0, 10)).toEqual([]);
@@ -264,6 +285,112 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
     expect(seen.whole).toBeGreaterThanOrEqual(100);
     expect(seen.sameGroup).toBeGreaterThanOrEqual(50);
     expect(seen.withheld).toBeGreaterThanOrEqual(100);
+  });
+
+  it("P2: withheld torn-tab swaps show refused feedback on both bases (snap rest layout, invalid cursor, no indicator or wash, release restores lift without refusedFit)", (): void => {
+    const random: Random = seeded(2299);
+    const seen = { liftLoose: 0, liftGroup: 0, baseLoose: 0, baseGroup: 0 };
+    const failures: string[] = [];
+    for (const basis of ["lift", "base"] as const satisfies ReadonlyArray<TilingBasis>) {
+      for (let run = 0; run < 45; run += 1) {
+        const layout: TilingLayoutNode = randomLayout(random, 5, 0.55);
+        const members: string[] = collectGroups(layout).flatMap((g) => g.members.map((m) => m.id));
+        if (members.length === 0) continue;
+        const source: string = pick(random, members);
+        const ownGroup = findGroupContainingLeaf(layout, source)!;
+        const geometry: TilingDragPartGeometry = geometryOf(layout);
+        const baseInputs: DragHitInputs = { ...inputsOf(layout, false), basis, carried: [leafTile(layout, source)!] };
+        const session = nextDragHitSession(null, baseInputs, source, undefined, () => geometry);
+        if (session == null) continue;
+        const rects: Rects = rectsOf(session, layout);
+        for (const body of rects.bodies) {
+          const targetGroup = groupOfTile(layout, body.tile);
+          if (targetGroup?.id === ownGroup.id) continue;
+          const targetLeafId = allLeafIds(layout).find((id) => leafTile(layout, id) === body.tile);
+          if (targetLeafId == null) continue;
+          const p = { x: body.x + body.width / 2, y: body.y + body.height / 2 };
+          const read = session.hit.read({ shown: null }, p);
+          if (read.refused?.kind !== "swap" || read.refused.at !== body.tile) continue;
+          if (basis === "lift") {
+            if (targetGroup == null) seen.liftLoose += 1;
+            else seen.liftGroup += 1;
+          } else {
+            if (targetGroup == null) seen.baseLoose += 1;
+            else seen.baseGroup += 1;
+          }
+          if (session.hit.placeAt(p) !== null) {
+            failures.push(`${basis} run ${run} ${body.tile}: placeAt returned ${session.hit.placeAt(p)}, expected null`);
+          }
+          if (read.held !== null || read.mark !== null) {
+            failures.push(`${basis} run ${run} ${body.tile}: expected held=null and mark=null`);
+          }
+          const after = session.drag.after(read.refused);
+          if (
+            after.refusal?.code !== "withheld" ||
+            after.tree !== session.drag.lift.tree ||
+            after.landing !== null ||
+            after.moved.length !== 0
+          ) {
+            failures.push(`${basis} run ${run} ${body.tile}: unexpected after(refused) ${JSON.stringify(after.refusal)}`);
+          }
+          const expectedFrame = basis === "base" ? session.drag.base : session.drag.lift;
+          if (session.hit.drawn(read) !== expectedFrame) {
+            failures.push(`${basis} run ${run} ${body.tile}: drawn(read) did not return ${basis} frame`);
+          }
+          if (session.hit.release(read).tree !== session.drag.lift.tree) {
+            failures.push(`${basis} run ${run} ${body.tile}: release(read) did not restore lift tree`);
+          }
+          // Drive readDragHit on a fresh clean session to verify the renderer's full refusal pipeline.
+          const probe = nextDragHitSession(null, baseInputs, source, undefined, () => geometry)!;
+          const dropState = readDragHit(probe, p, 1);
+          if (
+            dropState == null ||
+            dropState.action !== "none" ||
+            dropState.zone !== "center" ||
+            dropState.blockedReason !== "withheld" ||
+            dropState.mark != null
+          ) {
+            failures.push(`${basis} run ${run} ${body.tile}: unexpected dropState ${JSON.stringify(dropState)}`);
+          }
+          if (probe.atHome !== false) {
+            failures.push(`${basis} run ${run} ${body.tile}: expected atHome=false`);
+          }
+          if (probe.refusedFit !== null) {
+            failures.push(`${basis} run ${run} ${body.tile}: withheld swap recorded refusedFit`);
+          }
+          if (probe.frame !== (basis === "base" ? probe.drag.base : probe.drag.lift)) {
+            failures.push(`${basis} run ${run} ${body.tile}: probe.frame did not stay on ${basis} rest layout`);
+          }
+          const cursor = resolveDragCursorPresentation(dropState, source);
+          if (cursor.kind !== "invalid" || cursor.tone !== "invalid") {
+            failures.push(`${basis} run ${run} ${body.tile}: expected invalid cursor, got ${JSON.stringify(cursor)}`);
+          }
+          if (resolveTilingSwapPreview(probe.drag, targetLeafId) !== null) {
+            failures.push(`${basis} run ${run} ${body.tile}: expected no swap wash preview`);
+          }
+          const commit = deriveDropCommit({
+            layout,
+            sourceLeafId: source,
+            target: dropState,
+            container: { width: WIDTH, height: HEIGHT },
+            config,
+            drag: probe.drag,
+            groupOnDrop: false,
+          });
+          if (commit !== null) {
+            failures.push(`${basis} run ${run} ${body.tile}: deriveDropCommit committed a withheld swap`);
+          }
+          if (tilingDragZoneRefusals(probe.drag, targetLeafId)?.center !== "withheld") {
+            failures.push(`${basis} run ${run} ${body.tile}: zone refusals center was not withheld`);
+          }
+        }
+      }
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+    expect(seen.liftLoose).toBeGreaterThanOrEqual(40);
+    expect(seen.liftGroup).toBeGreaterThanOrEqual(20);
+    expect(seen.baseLoose).toBeGreaterThanOrEqual(40);
+    expect(seen.baseGroup).toBeGreaterThanOrEqual(20);
   });
 
   it("with grouping off the option is ignored: every drop commits what it commits with the option on", (): void => {
