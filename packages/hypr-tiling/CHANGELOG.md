@@ -9,7 +9,21 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math.max` tab-group floor aggregation, lift-frozen drags, and quiet rest-time reactivity; plus persisted-layout default tracking (`createPersistedTilingLayout` upgrades) and standalone `layoutsEquivalent`.
+SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root`, plus inline structural styles for portaled overlays) so `@n-uf/hypr-tiling` lays out with exact geometry even without Tailwind scanning; live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math.max` tab-group floor aggregation, lift-frozen drags, and quiet rest-time reactivity; plus persisted-layout default tracking (`createPersistedTilingLayout` upgrades) and standalone `layoutsEquivalent`.
+
+### Structural layout CSS
+
+- **Built-in structural layout stylesheet (`hypr-tiling-chrome-structure`):**
+  The renderer now emits all structural CSS it depends on (root/viewport flex
+  sizing, splits, master-stack slots, leaf wrappers, tab groups and strips, fold
+  rails and spines, resize dividers and static spacers, default tile layout,
+  in-root overlays, and button resets) inside `@layer base` scoped to `.hpt-root`
+  (React 19 `<style href>` hoisting), with inline structural styles on portaled
+  overlays (`DragCursorOverlay` and lifted pane wrappers). Hosts that do not
+  scan `@n-uf/hypr-tiling` with Tailwind now get exact layout geometry out of
+  the box, while Tailwind v3/v4 utilities and `theme.*` overrides continue to
+  take precedence over `@layer base`. Critical cursor, touch hit-area,
+  leaf-motion overflow, and focus-outline chrome sheets remain unlayered.
 
 ### Persisted layout & layout equivalence
 
