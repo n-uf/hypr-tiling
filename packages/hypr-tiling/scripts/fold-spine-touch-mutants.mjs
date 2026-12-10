@@ -2,7 +2,7 @@
 // Red controls for the fold spine above a divider's touch area (T2, a browser spec:
 // apps/web/scripts/fold-spine-touch-spec.mjs). The repo's runner runs jest only, so this file runs its own: it applies
 // each mutant (`find` must occur once), runs the spec, puts the file back byte for byte (also on Ctrl-C), and a mutant
-// is killed when the spec fails in the branch it names (`overlap` or `gutter`). A control run on the real code first.
+// is killed when the spec fails in the branch it names (`overlap`, `gutter`, or `controls`). A control run on the real code first.
 //
 //   node packages/hypr-tiling/scripts/fold-spine-touch-mutants.mjs [--seeds N]   (from the repo root; LIVE_LIBS as for
 //                                                                                the spec)
@@ -17,6 +17,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const RENDERER = resolve(root, "packages/hypr-tiling/react/tiling-renderer.tsx");
 const SPEC = resolve(root, "apps/web/scripts/fold-spine-touch-spec.mjs");
 const RAIL = "  .hpt-root [data-hpt-fold-rail] { z-index: 2; }\n";
+const TITLE_BAR_CONTROLS =
+  '  .hpt-root [data-hpt-leaf] header :is(button, [role="button"], [role="group"]) { position: relative; z-index: 2; }\n';
 
 export const MUTANTS = [
   {
@@ -32,6 +34,12 @@ export const MUTANTS = [
     replace:
       '  .hpt-root [data-hpt-fold-rail] { z-index: 2; overflow: visible !important; }\n  .hpt-root [data-hpt-fold-rail]::after { content: ""; position: absolute; inset: -16px; }\n',
     branch: "gutter",
+  },
+  {
+    name: "built-in title-bar controls are not stacked above the divider's touch area",
+    find: TITLE_BAR_CONTROLS,
+    replace: "",
+    branch: "controls",
   },
 ];
 

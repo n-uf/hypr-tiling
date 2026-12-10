@@ -4142,6 +4142,8 @@ const TILING_CHROME_CURSOR_CSS: string = `
   .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"],
   .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="row"] { position: relative; z-index: 1; }
   .hpt-root [data-hpt-fold-rail] { z-index: 2; }
+  .hpt-root [data-hpt-leaf] [data-leaf-id] { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .hpt-root [data-hpt-leaf] header :is(button, [role="button"], [role="group"]) { position: relative; z-index: 2; }
   .hpt-root [${TILING_RESIZE_CURSOR_ATTR}="col"]::before {
     content: ""; position: absolute; top: 0; bottom: 0;
     left: calc(-1 * var(${TILING_DIVIDER_HIT_EXTEND_VAR}, 0px));
