@@ -4,11 +4,18 @@
  * collapsed panes). See README, "Expanding a collapsed pane".
  */
 import { layOutExpand, type Rect, type TilingCollapsed, type TilingExpand as PlacementExpand } from "@n-uf/placement/tiling";
-import { foldDragLayoutOf, treeLeastSize } from "./fold-layout";
+import { foldDragLayoutOf } from "./fold-layout";
 import { paneLeastSize } from "./least-size";
 import { findLeafById, setLeafCollapsed } from "./state";
 import { createTilingDragOps, type TilingDragTree } from "./tiling-drag-tree";
-import type { TilingDimension, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingPaneFit } from "./types";
+import type {
+  TilingDimension,
+  TilingLayoutConfig,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingPaneFit,
+  TilingTileMinBBoxSource,
+} from "./types";
 
 /** What {@link expandLeafToFit} gives: the layout to commit, and the pane's shortfall when it opens cramped or stays collapsed. */
 export interface TilingExpand {
@@ -54,7 +61,14 @@ function paneFitOf(fit: { readonly pane: string; readonly dimension: "width" | "
  *
  * @internal
  */
-export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly string[], area: Rect, config: TilingLayoutConfig, collapsedExtentPx: number): TilingExpandMany {
+export function expandLeavesToFit(
+  layout: TilingLayoutNode,
+  leafIds: readonly string[],
+  area: Rect,
+  config: TilingLayoutConfig,
+  collapsedExtentPx: number,
+  tiles?: TilingTileMinBBoxSource,
+): TilingExpandMany {
   const ids: string[] = [...new Set(leafIds)].filter((id) => findLeafById(layout, id)?.collapsed === true);
   if (ids.length === 0) return { layout, short: [] };
   let expanded: TilingLayoutNode = layout;
@@ -62,7 +76,7 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
   if (!(area.width > 0 && area.height > 0)) return { layout: expanded, short: [] };
 
   // What each opening pane holds collapsed: the axis it is folded along and its title bar there.
-  const leastShut = paneLeastSize(layout, config);
+  const leastShut = paneLeastSize(layout, config, tiles);
   const collapsed = new Map<string, TilingCollapsed>();
   for (const id of ids) {
     const leaf: TilingLeafNode = findLeafById(layout, id)!;
@@ -70,13 +84,13 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
     collapsed.set(leaf.tileId, { axis: dimension === "width" ? "x" : "y", length: leastShut(leaf.tileId)[dimension] });
   }
 
-  const laid = foldDragLayoutOf(expanded, config, []);
+  const laid = foldDragLayoutOf(expanded, config, [], tiles);
   const options = { ...laid.options, ...(laid.fold != null ? { fold: laid.fold } : {}) };
   const result: PlacementExpand<TilingDragTree, string> = layOutExpand<TilingDragTree, string>({ layout: expanded }, collapsed, {
     ...options,
     ops: createTilingDragOps(),
     area,
-    min: treeLeastSize(config),
+    min: laid.min,
   });
   if (result.refused != null) return { layout, short: [paneFitOf(result.refused)] };
   return { layout: result.tree.layout ?? expanded, short: result.short != null ? [paneFitOf(result.short)] : [] };
@@ -90,7 +104,14 @@ export function expandLeavesToFit(layout: TilingLayoutNode, leafIds: readonly st
  *
  * @internal
  */
-export function expandLeafToFit(layout: TilingLayoutNode, leafId: string, area: Rect, config: TilingLayoutConfig, collapsedExtentPx: number): TilingExpand {
-  const { layout: next, short } = expandLeavesToFit(layout, [leafId], area, config, collapsedExtentPx);
+export function expandLeafToFit(
+  layout: TilingLayoutNode,
+  leafId: string,
+  area: Rect,
+  config: TilingLayoutConfig,
+  collapsedExtentPx: number,
+  tiles?: TilingTileMinBBoxSource,
+): TilingExpand {
+  const { layout: next, short } = expandLeavesToFit(layout, [leafId], area, config, collapsedExtentPx, tiles);
   return { layout: next, short: short[0] ?? null };
 }

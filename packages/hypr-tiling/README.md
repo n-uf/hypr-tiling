@@ -313,12 +313,27 @@ drops and swap as before.
 **Each pane's least size** is the width and height under which it does not
 work, read the same way by every move:
 
-- its `minBBoxPx`, both dimensions;
-- where it declares none in a dimension, the floor you already give: the
-  nearest split along that dimension's `minPaneSizePx`, then while folding is
-  on `fold.minPanePx`, then the config's;
-- a collapsed pane: its title bar;
-- a tab group: the largest of its members' in each dimension.
+- `leaf.minBBoxPx` (explicit floor stored on the leaf), then `tile.minBBoxPx`
+  (live per-tile floor read off `tiles` without writing into the layout tree or
+  persisting), independently per dimension (non-positive or non-finite values
+  fall through);
+- where neither declares a positive value in a dimension, the floor you already
+  give: the nearest split along that dimension's `minPaneSizePx` (`0` opts
+  out), then while folding is on `fold.minPanePx`, then the config's;
+- a collapsed pane: its title bar (while shut; expanding it honors its least
+  size);
+- a tab group: the largest of its members' in each dimension (shared across
+  moves, expands, non-kept static pin give-way, folding, and
+  `resizeFloor: "body"`).
+
+Changing an active-layout tile's `minBBoxPx` at rest updates drawn geometry,
+folding, `canRun`, and `canToggleCollapse` and tells `subscribe` once per
+commit without emitting `onLayoutChange`. While a pane drag is in flight, the
+drag freezes the lift-time tile minimums so mid-drag reflow never resets the
+hold and what is shown matches what lands; updated minimums apply once the drag
+ends (or on an external layout, viewport, or config rebuild). Pure `./engine`
+geometry, fold, normalize, and integrity helpers accept an optional React-free
+`tiles?: TilingTileMinBBoxSource` (`ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>`).
 
 A pane is owed its least size **in the place it lands** (the tree the move
 makes, so the floor of the split it lands under and the group it joins), or

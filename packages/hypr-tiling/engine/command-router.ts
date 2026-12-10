@@ -79,6 +79,7 @@ import type {
   TilingPaneShortEvent,
   TilingPaneSizing,
   TilingSplitNode,
+  TilingTileMinBBoxSource,
 } from "./types";
 import {
   cycleWorkspace,
@@ -153,6 +154,8 @@ export interface TilingCommandState {
   readonly stage: TilingCommandSize;
   readonly config: TilingLayoutConfig;
   readonly expectedTileIds: ReadonlyArray<string>;
+  /** Optional live per-tile minimum bounding boxes read by expand and move commands. */
+  readonly tiles?: TilingTileMinBBoxSource;
   /** The along-axis extent a collapsed pane keeps. */
   readonly collapsedExtentPx: number;
   readonly measure: TilingCommandMeasure;
@@ -610,7 +613,14 @@ function collapsedChange(state: TilingCommandState, layout: TilingLayoutNode, id
   if (collapsed || findLeafById(layout, id)?.collapsed !== true || !(stage.width > 0 && stage.height > 0)) {
     return { layout: setLeafCollapsed(layout, id, collapsed, state.collapsedExtentPx) };
   }
-  const { layout: next, short } = expandLeafToFit(layout, id, { x: 0, y: 0, width: stage.width, height: stage.height }, state.config, state.collapsedExtentPx);
+  const { layout: next, short } = expandLeafToFit(
+    layout,
+    id,
+    { x: 0, y: 0, width: stage.width, height: stage.height },
+    state.config,
+    state.collapsedExtentPx,
+    state.tiles,
+  );
   if (short == null) {
     return { layout: next };
   }
@@ -633,6 +643,7 @@ function commitMoveLayout(state: TilingCommandState, move: TilingKeyboardMove): 
     move,
     container: state.stage,
     config: state.config,
+    ...(state.tiles != null ? { tiles: state.tiles } : {}),
   }).layout;
   const expectedTileIds: ReadonlyArray<string> = state.expectedTileIds;
   if (
@@ -647,6 +658,7 @@ function commitMoveLayout(state: TilingCommandState, move: TilingKeyboardMove): 
     containerHeightPx: state.stage.height,
     config: state.config,
     expectedTileIds,
+    ...(state.tiles != null ? { tiles: state.tiles } : {}),
   });
 }
 
@@ -666,6 +678,7 @@ function aimFor(
     move: { kind: "move-mode", sourceLeafId, targetLeafId, placement },
     container: state.stage,
     config: state.config,
+    ...(state.tiles != null ? { tiles: state.tiles } : {}),
   });
   return verdict.refusal != null ? null : { targetLeafId, placement };
 }

@@ -53,6 +53,7 @@ export interface AssessLayoutTileIntegrityOptions {
     containerWidthPx?: number;
     // (undocumented)
     expectedTileIds?: ReadonlyArray<string>;
+    readonly tiles?: TilingTileMinBBoxSource;
 }
 
 // @public
@@ -421,6 +422,7 @@ export interface NormalizeLayoutOptions {
     containerWidthPx: number;
     expectedTileIds?: ReadonlyArray<string>;
     fallbackLayout?: TilingLayoutNode;
+    readonly tiles?: TilingTileMinBBoxSource;
 }
 
 // @public
@@ -549,16 +551,16 @@ export interface ResolvedTilingWorkspaceSwitchCapability {
 export function resolveFocusCurrentOrLast(history: FocusHistory, currentLeafId: string | null): string | null;
 
 // @public
-export function resolveFoldPlan(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, focusedLeafId: string | null, recentLeafIds?: ReadonlyArray<string>): TilingFoldPlan;
+export function resolveFoldPlan(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, focusedLeafId: string | null, recentLeafIds?: ReadonlyArray<string>, tiles?: TilingTileMinBBoxSource): TilingFoldPlan;
 
 // @public
 export function resolveKeymap(keymap?: TilingKeymap | null): ResolvedTilingKeymap;
 
 // @public
-export function resolveLayoutGeometry(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig): TilingLayoutGeometry;
+export function resolveLayoutGeometry(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, tiles?: TilingTileMinBBoxSource): TilingLayoutGeometry;
 
 // @public
-export function resolveLeafRects(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig): ReadonlyMap<string, TilingRect>;
+export function resolveLeafRects(layout: TilingLayoutNode, container: TilingRect, config: TilingLayoutConfig, tiles?: TilingTileMinBBoxSource): ReadonlyMap<string, TilingRect>;
 
 // @public
 export function resolveMaximizeToggle(currentMaximizedLeafId: string | null, focusedLeafId: string | null): string | null;
@@ -917,6 +919,12 @@ export interface TilingLeafNode {
 }
 
 // @public
+export interface TilingMinBBoxPx {
+    heightPx?: number;
+    widthPx?: number;
+}
+
+// @public
 export interface TilingMoveModeState {
     placement: TilingMovePlacement | null;
     sourceLeafId: string;
@@ -1070,6 +1078,9 @@ export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
 
 // @public
 export type TilingSwipePastEnd = "first" | "last";
+
+// @public
+export type TilingTileMinBBoxSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx">>;
 
 // @public
 export interface TilingWorkspace {

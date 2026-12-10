@@ -23,6 +23,7 @@ import type {
   TilingLeafNode,
   TilingSplitAxis,
   TilingTile,
+  TilingTileMinBBoxSource,
 } from "./types";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "./types";
 
@@ -66,6 +67,11 @@ export interface NormalizeLayoutOptions {
    * dwindle is built from {@link expectedTileIds}.
    */
   fallbackLayout?: TilingLayoutNode;
+  /**
+   * Optional live per-tile minimum bounding boxes forwarded to geometry
+   * resolution and ratio repair. Never written into the returned tree.
+   */
+  readonly tiles?: TilingTileMinBBoxSource;
 }
 
 /** Result of {@link assessLayoutTileIntegrity} / {@link assertLayoutIntegrity}. */
@@ -133,6 +139,11 @@ export interface AssessLayoutTileIntegrityOptions {
   containerWidthPx?: number;
   containerHeightPx?: number;
   config?: TilingLayoutConfig;
+  /**
+   * Optional live per-tile minimum bounding boxes forwarded to geometry checks
+   * and repair assessment.
+   */
+  readonly tiles?: TilingTileMinBBoxSource;
 }
 
 /**
@@ -234,6 +245,7 @@ export function repairRatios(
   heightPx: number,
   config: TilingLayoutConfig,
   bound: number = splitDepth(node),
+  tiles?: TilingTileMinBBoxSource,
 ): { readonly tree: TilingLayoutNode; readonly passes: number } {
   const container: TilingRect = { x: 0, y: 0, width: widthPx, height: heightPx };
   /**
@@ -275,7 +287,7 @@ export function repairRatios(
   let current: TilingLayoutNode = node;
   let passes: number = 0;
   while (passes < bound) {
-    const next: TilingLayoutNode = write(node, current, layoutDecisions(current, container, config));
+    const next: TilingLayoutNode = write(node, current, layoutDecisions(current, container, config, tiles));
     passes += 1;
     if (next === current) {
       break;
@@ -285,8 +297,14 @@ export function repairRatios(
   return { tree: current, passes };
 }
 
-function normalizeLayoutNode(node: TilingLayoutNode, widthPx: number, heightPx: number, config: TilingLayoutConfig): TilingLayoutNode {
-  return repairRatios(node, widthPx, heightPx, config).tree;
+function normalizeLayoutNode(
+  node: TilingLayoutNode,
+  widthPx: number,
+  heightPx: number,
+  config: TilingLayoutConfig,
+  tiles?: TilingTileMinBBoxSource,
+): TilingLayoutNode {
+  return repairRatios(node, widthPx, heightPx, config, undefined, tiles).tree;
 }
 
 function collectTileIds(node: TilingLayoutNode, out: string[]): void {
@@ -348,6 +366,7 @@ function assessGeometryIntegrity(
   widthPx: number,
   heightPx: number,
   config: TilingLayoutConfig,
+  tiles?: TilingTileMinBBoxSource,
 ): {
   hasZeroAreaLeaf: boolean;
   hasOverlappingLeaves: boolean;
@@ -367,6 +386,7 @@ function assessGeometryIntegrity(
     widthPx,
     heightPx,
     config,
+    tiles,
   );
   let hasZeroAreaLeaf: boolean = false;
   for (const footprint of footprints) {
@@ -402,6 +422,7 @@ function assessGeometryIntegrity(
     containerWidthPx: widthPx,
     containerHeightPx: heightPx,
     config,
+    ...(tiles != null ? { tiles } : {}),
   });
   return {
     hasZeroAreaLeaf,
@@ -475,7 +496,7 @@ function assessIntegrityCore(
     widthPx > 1 &&
     heightPx > 1
   ) {
-    const geometry = assessGeometryIntegrity(node, widthPx, heightPx, config);
+    const geometry = assessGeometryIntegrity(node, widthPx, heightPx, config, options.tiles);
     hasZeroAreaLeaf = geometry.hasZeroAreaLeaf;
     hasOverlappingLeaves = geometry.hasOverlappingLeaves;
     hasFillSlack = geometry.hasFillSlack;
@@ -511,10 +532,15 @@ function assessIntegrityCore(
 /** The container size and config of an assessment, when both are given and the size is above 1 px. */
 function sizedGeometry(
   options: AssessLayoutTileIntegrityOptions,
-): { containerWidthPx: number; containerHeightPx: number; config: TilingLayoutConfig } | null {
-  const { containerWidthPx, containerHeightPx, config } = options;
+): {
+  containerWidthPx: number;
+  containerHeightPx: number;
+  config: TilingLayoutConfig;
+  readonly tiles?: TilingTileMinBBoxSource;
+} | null {
+  const { containerWidthPx, containerHeightPx, config, tiles } = options;
   return containerWidthPx != null && containerHeightPx != null && config != null && containerWidthPx > 1 && containerHeightPx > 1
-    ? { containerWidthPx, containerHeightPx, config }
+    ? { containerWidthPx, containerHeightPx, config, ...(tiles != null ? { tiles } : {}) }
     : null;
 }
 
@@ -620,6 +646,7 @@ function geometryNormalizeLayout(
   widthPx: number,
   heightPx: number,
   config: TilingLayoutConfig,
+  tiles?: TilingTileMinBBoxSource,
 ): TilingLayoutNode {
   const collapsedExtentPx: number =
     config.collapsedExtentPx ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
@@ -641,6 +668,7 @@ function geometryNormalizeLayout(
     widthPx,
     heightPx,
     config,
+    tiles,
   );
 }
 
@@ -714,7 +742,7 @@ export function normalizeLayout(
 
   // Geometry alone never replaces a tree: the geometry pass writes no tile id, so the tiles are sound from here on,
   // and a tree that doesn't fit the size (a pane under 1 px) is kept and drawn as placement lays it out there.
-  return geometryNormalizeLayout(working, widthPx, heightPx, options.config);
+  return geometryNormalizeLayout(working, widthPx, heightPx, options.config, options.tiles);
 }
 
 /** A container size and the config the geometry reads, for {@link fitSavedLayout}. @internal */
@@ -722,6 +750,7 @@ export interface SavedLayoutFit {
   readonly config: TilingLayoutConfig;
   readonly containerWidthPx: number;
   readonly containerHeightPx: number;
+  readonly tiles?: TilingTileMinBBoxSource;
 }
 
 /**
@@ -833,8 +862,8 @@ export function measureLayoutFillSlackPx(
   }
   let maxSlackPx: number = 0;
   const box: TilingRect = { x: 0, y: 0, width: widthPx, height: heightPx };
-  const laid: ReadonlyMap<string, SplitDecision> = layoutSplitDecisions(node, box, options.config);
-  for (const { split, geometry, a, b } of layoutDecisions(node, box, options.config).values()) {
+  const laid: ReadonlyMap<string, SplitDecision> = layoutSplitDecisions(node, box, options.config, options.tiles);
+  for (const { split, geometry, a, b } of layoutDecisions(node, box, options.config, options.tiles).values()) {
     if (a.fixed?.keep === true && b.fixed?.keep === true) {
       continue;
     }

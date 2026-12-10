@@ -258,6 +258,7 @@ export type {
   TilingWorkspacePlacement,
   // Tiles & accents
   TilingTile,
+  TilingTileMinBBoxSource,
   TilingTileAccent,
   TilingTileAccentSwatch,
   // Interaction capabilities (input + resolved)

@@ -21,6 +21,7 @@ import type {
   TilingFocusDirection,
   TilingLayoutConfig,
   TilingLayoutNode,
+  TilingTileMinBBoxSource,
   TilingTitleBarSizingMode,
 } from "./types";
 
@@ -87,6 +88,8 @@ export interface TilingPaneControlsInputs {
   readonly viewport: { readonly width: number; readonly height: number } | null;
   /** The renderer's `config`; absent: one built from `gapPx` and `minPaneSizePx`. */
   readonly config?: TilingLayoutConfig;
+  /** Optional live per-tile minimum bounding boxes. */
+  readonly tiles?: TilingTileMinBBoxSource;
 }
 
 const ACQUIRE_DIRECTIONS: ReadonlyArray<TilingFocusDirection> = ["left", "up", "down", "right"];
@@ -135,6 +138,7 @@ export function paneControlsAvailability(
     stage: inputs.viewport ?? { width: 0, height: 0 },
     config: inputs.config ?? { gapPx: inputs.gapPx, handleSizePx: 0, minPaneSizePx: inputs.minPaneSizePx },
     expectedTileIds: [],
+    ...(inputs.tiles != null ? { tiles: inputs.tiles } : {}),
     collapsedExtentPx: inputs.collapsedExtentPx,
     measure: UNMEASURED,
     workspaces: null,
