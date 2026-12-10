@@ -25,13 +25,14 @@
 // Then it drags panes with real mouse events, in both drop previews: the lifted
 // pane must be held 1:1 under the pointer on every frame, kept inside the stage
 // (checkHeld on the rect the page draws, against pointer − grab moved into the
-// tiling viewport by placement's clampInto), stay on top (document.elementFromPoint) from the lift until
-// its drop settle ends, land exactly in the indicator's rect, settle there with
+// tiling viewport by placement's clampInto), stay on top (document.elementsFromPoint,
+// apart from the swap wash drawn above it) from the lift until its drop settle ends,
+// draw the indicator mark on the lift layout, and settle into its committed slot with
 // no overshoot or jump; in snap mode the others must make room in the slot it
 // snaps into. A click changes nothing; a release over the pane's own place and
 // Escape put the layout back exactly. The same checks hold through a page scroll
 // mid-drag, under a scaled ancestor (scale 0.8), for a group merge (the indicator
-// is the group body under its tab strip), in a master/stack layout and with
+// marks the target's slot in the lift layout), in a master/stack layout and with
 // paneIdentity "slot". With --shots it saves a frame mid-drag in each preview.
 
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -116,7 +117,8 @@ function installProbe() {
     const x = Math.min(Math.max((inside ? p.x : r.x + r.width / 2) - window.scrollX, bounds.left), bounds.right);
     const y = Math.min(Math.max((inside ? p.y : r.y + r.height / 2) - window.scrollY, bounds.top), bounds.bottom);
     document.documentElement.setAttribute("data-spec-hit", "");
-    const top = document.elementFromPoint(x, y);
+    // The swap wash sits above the held pane on purpose; check what lies right under it.
+    const top = document.elementsFromPoint(x, y).find((el) => el.closest("[data-hpt-swap-wash]") == null) ?? null;
     document.documentElement.removeAttribute("data-spec-hit");
     if (top == null || raised.contains(top)) return null;
     const under = top.closest("[data-hpt-leaf]")?.getAttribute("data-hpt-leaf");
@@ -158,6 +160,9 @@ function installProbe() {
   };
   probe.onWrite = (time) => {
     for (const wrapper of document.querySelectorAll("[data-hpt-leaf]")) {
+      // Panes kept mounted out of sight (an inactive tab, covered by a maximized
+      // pane, or parked in the pool) are display:none (0×0 at 0,0), not drawn.
+      if (wrapper.closest("[data-hpt-undrawn], [data-hpt-pane-pool]") != null) continue;
       const frame = wrapper.querySelector(":scope > [data-hpt-leaf-frame]");
       const moving = wrapper.style.transform !== "";
       const framed = frame != null && frame.style.display === "block";
@@ -423,6 +428,22 @@ async function scenario(name, expected, act) {
   }
 }
 
+const INITIAL = {
+  kind: "split",
+  id: "root",
+  axis: "horizontal",
+  ratio: 0.5,
+  first: { kind: "leaf", id: "leaf-a", tileId: "a" },
+  second: {
+    kind: "split",
+    id: "right",
+    axis: "vertical",
+    ratio: 0.5,
+    first: { kind: "leaf", id: "leaf-b", tileId: "b" },
+    second: { kind: "leaf", id: "leaf-c", tileId: "c" },
+  },
+};
+
 await scenario("open (delta beside charlie)", { glide: ["c"], open: ["d"] }, () => {
   const lab = window.__motionLab;
   const replace = (node) => {
@@ -448,6 +469,12 @@ await scenario("close (delta)", { glide: ["c"] }, () => {
 await scenario("swap (alpha <-> charlie)", { glide: ["a", "c"] }, () => {
   window.__motionLab.dispatch({ kind: "swap-panes", sourceLeafId: "leaf-a", targetLeafId: "leaf-c" });
 });
+
+// A swap carries the leaf id with the pane (leaf-a is now in the right column):
+// reset to INITIAL before moving leaf-a right with the keyboard.
+await waitIdle();
+await page.evaluate((layout) => window.__motionLab.setLayout(layout), INITIAL);
+await waitIdle();
 
 await scenario("keyboard move (move mode: aim right, commit)", { glide: ["a", "b", "c"] }, async () => {
   const lab = window.__motionLab;
@@ -475,34 +502,40 @@ await scenario("two layout changes 40 ms apart (root ratio 0.3, then 0.65)", { g
 
 // ── Drags (real mouse events) ───────────────────────────────────────────────
 
-const INITIAL = {
-  kind: "split",
-  id: "root",
-  axis: "horizontal",
-  ratio: 0.5,
-  first: { kind: "leaf", id: "leaf-a", tileId: "a" },
-  second: {
-    kind: "split",
-    id: "right",
-    axis: "vertical",
-    ratio: 0.5,
-    first: { kind: "leaf", id: "leaf-b", tileId: "b" },
-    second: { kind: "leaf", id: "leaf-c", tileId: "c" },
-  },
-};
-
 const nextFrame = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 
-/** Every pane's box at rest (page px, as drawn: a scaled ancestor scales it). */
+/** Every shown pane's box at rest (page px, as drawn: a scaled ancestor scales it). */
 const restRects = () =>
   page.evaluate(() => {
     const out = {};
     for (const wrapper of document.querySelectorAll("[data-hpt-leaf]")) {
+      if (wrapper.closest("[data-hpt-undrawn], [data-hpt-pane-pool]") != null) continue;
       const b = wrapper.getBoundingClientRect();
       out[wrapper.getAttribute("data-hpt-leaf")] = { x: b.left + window.scrollX, y: b.top + window.scrollY, width: b.width, height: b.height };
     }
     return out;
   });
+
+/** Every shown group's whole slot box (strip and active pane) at rest (page px). */
+const restGroupRects = () =>
+  page.evaluate(() => {
+    const out = {};
+    for (const group of document.querySelectorAll("[data-group-id]")) {
+      if (group.closest("[data-hpt-undrawn], [data-hpt-pane-pool]") != null) continue;
+      const b = group.getBoundingClientRect();
+      out[group.getAttribute("data-group-id")] = { x: b.left + window.scrollX, y: b.top + window.scrollY, width: b.width, height: b.height };
+    }
+    return out;
+  });
+
+const halfRect = (r, side) =>
+  side === "top"
+    ? { x: r.x, y: r.y, width: r.width, height: r.height / 2 }
+    : side === "bottom"
+      ? { x: r.x, y: r.y + r.height / 2, width: r.width, height: r.height / 2 }
+      : side === "left"
+        ? { x: r.x, y: r.y, width: r.width / 2, height: r.height }
+        : { x: r.x + r.width / 2, y: r.y, width: r.width / 2, height: r.height };
 
 /** Move the mouse along a straight line in `steps`, one animation frame per step. */
 async function glideMouse(from, to, steps) {
@@ -527,16 +560,16 @@ const rectText = (r) => (r == null ? "none" : `${Math.round(r.x)},${Math.round(r
  *
  * `start` (from the rest rects) presses somewhere other than the header, e.g. a
  * tab; the pane is then held where `homeTileId`'s pane was, by the offset of
- * the press from it. `expect.landing: "group"`: the pane lands in a group whose
- * whole slot (strip included) the indicator marks; `expect.groupFrame`: the
+ * the press from it. `expect.mark(lift)` returns the region of the lift layout
+ * the drop indicator marks; `expect.groupFrame`: the
  * held pane is a group held by its frame (its strip rides on the pane);
  * `expect.merge`: the pane joins a group, so snap makes no room for it;
  * `via(rest)` returns points the pointer passes before `to`: the drop depends
  * only on where the pointer is released, so another path to the same point
  * must commit the same layout (checked by the path variants below);
  * `expect.crossesSlots`: the path crosses slots that put a pane in a group and
- * slots that do not, so a pane the preview mounts afresh may pop in on the way
- * (its jump check starts anew);
+ * slots that do not, so a pane the preview mounts afresh or hides and shows
+ * again starts its jump check anew;
  * `expect.after(layout)` returns failures about the committed layout.
  */
 async function dragScenario(name, { preview, tileId, homeTileId, start: startAt, to, via, steps = 30, layout = INITIAL, setup, teardown, during, expect }) {
@@ -557,6 +590,7 @@ async function dragScenario(name, { preview, tileId, homeTileId, start: startAt,
   }
   const before = await page.evaluate(() => JSON.stringify(window.__motionLab.layout()));
   const rest = await restRects();
+  const liftRects = { ...rest, ...(await restGroupRects()) };
   const home = rest[homeTileId ?? tileId];
   const start = startAt != null ? await startAt(rest) : { x: home.x + 60, y: home.y + 14 };
   const grab = { x: start.x - home.x, y: start.y - home.y };
@@ -624,13 +658,6 @@ async function dragScenario(name, { preview, tileId, homeTileId, start: startAt,
   );
   const after = await page.evaluate(() => JSON.stringify(window.__motionLab.layout()));
   const finalRects = await restRects();
-  // The whole slot of the group the pane rests in (strip included), if any.
-  const finalGroupRect = await page.evaluate((id) => {
-    const group = document.querySelector(`[data-hpt-leaf="${id}"]`)?.closest("[data-group-id]");
-    if (group == null) return null;
-    const b = group.getBoundingClientRect();
-    return { x: b.left + window.scrollX, y: b.top + window.scrollY, width: b.width, height: b.height };
-  }, tileId);
   if (teardown != null) {
     await teardown();
     await waitIdle();
@@ -721,14 +748,22 @@ async function dragScenario(name, { preview, tileId, homeTileId, start: startAt,
       let firstFinal = all.length - 1;
       while (firstFinal > 0 && KEYS.every((k) => Math.abs(all[firstFinal - 1].target[k] - to[k]) < 0.01)) firstFinal--;
       const run = all.slice(firstFinal).filter((s) => s.rect != null && !s.empty);
-      // A pane the preview mounts afresh (an empty wrapper: it changed place in
-      // the tree, e.g. from a split into a group) pops in: its jump check starts
-      // anew with it. Only for a drag that crosses slots of both kinds.
+      // A pane the preview mounts afresh or hides and shows again (it changed
+      // place in the tree, e.g. from a split into a group and back): its jump
+      // check starts anew with it. Only for a drag that crosses slots of both kinds.
       const runs = [[]];
+      let lastWrite = null;
       for (const s of all) {
         if (s.rect == null) continue;
-        if (expect.crossesSlots === true && s.empty) runs.push([]);
-        else runs.at(-1).push(s);
+        if (expect.crossesSlots === true && (s.empty || (lastWrite != null && s.write > lastWrite + 1))) {
+          if (runs.at(-1).length > 0) runs.push([]);
+          if (s.empty) {
+            lastWrite = s.write;
+            continue;
+          }
+        }
+        runs.at(-1).push(s);
+        lastWrite = s.write;
       }
       const failures = runs.flatMap((samples) => checkNoJumps(samples, omega, 1.5).failures.map((f) => `${id}: ${f}`));
       if (run.length > 1) {
@@ -748,17 +783,25 @@ async function dragScenario(name, { preview, tileId, homeTileId, start: startAt,
         add("layout", expect.after(JSON.parse(after)));
       }
       if (preview === "indicator") {
-        // The indicator as the page showed it right before the release. Frames
-        // are sampled on pane-motion writes only, and a held pane pinned at the
-        // stage's edge is not redrawn as the pointer moves on, so the last
-        // sampled frame can predate the drop the pointer is over.
+        // The indicator as the page showed it right before the release: a mark
+        // on the lift layout (the target's half for a side, its outline for a
+        // swap or a join), never the post-drop landed rect. Frames are sampled
+        // on pane-motion writes only, and a held pane pinned at the stage's
+        // edge is not redrawn as the pointer moves on, so the last sampled
+        // frame can predate the drop the pointer is over.
         const indicated =
           indicatorAtRelease ?? [...frames].reverse().find((f) => f.indicator != null && f.t <= releaseT)?.indicator ?? null;
-        const landed = expect.landing === "group" ? (finalGroupRect ?? finalRects[tileId]) : finalRects[tileId];
+        const expectedMark = expect.mark?.(liftRects) ?? null;
         add(
-          "indicator == landing",
-          indicated == null ? ["no drop indicator before the release"] : near(indicated, landed, 1) ? [] : [`indicator ${rectText(indicated)} but the pane landed at ${rectText(landed)}`],
-          `${rectText(indicated)} → ${rectText(landed)}`,
+          "indicator mark",
+          indicated == null
+            ? ["no drop indicator before the release"]
+            : expectedMark == null
+              ? ["scenario gave no expected lift mark"]
+              : near(indicated, expectedMark, 1)
+                ? []
+                : [`indicator ${rectText(indicated)}, expected lift mark ${rectText(expectedMark)}`],
+          `${rectText(indicated)} (landed ${rectText(finalRects[tileId])})`,
         );
       }
       if (preview === "snap" && expect.merge !== true) {
@@ -795,15 +838,15 @@ async function dragScenario(name, { preview, tileId, homeTileId, start: startAt,
   }
 }
 
-/** Over bravo's lower edge (bravo fills the right column, the whole width once alpha is lifted). */
-const overBravoBottom = (rest) => ({ x: rest.b.x + rest.b.width * 0.5 - 300, y: rest.b.y + rest.b.height * 0.9 });
+/** Over bravo's lower edge in the lift layout (also inside bravo's lower edge in the base layout). */
+const overBravoBottom = (rest) => ({ x: rest.b.x + rest.b.width * 0.5, y: rest.b.y + rest.b.height * 0.9 });
 
 for (const preview of ["indicator", "snap"]) {
   await dragScenario("drag alpha onto bravo's lower edge", {
     preview,
     tileId: "a",
     to: overBravoBottom,
-    expect: { commit: true },
+    expect: { commit: true, mark: (lift) => halfRect(lift.b, "bottom") },
     during: async () => {
       if (shotsDir != null) {
         mkdirSync(shotsDir, { recursive: true });
@@ -816,15 +859,15 @@ await dragScenario("drag charlie onto alpha (swap)", {
   preview: "indicator",
   tileId: "c",
   to: (rest) => ({ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + rest.a.height * 0.5 }),
-  expect: { commit: true },
+  expect: { commit: true, mark: (lift) => lift.a },
 });
 
 /**
- * A `during` check for bravo held over alpha's middle (a swap, placement's `tilingDrag`): bravo's old place reopens
- * (charlie, which grew into it at the lift, is back at its rest rect) and a wash marks it, at that rect, with ⇄ and
- * alpha's name, tinted, with no border, outline or shadow, above the held pane, and with no pane content in it.
- * Indicator: alpha stays in its own slot and nothing is drawn under the wash. Snap: alpha is drawn landed in the
- * reopened place. With `--shots`, a screenshot of the held frame.
+ * A `during` check for bravo held over alpha's middle (a swap, placement's `tilingDrag`): bravo's old place is open
+ * (charlie is at its rest rect). Indicator: alpha stays in its own slot, nothing is drawn under the wash, and the wash
+ * marks bravo's old place with ⇄ and alpha's name, tinted, with no border, outline or shadow, above the held pane, and
+ * with no pane content in it. Snap: alpha is drawn landed in the reopened place, with no wash. With `--shots`, a
+ * screenshot of the held frame.
  */
 const swapWashCheck = (preview) => async (rest) => {
   const failures = [];
@@ -869,8 +912,11 @@ const swapWashCheck = (preview) => async (rest) => {
       liftedZ: lifted == null ? null : Number(getComputedStyle(lifted).zIndex),
     };
   });
-  if (wash == null) failures.push("no swap wash while held over a swap");
-  else {
+  if (preview === "snap") {
+    if (wash != null) failures.push("swap wash drawn under snap");
+  } else if (wash == null) {
+    failures.push("no swap wash while held over a swap");
+  } else {
     if (wash.partner !== "a") failures.push(`the wash names partner ${wash.partner}, not alpha`);
     if (!near(wash.rect, rest.b, 1)) failures.push(`the wash is at ${rectText(wash.rect)}, not bravo's old place ${rectText(rest.b)}`);
     if (!wash.text.includes("⇄") || !wash.text.includes("alpha")) failures.push(`the wash reads "${wash.text}"`);
@@ -879,7 +925,7 @@ const swapWashCheck = (preview) => async (rest) => {
     if (wash.outline !== "none") failures.push(`the wash has an outline (${wash.outline})`);
     if (wash.shadow !== "none") failures.push(`the wash has a shadow (${wash.shadow})`);
     if (wash.background === "rgba(0, 0, 0, 0)" || wash.background === "transparent") failures.push("the wash is not tinted");
-    if (preview === "indicator" && wash.liftedZ != null && !(wash.z > wash.liftedZ)) failures.push(`the wash (z ${wash.z}) is not above the held pane (z ${wash.liftedZ})`);
+    if (wash.liftedZ != null && !(wash.z > wash.liftedZ)) failures.push(`the wash (z ${wash.z}) is not above the held pane (z ${wash.liftedZ})`);
   }
   if (shotsDir != null) {
     mkdirSync(shotsDir, { recursive: true });
@@ -888,27 +934,33 @@ const swapWashCheck = (preview) => async (rest) => {
   return failures;
 };
 
-// A held swap in both previews: the old place reopens, marked by the wash. Indicator keeps the partner in its slot
-// (nothing under the wash); snap draws it landed there. The release commits the swap in both (bravo in alpha's
-// place, alpha in bravo's).
+// A held swap in both previews: Indicator keeps the partner in its slot (nothing under the wash) and marks the old
+// place with the wash; Snap draws the swap landed with no wash. The release commits the swap in both (bravo's whole
+// leaf in alpha's place, alpha's whole leaf in bravo's).
 for (const preview of ["indicator", "snap"]) {
-  await dragScenario("hold bravo over alpha (swap): the old place reopens, marked by the wash", {
-    preview,
-    tileId: "b",
-    to: (rest) => ({ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + rest.a.height * 0.5 }),
-    during: swapWashCheck(preview),
-    expect: {
-      commit: true,
-      after: (layout) => {
-        const tileAt = (node, id) => (node.kind === "leaf" ? (node.id === id ? node.tileId : null) : node.kind === "split" ? (tileAt(node.first, id) ?? tileAt(node.second, id)) : null);
-        const failures = [];
-        if (tileAt(layout, "leaf-a") !== "b") failures.push(`leaf-a carries ${tileAt(layout, "leaf-a")}, not bravo`);
-        if (tileAt(layout, "leaf-b") !== "a") failures.push(`leaf-b carries ${tileAt(layout, "leaf-b")}, not alpha`);
-        if (tileAt(layout, "leaf-c") !== "c") failures.push(`leaf-c carries ${tileAt(layout, "leaf-c")}, not charlie`);
-        return failures;
+  await dragScenario(
+    preview === "indicator"
+      ? "hold bravo over alpha (swap): the old place reopens, marked by the wash"
+      : "hold bravo over alpha (swap): the swap is drawn landed, with no wash",
+    {
+      preview,
+      tileId: "b",
+      to: (rest) => ({ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + rest.a.height * 0.5 }),
+      during: swapWashCheck(preview),
+      expect: {
+        commit: true,
+        mark: (lift) => lift.a,
+        after: (layout) => {
+          const at = (node) => (node?.kind === "leaf" ? `${node.id}:${node.tileId}` : `${node?.kind ?? "none"}`);
+          const failures = [];
+          if (at(layout.first) !== "leaf-b:b") failures.push(`left slot holds ${at(layout.first)}, expected leaf-b:b`);
+          if (at(layout.second?.first) !== "leaf-a:a") failures.push(`top-right slot holds ${at(layout.second?.first)}, expected leaf-a:a`);
+          if (at(layout.second?.second) !== "leaf-c:c") failures.push(`bottom-right slot holds ${at(layout.second?.second)}, expected leaf-c:c`);
+          return failures;
+        },
       },
     },
-  });
+  );
 }
 await dragScenario("click (below the threshold) is a no-op", {
   preview: "indicator",
@@ -1013,11 +1065,11 @@ await dragScenario("page scroll mid-drag, then drop on bravo's lower edge", {
       }
     });
   },
-  expect: { commit: true },
+  expect: { commit: true, mark: (lift) => halfRect(lift.b, "bottom") },
 });
 
 // A scaled ancestor (the host root at scale 0.8): client px are not layout px;
-// the pane is still held 1:1 under the pointer and lands where indicated.
+// the pane is still held 1:1 under the pointer and lands as indicated.
 await dragScenario("drag under a scaled ancestor (scale 0.8)", {
   preview: "indicator",
   tileId: "a",
@@ -1037,7 +1089,7 @@ await dragScenario("drag under a scaled ancestor (scale 0.8)", {
       root.style.transformOrigin = "";
     });
   },
-  expect: { commit: true },
+  expect: { commit: true, mark: (lift) => halfRect(lift.b, "bottom") },
 });
 
 // alpha | group-bc [bravo*, charlie]
@@ -1063,7 +1115,7 @@ const stripPoint = (groupId) =>
     return { x: b.left + b.width * 0.75 + window.scrollX, y: b.top + b.height / 2 + window.scrollY };
   }, groupId);
 
-// A group merge; the indicator is the rect the pane lands in (the group body).
+// A group merge; the indicator marks the target's slot in the lift layout.
 // Custom tiles make their header a group drop target: charlie onto bravo's
 // title bar groups them. The built-in pane has none, so there alpha goes onto
 // the tab strip of an existing bravo + charlie group.
@@ -1072,7 +1124,7 @@ if (tilesMode === "custom") {
     preview: "indicator",
     tileId: "c",
     to: (rest) => ({ x: rest.b.x + rest.b.width * 0.5, y: rest.b.y + 14 }),
-    expect: { commit: true, group: true },
+    expect: { commit: true, group: true, mark: (lift) => lift.b },
   });
 } else {
   await dragScenario("drag alpha onto the bravo + charlie tab strip (group merge)", {
@@ -1086,7 +1138,7 @@ if (tilesMode === "custom") {
         const b = strip.getBoundingClientRect();
         return { x: b.left + b.width * 0.75 + window.scrollX, y: b.top + b.height / 2 + window.scrollY };
       }),
-    expect: { commit: true, group: true },
+    expect: { commit: true, group: true, mark: (lift) => lift["group-bc"] },
   });
 }
 
@@ -1097,12 +1149,12 @@ await dragScenario("master/stack: drag charlie onto alpha's lower edge", {
   tileId: "c",
   layout: MASTER,
   to: (rest) => ({ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + rest.a.height * 0.92 }),
-  expect: { commit: true },
+  expect: { commit: true, mark: (lift) => halfRect(lift.a, "bottom") },
 });
 
 // Tab groups move as one. The active pane's title bar lifts the whole group:
 // held 1:1 by its frame (the strip rides on the pane), on top, the others
-// close its slot, and it lands as the same group where the indicator was.
+// close its slot, and it lands as the same group.
 const groupBcIntact = (layout) => {
   const find = (node) => (node.kind === "group" ? (node.id === "group-bc" ? node : null) : node.kind === "split" ? find(node.first) ?? find(node.second) : null);
   const group = find(layout);
@@ -1121,7 +1173,7 @@ for (const preview of ["indicator", "snap"]) {
     layout: GROUPED,
     to: (rest) => ({ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + rest.a.height * 0.9 }),
     // Under snap the group sits in the tree at its slot (no lifted layer to hold by its frame).
-    expect: { commit: true, landing: "group", groupFrame: preview === "indicator", crossesSlots: preview === "snap", after: groupBcIntact },
+    expect: { commit: true, mark: (lift) => halfRect(lift.a, "bottom"), groupFrame: preview === "indicator", crossesSlots: preview === "snap", after: groupBcIntact },
   });
   // The same release point by another path: over alpha's title bar first (a
   // merge slot with custom panes), then straight down. The drop is the one
@@ -1132,7 +1184,7 @@ for (const preview of ["indicator", "snap"]) {
     layout: GROUPED,
     to: (rest) => ({ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + rest.a.height * 0.9 }),
     via: (rest) => [{ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + 14 }],
-    expect: { commit: true, landing: "group", groupFrame: preview === "indicator", crossesSlots: preview === "snap", after: groupBcIntact },
+    expect: { commit: true, mark: (lift) => halfRect(lift.a, "bottom"), groupFrame: preview === "indicator", crossesSlots: preview === "snap", after: groupBcIntact },
   });
 }
 // Back home in a column, short and tall, a group and a single pane: bravo (or
@@ -1196,7 +1248,8 @@ for (const top of ["group", "pane"]) {
         to: (rest) => ({ x: rest.b.x + rest.b.width * 0.5, y: rest.d.y + rest.d.height - 12 }),
         expect: {
           commit: true,
-          ...(top === "group" ? { landing: "group", after: belowDelta(top) } : { after: belowDelta(top) }),
+          mark: (lift) => lift.d,
+          after: belowDelta(top),
           groupFrame: top === "group" && preview === "indicator",
           crossesSlots: preview === "snap",
         },
@@ -1236,6 +1289,7 @@ await dragScenario("tear charlie's tab off onto alpha's lower edge", {
   to: (rest) => ({ x: rest.a.x + rest.a.width * 0.5, y: rest.a.y + rest.a.height * 0.9 }),
   expect: {
     commit: true,
+    mark: (lift) => halfRect(lift.a, "bottom"),
     after: (layout) => {
       const groups = [];
       const tileIds = [];
@@ -1301,7 +1355,7 @@ for (const preview of ["indicator", "snap"]) {
           commit: true,
           merge: true,
           crossesSlots: preview === "snap",
-          landing: "group",
+          mark: (lift) => (tilesMode === "custom" ? lift.a : lift["group-ad"]),
           groupFrame: preview === "indicator",
           after: (layout) => {
             const find = (node) => (node.kind === "group" ? (node.members.some((m) => m.id === "leaf-b") ? node : null) : node.kind === "split" ? find(node.first) ?? find(node.second) : null);
@@ -1340,8 +1394,11 @@ if (shotsDir != null) {
 
 // ── The held pane's look (heldLook) ─────────────────────────────────────────
 
-/** The look a pane gets: auto is the title bar for a pane with one, else a thumbnail. */
-const resolvedLook = (look, titleBars) => (look === "auto" || look === "title-bar" ? (titleBars ? "title-bar" : "thumbnail") : look);
+/** The look a pane gets: no fade under snap (falls back to auto), and auto is the title bar for a pane with one, else a thumbnail. */
+const resolvedLook = (look, titleBars, preview) => {
+  const choice = preview === "snap" && look === "fade" ? "auto" : look;
+  return choice === "auto" || choice === "title-bar" ? (titleBars ? "title-bar" : "thumbnail") : choice;
+};
 const HELD_THUMBNAIL_SCALE = 0.4;
 const HELD_FADE_OPACITY = "0.45";
 /** Layouts each drop committed, per preview and kind of pane: every look must commit the same one. */
@@ -1360,7 +1417,7 @@ const lookCommits = new Map();
 async function heldLookScenario({ preview, look, titleBars }) {
   const name = `held look ${look} (${titleBars ? "title bar" : "no title bar"})`;
   if (only != null && !name.includes(only)) return;
-  const want = resolvedLook(look, titleBars);
+  const want = resolvedLook(look, titleBars, preview);
   await page.evaluate((next) => window.__motionLab.setLayout(next), INITIAL);
   await page.evaluate(
     ([p, l, b]) => {
@@ -1468,6 +1525,7 @@ async function heldLookScenario({ preview, look, titleBars }) {
     if (want === "title-bar" && Math.abs(state.rect.height - titleBottom) > 1.5) failures.push(`${where}: folded to ${state.rect.height.toFixed(1)}, the title bar ends at ${titleBottom.toFixed(1)}`);
     if (want === "thumbnail" && Math.abs(state.rect.width - home.width * HELD_THUMBNAIL_SCALE) > 1.5) failures.push(`${where}: thumbnail ${state.rect.width.toFixed(1)} wide, want ${(home.width * HELD_THUMBNAIL_SCALE).toFixed(1)}`);
     if (want === "fade" && state.opacity !== HELD_FADE_OPACITY) failures.push(`${where}: opacity ${state.opacity || "1"}`);
+    if (want !== "fade" && state.opacity !== "") failures.push(`${where}: faded (opacity ${state.opacity})`);
     if ((want === "fade" || want === "none") && !near({ ...state.rect, x: 0, y: 0 }, { ...home, x: 0, y: 0 }, 1)) failures.push(`${where}: drawn ${rectText(state.rect)}, not full size`);
     if (want === "none" && (state.opacity !== "" || state.transform !== "")) failures.push(`${where}: none changed the look`);
     return failures;
@@ -1603,7 +1661,7 @@ await dragScenario("slot identity: drag alpha onto bravo's lower edge", {
   preview: "indicator",
   tileId: "a",
   to: overBravoBottom,
-  expect: { commit: true },
+  expect: { commit: true, mark: (lift) => halfRect(lift.b, "bottom") },
 });
 await dragScenario("slot identity: Escape restores the layout", {
   preview: "snap",
