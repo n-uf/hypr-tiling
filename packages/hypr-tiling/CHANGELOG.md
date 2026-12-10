@@ -94,6 +94,32 @@ Live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math
   fresh equal `tiles` containers, unrelated tile fields, invalid-value flips,
   and inactive-workspace tiles emit zero tells.
 
+### Fixes
+
+- **Fixed: tab-group collapse is refused up front, and no-op collapse or sizing
+  updates leave unsettled trees untouched.** `toggle-collapse` and
+  `set-collapsed` refuse tab-group members before mutating the layout tree
+  (keeping `canRun` and `canToggleCollapse` `false` even when an unrelated
+  sibling branch has unsettled static-axis fill), and `setLeafCollapsed` /
+  `setLeafSizing` return the input tree unchanged when the target leaf is absent
+  or already at the requested state.
+- **Fixed: multi-selection keys stay isolated per `.hpt-root`.** When multiple
+  `TilingRenderer` instances are mounted on the same page, `Escape` and
+  `keymap.toggleGroup` no longer intercept events whose target lies inside
+  another layout's `.hpt-root`.
+- **Fixed: the built-in tile `GROUP` / `GRP` button stays visible and disabled
+  with an accessible reason when 2+ selected entries cannot be grouped.**
+  Selecting two or more entries that cannot form a single tab group (such as
+  panes across multiple existing tab groups) now renders the built-in header
+  `GROUP` / `GRP` button disabled (`aria-disabled="true"`) with a descriptive
+  `title` and `aria-label` instead of hiding it.
+- **Fixed: built-in title-bar controls sit above divider touch extensions on
+  coarse pointers without covering the divider gutter.** Header interactive
+  controls (`button`, `[role="button"]`, `[role="group"]`) stack above adjacent
+  divider touch extensions (`z-index: 2`) while keeping the drawn divider gutter
+  hit-testable, and leaf wrappers clear `backdrop-filter` so controls are not
+  trapped in a backdrop root below the divider.
+
 ## 26.12.10 — 2026-12-09
 
 Needs `@n-uf/placement` 26.12.17.
