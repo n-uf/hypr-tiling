@@ -8833,9 +8833,17 @@ const TilingRendererComponent = React.forwardRef<
         isPointerWithinRootRef.current;
       // While the multi-selection has an entry, the keys that act on it
       // (Escape and the `toggleGroup` chord) are taken wherever focus or the
-      // pointer is; every other key follows the engaged rule.
+      // pointer is — unless the key's target is inside another layout's root
+      // (which owns its own keys regardless of listener registration order);
+      // every other key follows the engaged rule.
       const isMultiSelectionKey: boolean = event.code === "Escape" || matchKeyChord(event, keymap.toggleGroup);
-      if (!engaged && !(controllerSnapshot.multiSelect.length > 0 && isMultiSelectionKey)) {
+      const targetRoot: Element | null =
+        event.target instanceof Element ? event.target.closest(".hpt-root") : null;
+      const targetInOtherLayout: boolean = targetRoot != null && targetRoot !== rootElement;
+      if (
+        !engaged &&
+        !(controllerSnapshot.multiSelect.length > 0 && isMultiSelectionKey && !targetInOtherLayout)
+      ) {
         return;
       }
       runTilingKeyDown(event, (): void => event.preventDefault());
