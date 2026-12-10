@@ -18,9 +18,9 @@
 // - gutter: points on the divider's drawn gutter, along the segment, resolve to the divider;
 // - the host's case: a tap in that band, within 14 px of the divider, opens the segment's pane (focus) and changes no
 //   layout (no resize).
-// Floors: 20 overlapping pairs per divider axis.
-// A count, not an assertion: sampled points inside the built-in title-bar controls and group strip tabs that resolve
-// to a divider (the same touch area reaching into a pane's title bar).
+// - controls: sampled points inside built-in title-bar controls and group strip tabs never resolve to a divider's
+//   extended touch area.
+// Floors: 20 overlapping pairs per divider axis, plus non-empty title-bar control samples.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -35,8 +35,9 @@ const option = (name, fallback) => {
   const index = args.indexOf(`--${name}`);
   return index >= 0 && index + 1 < args.length ? args[index + 1] : fallback;
 };
-const seeds = Number(option("seeds", "80"));
-const FLOOR = 20;
+const DEFAULT_SEEDS = 80;
+const seeds = Number(option("seeds", String(DEFAULT_SEEDS)));
+const FLOOR = Math.min(20, Math.max(1, Math.floor((20 * seeds) / DEFAULT_SEEDS)));
 
 function findChromium() {
   if (process.env.MOTION_SPEC_CHROMIUM) return process.env.MOTION_SPEC_CHROMIUM;
@@ -188,8 +189,9 @@ const baseUrl = option("url", own?.url);
 const browser = await chromium.launch({ executablePath });
 const perAxis = { col: 0, row: 0 };
 let taps = 0;
-let controlPoints = 0;
-let controlOnDivider = 0;
+let titleBarControlPoints = 0;
+let titleBarControlOnDivider = 0;
+let tabPoints = 0;
 let tabPointsOnDivider = 0;
 try {
   for (const viewport of [
@@ -219,11 +221,19 @@ try {
       for (const control of scene.controls) {
         for (const point of control.points) {
           const hit = await page.evaluate(resolvePoint, point);
-          controlPoints += 1;
-          if (hit.divider != null) {
-            controlOnDivider += 1;
-            if (control.tab) tabPointsOnDivider += 1;
+          if (control.tab) {
+            tabPoints += 1;
+            if (hit.divider != null) tabPointsOnDivider += 1;
+          } else {
+            titleBarControlPoints += 1;
+            if (hit.divider != null) titleBarControlOnDivider += 1;
           }
+          check(
+            "controls",
+            `seed ${seed} ${control.tab ? "strip tab" : "title-bar control"} at ${point.x.toFixed(1)},${point.y.toFixed(1)} beats divider touch area`,
+            hit.divider == null,
+            JSON.stringify(hit),
+          );
         }
       }
       // The host's case, once per scene: a tap at the segment's edge within reach of the divider.
@@ -247,7 +257,8 @@ try {
 
 check("floor", `${FLOOR} overlapping pairs beside a col divider`, perAxis.col >= FLOOR, String(perAxis.col));
 check("floor", `${FLOOR} overlapping pairs beside a row divider`, perAxis.row >= FLOOR, String(perAxis.row));
+check("floor", "sampled built-in title-bar control points", titleBarControlPoints > 0, String(titleBarControlPoints));
 console.log(`pairs: col ${perAxis.col}, row ${perAxis.row}; taps ${taps}`);
-console.log(`count: ${controlOnDivider} of ${controlPoints} sampled points inside title-bar controls and strip tabs resolve to a divider (${tabPointsOnDivider} of them on strip tabs)`);
+console.log(`title-bar controls on divider: ${titleBarControlOnDivider} / ${titleBarControlPoints} (strip tabs: ${tabPointsOnDivider} / ${tabPoints})`);
 console.log(failures === 0 ? "T2 green" : `T2 red: ${failures} failed (${[...failedBranches].join(", ")})`);
 process.exit(failures === 0 ? 0 : 1);

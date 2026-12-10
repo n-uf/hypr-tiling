@@ -145,6 +145,17 @@ describe("resize divider on touch", () => {
     expect(css.slice(0, coarse)).not.toContain("::before");
   });
 
+  it("built-in title-bar controls stack above a divider's extended touch area on coarse pointers only", () => {
+    renderTiles(STACK, { gapPx: 14, minPaneSizePx: 80, handleSizePx: 8 });
+    const css: string = Array.from(document.querySelectorAll("style")).map((style): string => style.textContent ?? "").join("\n");
+    const coarse: number = css.indexOf("@media (pointer: coarse)");
+    expect(coarse).toBeGreaterThan(-1);
+    const afterMedia: string = css.slice(coarse);
+    expect(afterMedia).toContain('[data-hpt-leaf] [data-leaf-id] { backdrop-filter: none;');
+    expect(afterMedia).toContain('[data-hpt-leaf] header :is(button, [role="button"], [role="group"]) { position: relative; z-index: 2; }');
+    expect(css.slice(0, coarse)).not.toContain("z-index: 2");
+  });
+
   it("an inert divider (resize off) keeps native touch behaviour", () => {
     const { container } = renderTiles(STACK, { gapPx: 14, minPaneSizePx: 80, handleSizePx: 8 }, { resize: "none" });
     const divider: HTMLElement = separator(container, "stack");
