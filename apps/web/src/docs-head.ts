@@ -88,12 +88,17 @@ export function oldAnchorScript(): string {
     ["examples-", "/docs/examples"],
     ["changelog-", "/docs/changelog"],
   ];
+  // Space-joined per group keeps the inline head script compact without changing
+  // `oldApiGroups()` (API reference ids are slug tokens without whitespace).
+  const compactApiGroups: ReadonlyArray<readonly [string, string]> = oldApiGroups().map(
+    ([group, ids]): readonly [string, string] => [group, ids.join(" ")],
+  );
   return (
     `<script>(function(){var h=location.hash.slice(1);if(!h)return;try{h=decodeURIComponent(h)}catch(e){}` +
-    `var m=${scriptJson(oldAnchorMap())},a=${scriptJson(oldApiGroups())},p=${scriptJson(prefixes)},` +
+    `var m=${scriptJson(oldAnchorMap())},a=${scriptJson(compactApiGroups)},p=${scriptJson(prefixes)},` +
     `t=Object.prototype.hasOwnProperty.call(m,h)?m[h]:null,i;` +
     `if(!t&&h.indexOf(${scriptJson(API_ID_PREFIX)})===0&&h.length>${API_ID_PREFIX.length}){for(i=0;i<a.length;i++){` +
-    `if(a[i][1].indexOf(h.slice(${API_ID_PREFIX.length}))>=0){t=${scriptJson(`${DOCS_API_PATH}/`)}+a[i][0]+"#"+h;break}}}` +
+    `if(a[i][1].split(" ").indexOf(h.slice(${API_ID_PREFIX.length}))>=0){t=${scriptJson(`${DOCS_API_PATH}/`)}+a[i][0]+"#"+h;break}}}` +
     `for(i=0;!t&&i<p.length;i++){if(h.indexOf(p[i][0])===0&&h.length>p[i][0].length){t=p[i][1]+"#"+h}}` +
     // The same page without its hash (`/docs/api#reference` on /docs/api): no reload.
     `if(t){if(t===location.pathname){history.replaceState(null,"",t)}else if(t!==location.pathname+location.hash){location.replace(t)}}})();</script>`

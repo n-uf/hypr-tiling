@@ -56,7 +56,7 @@ const NAME_RULES: ReadonlyArray<{ readonly group: ApiGroupId; readonly pattern: 
   {
     group: "layout",
     pattern:
-      /persist|layoutstorage|removetile|revealtile|orphantile|layoutcontainersize|splitaxis|moveplacement|hidetile|layoutmode|controlledchangereason/i,
+      /persist|layoutstorage|removetile|revealtile|orphantile|layoutcontainersize|layouthealmode|layoutsequivalent|layoutequivalence|splitaxis|moveplacement|hidetile|layoutmode|controlledchangereason/i,
   },
 ];
 
