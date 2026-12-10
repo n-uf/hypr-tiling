@@ -211,6 +211,7 @@ describe("C1, the answers are canRun's, and the built-in tile's controls follow 
     }
     console.log(`C1 tally: ${JSON.stringify(tally)}`);
     expect(tally.disagree).toBe(0);
+    expect(tally.hiddenInGroupTrue).toBe(0);
     expect(tally.true).toBeGreaterThanOrEqual(50);
     expect(tally.roomFalse).toBeGreaterThanOrEqual(50);
     expect(tally.groupFalse).toBeGreaterThanOrEqual(20);
