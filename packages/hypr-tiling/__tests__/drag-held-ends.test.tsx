@@ -9,9 +9,10 @@
  *
  * jsdom has no layout and no pointer capture: every leaf wrapper reports the rect in `GEOMETRY`, and pointer capture is
  * a set of held pointer ids on `HTMLElement.prototype`, released only when the test or the renderer releases it (as a
- * browser holds it until the release). The idle deadline is short so real timers drive it.
+ * browser holds it until the release). Fake timers drive the clock and frames deterministically so CPU scheduling delays
+ * never trip the idle deadline.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
@@ -137,12 +138,19 @@ afterAll((): void => {
   delete CAPTURE_PROTO.hasPointerCapture;
 });
 
+beforeEach((): void => {
+  // Fake the clock, timers, and animation frames so wall-clock CPU pauses never advance `performance.now()` or fire the
+  // idle watchdog early; keep microtasks and `setImmediate` real for React's async `act(...)` flush.
+  jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask", "setImmediate", "clearImmediate"] });
+});
+
 afterEach((): void => {
   cleanup();
   GEOMETRY.clear();
   CAPTURE.held.clear();
   CAPTURE.takes = 0;
   CAPTURE.throws = false;
+  jest.useRealTimers();
 });
 
 const leaf = (id: string, tileId: string): TilingLeafNode => ({ kind: "leaf", id, tileId });
@@ -160,7 +168,7 @@ const LAYOUT: TilingLayoutNode = {
   second: leaf("B", "b"),
 };
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number): Promise<void> => jest.advanceTimersByTimeAsync(ms);
 
 function Host(): React.ReactElement {
   const [layout, setLayout] = React.useState<TilingLayoutNode>(LAYOUT);
