@@ -363,7 +363,7 @@ function InstallBlock(): React.ReactElement {
         <a href={QUICKSTART_HREF} className={LINK_CLASS}>
           quickstart
         </a>
-        . It needs React 19. Layout works without Tailwind; the built-in themes are Tailwind classes, so Tailwind scans the package only if you use them.
+        . It needs React 19. Layout works without Tailwind, but the default theme is Tailwind classes, so without a Tailwind scan of the package, pass your own theme or the pane chrome stays unstyled.
       </p>
       <a
         href={NPM_URL}
