@@ -63,10 +63,10 @@ export function useIsCoarsePointer(): boolean {
 
 /**
  * The narrowest window the desktop top bar shows the "Phone view" switch at
- * (Tailwind's `lg`): narrower, the bar has no room for it and the demo already
- * folds a side by itself.
+ * (Tailwind's `xl`): narrower, the bar has no room for it, and under `lg` the
+ * demo already folds a side by itself.
  */
-export const PHONE_VIEW_MIN_WIDTH_PX: number = 1024;
+export const PHONE_VIEW_MIN_WIDTH_PX: number = 1280;
 
 /** Whether the window is wide enough for the "Phone view" switch (false until hydrated). */
 export function useIsPhoneViewAvailable(): boolean {

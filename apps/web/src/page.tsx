@@ -508,13 +508,14 @@ function HomeTopBar({
           Reset all
         </button>
       </div>
-      {/* The drop switch needs the room of a wide bar: below xl it would push the skin and phone view
-          switches off the edge, so it shows from xl up (the drag keeps the stored or default preview
-          either way). */}
+      {/* The drop switch is a niche setting that needs the room of a wide bar: narrower, it would
+          crowd the workspace tabs (Changelog was cut off at 1280), so it shows from 1600px up, where
+          it fits beside the held look's menu and the phone switch (the drag keeps the stored or
+          default preview either way). */}
       <DragPreviewSwitch
         preview={dragPreview}
         onChange={onDragPreviewChange}
-        className={`ml-auto ${tokens.switchGroup} max-xl:hidden`}
+        className={`ml-auto ${tokens.switchGroup} max-[1599px]:hidden`}
         labelClassName={tokens.switchLabel}
         activeClassName={tokens.switchActive}
         inactiveClassName={tokens.switchInactive}
@@ -532,7 +533,7 @@ function HomeTopBar({
       <div
         role="group"
         aria-label="Site skin"
-        className={`${tokens.switchGroup} max-xl:ml-auto`}
+        className={`${tokens.switchGroup} max-[1599px]:ml-auto`}
       >
         <span aria-hidden className={tokens.switchLabel}>
           skin
@@ -552,16 +553,19 @@ function HomeTopBar({
           );
         })}
       </div>
-      {/* The demo in a phone-sized frame, so the fold shows on a wide screen: from lg up
-          (`PHONE_VIEW_MIN_WIDTH_PX`); narrower, the demo folds by itself. */}
-      <div className={`${tokens.switchGroup} max-lg:hidden`}>
+      {/* The demo in a phone-sized frame, so the fold shows on a wide screen: from xl up
+          (`PHONE_VIEW_MIN_WIDTH_PX`; at lg the bar has no room for it); narrower, the demo
+          folds a side by itself. */}
+      <div className={`${tokens.switchGroup} max-xl:hidden`}>
         <button
           type="button"
+          aria-label="Phone view"
           aria-pressed={phoneView}
+          title="Phone view: see the folded layout"
           onClick={(): void => onPhoneViewChange(!phoneView)}
           className={phoneView ? tokens.switchActive : tokens.switchInactive}
         >
-          Phone view
+          Phone
         </button>
       </div>
     </div>
@@ -845,7 +849,7 @@ export function HomePage({
   // reader on a laptop sees the fold (spines, open a pane, swipe) without
   // narrowing the window. The renderer measures its own box, so the real fold
   // engages by size, with the phone's layout config. Off by default and not
-  // stored; a window under `lg` never shows the switch (CSS, so the prerender
+  // stored; a window under `xl` never shows the switch (CSS, so the prerender
   // matches) and drops out of phone view while that narrow, and turning it off
   // restores the desktop as it was (the workspaces, focus and skin are the
   // page's state).
