@@ -5,14 +5,14 @@ h1: "Build a drag-and-drop dashboard in React with tiled panels"
 mainKeyword: "react drag and drop dashboard"
 kind: use-case
 published: 2026-11-03
-updated: 2026-11-28
+updated: 2026-12-11
 author: n-uf
 takeaways:
   - "A drag-and-drop dashboard in React needs three parts: the layout as data in your state, a component that renders and edits it, and a way to save it per user."
   - "hypr-tiling renders a tree of leaf, split and group nodes as tiled panes that always fill the screen; your app owns the tree and receives every change through onLayoutChange."
   - "The tree is plain JSON, so you can store it per user; createPersistedTilingLayout covers localStorage and repairs a damaged tree on load."
   - "react-grid-layout and gridstack fit better when widgets have fixed sizes on a grid, when you want empty space, or when you need breakpoint layouts."
-  - "hypr-tiling needs React 19 and Tailwind in the host app, and it is source-available under PolyForm Perimeter 1.0.1, not open source."
+  - "hypr-tiling needs React 19 in the host app, and it is source-available under PolyForm Perimeter 1.0.1, not open source."
 faq:
   - q: "How do I save a dashboard layout in React?"
     a: "Write the layout tree to storage inside onLayoutChange and read it back when the page loads. The tree is plain JSON, so it fits localStorage, a database column or an API payload. createPersistedTilingLayout does the localStorage version and repairs a damaged tree when it loads."
@@ -21,7 +21,7 @@ faq:
   - q: "Does a hypr-tiling dashboard work on phones?"
     a: "Yes, with config.fold, since 26.11.13. If a split can't fit both sides at minimum size, the focused side stays open and the other becomes a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. While folded, a mouse or pen can move an open pane, a touch turns the fold and resizing still works."
   - q: "Do I need Tailwind?"
-    a: "Yes. The package ships no stylesheet to import: the renderer emits Tailwind utility classes, so your Tailwind build has to scan the package's dist folder (a content glob in v3, an @source line in v4). Without that the panes render unstyled."
+    a: "No, not for layout: the structural CSS ships with the package. The built-in themes, the default included, are Tailwind utility classes, so your Tailwind build has to scan the package's dist folder (a content glob in v3, an @source line in v4) only if you use them. Otherwise bring your own theme."
   - q: "Can I use hypr-tiling in a commercial dashboard?"
     a: "Yes, within the licence. hypr-tiling is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling. It is not open source in the OSI sense, and no price is published, so read the licence text for your case."
 sources:
@@ -97,14 +97,14 @@ pnpm add @n-uf/hypr-tiling react react-dom
 
 Versions follow the calendar (`YY.M.R`), so the number can't warn you about a breaking change, and the README says the library is in active development. Pin an exact version and read the changelog before you upgrade.
 
-The package ships no stylesheet to import, and this is the step people miss. The renderer emits Tailwind utility classes, so your Tailwind build has to scan the package. In v4 that's one `@source` line; in v3 the same path goes in the `content` array:
+Layout works without Tailwind, but the look doesn't, and this is the step people miss. The built-in themes, the default included, are Tailwind utility classes, so your Tailwind build has to scan the package if you use them. In v4 that's one `@source` line; in v3 the same path goes in the `content` array:
 
 ```css
 @import "tailwindcss";
 @source "../node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}";
 ```
 
-Skip it and the panes render unstyled. The [quickstart](/docs/quickstart) covers the install in three steps.
+Skip it and the panes still lay out and resize, but have no colours, borders or focus frame until you give them your own theme. The [quickstart](/docs/quickstart) covers the install in three steps.
 
 Now the dashboard. Each panel is a tile: an `id`, a `title` and the `content` it shows. The layout is a tree of plain objects. A `split` divides its space between two children along an `axis` by a `ratio`, and a `leaf` seats one tile. This one has four metric panes, in a horizontal split whose halves are each split vertically.
 
@@ -258,7 +258,7 @@ On a grid, each widget has a position and a size in cells, and cells between wid
 
 ### Where a grid fits better
 
-A grid library is the better choice when your widgets have fixed sizes that sit on a grid, such as a 4×2 chart card, or when users should be able to leave space empty. It's also the one to pick if you need a different layout per screen width: react-grid-layout's README lists separate layouts per responsive breakpoint, and gridstack's `columnOpts` changes the column count by width. On React 18, without Tailwind, or when you need an MIT licence, hypr-tiling is out and both of these are in. gridstack also works outside React. If you want a grid-style React dashboard layout library, start with those two. For more options, from dnd-kit to tiling and docking, see the [react-grid-layout alternatives](/blog/react-grid-layout-alternatives) article.
+A grid library is the better choice when your widgets have fixed sizes that sit on a grid, such as a 4×2 chart card, or when users should be able to leave space empty. It's also the one to pick if you need a different layout per screen width: react-grid-layout's README lists separate layouts per responsive breakpoint, and gridstack's `columnOpts` changes the column count by width. On React 18, or when you need an MIT licence, hypr-tiling is out and both of these are in. gridstack also works outside React. If you want a grid-style React dashboard layout library, start with those two. For more options, from dnd-kit to tiling and docking, see the [react-grid-layout alternatives](/blog/react-grid-layout-alternatives) article.
 
 ### Where tiling fits better
 
@@ -266,6 +266,6 @@ Tiling suits a screen where every pixel should go to panels and users resize the
 
 ### What hypr-tiling does not do
 
-There are no floating or pop-out windows, no empty grid cells and no breakpoint layouts. It needs React 19 and the browser DOM: no React 18 or React Native, and no Vue, Svelte or Angular yet (the README's roadmap lists those adapters as planned, not shipped). Your app needs Tailwind. It's in active development, and releases may break compatibility.
+There are no floating or pop-out windows, no empty grid cells and no breakpoint layouts. It needs React 19 and the browser DOM: no React 18 or React Native, and no Vue, Svelte or Angular yet (the README's roadmap lists those adapters as planned, not shipped). The built-in themes are Tailwind classes, so Tailwind has to scan the package if you use them. It's in active development, and releases may break compatibility.
 
 hypr-tiling is made by n-uf and is independent of react-grid-layout, gridstack and Hyprland; none of them is affiliated with it or endorses it.
