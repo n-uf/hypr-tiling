@@ -109,8 +109,9 @@ const TAILWIND_CONTENT_SNIPPET: string = `// tailwind.config.{js,ts}
 export default {
   content: [
     "./src/**/*.{ts,tsx}",
-    // Required: hypr-tiling ships utility classes in its dist output.
-    // Without this glob Tailwind purges the pane / divider / drag classes.
+    // For the built-in themes (the default one included): their colours,
+    // borders and focus frame are Tailwind classes in the package's dist.
+    // Without this glob Tailwind purges them. Layout works without it.
     "./node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs,cjs}",
   ],
 };`;
@@ -1580,11 +1581,14 @@ function QuickstartBody(): React.ReactElement {
                 </SectionLead>
               </div>
             </Step>
-            <Step n={2} title="Add the Tailwind content glob">
+            <Step n={2} title="Let Tailwind scan the package for the built-in themes">
               <SectionLead>
-                The library ships utility classes in its <Code>dist</Code>, not
-                CSS. Add that directory to your Tailwind <Code>content</Code> globs
-                or the pane, divider, and drag classes get purged.
+                Layout works without Tailwind. The built-in themes, the default
+                one included, are Tailwind classes in the package&apos;s{" "}
+                <Code>dist</Code>. Add that directory to your Tailwind{" "}
+                <Code>content</Code> globs (or an <Code>@source</Code> line in
+                v4), or the colours, borders and focus frame get purged. Skip the
+                step if you bring your own theme.
               </SectionLead>
               <Pre>{TAILWIND_CONTENT_SNIPPET}</Pre>
             </Step>
