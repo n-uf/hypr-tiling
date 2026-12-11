@@ -521,19 +521,20 @@ function HomeTopBar({
         inactiveClassName={tokens.switchInactive}
       />
       {/* The held look's menu leaves the workspace tabs their room from 2xl up (the drag keeps the
-          stored or default look either way). */}
+          stored or default look either way). One switch pushes the right-hand group over: the
+          drop switch from 1600px, this menu from 2xl to 1599px, the skin switch below 2xl. */}
       <HeldLookSwitch
         look={heldLook}
         preview={dragPreview}
         onChange={onHeldLookChange}
-        className={`${tokens.switchGroup} max-2xl:hidden`}
+        className={`${tokens.switchGroup} max-2xl:hidden max-[1599px]:ml-auto`}
         labelClassName={tokens.switchLabel}
         selectClassName={`${tokens.switchActive} cursor-pointer appearance-none border-0 pr-3 outline-none`}
       />
       <div
         role="group"
         aria-label="Site skin"
-        className={`${tokens.switchGroup} max-[1599px]:ml-auto`}
+        className={`${tokens.switchGroup} max-2xl:ml-auto`}
       >
         <span aria-hidden className={tokens.switchLabel}>
           skin
