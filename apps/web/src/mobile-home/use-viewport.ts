@@ -60,3 +60,15 @@ export function useIsMobileHomeViewport(): boolean {
 export function useIsCoarsePointer(): boolean {
   return useMediaQuery("(pointer: coarse)", false);
 }
+
+/**
+ * The narrowest window the desktop top bar shows the "Phone view" switch at
+ * (Tailwind's `lg`): narrower, the bar has no room for it and the demo already
+ * folds a side by itself.
+ */
+export const PHONE_VIEW_MIN_WIDTH_PX: number = 1024;
+
+/** Whether the window is wide enough for the "Phone view" switch (false until hydrated). */
+export function useIsPhoneViewAvailable(): boolean {
+  return useMediaQuery(`(min-width: ${PHONE_VIEW_MIN_WIDTH_PX}px)`, false);
+}

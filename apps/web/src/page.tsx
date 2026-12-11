@@ -79,6 +79,7 @@ import { type MobileHomeMode } from "./mobile-home/types";
 import {
   useIsCoarsePointer,
   useIsMobileHomeViewport,
+  useIsPhoneViewAvailable,
 } from "./mobile-home/use-viewport";
 
 // The homepage is a live hypr-tiling layout that can present in three SKINS — a
@@ -414,9 +415,13 @@ function HomeTopBar({
   onDragPreviewChange,
   heldLook,
   onHeldLookChange,
+  phoneView,
+  onPhoneViewChange,
 }: {
   skin: HomeSkin;
   onSkinChange: (next: HomeSkin) => void;
+  phoneView: boolean;
+  onPhoneViewChange: (next: boolean) => void;
   dragPreview: TilingDragPreview;
   onDragPreviewChange: (next: TilingDragPreview) => void;
   heldLook: TilingHeldLook;
@@ -503,12 +508,13 @@ function HomeTopBar({
           Reset all
         </button>
       </div>
-      {/* The drop switch needs the room of a wide bar: below lg it would push the skin switch off the
-          edge, so it shows from lg up (the drag keeps the stored or default preview either way). */}
+      {/* The drop switch needs the room of a wide bar: below xl it would push the skin and phone view
+          switches off the edge, so it shows from xl up (the drag keeps the stored or default preview
+          either way). */}
       <DragPreviewSwitch
         preview={dragPreview}
         onChange={onDragPreviewChange}
-        className={`ml-auto ${tokens.switchGroup} max-lg:hidden`}
+        className={`ml-auto ${tokens.switchGroup} max-xl:hidden`}
         labelClassName={tokens.switchLabel}
         activeClassName={tokens.switchActive}
         inactiveClassName={tokens.switchInactive}
@@ -526,7 +532,7 @@ function HomeTopBar({
       <div
         role="group"
         aria-label="Site skin"
-        className={`${tokens.switchGroup} max-lg:ml-auto`}
+        className={`${tokens.switchGroup} max-xl:ml-auto`}
       >
         <span aria-hidden className={tokens.switchLabel}>
           skin
@@ -545,6 +551,18 @@ function HomeTopBar({
             </button>
           );
         })}
+      </div>
+      {/* The demo in a phone-sized frame, so the fold shows on a wide screen: from lg up
+          (`PHONE_VIEW_MIN_WIDTH_PX`); narrower, the demo folds by itself. */}
+      <div className={`${tokens.switchGroup} max-lg:hidden`}>
+        <button
+          type="button"
+          aria-pressed={phoneView}
+          onClick={(): void => onPhoneViewChange(!phoneView)}
+          className={phoneView ? tokens.switchActive : tokens.switchInactive}
+        >
+          Phone view
+        </button>
       </div>
     </div>
   );
@@ -823,6 +841,17 @@ export function HomePage({
   }, [onWorkspaceCommit]);
 
   const isMobile: boolean = useIsMobileHomeViewport();
+  // Desktop only: "Phone view" draws the demo in a phone-sized frame, so a
+  // reader on a laptop sees the fold (spines, open a pane, swipe) without
+  // narrowing the window. The renderer measures its own box, so the real fold
+  // engages by size, with the phone's layout config. Off by default and not
+  // stored; a window under `lg` never shows the switch (CSS, so the prerender
+  // matches) and drops out of phone view while that narrow, and turning it off
+  // restores the desktop as it was (the workspaces, focus and skin are the
+  // page's state).
+  const [phoneViewOn, setPhoneViewOn] = React.useState<boolean>(false);
+  const phoneViewAvailable: boolean = useIsPhoneViewAvailable();
+  const phoneView: boolean = phoneViewOn && phoneViewAvailable && !isMobile;
   const scenarioHost: ScenarioHost = {
     atDefaults: workspaceController.atDefaults,
     // Phones don't group (see `interaction.grouping`).
@@ -1072,11 +1101,21 @@ export function HomePage({
           onDragPreviewChange={onDragPreviewChange}
           heldLook={heldLook}
           onHeldLookChange={onHeldLookChange}
+          phoneView={phoneView}
+          onPhoneViewChange={setPhoneViewOn}
         />
         <div
           // Read: a column, so the page fills the rest of the screen (its box
-          // is the swipe area and the bounds of the swipe's cues).
-          className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""}`}
+          // is the swipe area and the bounds of the swipe's cues). Phone view:
+          // the same element (the renderer isn't remounted) as a centred phone
+          // frame, about 390×844, shorter where the window is.
+          className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""} ${
+            phoneView
+              ? `my-auto max-h-[844px] w-[390px] max-w-full self-center overflow-hidden rounded-[28px] border ${
+                  skin === "mosaic" ? "border-white/20" : "border-black/20"
+                }`
+              : ""
+          }`}
           style={SKIN_SWIPE_STAGE[skin]}
           {...workspaceTabs.panelProps(workspaceController.set.activeId)}
         >
@@ -1104,7 +1143,7 @@ export function HomePage({
               onWorkspacesChange={workspaceController.onWorkspacesChange}
               workspaceDefaults={HOME_WORKSPACE_SEED}
               tiles={tiles}
-              config={isMobile ? PHONE_LAYOUT_CONFIG : LAYOUT_CONFIG}
+              config={isMobile || phoneView ? PHONE_LAYOUT_CONFIG : LAYOUT_CONFIG}
               interaction={interaction}
               orphanTiles="report"
               inactiveWorkspaces="keep-mounted"
