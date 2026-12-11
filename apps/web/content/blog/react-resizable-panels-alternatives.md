@@ -6,13 +6,13 @@ mainKeyword: "react resizable panels alternative"
 kind: comparison
 draft: false
 published: 2026-12-05
-updated: 2026-12-07
+updated: 2026-12-11
 author: n-uf
 takeaways:
   - "If users only drag dividers, react-resizable-panels is already the right tool: its README covers groups, grids and a Workspace of tabsets, and its package.json lists React 18 and 19."
   - "Allotment and react-split-pane describe resizing split panes; neither page describes moving a pane to a new place."
   - "dockview, FlexLayout and rc-dock name floating or pop-out windows on their own pages, and react-resizable-panels has added both for Workspace tabsets; react-mosaic and hypr-tiling keep every pane in one tiled tree."
-  - "hypr-tiling lets users swap panes, insert one beside another and stack panes into tabs, but it needs React 19 and Tailwind, and it is source-available, not open source."
+  - "hypr-tiling lets users swap panes, insert one beside another and stack panes into tabs, but it needs React 19, and it is source-available, not open source."
   - "hypr-tiling's own README opens with a 'Not yet stable' notice that points to Dockview and react-mosaic for anyone who needs a stable choice."
 faq:
   - q: "Does shadcn/ui's Resizable component use react-resizable-panels?"
@@ -24,7 +24,7 @@ faq:
   - q: "What is the difference between Allotment and react-resizable-panels?"
     a: "Both resize panes with draggable dividers and both are MIT licensed. Allotment says it is derived from VS Code's split view and supports React 17, 18 and 19. react-resizable-panels adds grids and a Workspace of draggable tabsets, and lists React 18 and 19. Its README mentions collapsible panels and pixel sizes."
   - q: "Can hypr-tiling replace react-resizable-panels?"
-    a: "Only if you want a different model. hypr-tiling stores the layout as a tree you own in state, needs React 19 and Tailwind in your app, and has no floating windows. A fixed sidebar-editor-console shell that only needs dividers is simpler with a splitter."
+    a: "Only if you want a different model. hypr-tiling stores the layout as a tree you own in state, needs React 19, and has no floating windows. A fixed sidebar-editor-console shell that only needs dividers is simpler with a splitter."
 sources:
   - title: "react-resizable-panels README (GitHub)"
     url: "https://github.com/bvaughn/react-resizable-panels"
@@ -164,7 +164,7 @@ hypr-tiling is a tiling layout engine for React, made by n-uf. Its interaction m
 Know the limits first:
 
 - The README opens with a "Not yet stable" notice. It says the API and saved layout format aren't final, and that anyone who needs a stable tiling layout library should use Dockview or react-mosaic.
-- It needs React 19 (`^19`) and Tailwind. It ships no stylesheet: the renderer emits Tailwind utility classes, so your Tailwind setup has to scan the package's `dist` folder or the panes render unstyled. The [quickstart](/docs/quickstart) shows both lines.
+- It needs React 19 (`^19`). Layout works without Tailwind. The built-in themes, the default included, are Tailwind utility classes, so your Tailwind setup has to scan the package's `dist` folder if you use them, or the panes lay out without colours, borders or a focus frame. The [quickstart](/docs/quickstart) shows the install and that line.
 - There are no floating or pop-out windows, and no docking to the screen's edges.
 - It is source-available under PolyForm Perimeter 1.0.1, not open source. Internal and commercial use is allowed; a product that competes with hypr-tiling is not.
 - Versions are dates (`YY.M.R`), so a release can break compatibility. Pin an exact version and read the changelog first. This article was checked against 26.11.13.
@@ -191,8 +191,8 @@ Know the limits first:
 - **Users only resize regions you define:** react-resizable-panels, Allotment or react-split-pane. If you already use shadcn/ui, you already have the first.
 - **Users move tabs between tab strips:** the react-resizable-panels `Workspace`, react-mosaic, FlexLayout or dockview.
 - **Panels float or open in a browser window:** dockview, FlexLayout or rc-dock, or a react-resizable-panels `Workspace` if tabsets are enough.
-- **Users pick up whole panes and rearrange a screen that stays tiled, with keyboard focus and workspaces:** hypr-tiling, if React 19, Tailwind and its licence suit you and you accept the "Not yet stable" notice.
-- **React 18 or older, no Tailwind, or an OSI open-source licence:** anything here except hypr-tiling. On React 17, Allotment, react-split-pane, dockview and react-mosaic list it.
+- **Users pick up whole panes and rearrange a screen that stays tiled, with keyboard focus and workspaces:** hypr-tiling, if React 19 and its licence suit you and you accept the "Not yet stable" notice.
+- **React 18 or older, or an OSI open-source licence:** anything here except hypr-tiling. On React 17, Allotment, react-split-pane, dockview and react-mosaic list it.
 
 In most of these cases another library fits better than hypr-tiling. For a sidebar, editor and console that never move, a splitter is less to learn and less to set up. For floating windows, hypr-tiling is the wrong tool. And if your users resize and nothing else, no react resizable panels alternative is worth the move.
 

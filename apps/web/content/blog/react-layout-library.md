@@ -12,7 +12,7 @@ takeaways:
   - "Choose a react layout library by what users do to the layout: nothing, resize it, move cards on a grid, dock tabs and windows, or rearrange panes that fill the screen."
   - "Grids (react-grid-layout, gridstack) leave empty cells and have breakpoints; split panes (Allotment, react-resizable-panels) resize regions you define; docking (dockview, FlexLayout, rc-dock, Golden Layout) adds floating or pop-out windows, as react-resizable-panels now does for its tabsets; tiling (react-mosaic, hypr-tiling) fills the screen with one tree."
   - "React versions split the field: hypr-tiling needs React 19, FlexLayout and react-resizable-panels accept 18 and 19, and Golden Layout version 2 dropped React support."
-  - "hypr-tiling needs Tailwind, has no floating windows or empty cells, and is source-available under PolyForm Perimeter 1.0.1; its README opens with a Not yet stable warning."
+  - "hypr-tiling needs React 19, has no floating windows or empty cells, and is source-available under PolyForm Perimeter 1.0.1; its README opens with a Not yet stable warning."
   - "Every library here lists an MIT or Apache-2.0 licence except hypr-tiling, which is source-available; dockview's enterprise package is commercial."
 faq:
   - q: "What is the best React layout library?"
@@ -145,7 +145,7 @@ react-mosaic's README describes a React tiling window manager with drag-to-resiz
 hypr-tiling is n-uf's own tiling layout engine, so its limits come first. One component, `TilingRenderer`, draws a tree of `leaf`, `split` and `group` nodes that your app keeps as plain JSON and updates from `onLayoutChange`. Users drag a pane to swap it, insert it beside another or stack it into a tab group, resize by dragging dividers, maximize a pane and move by keyboard. Workspaces hold several trees over one pool of panes. The interaction model is inspired by Hyprland, the tiling Wayland compositor; hypr-tiling is independent of it.
 
 - **Not yet stable.** The README's opening box says the API, theming and saved layout format aren't final and any release may break things, and it names Dockview and react-mosaic as the stable choices.
-- **React 19 and Tailwind.** The peer range is `^19`, and the package ships no stylesheet: the renderer emits Tailwind classes, so your Tailwind build must scan it or the panes render unstyled.
+- **React 19, and Tailwind for the built-in themes.** The peer range is `^19`. Layout works without Tailwind, but the built-in themes, the default included, are Tailwind classes, so your Tailwind build must scan the package if you use them, or the panes lay out without colours, borders or a focus frame.
 - **No floating windows, no empty cells.** Every pane sits in the tiled tree and fills the space, with a small gutter. There's no pop-out, no free placement and no breakpoint layouts.
 - **Source-available.** PolyForm Perimeter 1.0.1 allows internal and commercial use but not a product that competes with hypr-tiling. It isn't open source.
 - **Phones.** A pane drag on touch starts with a long press. Since 26.11.13, `config.fold` (off by default) folds a split that doesn't fit into a spine you open by tap or swipe. While the layout folds, a mouse or a pen can move a pane drawn open; a touch there opens folds rather than moving panes.
@@ -175,7 +175,7 @@ The [quickstart](/docs/quickstart) is one component to paste in, and the [hypr-t
 - **Who owns the layout state?** In hypr-tiling the layout is a controlled value in your state. react-mosaic runs either way, and react-resizable-panels' `Workspace` starts from a `defaultModel` and reports changes. Golden Layout keeps the tree in its layout manager object, and you load and save configs.
 - **Do panels need to leave the page?** The docking libraries list floating or pop-out windows, and so does the react-resizable-panels `Workspace` for its tabsets. The grid and tiling libraries here don't.
 - **Can empty space exist?** A grid leaves it; a tiled layout never does.
-- **Does your build use Tailwind?** hypr-tiling needs it; the other libraries' READMEs don't ask for it.
+- **Does your build use Tailwind?** hypr-tiling's layout works without it, but its built-in themes are Tailwind classes, so without Tailwind you bring your own theme; the other libraries' READMEs don't ask for it.
 - **What licence works for you?** Everything here is MIT or Apache-2.0 except hypr-tiling and dockview's enterprise package.
 - **How much churn can you take?** Calendar versions, such as hypr-tiling's, can't flag a breaking change. Read changelogs, and pin exact versions whichever you choose.
 
@@ -185,6 +185,6 @@ The [quickstart](/docs/quickstart) is one component to paste in, and the [hypr-t
 - **A fixed shell users only resize:** Allotment or react-resizable-panels.
 - **Windows that float or pop out:** dockview, FlexLayout or rc-dock, or a react-resizable-panels `Workspace` if floating tabsets are enough.
 - **Panes that fill the screen and users rearrange, on React 18 or older, or under an open-source licence:** react-mosaic.
-- **The same, on React 19 with Tailwind, with keyboard control and workspaces, and you accept an unstable API:** hypr-tiling.
+- **The same, on React 19, with keyboard control and workspaces, and you accept an unstable API:** hypr-tiling.
 
 hypr-tiling is made by n-uf. It isn't affiliated with react-grid-layout, gridstack, Allotment, react-resizable-panels, dockview, FlexLayout, Caplin, rc-dock, Golden Layout, react-mosaic or Hyprland, and none of them endorses it.
