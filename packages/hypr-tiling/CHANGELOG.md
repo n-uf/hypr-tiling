@@ -7,9 +7,9 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.11 — 2026-12-10
 
-SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root`, plus inline structural styles for portaled overlays) so `@n-uf/hypr-tiling` lays out with exact geometry even without Tailwind scanning; live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`) with unified `Math.max` tab-group floor aggregation, lift-frozen drags, and quiet rest-time reactivity; plus persisted-layout default tracking (`createPersistedTilingLayout` upgrades) and standalone `layoutsEquivalent`.
+Requires `@n-uf/placement` 26.12.18. Adds SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root` plus inline structural styles on portaled overlays) so Tailwind is looks-only; live per-tile `minBBoxPx` and `maxBBoxPx` sizing hints with unified `Math.max` tab-group aggregation, lift-frozen drags, and quiet rest-time reactivity; `createPersistedTilingLayout` lifecycle, healing, and default-omission upgrades alongside standalone `layoutsEquivalent`; refused-drop feedback for withheld torn-tab swaps under `grouping.groupOnDrop: false`; and fixes for tab-group collapse refusal, cross-layout multi-selection key isolation, disabled Group control reasons, first-keypress keyboard resize on clamped dividers, and coarse-pointer title-bar control stacking.
 
 ### Structural layout CSS
 
