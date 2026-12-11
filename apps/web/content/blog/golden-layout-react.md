@@ -13,7 +13,7 @@ takeaways:
   - "Version 2's migration notes list React support as a dropped feature and recommend FlexLayout for React; the React tutorial still online belongs to the version 1 site, which the main site calls out of date."
   - "For frameworks its docs recommend virtual components: your app creates and places each component, and Golden Layout only fires events with the size and visibility it needs. A React example built on them ran with golden-layout 2.6.0 from npm, and a pane kept its state when dragged."
   - "The latest npm and GitHub release is 2.6.0, from 26 September 2022, and the docs advise building from source; the `dev` branch, which the README says will become 3.0, was last pushed to on 12 September 2026."
-  - "If you want panes that React owns, FlexLayout, dockview and rc-dock dock and pop out, react-mosaic and hypr-tiling tile; hypr-tiling needs React 19 and Tailwind, has no pop-out windows and is not yet stable."
+  - "If you want panes that React owns, FlexLayout, dockview and rc-dock dock and pop out, react-mosaic and hypr-tiling tile; hypr-tiling needs React 19, has no pop-out windows and is not yet stable."
 faq:
   - q: "Does Golden Layout work with React?"
     a: "Version 1 did, with a React guide on golden-layout.com. Version 2 dropped React support, and its migration notes recommend FlexLayout for React developers. You can still host React components in version 2 through virtual components. Its docs show Angular and Vue and no React, so you write the glue yourself, as in the example on this page."
@@ -24,7 +24,7 @@ faq:
   - q: "Does Golden Layout support pop-out windows?"
     a: "Yes. A component can be popped out into its own browser window, and popouts are enabled by default for every content item. The docs call the scope more limited than in version 1, and say the event hub only broadcasts user events between windows, so you carry state changes between windows yourself."
   - q: "What is a good Golden Layout alternative for React?"
-    a: "FlexLayout is the one Golden Layout's own migration notes point to; dockview and rc-dock are docking managers with floating or pop-out windows too. For a tiling layout with no floating windows, react-mosaic or hypr-tiling. hypr-tiling needs React 19 and Tailwind and is not yet stable."
+    a: "FlexLayout is the one Golden Layout's own migration notes point to; dockview and rc-dock are docking managers with floating or pop-out windows too. For a tiling layout with no floating windows, react-mosaic or hypr-tiling. hypr-tiling needs React 19 and is not yet stable."
 sources:
   - title: "Golden Layout website (version 2, main site)"
     url: "https://golden-layout.github.io/golden-layout/"
@@ -281,13 +281,13 @@ Pick by what the layout must do. Facts here are from each project's own page, re
 - **react-mosaic** is a tiling tree with tab nodes and touch drag and drop, React 16 to 19, Apache-2.0. The [react-mosaic alternatives](/blog/react-mosaic-alternatives) article compares the tiling and docking options in detail.
 - **[hypr-tiling](/)** is made by n-uf, so read its limits closely. It's a tiling layout engine for React: one component, `TilingRenderer`, draws a tree of `leaf`, `split` and `group` nodes that your app keeps as plain JSON. Users drag a pane to swap it, insert it beside another or stack it into tabs, resize dividers, maximize and move by keyboard.
 
-The limits of hypr-tiling: it needs React 19 and Tailwind (there is no CSS file to import: the renderer styles its panes, header, dividers and focus frame with Tailwind classes, which Tailwind has to scan in the package's `dist` folder), it has no floating or pop-out windows, and it's source-available under PolyForm Perimeter 1.0.1, not open source. Its README opens with a "Not yet stable" warning: the API, theming and saved layout format aren't final, and any release may break things. The README names Dockview and react-mosaic as the stable choices. The [dockable panels](/use-cases/react-dockable-panels) page shows what docking looks like inside a tiled tree.
+The limits of hypr-tiling: it needs React 19 (layout works without Tailwind; the built-in themes style the panes, header, dividers and focus frame with Tailwind classes, so Tailwind has to scan the package's `dist` folder if you use them), it has no floating or pop-out windows, and it's source-available under PolyForm Perimeter 1.0.1, not open source. Its README opens with a "Not yet stable" warning: the API, theming and saved layout format aren't final, and any release may break things. The README names Dockview and react-mosaic as the stable choices. The [dockable panels](/use-cases/react-dockable-panels) page shows what docking looks like inside a tiled tree.
 
 ## Which should you pick?
 
 - **You're not in React, or you're already running Golden Layout:** stay on it, and read the version 2 docs rather than the old tutorial.
 - **React, and users must pop windows out:** FlexLayout, dockview or rc-dock.
-- **React, tabs and splits in one tree, no floating windows, and you want to own the tree in state:** react-mosaic, or hypr-tiling if React 19, Tailwind and an unstable API are acceptable. The [quickstart](/docs/quickstart) is one component.
+- **React, tabs and splits in one tree, no floating windows, and you want to own the tree in state:** react-mosaic, or hypr-tiling if React 19 and an unstable API are acceptable. The [quickstart](/docs/quickstart) is one component.
 - **A layout you want to keep for years without surprises:** pick on the facts above, and read each project's release history.
 
 hypr-tiling is made by n-uf. It isn't affiliated with Golden Layout, FlexLayout, Caplin, dockview, rc-dock, react-mosaic or Hyprland, and none of them endorses it.

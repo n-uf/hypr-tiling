@@ -5,13 +5,13 @@ h1: "react-grid-layout alternatives, compared by layout model"
 mainKeyword: "react-grid-layout alternatives"
 kind: comparison
 published: 2026-11-04
-updated: 2026-11-28
+updated: 2026-12-11
 author: n-uf
 takeaways:
   - "gridstack.js is the closest match to react-grid-layout: the same grid of draggable, resizable widgets with columns and breakpoints, for any framework, with a React wrapper and nested grids documented."
   - "dnd-kit is a drag-and-drop toolkit, not a layout: its pages describe sortable lists and grids as use cases, and leave resizing, columns and saving to you."
   - "A tiled layout has no empty cells and no breakpoint layouts: panes fill the screen and split it. hypr-tiling, react-mosaic and dockview work that way, not on a grid."
-  - "hypr-tiling needs React 19 and Tailwind, has no free placement or breakpoints, and is source-available under PolyForm Perimeter 1.0.1, so react-grid-layout and gridstack beat it on several rows."
+  - "hypr-tiling needs React 19, has no free placement or breakpoints, and is source-available under PolyForm Perimeter 1.0.1, so react-grid-layout and gridstack beat it on several rows."
   - "react-grid-layout, gridstack.js and dnd-kit are MIT-licensed and react-mosaic is Apache-2.0; Syncfusion's Dashboard Layout needs a paid licence, and Telerik's page calls KendoReact TileLayout free to use."
 faq:
   - q: "Is react-grid-layout still maintained?"
@@ -23,7 +23,7 @@ faq:
   - q: "Is there a react-grid-layout alternative without a grid?"
     a: "Yes: tiling and docking layouts. hypr-tiling and react-mosaic arrange panes as a tree of splits and tab groups that fills the space. dockview is a docking manager with tabs, groups, floating panels and popout windows. In hypr-tiling there are no empty cells and no breakpoint layouts."
   - q: "Is hypr-tiling a drop-in replacement for react-grid-layout?"
-    a: "No. react-grid-layout positions widgets by x, y, w and h in grid cells, with a separate layout per breakpoint. hypr-tiling's layout is a tree of leaf, split and group nodes with no empty cells or breakpoints, and it needs React 19 and Tailwind. A grid layout can't be passed in as is, and the screen behaves differently."
+    a: "No. react-grid-layout positions widgets by x, y, w and h in grid cells, with a separate layout per breakpoint. hypr-tiling's layout is a tree of leaf, split and group nodes with no empty cells or breakpoints, and it needs React 19. A grid layout can't be passed in as is, and the screen behaves differently."
 sources:
   - title: "react-grid-layout README (GitHub)"
     url: "https://github.com/react-grid-layout/react-grid-layout#readme"
@@ -202,7 +202,7 @@ Several of its limits are good reasons to pick something else:
 - **No grid.** Panes always fill the space, with a small gutter between them. There are no empty cells, no free placement and no breakpoint layouts.
 - **No floating windows.** Every pane sits in the tiled tree. There are no pop-out windows and no docking to the screen's edges.
 - **React 19 and the DOM only.** The peer range is `^19`. No React 18, React Native, Vue, Svelte or Angular yet.
-- **Tailwind required.** The package ships no stylesheet to import. The renderer emits Tailwind utility classes, so your Tailwind build has to scan the package's dist folder, or the panes render unstyled.
+- **Tailwind for the built-in themes.** Layout works without it: the structural CSS ships with the package. The built-in themes, the default included, are Tailwind utility classes, so your Tailwind build has to scan the package's dist folder if you use them, or the panes lay out without colours, borders or a focus frame. A custom theme of your own avoids that.
 - **Source-available, not open source.** PolyForm Perimeter 1.0.1 allows internal and commercial use, but not a product that competes with hypr-tiling.
 - **Active development.** Versions are calendar-based (`YY.M.R`) and can't signal a breaking change. The README says compatibility may break between releases, so pin an exact version and read the changelog before upgrading.
 
@@ -234,7 +234,7 @@ Latest GitHub releases on 4 November 2026, for reference: react-grid-layout 2.3.
 - **Widgets of fixed sizes on a grid, React only, per-breakpoint layouts:** stay with react-grid-layout. If it already does the job, there's no reason to move.
 - **A grid outside React too, nested grids, or Angular and Vue screens:** gridstack.js.
 - **A grid or board of your own design, with custom drop rules:** dnd-kit, and plan to write resizing and saving yourself.
-- **Panels that fill the screen and users who rearrange and resize them:** a tiling layout. hypr-tiling if React 19 and Tailwind are fine for you and you want keyboard control, tab groups and workspaces; react-mosaic if you're on React 18 or older or want Apache-2.0.
+- **Panels that fill the screen and users who rearrange and resize them:** a tiling layout. hypr-tiling if React 19 is fine for you and you want keyboard control, tab groups and workspaces; react-mosaic if you're on React 18 or older or want Apache-2.0.
 - **Panels that float, detach or open in a new browser window:** dockview.
 - **A component from a suite you already use:** KendoReact TileLayout or Syncfusion Dashboard Layout, after reading their licence pages.
 - **An MIT or Apache-2.0 licence:** react-grid-layout, gridstack.js, dnd-kit, dockview (its enterprise package is separate) and react-mosaic. Not hypr-tiling; the two suite components come under their vendors' own terms.

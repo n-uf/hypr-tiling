@@ -174,7 +174,7 @@ The [dockable panels](/use-cases/react-dockable-panels) page builds the drag-bes
 Know the limits before you try it:
 
 - **Not yet stable.** The package README opens with that warning: the API, theming and saved layout format aren't final, versions are dates (`YY.M.R`) rather than semantic versions, and any release may break things. It names Dockview and react-mosaic as the stable choices.
-- **React 19 and Tailwind.** The peer range is `^19`, and the package ships no stylesheet: the renderer emits Tailwind utility classes, so your app's Tailwind build has to scan the package.
+- **React 19, and Tailwind for the built-in themes.** The peer range is `^19`. Layout works without Tailwind, but the built-in themes are Tailwind utility classes, so your app's Tailwind build has to scan the package if you use them.
 - **No floating windows.** There are no pop-out or free-positioned windows and no docking to the screen's edge.
 - **Source-available, not open source.** The licence is PolyForm Perimeter 1.0.1: internal and commercial use is fine, a product that competes with hypr-tiling is not.
 - **Phones.** On a touch screen a pane drag starts with a long press. Since 26.11.13, with `config.fold` set (it's off by default), a split that doesn't fit folds into a spine you open with a tap or a swipe. While the layout folds, a mouse or a pen can still move a pane drawn open; on touch a swipe there turns a fold instead.
