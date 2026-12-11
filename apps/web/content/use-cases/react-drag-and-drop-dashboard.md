@@ -21,7 +21,7 @@ faq:
   - q: "Does a hypr-tiling dashboard work on phones?"
     a: "Yes, with config.fold, since 26.11.13. If a split can't fit both sides at minimum size, the focused side stays open and the other becomes a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. While folded, a mouse or pen can move an open pane, a touch turns the fold and resizing still works."
   - q: "Do I need Tailwind?"
-    a: "No, not for layout: the structural CSS ships with the package. The built-in themes, the default included, are Tailwind utility classes, so your Tailwind build has to scan the package's dist folder (a content glob in v3, an @source line in v4) only if you use them. Otherwise bring your own theme."
+    a: "No, not for layout: the structural CSS ships with the package. The built-in themes, the default included, are Tailwind utility classes, so your Tailwind build has to scan the package's dist folder (a content glob in v3, an @source line in v4) only if you use them. Otherwise use your own theme written without Tailwind classes."
   - q: "Can I use hypr-tiling in a commercial dashboard?"
     a: "Yes, within the licence. hypr-tiling is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling. It is not open source in the OSI sense, and no price is published, so read the licence text for your case."
 sources:
@@ -104,7 +104,7 @@ Layout works without Tailwind, but the look doesn't, and this is the step people
 @source "../node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}";
 ```
 
-Skip it and the panes still lay out and resize, but have no colours, borders or focus frame until you give them your own theme. The [quickstart](/docs/quickstart) covers the install in three steps.
+Skip it and the panes still lay out and resize, but have no colours, borders or focus frame unless your own theme styles them without Tailwind. The [quickstart](/docs/quickstart) covers the install in three steps.
 
 Now the dashboard. Each panel is a tile: an `id`, a `title` and the `content` it shows. The layout is a tree of plain objects. A `split` divides its space between two children along an `axis` by a `ratio`, and a `leaf` seats one tile. This one has four metric panes, in a horizontal split whose halves are each split vertically.
 

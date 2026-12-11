@@ -1583,12 +1583,13 @@ function QuickstartBody(): React.ReactElement {
             </Step>
             <Step n={2} title="Let Tailwind scan the package for the built-in themes">
               <SectionLead>
-                Layout works without Tailwind. The built-in themes, the default
-                one included, are Tailwind classes in the package&apos;s{" "}
-                <Code>dist</Code>. Add that directory to your Tailwind{" "}
-                <Code>content</Code> globs (or an <Code>@source</Code> line in
-                v4), or the colours, borders and focus frame get purged. Skip the
-                step if you bring your own theme.
+                Layout works without Tailwind, but the default look doesn&apos;t:
+                the built-in themes, including the default that step 3 uses, are
+                Tailwind classes in the package&apos;s <Code>dist</Code>. Add that
+                directory to your Tailwind <Code>content</Code> globs (or an{" "}
+                <Code>@source</Code> line in v4), or their colours, borders and
+                focus frame get purged. Skip this step only if your own theme uses
+                no Tailwind classes.
               </SectionLead>
               <Pre>{TAILWIND_CONTENT_SNIPPET}</Pre>
             </Step>

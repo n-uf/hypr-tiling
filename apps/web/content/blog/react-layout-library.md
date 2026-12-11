@@ -12,7 +12,7 @@ takeaways:
   - "Choose a react layout library by what users do to the layout: nothing, resize it, move cards on a grid, dock tabs and windows, or rearrange panes that fill the screen."
   - "Grids (react-grid-layout, gridstack) leave empty cells and have breakpoints; split panes (Allotment, react-resizable-panels) resize regions you define; docking (dockview, FlexLayout, rc-dock, Golden Layout) adds floating or pop-out windows, as react-resizable-panels now does for its tabsets; tiling (react-mosaic, hypr-tiling) fills the screen with one tree."
   - "React versions split the field: hypr-tiling needs React 19, FlexLayout and react-resizable-panels accept 18 and 19, and Golden Layout version 2 dropped React support."
-  - "hypr-tiling needs React 19, has no floating windows or empty cells, and is source-available under PolyForm Perimeter 1.0.1; its README opens with a Not yet stable warning."
+  - "hypr-tiling has no floating windows or empty cells, and is source-available under PolyForm Perimeter 1.0.1; its README opens with a Not yet stable warning."
   - "Every library here lists an MIT or Apache-2.0 licence except hypr-tiling, which is source-available; dockview's enterprise package is commercial."
 faq:
   - q: "What is the best React layout library?"
@@ -175,7 +175,7 @@ The [quickstart](/docs/quickstart) is one component to paste in, and the [hypr-t
 - **Who owns the layout state?** In hypr-tiling the layout is a controlled value in your state. react-mosaic runs either way, and react-resizable-panels' `Workspace` starts from a `defaultModel` and reports changes. Golden Layout keeps the tree in its layout manager object, and you load and save configs.
 - **Do panels need to leave the page?** The docking libraries list floating or pop-out windows, and so does the react-resizable-panels `Workspace` for its tabsets. The grid and tiling libraries here don't.
 - **Can empty space exist?** A grid leaves it; a tiled layout never does.
-- **Does your build use Tailwind?** hypr-tiling's layout works without it, but its built-in themes are Tailwind classes, so without Tailwind you bring your own theme; the other libraries' READMEs don't ask for it.
+- **Does your build use Tailwind?** hypr-tiling's layout works without it, but its built-in themes are Tailwind classes, so without Tailwind you write your own theme in plain CSS; the other libraries' READMEs don't ask for it.
 - **What licence works for you?** Everything here is MIT or Apache-2.0 except hypr-tiling and dockview's enterprise package.
 - **How much churn can you take?** Calendar versions, such as hypr-tiling's, can't flag a breaking change. Read changelogs, and pin exact versions whichever you choose.
 
