@@ -202,7 +202,7 @@ Several of its limits are good reasons to pick something else:
 - **No grid.** Panes always fill the space, with a small gutter between them. There are no empty cells, no free placement and no breakpoint layouts.
 - **No floating windows.** Every pane sits in the tiled tree. There are no pop-out windows and no docking to the screen's edges.
 - **React 19 and the DOM only.** The peer range is `^19`. No React 18, React Native, Vue, Svelte or Angular yet.
-- **Tailwind for the built-in themes.** Layout works without it: the structural CSS ships with the package. The default theme, like every built-in one, is Tailwind utility classes, so your Tailwind build has to scan the package's dist folder, or the panes lay out without colours, borders or a focus frame. A theme of your own written without Tailwind classes avoids that.
+- **Tailwind for the built-in themes.** Layout works without it: the structural CSS ships with the package. The default theme, like every built-in one, is built from Tailwind utility classes, so your Tailwind build has to scan the package's dist folder, or the panes lay out without colours, borders or a focus frame. A theme of your own written without Tailwind classes avoids that.
 - **Source-available, not open source.** PolyForm Perimeter 1.0.1 allows internal and commercial use, but not a product that competes with hypr-tiling.
 - **Active development.** Versions are calendar-based (`YY.M.R`) and can't signal a breaking change. The README says compatibility may break between releases, so pin an exact version and read the changelog before upgrading.
 

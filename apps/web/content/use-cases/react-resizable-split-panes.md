@@ -87,7 +87,7 @@ Every node needs a stable `id`, and a leaf's `tileId` points into your list of t
 
 ## How do you build a react resizable split panel with two or three panes?
 
-Install the package with its React 19 peers. Layout works without Tailwind, but the default theme, like every built-in one, is Tailwind classes, so give Tailwind the package's `dist` folder to scan or pass your own theme; otherwise the panes lay out without colours, borders or a focus frame (the README has the `content` glob for v3 and the `@source` line for v4):
+Install the package with its React 19 peers. Layout works without Tailwind, but the default theme, like every built-in one, is built from Tailwind classes, so give Tailwind the package's `dist` folder to scan or pass your own theme; otherwise the panes lay out without colours, borders or a focus frame (the README has the `content` glob for v3 and the `@source` line for v4):
 
 ```bash
 pnpm add @n-uf/hypr-tiling react react-dom

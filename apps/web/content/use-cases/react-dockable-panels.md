@@ -127,7 +127,7 @@ Install the package with its React 19 peers:
 pnpm add @n-uf/hypr-tiling react react-dom
 ```
 
-Versions follow the calendar (`YY.M.R`), and the README says releases may break compatibility, so pin an exact version. Layout works without Tailwind. The default theme, like every built-in one, is Tailwind utility classes, so your Tailwind build has to scan the package's `dist` folder (an `@source` line in v4, the `content` array in v3), or you pass your own theme; otherwise the panes lay out without colours, borders or a focus frame. The [quickstart](/docs/quickstart) walks through it.
+Versions follow the calendar (`YY.M.R`), and the README says releases may break compatibility, so pin an exact version. Layout works without Tailwind. The default theme, like every built-in one, is built from Tailwind utility classes, so your Tailwind build has to scan the package's `dist` folder (an `@source` line in v4, the `content` array in v3), or you pass your own theme; otherwise the panes lay out without colours, borders or a focus frame. The [quickstart](/docs/quickstart) walks through it.
 
 The layout below is the docs' initial-layout example with the tiles given some content. Files sit on the left; the editor sits above a group that holds Terminal and Problems behind a tab strip:
 

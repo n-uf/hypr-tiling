@@ -91,9 +91,9 @@ Tailwind scanning is required **only** for the built-in visual themes
 `theme` tokens. Their colors, borders, radii, shadows, focus rings and drop
 indicator paint are Tailwind utility class strings, which resolve to styles only
 if Tailwind scans the package's built output. The default theme, used when you
-pass no `theme` or `themeId`, is `neon-terminal`, one of the built-in ones: so
-without Tailwind, pass a theme of your own, or the pane chrome (colors, borders,
-focus ring) stays unstyled. To use the built-in themes, add the package to your
+pass no `theme` or `themeId`, is `neon-terminal`, one of the built-in ones. Without
+a Tailwind scan, pass a theme of your own written without Tailwind classes, or the
+pane chrome (colors, borders, focus ring) stays unstyled. To use the built-in themes, add the package to your
 Tailwind `content` glob:
 
 ```js
