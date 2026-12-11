@@ -80,9 +80,18 @@ pnpm add @n-uf/hypr-tiling react react-dom
 
 `react` and `react-dom` are peer dependencies (version `^19`), optional: `./engine` alone needs neither.
 
-The package **ships no CSS** — the renderer emits Tailwind utility class strings,
-so you must register it in your Tailwind `content` glob or the component renders
-unstyled:
+Tailwind scanning is **optional for layout**. The structural layout CSS (root
+sizing, splits, leaf wrappers, tab groups and strips, fold rails, resize
+dividers, overlays) ships with the package as a stylesheet scoped to `.hpt-root`
+inside `@layer base`, so the renderer lays out with exact geometry even when
+your app does not use Tailwind or does not scan this package.
+
+Tailwind scanning is required **only** for the built-in visual themes
+(`neon-terminal`, `clean-flat`, `mosaic`) or Tailwind utility classes in custom
+`theme` tokens. Their colors, borders, radii, shadows, focus rings and drop
+indicator paint are Tailwind utility class strings, which resolve to styles only
+if Tailwind scans the package's built output. In that case add it to your
+Tailwind `content` glob:
 
 ```js
 // tailwind.config.js
