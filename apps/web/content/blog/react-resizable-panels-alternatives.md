@@ -164,7 +164,7 @@ hypr-tiling is a tiling layout engine for React, made by n-uf. Its interaction m
 Know the limits first:
 
 - The README opens with a "Not yet stable" notice. It says the API and saved layout format aren't final, and that anyone who needs a stable tiling layout library should use Dockview or react-mosaic.
-- It needs React 19 (`^19`). Layout works without Tailwind. The default theme, like every built-in one, is Tailwind utility classes, so your Tailwind setup has to scan the package's `dist` folder, or you pass your own theme; otherwise the panes lay out without colours, borders or a focus frame. The [quickstart](/docs/quickstart) shows the install and that line.
+- It needs React 19 (`^19`). Layout works without Tailwind. The default theme, like every built-in one, is built from Tailwind utility classes, so your Tailwind setup has to scan the package's `dist` folder, or you pass your own theme; otherwise the panes lay out without colours, borders or a focus frame. The [quickstart](/docs/quickstart) shows the install and that line.
 - There are no floating or pop-out windows, and no docking to the screen's edges.
 - It is source-available under PolyForm Perimeter 1.0.1, not open source. Internal and commercial use is allowed; a product that competes with hypr-tiling is not.
 - Versions are dates (`YY.M.R`), so a release can break compatibility. Pin an exact version and read the changelog first. This article was checked against 26.11.13.
