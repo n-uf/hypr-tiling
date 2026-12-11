@@ -24,7 +24,7 @@ faq:
   - q: "What is the difference between Allotment and react-resizable-panels?"
     a: "Both resize panes with draggable dividers and both are MIT licensed. Allotment says it is derived from VS Code's split view and supports React 17, 18 and 19. react-resizable-panels adds grids and a Workspace of draggable tabsets, and lists React 18 and 19. Its README mentions collapsible panels and pixel sizes."
   - q: "Can hypr-tiling replace react-resizable-panels?"
-    a: "Only if you want a different model. hypr-tiling stores the layout as a tree you own in state, needs React 19, and has no floating windows. A fixed sidebar-editor-console shell that only needs dividers is simpler with a splitter."
+    a: "Only if you want a different model. hypr-tiling stores the layout as a tree you own in state, needs React 19, and has no floating or pop-out windows. A fixed sidebar-editor-console shell that only needs dividers is simpler to build with a splitter such as react-resizable-panels."
 sources:
   - title: "react-resizable-panels README (GitHub)"
     url: "https://github.com/bvaughn/react-resizable-panels"
