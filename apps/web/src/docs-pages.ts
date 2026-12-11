@@ -134,7 +134,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
     navLabel: "Quickstart",
     title: "Quickstart: a React tiling layout in one paste",
     description:
-      "Install hypr-tiling and render a controlled TilingRenderer: a working React tiling layout in minutes. Layout needs no Tailwind; the built-in themes do.",
+      "Install hypr-tiling and render a controlled TilingRenderer: a working React tiling layout in minutes. Layout needs no Tailwind; the default theme does.",
     h1: "Render a tiling layout in React in one paste",
     summary:
       "The golden path in numbered, runnable steps: pnpm add @n-uf/hypr-tiling react react-dom, let Tailwind scan the package dist for the built-in themes, then render a minimal controlled TilingRenderer with a layout config and a renderTile callback — a working, resizable tiling layout in about 30 seconds.",

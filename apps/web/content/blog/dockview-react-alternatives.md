@@ -170,7 +170,7 @@ hypr-tiling is a [react tiling window manager](/) made by n-uf. Its interaction 
 The limits come first:
 
 - No floating, free-positioned or pop-out windows, and no docking to the screen's edges: the README describes a split-tree renderer, and every pane sits in the tiled tree and fills the space.
-- It needs React 19 (`^19`). Layout works without Tailwind, because the structural CSS ships with the package. The built-in themes, the default included, style the panes, header, dividers and focus frame with Tailwind utility classes, so Tailwind has to scan the package's `dist` folder if you use them, or those surfaces render unstyled.
+- It needs React 19 (`^19`). Layout works without Tailwind, because the structural CSS ships with the package. The default theme, like every built-in one, styles the panes, header, dividers and focus frame with Tailwind utility classes, so Tailwind has to scan the package's `dist` folder, or you pass your own theme; otherwise those surfaces render unstyled.
 - It is source-available under PolyForm Perimeter 1.0.1, not open source. The README says business use is allowed, but no competing product built from the software.
 - The README opens with a "Not yet stable" notice and points anyone who needs a stable tiling library to Dockview or react-mosaic. Versions are dates (`YY.M.R`), so pin an exact one. This article was checked against 26.12.5.
 

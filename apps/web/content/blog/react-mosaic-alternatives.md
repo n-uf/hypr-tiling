@@ -223,7 +223,7 @@ The tree is plain JSON with three node kinds: `leaf`, `split` and `group`. The r
 Know the limits before you pick it:
 
 - It needs React 19; the peer range is `^19`.
-- Layout works without Tailwind: the structural CSS ships with the package. The built-in themes, the default included, are Tailwind utility classes, so Tailwind has to scan the package's dist folder (a `content` glob in v3, an `@source` line in v4) if you use them. Without that, or a theme of your own that uses no Tailwind, the panes lay out but have no colours, borders or focus frame.
+- Layout works without Tailwind: the structural CSS ships with the package. The default theme, like every built-in one, is Tailwind utility classes, so Tailwind has to scan the package's dist folder (a `content` glob in v3, an `@source` line in v4). Without that, or a theme of your own that uses no Tailwind, the panes lay out but have no colours, borders or focus frame.
 - There are no floating, free-positioned or pop-out windows, and no docking to the screen's edges.
 - It's source-available under PolyForm Perimeter 1.0.1, not open source. Internal and commercial use is allowed; a product that competes with hypr-tiling is not.
 - Versions are calendar-based (`YY.M.R`). The README says it's in active development, releases may break compatibility, and you should pin an exact version and read the changelog before upgrading.
