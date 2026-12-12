@@ -309,6 +309,7 @@ export interface ResolvedTilingGroupingCapability {
     groupOnDrop: boolean;
     groupTabStrip: ResolvedTilingGroupTabStripOptions;
     showGroupTabStrip: boolean;
+    swipeTabs: boolean;
 }
 
 // @public
@@ -419,6 +420,7 @@ export interface ResolvedTilingKeymap {
 export interface ResolvedTilingMaximizeCapability {
     enable: boolean;
     keepGroupTabStrip: boolean;
+    titleBarDoubleClick: boolean;
 }
 
 // @public
@@ -835,7 +837,7 @@ export function TilingDragHandle(input: TilingDragHandleProps): React_2.ReactEle
 
 // @public
 export interface TilingDragHandleProps extends Omit<React_2.HTMLAttributes<HTMLElement>, "onPointerDown" | "onClick"> {
-    pane: Pick<TilingRenderTileProps, "onHandlePointerDown" | "isMultiSelectGroupingEnabled" | "onToggleMultiSelect" | "isTouchRearrangeEnabled">;
+    pane: Pick<TilingRenderTileProps, "onHandlePointerDown" | "isMultiSelectGroupingEnabled" | "onToggleMultiSelect" | "isTouchRearrangeEnabled" | "isTitleBarDoubleClickEnabled">;
     ref?: React_2.Ref<HTMLDivElement>;
 }
 
@@ -920,6 +922,7 @@ export interface TilingGroupingCapability {
     groupOnDrop?: boolean;
     groupTabStrip?: TilingGroupTabStripOptions;
     showGroupTabStrip?: boolean;
+    swipeTabs?: boolean;
 }
 
 // @public
@@ -1189,6 +1192,7 @@ export interface TilingMaximizeCapability {
     enable?: boolean;
     keepGroupTabStrip?: boolean;
     keymap?: Pick<TilingKeymap, "toggleMaximize" | "restore">;
+    titleBarDoubleClick?: boolean;
 }
 
 // @public
@@ -1434,6 +1438,7 @@ export interface TilingRenderTileProps {
     isPaneContentVisible: boolean;
     isRearrangeEnabled: boolean;
     isTitleBarAcquireSpaceEnabled: boolean;
+    isTitleBarDoubleClickEnabled?: boolean;
     isTitleBarSizingEnabled: boolean;
     isTouchRearrangeEnabled?: boolean;
     leafId: string;
