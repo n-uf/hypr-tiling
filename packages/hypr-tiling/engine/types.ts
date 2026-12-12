@@ -1484,9 +1484,10 @@ export interface TilingGroupingCapability {
   groupOnDrop?: boolean;
   /**
    * A finger swiping along a group's built-in tab strip switches its tabs: moving left goes to the next one, moving
-   * right to the one before. (From the next release.) Past the first or last tab the swipe is the fold's or the workspace's, as anywhere else. The numbers
+   * right to the one before. Past the first or last tab the swipe is the fold's or the workspace's, as anywhere else. The numbers
    * are `swipe`'s. A finger then drags a tab or the group only once it is held for `touchDrag.longPressMs`, where
    * nothing folds too. The same command as a tap on a tab (`group-tab-jump`) runs. Default `false`.
+   * (From the next release.)
    */
   swipeTabs?: boolean;
   /**
