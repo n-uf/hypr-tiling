@@ -1,6 +1,7 @@
 import * as React from "react";
 import { createGripPress, type GripPress } from "@n-uf/motion/drag";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
+import { isSecondFinger } from "./second-finger";
 import { useLatestRef } from "./use-latest-ref";
 
 /** How far apart the two taps of a finger may land, px: a fingertip is less exact than a mouse (motion's 5 px). */
@@ -29,7 +30,8 @@ export function useTitleBarDoublePress(params: {
   return React.useCallback(
     (leafId: string, event: React.PointerEvent<HTMLElement>): void => {
       stopListening.current?.();
-      if (!latest.current.enabled || event.button !== 0 || isInteractiveControlTarget(event.target)) {
+      // A second finger, on this title bar or another, has ended the first one's press and is no tap itself.
+      if (!latest.current.enabled || event.button !== 0 || isSecondFinger(event) || isInteractiveControlTarget(event.target)) {
         counter.current = null;
         return;
       }

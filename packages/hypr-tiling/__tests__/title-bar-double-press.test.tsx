@@ -116,6 +116,7 @@ function send(target: EventTarget, type: string, at: { x: number; y: number }, i
     clientY: at.y,
   });
   Object.defineProperty(event, "timeStamp", { value: time });
+  Object.defineProperty(event, "isPrimary", { value: (init.id ?? 1) === 1 });
   act((): void => void target.dispatchEvent(event));
 }
 
@@ -195,16 +196,20 @@ describe("a finger's double tap", (): void => {
 
   it("a second finger, or a scroll the browser took, counts for nothing", (): void => {
     const probe = mount();
-    for (const end of ["second finger", "scroll"]) {
+    for (const end of ["second finger", "second finger on the same title bar", "scroll"]) {
       time += 5000;
       press(titleBar("a"), { kind: "touch" });
       time += 150;
       const at = { x: 100, y: 10 };
       send(titleBar("a"), "pointerdown", at, { kind: "touch" });
       if (end === "scroll") send(window, "pointercancel", at, { kind: "touch" });
-      else send(document.body, "pointerdown", { x: 200, y: 200 }, { kind: "touch", id: 2 });
+      else send(end === "second finger" ? document.body : titleBar("a"), "pointerdown", { x: 105, y: 10 }, { kind: "touch", id: 2 });
+      if (end !== "scroll") send(window, "pointerup", { x: 105, y: 10 }, { kind: "touch", id: 2 });
       send(window, "pointerup", at, { kind: "touch" });
       expect(probe.maximized()).toBeNull();
+      // Nor is it the first of a pair.
+      press(titleBar("a"), { kind: "touch" });
+      expect({ end, maximized: probe.maximized() }).toEqual({ end, maximized: null });
     }
   });
 
