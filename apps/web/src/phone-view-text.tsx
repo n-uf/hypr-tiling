@@ -1,11 +1,13 @@
 import * as React from "react";
 import { SKIN_FOCUS_RING } from "./focus-ring";
+import { PaneExtraTextContext } from "./pane-metrics";
 import type { HomeSkin } from "./page";
 import {
   PHONE_GESTURES,
   PHONE_GESTURES_COPY,
   PHONE_LAYOUT_COPY,
   PHONE_SECTION_TITLE,
+  phoneSectionText,
   type PhoneGesture,
 } from "./phone-view-copy";
 
@@ -277,11 +279,14 @@ export function PhoneStage({
   children: React.ReactNode;
 }): React.ReactElement {
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {isMobile ? null : <PhoneViewColumn skin={skin} side="left" shown={phoneView} />}
-      {children}
-      {isMobile ? null : <PhoneViewColumn skin={skin} side="right" shown={phoneView} />}
-    </div>
+    // The panes' footers count the section's words in the pane that shows it.
+    <PaneExtraTextContext.Provider value={phoneSectionExtraText({ isMobile, phoneView })}>
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {isMobile ? null : <PhoneViewColumn skin={skin} side="left" shown={phoneView} />}
+        {children}
+        {isMobile ? null : <PhoneViewColumn skin={skin} side="right" shown={phoneView} />}
+      </div>
+    </PaneExtraTextContext.Provider>
   );
 }
 
@@ -302,26 +307,74 @@ export function PhoneLayoutSection({ skin }: { skin: HomeSkin }): React.ReactEle
   );
 }
 
+/** Which pane ends with the "On a phone" section on a screen, or none (the columns carry the words). */
+export type PhoneSectionPane = "intro" | "features" | null;
+
 /**
- * The Features pane's body, with the "On a phone" section after it when `show`
- * (the desktop home with the Phone view off; a phone has it in the Intro pane,
- * and with the view on the same words are beside the frame, so a screen shows
- * them once).
+ * The one decision, read by the panes and by their footers: a phone has the
+ * section in the Intro pane (the pane its prerendered HTML carries); the
+ * desktop home has it in Features, except while the Phone view is on, when the
+ * same words are beside the frame. A screen shows them once.
+ */
+export function phoneSectionPane({
+  isMobile,
+  phoneView,
+}: {
+  isMobile: boolean;
+  phoneView: boolean;
+}): PhoneSectionPane {
+  if (isMobile) {
+    return "intro";
+  }
+  return phoneView ? null : "features";
+}
+
+const NO_EXTRA_TEXT: Readonly<Record<string, string>> = {};
+const INTRO_EXTRA_TEXT: Readonly<Record<string, string>> = { intro: phoneSectionText() };
+const FEATURES_EXTRA_TEXT: Readonly<Record<string, string>> = { features: phoneSectionText() };
+
+/** The section's words by pane id, for the pane footers' counts (`PaneExtraTextContext`). */
+export function phoneSectionExtraText(where: {
+  isMobile: boolean;
+  phoneView: boolean;
+}): Readonly<Record<string, string>> {
+  const pane: PhoneSectionPane = phoneSectionPane(where);
+  return pane === "intro" ? INTRO_EXTRA_TEXT : pane === "features" ? FEATURES_EXTRA_TEXT : NO_EXTRA_TEXT;
+}
+
+/**
+ * The Features pane's body, with the "On a phone" section after it where
+ * {@link phoneSectionPane} puts it.
  */
 export function FeaturesWithPhoneText({
   skin,
-  show,
+  isMobile,
+  phoneView,
   children,
 }: {
   skin: HomeSkin;
-  show: boolean;
+  isMobile: boolean;
+  phoneView: boolean;
   children: React.ReactNode;
 }): React.ReactElement {
   // One wrapper either way, so turning the view on or off doesn't remount the pane's body.
   return (
     <div className="flex flex-col gap-4">
       {children}
-      {show ? <PhoneLayoutSection skin={skin} /> : null}
+      {phoneSectionPane({ isMobile, phoneView }) === "features" ? <PhoneLayoutSection skin={skin} /> : null}
     </div>
   );
+}
+
+/** The end of the Intro pane: the "On a phone" section on a phone, nothing elsewhere. */
+export function IntroPhoneText({
+  skin,
+  isMobile,
+  phoneView,
+}: {
+  skin: HomeSkin;
+  isMobile: boolean;
+  phoneView: boolean;
+}): React.ReactElement | null {
+  return phoneSectionPane({ isMobile, phoneView }) === "intro" ? <PhoneLayoutSection skin={skin} /> : null;
 }

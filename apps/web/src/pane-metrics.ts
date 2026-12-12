@@ -1,3 +1,4 @@
+import * as React from "react";
 import {
   DISCOVERABILITY_PARAGRAPHS,
   FEATURE_FACTS,
@@ -112,15 +113,30 @@ const PANE_TEXT: Record<string, string> = {
   discoverability: DISCOVERABILITY_PARAGRAPHS.map(inlineText).join(" "),
 };
 
+// Words a screen adds to a pane that its shared content model does not hold,
+// by pane id: the "On a phone" section ends the Intro pane on a phone and the
+// Features pane on the desktop home with the Phone view off
+// (`phone-view-text.tsx` provides it), so a pane footer counts what the pane
+// shows.
+export const PaneExtraTextContext: React.Context<Readonly<Record<string, string>>> = React.createContext<
+  Readonly<Record<string, string>>
+>({});
+
+/** A pane's metrics for the screen it is on: its content plus the words {@link PaneExtraTextContext} adds. */
+export function usePaneContentMetrics(paneId: string): PaneContentMetrics | null {
+  const extra: Readonly<Record<string, string>> = React.useContext(PaneExtraTextContext);
+  return paneContentMetrics(paneId, extra[paneId] ?? "");
+}
+
 // Content metrics for a documentation pane, keyed by the pane id (`tile.id`).
-// Returns `null` for panes with no measurable text so a footer degrades
-// gracefully.
-export function paneContentMetrics(paneId: string): PaneContentMetrics | null {
+// `extraText` is words the pane shows beyond its content model. Returns `null`
+// for panes with no measurable text so a footer degrades gracefully.
+export function paneContentMetrics(paneId: string, extraText: string = ""): PaneContentMetrics | null {
   const text: string | undefined = PANE_TEXT[paneId];
   if (text == null) {
     return null;
   }
-  const normalized: string = text.replace(/\s+/g, " ").trim();
+  const normalized: string = `${text} ${extraText}`.replace(/\s+/g, " ").trim();
   if (normalized === "") {
     return null;
   }

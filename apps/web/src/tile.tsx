@@ -6,7 +6,7 @@ import {
 } from "@n-uf/hypr-tiling";
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
-import { paneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
+import { usePaneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 
 // Custom pane renderer for the homepage ("mosaic" identity) — a worked example
 // of a fully custom pane frame + header (see the /docs "custom look-and-feel"
@@ -61,7 +61,7 @@ export function DocTile(args: TilingRenderTileProps): React.ReactElement {
       ? "border-amber-300/45"
       : "border-white/[0.07]";
   const ordinal: string = String(args.paneOrdinal).padStart(2, "0");
-  const metrics: PaneContentMetrics | null = paneContentMetrics(args.tile.id);
+  const metrics: PaneContentMetrics | null = usePaneContentMetrics(args.tile.id);
 
   return (
     <TilingPaneRoot
