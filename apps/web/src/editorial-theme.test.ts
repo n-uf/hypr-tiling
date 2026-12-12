@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "@jest/globals";
 import { EDITORIAL_THEME } from "./editorial-theme";
+import { SKIN_RENDERER_THEME } from "./skin-renderer-theme";
 
 const SPINE: string = EDITORIAL_THEME.fold?.spine ?? "";
 const ENABLED: string = EDITORIAL_THEME.fold?.spineEnabled ?? "";
@@ -26,6 +27,10 @@ function luminance(hex: string): number {
 }
 
 describe("Editorial's folded strips", () => {
+  it("are the ones the Editorial page draws with", () => {
+    expect(SKIN_RENDERER_THEME.editorial).toBe(EDITORIAL_THEME);
+  });
+
   it.each(["", "hover:", "focus-visible:"])("the label has 4.5:1 contrast (state %j)", (state: string) => {
     const paper: string | null = colour(ENABLED, state, "bg") ?? colour(SPINE, "", "bg");
     const ink: string | null = colour(ENABLED, state, "text") ?? colour(SPINE, "", "text");

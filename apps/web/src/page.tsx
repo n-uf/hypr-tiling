@@ -37,7 +37,7 @@ import {
 import { preloadRoute } from "./docs-route";
 import { DOC_PANES, REPO_URL } from "./docs";
 import { DocTile } from "./tile";
-import { EDITORIAL_THEME } from "./editorial-theme";
+import { SKIN_RENDERER_THEME } from "./skin-renderer-theme";
 import { EditorialTile } from "./editorial-tile";
 import { EditorialPaneContent } from "./content-editorial";
 import { CanvasTile } from "./canvas-tile";
@@ -261,11 +261,6 @@ const CHIP_TAB_TYPE: TilingStyleVariableValues = {
  * `themeId`); Mosaic keeps this one.
  */
 const RENDERER_THEME_ID: TilingThemeId = "mosaic";
-const SKIN_RENDERER_THEME: Record<HomeSkin, TilingTheme | undefined> = {
-  mosaic: undefined,
-  editorial: EDITORIAL_THEME,
-  canvas: CANVAS_THEME,
-};
 const SKIN_SWIPE_STAGE: Record<HomeSkin, React.CSSProperties> = {
   // amber-300/10 fill, amber-300/55 border, amber-100 text.
   mosaic: tilingStyleVariables({
