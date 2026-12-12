@@ -116,7 +116,7 @@ export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCa
   },
   customCursor: true,
   focus: true,
-  maximize: { enable: true, keepGroupTabStrip: true },
+  maximize: { enable: true, keepGroupTabStrip: true, titleBarDoubleClick: false },
   paneSwitching: {
     enable: true,
     showTabStrip: true,
@@ -272,6 +272,9 @@ export function resolveInteractionCapabilities(
       keepGroupTabStrip:
         capabilities?.maximize?.keepGroupTabStrip
         ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.maximize.keepGroupTabStrip,
+      titleBarDoubleClick:
+        capabilities?.maximize?.titleBarDoubleClick
+        ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.maximize.titleBarDoubleClick,
     },
     paneSwitching: {
       enable:

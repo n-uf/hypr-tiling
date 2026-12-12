@@ -30,7 +30,7 @@ const RESOLVED_DEFAULTS: ResolvedTilingInteractionCapabilities = {
   },
   customCursor: true,
   focus: true,
-  maximize: { enable: true, keepGroupTabStrip: true },
+  maximize: { enable: true, keepGroupTabStrip: true, titleBarDoubleClick: false },
   paneSwitching: {
     enable: true,
     showTabStrip: true,
@@ -207,7 +207,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
   it("preserves an explicit maximize disable", (): void => {
     expect(resolveInteractionCapabilities({ maximize: { enable: false } })).toEqual({
       ...RESOLVED_DEFAULTS,
-      maximize: { enable: false, keepGroupTabStrip: true },
+      maximize: { enable: false, keepGroupTabStrip: true, titleBarDoubleClick: false },
     });
   });
 
@@ -220,8 +220,13 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
   it("preserves an explicit maximize.keepGroupTabStrip false", (): void => {
     expect(resolveInteractionCapabilities({ maximize: { keepGroupTabStrip: false } })).toEqual({
       ...RESOLVED_DEFAULTS,
-      maximize: { enable: true, keepGroupTabStrip: false },
+      maximize: { enable: true, keepGroupTabStrip: false, titleBarDoubleClick: false },
     });
+  });
+
+  it("maximize.titleBarDoubleClick is off unless asked for", (): void => {
+    expect(resolveInteractionCapabilities({}).maximize.titleBarDoubleClick).toBe(false);
+    expect(resolveInteractionCapabilities({ maximize: { titleBarDoubleClick: true } }).maximize.titleBarDoubleClick).toBe(true);
   });
 
   it("re-resolving keepGroupTabStrip is idempotent", (): void => {
