@@ -65,6 +65,7 @@ import {
   HOME_WORKSPACE_SEED,
   nextHomeWorkspaceName,
 } from "./home-workspaces";
+import { PHONE_STATUS_BAR_ROOM, PhoneStatusBar } from "./phone-status-bar";
 import { useMouseSwipe } from "./phone-view-mouse-swipe";
 import { FeaturesWithPhoneText, IntroPhoneText, PhoneStage } from "./phone-view-text";
 import { ProofPane } from "./proof-pane";
@@ -1150,10 +1151,11 @@ export function HomePage({
             // Read: a column, so the page fills the rest of the screen (its box
             // is the swipe area and the bounds of the swipe's cues). Phone view:
             // the same element (the renderer isn't remounted) as a centred phone
-            // frame, about 390×844, shorter where the window is.
+            // frame, about 390×844, shorter where the window is, with its
+            // status bar above the demo.
             className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""} ${
               phoneView
-                ? `my-auto max-h-[844px] w-[390px] max-w-full self-center overflow-hidden rounded-[28px] border ${
+                ? `my-auto max-h-[844px] w-[390px] max-w-full self-center overflow-hidden rounded-[28px] border ${PHONE_STATUS_BAR_ROOM} ${
                     skin === "mosaic" ? "border-white/20" : "border-black/20"
                   }`
                 : ""
@@ -1161,6 +1163,7 @@ export function HomePage({
             style={SKIN_SWIPE_STAGE[skin]}
             {...workspaceTabs.panelProps(workspaceController.set.activeId)}
           >
+            {phoneView ? <PhoneStatusBar skin={skin} /> : null}
             {isReadMode ? (
               // Phone, Read: the active workspace's panes as one stacked page;
               // the bar's tabs switch workspaces as in Tiles, and a swipe is

@@ -12,8 +12,8 @@
 //
 // What it checks, by mouse and by trackpad: a swipe either way turns a fold, the last fold then the next workspace. Then
 // a drag too short to count, Escape and leaving the window, a click on a strip, a link and a button, text selection, a
-// code block, a divider drag, a title-bar drag, the cursors, the words beside the frame in every skin at 1280 × 720,
-// and the desktop with the Phone view off.
+// code block, a divider drag, a title-bar drag, the cursors, the status bar in every skin at both sizes, the words
+// beside the frame in every skin at 1280 × 720, and the desktop with the Phone view off.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -106,7 +106,8 @@ async function scene(name, run, { phone = true, viewport = { width: 1440, height
           const x = frame.left + frame.width * part;
           const at = document.elementFromPoint(x, y);
           if (at?.closest("[data-leaf-id]") == null || at.closest("a, button, label, input, select, pre, summary, [role], .cursor-grab") !== at.closest('[role="tabpanel"]')) continue;
-          if (!needsParagraph || at.closest("p") != null) return { x, y };
+          // Inside the paragraph's box: above it a letter may still be hit, with no line to select.
+          if (!needsParagraph || at.closest("p")?.getBoundingClientRect().top < y - 4) return { x, y };
         }
       }
       throw new Error("no spot to press");
@@ -320,6 +321,72 @@ await scene("other drags", async ({ page, state, settled, places, swiping, drag,
 await scene("cursors", async ({ page, is }) => {
   const cursor = (selector) => page.evaluate((s) => getComputedStyle([...document.querySelectorAll(`[data-mouse-swipe] ${s}`)].find((e) => e.checkVisibility())).cursor, selector);
   is("text, a link and a strip", [await cursor("p"), await cursor("a"), await cursor("[data-hpt-fold-spine]")], ["grab", "pointer", "pointer"]);
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+  await scene(
+    `the status bar at ${viewport.width} × ${viewport.height}`,
+    async ({ page, settled, places, swiping, drag, wheel, selected, is }) => {
+      for (const skin of ["mosaic", "editorial", "canvas"]) {
+        await page.getByRole("group", { name: "Site skin" }).getByRole("button", { name: new RegExp(skin, "i") }).click();
+        await settled();
+        const seen = await page.evaluate(() => {
+          const frame = document.querySelector("[data-mouse-swipe]");
+          const inner = { top: frame.getBoundingClientRect().top + frame.clientTop, left: frame.getBoundingClientRect().left + frame.clientLeft, width: frame.clientWidth };
+          const bar = frame.querySelector("[data-phone-status-bar]");
+          const box = bar.getBoundingClientRect();
+          const notch = bar.querySelector("[data-phone-notch]").getBoundingClientRect();
+          const drawn = [...frame.querySelectorAll("[data-leaf-id], [data-hpt-fold-spine], [role='tab']")].filter((element) => element.checkVisibility({ visibilityProperty: true }));
+          return {
+            fills: [box.top - inner.top, box.left - inner.left, box.width - inner.width, box.height],
+            notch: [notch.top - inner.top, Math.abs(notch.left + notch.width / 2 - (inner.left + inner.width / 2)) < 1],
+            clear: drawn.length > 0 && drawn.every((element) => element.getBoundingClientRect().top >= box.bottom),
+            frame: [frame.offsetWidth, frame.offsetHeight <= 844],
+            decoration: [bar.getAttribute("aria-hidden"), bar.querySelectorAll("a, button, [tabindex]").length, getComputedStyle(bar).cursor],
+          };
+        });
+        is(`${skin}: across the frame's top, with the demo below it`, seen, {
+          fills: [0, 0, 0, 44],
+          notch: [0, true],
+          clear: true,
+          frame: [390, true],
+          decoration: ["true", 0, "default"],
+        });
+      }
+      const start = await places();
+      const bar = await page.locator("[data-phone-status-bar]").boundingBox();
+      for (const part of [0.15, 0.5]) {
+        const from = { x: bar.x + bar.width * part, y: bar.y + 15 };
+        await drag(from, 200, 0, { release: false });
+        const during = [await swiping(), await page.evaluate(() => getComputedStyle(document.querySelector("[data-phone-status-bar]")).cursor)];
+        await page.mouse.up();
+        await settled();
+        is(`a drag along it does nothing, from ${part === 0.5 ? "the notch" : "the time"}`, [during, await selected(), await places()], [[0, "default"], 0, start]);
+        await drag(from, 30, 200);
+        is("nor does one down into the pane", [await selected(), await settled().then(places)], [0, start]);
+      }
+      await wheel({ x: bar.x + 40, y: bar.y + 20 }, 300);
+      await settled();
+      is("nor does a trackpad swipe over it", await places(), start);
+    },
+    { viewport },
+  );
+}
+
+await scene("the demo through the switch", async ({ page, settled, is }) => {
+  // The same element with the view on and off: what a visitor scrolled or opened stays.
+  const mark = () => page.evaluate(() => [...document.querySelectorAll("[data-hpt-kept]")].length);
+  await page.evaluate(() => {
+    const pane = document.querySelector("[data-mouse-swipe] [data-leaf-id]");
+    for (const element of [pane, document.querySelector("[data-mouse-swipe]").lastElementChild]) element.dataset.hptKept = "";
+  });
+  const toggle = page.getByRole("button", { name: "Phone view" });
+  await toggle.click();
+  await settled();
+  is("off: the same renderer, no bar", [await mark(), await page.locator("[data-phone-status-bar]").count()], [2, 0]);
+  await toggle.click();
+  await settled();
+  is("on again: the same renderer, with the bar", [await mark(), await page.locator("[data-phone-status-bar]").count()], [2, 1]);
 });
 
 await scene(
