@@ -507,7 +507,8 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
       placementAttrName="data-hpt-group-tab-placement"
       isMergeTarget={isMergeTarget}
       setRef={(element: HTMLDivElement | null): void => {
-        setStripElement(element);
+        // A new function each render, so React calls it with null in between: the element is the strip's for life.
+        if (element != null) setStripElement(element);
         setRef(element);
       }}
       onActivate={(index: number): void => {
