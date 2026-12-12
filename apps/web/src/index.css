@@ -4,7 +4,8 @@
 @tailwind utilities;
 
 /* The Phone view's frame (phone-view-mouse-swipe.ts): a hand wherever a drag can swipe. Links, buttons, strips, title
-   bars and dividers keep their own cursor; code and fields, where a drag selects, keep the text one. */
+   bars and dividers keep their own cursor; code and fields, where a drag selects, keep the text one. During a swipe the
+   hand is closed and nothing on the page selects, beside the frame too. */
 [data-mouse-swipe] {
   cursor: grab;
 }
