@@ -296,6 +296,140 @@ try {
     is("a second finger cancels the swipe", await state(), { pane: "b", workspace: "one" });
     is("leaves nothing out of place", await atRest(), true);
   });
+  /** A pane's title bar. */
+  const HANDLE = "[data-handle]";
+  const lifted = (page) => page.evaluate(() => document.querySelector("[data-hpt-lifted]") != null);
+  const order = (page) => page.evaluate(() => window.__gestureSpec.order);
+  const maximized = (page) => page.evaluate(() => document.querySelector("[data-maximized]")?.getAttribute("data-pane") ?? null);
+  const scale = (page) => page.evaluate(() => window.visualViewport.scale);
+  /** A hold's time, with room for a busy laptop. */
+  const HELD_MS = 600;
+
+  await scene("finger on a title bar", { touch: true }, async ({ settle, state, over, finger, lift, atRest, is }) => {
+    const seen = [];
+    for (let i = 0; i < 3; i += 1) {
+      const at = await over(HANDLE);
+      await finger({ x: at.x + 110, y: at.y }, { x: at.x - 110, y: at.y });
+      await lift();
+      await settle();
+      seen.push(await state());
+    }
+    is("a swipe turns the folds, as over the pane", seen.slice(0, 2).map((s) => s.pane), ["b", "c"]);
+    is("and past the last one changes workspace", seen[2].workspace, "two");
+    is("leaves nothing out of place", await atRest(), true);
+  });
+
+  await scene("finger held on a title bar", { touch: true }, async ({ page, settle, over, lift, touchTo, atRest, is }) => {
+    const before = await order(page);
+    const at = await over(HANDLE);
+    await touchTo("touchStart", [at]);
+    await page.waitForTimeout(HELD_MS);
+    is("picks the pane up", await lifted(page), true);
+    const spine = await page.evaluate(() => {
+      const r = document.querySelector('[data-hpt-fold-spine-leaf="c"], [data-hpt-fold-spine]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    for (let i = 1; i <= 12; i += 1) {
+      await touchTo("touchMove", [{ x: at.x + ((spine.x - at.x) * i) / 12, y: at.y + ((spine.y - at.y) * i) / 12 }]);
+      await page.waitForTimeout(STEP_MS);
+    }
+    const opened = await page
+      .waitForFunction(() => [...document.querySelectorAll("[data-pane]")].some((pane) => pane.dataset.pane !== "a" && pane.getBoundingClientRect().width > 200), undefined, { timeout: 10_000 })
+      .then(() => true, () => false);
+    is("held over a strip, it opens that pane", opened, true);
+    // Past the turn: `settle` waits for nothing to be out of place, and the held pane still is.
+    await page.waitForTimeout(800);
+    for (let i = 1; i <= 12; i += 1) {
+      await touchTo("touchMove", [{ x: spine.x + ((195 - spine.x) * i) / 12, y: spine.y + ((600 - spine.y) * i) / 12 }]);
+      await page.waitForTimeout(STEP_MS);
+    }
+    await page.waitForTimeout(400);
+    await lift();
+    await settle();
+    is("and the drop moves it", { moved: (await order(page)) !== before, tiles: [...(await order(page))].sort().join("") }, { moved: true, tiles: [...before].sort().join("") });
+    is("leaves nothing out of place", [await lifted(page), await atRest()], [false, true]);
+  });
+
+  await scene("second finger during a hold", { touch: true }, async ({ page, settle, over, lift, touchTo, atRest, is }) => {
+    const before = await order(page);
+    const at = await over(HANDLE);
+    await touchTo("touchStart", [at]);
+    await page.waitForTimeout(HELD_MS);
+    is("the pane is up", await lifted(page), true);
+    await touchTo("touchMove", [{ x: at.x, y: at.y + 60 }]);
+    await touchTo("touchStart", [{ x: at.x, y: at.y + 60 }, { x: at.x, y: at.y + 200 }]);
+    await page.waitForTimeout(100);
+    await lift();
+    await settle();
+    is("puts it back", [await lifted(page), await order(page), await atRest()], [false, before, true]);
+  });
+
+  await scene("hold interrupted by a resize", { touch: true }, async ({ page, settle, over, lift, touchTo, atRest, is }) => {
+    const at = await over(HANDLE);
+    const before = [...(await order(page))].sort().join("");
+    await touchTo("touchStart", [at]);
+    await page.waitForTimeout(HELD_MS);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(300);
+    await lift();
+    await settle();
+    is("keeps every pane and leaves nothing out of place", [[...(await order(page))].sort().join(""), await lifted(page), await atRest()], [before, false, true]);
+  });
+
+  const taps = async ({ page, touchTo, lift }, at, count) => {
+    for (let i = 0; i < count; i += 1) {
+      await touchTo("touchStart", [at]);
+      await lift();
+      if (i < count - 1) await page.waitForTimeout(90);
+    }
+  };
+  await scene("double tap on a title bar", { touch: true }, async (tools) => {
+    const { page, settle, state, over, is } = tools;
+    await taps(tools, await over(HANDLE), 1);
+    await settle();
+    is("one tap maximizes nothing", await maximized(page), null);
+    await taps(tools, await over(HANDLE), 2);
+    await settle();
+    is("two maximize the pane", await maximized(page), "a");
+    await taps(tools, await over(HANDLE), 2);
+    await settle();
+    is("two more restore it, and the page isn't zoomed", [await maximized(page), await scale(page), (await state()).workspace], [null, 1, "one"]);
+  });
+
+  await scene("double click on a title bar", { viewport: DESKTOP, query: "&full=1" }, async ({ page, settle, over, is }) => {
+    const at = await over(HANDLE);
+    await page.mouse.dblclick(at.x, at.y);
+    await settle();
+    is("maximizes the pane, selecting no text", [await maximized(page), await page.evaluate(() => getSelection().toString())], ["a", ""]);
+    const now = await over(HANDLE);
+    await page.mouse.dblclick(now.x, now.y);
+    await settle();
+    is("another restores it", await maximized(page), null);
+  });
+
+  await scene("finger along a tab strip", { touch: true, query: "&tabs=1" }, async ({ page, settle, state, finger, lift, is }) => {
+    const tab = () => page.evaluate(() => document.querySelector('.hpt-group-tab-strip [role="tab"][aria-selected="true"]').textContent);
+    const swipe = async (dx) => {
+      const at = await page.evaluate(() => {
+        const r = document.querySelector(".hpt-group-tab-strip").getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await finger({ x: at.x - dx / 2, y: at.y }, { x: at.x + dx / 2, y: at.y });
+      await lift();
+      await settle();
+    };
+    const seen = [await tab()];
+    await swipe(-220);
+    seen.push(await tab());
+    await swipe(-220);
+    seen.push(await tab());
+    await swipe(220);
+    seen.push(await tab());
+    is("goes through the tabs, both ways", seen, ["Pane a", "Pane f", "Pane g", "Pane f"]);
+    await swipe(-220);
+    await swipe(-220);
+    is("past the last tab it turns the fold", await state(), { pane: "b", workspace: "one" });
+  });
 } finally {
   await browser.close();
   await own?.server.close();

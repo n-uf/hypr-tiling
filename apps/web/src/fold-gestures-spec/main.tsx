@@ -8,6 +8,7 @@ import {
   type TilingInteractionCapabilities,
   type TilingLayoutConfig,
   type TilingLayoutNode,
+  type TilingLeafNode,
   type TilingRenderTileProps,
   type TilingTile,
   type TilingWorkspaceSet,
@@ -23,6 +24,7 @@ import "../index.css";
  * - `modifier=meta|alt|shift`: the key a trackpad swipe needs;
  * - `idle=<ms>`: how long a trackpad run rests before it ends (`swipe.wheelIdleMs`; the spec takes it longer, so a busy
  *   laptop's late samples don't cut a run in two);
+ * - `tabs=1`: the first place is a tab group of `a`, `f` and `g`;
  * - `full=1`: the whole window instead of a 390 × 844 frame.
  */
 
@@ -31,6 +33,8 @@ interface GestureSpec {
   focused: string | null;
   workspace: string;
   layoutChanges: number;
+  /** The active workspace's tiles, in the order of its tree. */
+  order: string;
   /** The workspace swipe's phases, each with the side it heads to. */
   phases: string[];
 }
@@ -45,6 +49,7 @@ const query: URLSearchParams = new URLSearchParams(window.location.search);
 const modifier: string | null = query.get("modifier");
 const full: boolean = query.get("full") === "1";
 const idle: string | null = query.get("idle");
+const tabs: boolean = query.get("tabs") === "1";
 
 const CONFIG: TilingLayoutConfig = {
   gapPx: 8,
@@ -59,16 +64,18 @@ const INTERACTION: TilingInteractionCapabilities = {
     ...(idle != null ? { wheelIdleMs: Number(idle) } : {}),
   },
   folds: { wheelSwipe: query.get("wheel") !== "0" },
+  maximize: { titleBarDoubleClick: true },
+  grouping: { swipeTabs: true },
   workspaces: { switch: { wheelSwipe: true, touchSwipe: true, transition: "slide" } },
 };
 
-const leaf = (id: string): TilingLayoutNode => ({ kind: "leaf", id, tileId: id });
+const leaf = (id: string): TilingLeafNode => ({ kind: "leaf", id, tileId: id });
 const ONE: TilingLayoutNode = {
   kind: "split",
   id: "left",
   axis: "horizontal",
   ratio: 0.34,
-  first: leaf("a"),
+  first: tabs ? { kind: "group", id: "g", activeMemberId: "a", members: [leaf("a"), leaf("f"), leaf("g")] } : leaf("a"),
   second: {
     kind: "split",
     id: "right",
@@ -79,17 +86,23 @@ const ONE: TilingLayoutNode = {
   },
 };
 
-const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c", "d", "e"].map((id: string): TilingTile => ({ id, title: `Pane ${id}` }));
+const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c", "d", "e", "f", "g"].map((id: string): TilingTile => ({ id, title: `Pane ${id}` }));
 const LINES: ReadonlyArray<string> = Array.from({ length: 60 }, (_: unknown, i: number): string => `${i + 1}. A line of plain text to read, scroll and select.`);
 const WIDE: string = Array.from({ length: 60 }, (_: unknown, i: number): string => `col${i}`).join("  ");
 
-window.__gestureSpec = { ready: false, focused: null, workspace: "one", layoutChanges: 0, phases: [] };
+window.__gestureSpec = { ready: false, focused: null, workspace: "one", layoutChanges: 0, order: "", phases: [] };
 
-function Pane({ tile, onFocus, groupDropTargetRef, onHandlePointerDown, isTouchRearrangeEnabled }: TilingRenderTileProps): React.ReactElement {
+function orderOf(node: TilingLayoutNode): string {
+  if (node.kind === "leaf") return node.tileId;
+  return node.kind === "group" ? node.members.map(orderOf).join("") : orderOf(node.first) + orderOf(node.second);
+}
+
+function Pane({ tile, onFocus, groupDropTargetRef, onHandlePointerDown, isTouchRearrangeEnabled, isMaximized }: TilingRenderTileProps): React.ReactElement {
   const id: string = tile.id;
   return (
     <article
       data-pane={id}
+      data-maximized={isMaximized ? "" : undefined}
       tabIndex={-1}
       onFocus={onFocus}
       className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-white/15 bg-[#151a22] text-[13px] leading-6 text-slate-200"
@@ -99,7 +112,7 @@ function Pane({ tile, onFocus, groupDropTargetRef, onHandlePointerDown, isTouchR
         onPointerDown={onHandlePointerDown}
         data-handle={id}
         className="cursor-grab select-none px-3 py-2 font-semibold"
-        style={{ touchAction: isTouchRearrangeEnabled === true ? "none" : undefined }}
+        style={{ touchAction: isTouchRearrangeEnabled === true ? "pinch-zoom" : "manipulation" }}
       >
         {tile.title}
       </header>
@@ -139,8 +152,9 @@ function Scene(): React.ReactElement {
   });
   const [focused, setFocused] = React.useState<string | null>("a");
   React.useEffect((): void => {
-    Object.assign(window.__gestureSpec, { ready: true, focused, workspace: set.activeId });
-  }, [focused, set.activeId]);
+    const layout: TilingLayoutNode | null = set.workspaces.find((workspace): boolean => workspace.id === set.activeId)?.layout ?? null;
+    Object.assign(window.__gestureSpec, { ready: true, focused, workspace: set.activeId, order: layout == null ? "" : orderOf(layout) });
+  }, [focused, set]);
   return (
     <div className="flex h-full items-center justify-center gap-10">
       <div className={full ? "h-full w-full" : "h-full max-h-[844px] w-full max-w-[390px]"} data-frame="">
