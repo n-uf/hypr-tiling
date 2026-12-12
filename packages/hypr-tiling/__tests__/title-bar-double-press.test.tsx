@@ -151,7 +151,8 @@ describe.each(["mouse", "touch"])("a double press on a title bar (%s)", (kind: s
     time += 5000;
     press(titleBar("a"), { kind });
     press(titleBar("a"), { kind, after: 700 });
-    press(titleBar("b"), { kind, x: 700 });
+    // At the same point, so only the pane tells them apart.
+    press(titleBar("b"), { kind });
     time += 5000;
     press(titleBar("a"), { kind });
     press(titleBar("a"), { kind, moveTo: 103 + 40 });
