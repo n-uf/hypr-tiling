@@ -182,7 +182,7 @@ import { TilingRenderer, tilingStyleVariables } from "@n-uf/hypr-tiling";
 | `swipeChipTransform` | `--hpt-swipe-chip-transform` | the pill's `text-transform` | as the pill | `none` |
 | `swipeChipTracking` | `--hpt-swipe-chip-tracking` | the pill's `letter-spacing` | as the pill | `normal` |
 | `swipeCardSurface` | `--hpt-swipe-card-surface` | the background of the card that stands in for the incoming workspace | while a swipe is held, under `transition: "slide"` or `"fade"` | the theme's pane surface |
-| `swipeCardText` | `--hpt-swipe-card-text` | the card's text | as the card | the theme's light text over a built-in pane surface, else the page's text colour |
+| `swipeCardText` | `--hpt-swipe-card-text` | the card's text | as the card | the theme's light text over a built-in pane surface that `swipeCardSurface` doesn't replace, else the page's text colour |
 
 Under reduced motion, or with `transition: "none"` (the default), no swipe
 cue is drawn. Set the pill's fields to your active workspace tab's look:

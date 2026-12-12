@@ -32,7 +32,7 @@ afterEach((): void => {
 /** The spine's classes that set a text colour or a background. */
 function paints(theme: TilingTheme, interaction: TilingInteractionCapabilities = QUIET): string[] {
   resizeContainer(400, 600);
-  probe = mountProbe({ layout: LAYOUT, config: FOLDS, interaction,props: { theme }, builtInTile: true });
+  probe = mountProbe({ layout: LAYOUT, config: FOLDS, interaction, props: { theme }, builtInTile: true });
   const spine: Element = probe.container.querySelector("[data-hpt-fold-spine]")!;
   return [...spine.classList].filter((name: string): boolean => /^(text|bg)-/.test(name));
 }

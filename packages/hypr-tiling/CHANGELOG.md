@@ -9,7 +9,7 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A swipe stays exactly under the finger. A trackpad swipe can open folded panes, as an opt-in, and one between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
+A swipe stays exactly under the finger. Folded panes' labels can be read with every built-in theme, whatever the page's text colour; this changes the default look. A trackpad swipe can open folded panes, as an opt-in, and one between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
 
 ### Layout after a move
 
@@ -58,7 +58,9 @@ A swipe stays exactly under the finger. A trackpad swipe can open folded panes, 
   were dark on the theme's dark surface and couldn't be read. With `clean-flat`
   both are also painted solid (`slate-900`), where its pane surface lets the
   page through. A theme with a `paneShell.surface` of its own looks as before,
-  and so do spines with `fold.spine` and a card with `swipeCardSurface`.
+  and so do spines with `fold.spine` and a card with `swipeCardSurface`. If
+  your theme keeps a built-in pane surface but puts a light colour behind it,
+  set one of those, or the labels are light on light.
 
 ## 26.12.11 — 2026-12-10
 
