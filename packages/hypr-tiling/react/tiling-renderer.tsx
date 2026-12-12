@@ -6084,10 +6084,13 @@ const TilingRendererComponent = React.forwardRef<
   // still works at rest.
   const isDragGestureActive: boolean = dragState.phase !== "idle";
   // Set-mode wrapper mirror: a workspace swipe must never arm under a drag
-  // (armed / dragging / settling) and yields when one picks up mid-gesture.
+  // (armed / dragging / settling) and yields when one picks up mid-gesture. A
+  // press only a hold picks up is no drag yet: a swipe that starts on it is a swipe.
+  const isWorkspaceSwipeBlocked: boolean =
+    isDragGestureActive && !(dragState.phase === "armed" && dragState.holdOnly === true);
   React.useEffect((): void => {
-    onDragGestureActiveChange?.(isDragGestureActive);
-  }, [onDragGestureActiveChange, isDragGestureActive]);
+    onDragGestureActiveChange?.(isWorkspaceSwipeBlocked);
+  }, [onDragGestureActiveChange, isWorkspaceSwipeBlocked]);
   // The public drag signal (`onDragActiveChange`, the `isDragActive` render
   // arg): a pane or group drag from its pickup until its release or cancel was
   // carried out. The settle effect calls the drop's callbacks before the
@@ -10034,6 +10037,18 @@ const TilingRendererComponent = React.forwardRef<
       }
       dispatchDrag({ type: "POINTER_CANCEL", pointerId: owningPointerId });
     };
+    // A second finger ends a finger's press or drag, whatever it holds: two fingers are another gesture.
+    const handlePointerDown = (event: PointerEvent): void => {
+      const live: DragMachineState = controller.getState().drag;
+      if (
+        event.pointerType === "touch" &&
+        event.pointerId !== owningPointerId &&
+        (live.phase === "armed" || live.phase === "dragging") &&
+        live.touchDrag
+      ) {
+        dispatchDrag({ type: "POINTER_CANCEL", pointerId: owningPointerId });
+      }
+    };
     // A page or ancestor scroll mid-drag moves the viewport under a pointer
     // that has not moved: the lifted layer follows the viewport, the pane is
     // re-held under the pointer, and the target under it is resolved again.
@@ -10119,6 +10134,7 @@ const TilingRendererComponent = React.forwardRef<
       }
     };
 
+    window.addEventListener("pointerdown", handlePointerDown, { capture: true });
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerUp);
     window.addEventListener("pointercancel", handlePointerCancel);
@@ -10139,6 +10155,7 @@ const TilingRendererComponent = React.forwardRef<
       // Drop any frame buffered this drag BEFORE removing listeners, so a
       // coalesced move can never resolve a target after settle/teardown.
       coalescer.cancel();
+      window.removeEventListener("pointerdown", handlePointerDown, { capture: true });
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerCancel);
@@ -14172,7 +14189,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const swipeRootStyle: React.CSSProperties | undefined = swipeEnabled
     ? {
         overscrollBehaviorX: "contain",
-        ...(touchSwipe ? { touchAction: "pan-y" } : {}),
+        ...(touchSwipe ? { touchAction: "pan-y pinch-zoom" } : {}),
       }
     : undefined;
   // Only observe the root / drag state when a swipe input is on, so the

@@ -14,7 +14,7 @@ import type { TilingRenderTileProps } from "../engine/types";
 //                        drag, the focus and the measure, by that attribute;
 //                        in development it warns once for a pane without it).
 //   • TilingDragHandle — wires the drag pickup (`onHandlePointerDown`) with
-//                        `touch-action: none`, plus the Alt/Opt+click
+//                        `touch-action: pinch-zoom`, plus the Alt/Opt+click
 //                        multi-select toggle that must not steal focus.
 //   • TilingPaneAction — a header button that `stopPropagation`s on pointer-down
 //                        AND click, so pressing it never starts a drag or

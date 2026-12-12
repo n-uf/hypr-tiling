@@ -34,17 +34,21 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
 
 ### Gestures while the layout folds
 
-- **Changed: a finger held on a title bar picks the pane up while the layout
-  folds.** Before, a touch moved panes only where nothing folded, so on a phone
-  they couldn't be moved at all. Now a finger that rests on the title bar for
-  `interaction.touchDrag.longPressMs` (220 ms) lifts the pane, and holding it
+- **Changed: a finger held on a title bar, or on a tab group's strip, picks
+  the pane or the group up while the layout folds.** Before, a touch moved panes only where
+  nothing folded, so on a phone they couldn't be moved at all. Now a finger that
+  rests on the title bar for `interaction.touchDrag.longPressMs` (220 ms) lifts the pane, and holding it
   over a spine opens that pane (`fold.springLoad`). A sideways swipe before the
   hold still turns the fold. This is on by default; `touchDrag: { enable: false }`
   turns it off. Two things follow on a page that folds and scrolls as a whole:
   a scroll can't start on a title bar, as already where nothing folds, and a
   custom tile's `isTouchRearrangeEnabled` is now `true` there too.
-- **Changed: two fingers on a title bar zoom the page.** The default title bar
-  and `TilingDragHandle` set `touch-action: pinch-zoom` instead of `none`.
+- **Changed: two fingers zoom the page wherever they land.** The default title
+  bar, `TilingDragHandle` and a tab group's strip set `touch-action: pinch-zoom`
+  instead of `none`, and the root of a layout with
+  `workspaces.switch.touchSwipe` sets `pan-y pinch-zoom` instead of `pan-y`.
+- **Changed: a second finger cancels a pane drag by touch.** The pane goes back
+  to where it was picked up.
 - **New: a trackpad swipe opens a folded pane.** With `interaction.folds.wheelSwipe`
   (off by default) a sideways trackpad or horizontal-wheel swipe over a folded
   layout opens the pane folded that way, as a finger's swipe does. With
