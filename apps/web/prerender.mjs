@@ -18,7 +18,7 @@ const {
   render,
   renderHead,
   renderHomeFirstPaintStyle,
-  missingPhoneCopy,
+  phoneCopyProblems,
   renderDocs,
   renderDocsHead,
   docsPagePaths,
@@ -38,23 +38,16 @@ const {
 // the one that fits the viewport before any script runs.
 const appHtml = render();
 // The home HTML carries one <h1> (the mobile copy's is a placeholder the first-paint
-// script turns into the heading) and every line of the phone layout's words, in both
-// copies: two columns in the desktop copy, the Features pane's section in each.
+// script turns into the heading) and the phone layout's words, each home copy checked on
+// its own: the desktop copy has the Phone view's two columns and the section at the end of
+// the Features pane; the mobile copy has no columns (so not their click line) and the
+// section at the end of the Intro pane, the one pane a phone's first paint carries.
 if ((appHtml.match(/<h1\b/g) ?? []).length !== 1) {
   throw new Error("prerender: the home HTML must carry exactly one <h1>");
 }
-const missingPhoneLines = missingPhoneCopy(appHtml);
-if (missingPhoneLines.length > 0) {
-  throw new Error(`prerender: the home HTML lacks the phone layout's words: ${missingPhoneLines.join(" | ")}`);
-}
-if ((appHtml.match(/data-phone-view-column=/g) ?? []).length !== 2) {
-  throw new Error("prerender: the desktop home copy must carry the Phone view's two columns");
-}
-// Each copy has the "On a phone" section once: the desktop copy in the Features pane, the
-// mobile copy in the Intro pane (the one pane a phone's first paint carries).
-const homeCopies = appHtml.split('data-home-first-paint="').slice(1);
-if (homeCopies.length !== 2 || homeCopies.some((copy) => (copy.match(/data-phone-section=/g) ?? []).length !== 1)) {
-  throw new Error("prerender: each home copy must carry the \"On a phone\" section once");
+const phoneCopyIssues = phoneCopyProblems(appHtml);
+if (phoneCopyIssues.length > 0) {
+  throw new Error(`prerender: the phone layout's words are not in the home HTML: ${phoneCopyIssues.join(" | ")}`);
 }
 const headHtml = `${renderHead()}\n    ${renderHomeFirstPaintStyle()}`;
 // Every docs page (the hub at /docs, one page per topic below it), by path.

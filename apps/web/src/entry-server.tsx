@@ -35,10 +35,11 @@ export function render(): string {
   return joinPrerenderedHomeCopies(renderHome("desktop"), renderHome("mobile"));
 }
 
-// The phone layout's words (the columns beside the Phone view, the Features
-// pane's "On a phone" section): `prerender.mjs` fails the build when the built
-// HTML of `/` lacks any of them.
-export { missingPhoneCopy } from "./phone-view-copy";
+// The phone layout's words (the columns beside the Phone view and, in the
+// desktop copy, the Features pane's "On a phone" section; in the mobile copy
+// the section ends the Intro pane): `prerender.mjs` fails the build when either
+// home copy of `/` lacks any of them, each copy checked on its own.
+export { phoneCopyProblems } from "./phone-view-copy";
 
 // Inline <style> for the home <head>: shows only the home copy that fits the
 // viewport, before any script runs.
