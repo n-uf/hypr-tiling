@@ -47,7 +47,7 @@ export interface TilingStyleVariableValues {
   /**
    * `--hpt-swipe-card-surface`: the background of the card that stands in for the incoming workspace while a swipe
    * is held (under `"slide"` or `"fade"`). The card reads it when it appears, so set it before the swipe starts.
-   * Default: the theme's pane surface.
+   * Set `swipeCardText` with it: the card's text is the page's colour otherwise. Default: the theme's pane surface.
    */
   swipeCardSurface?: string;
   /**

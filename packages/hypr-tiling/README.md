@@ -187,7 +187,8 @@ import { TilingRenderer, tilingStyleVariables } from "@n-uf/hypr-tiling";
 Under reduced motion, or with `transition: "none"` (the default), no swipe
 cue is drawn. Set the pill's fields to your active workspace tab's look:
 the pill names the tab the swipe leads to. Set the card's fields when your
-panes paint their own colours in `renderTile`; the card reads them when it
+panes paint their own colours in `renderTile`, and set both: with
+`swipeCardSurface` alone the text is the page's. The card reads them when it
 appears, so set them before the swipe starts.
 
 The library also writes custom properties of its own, inline on the
@@ -214,7 +215,10 @@ a segment that opens does (hover, press, the pointer cursor), added after
 Without `fold.spine` a spine takes the pane surface. Over a built-in theme's
 surface its label has a text colour of its own. Over your own it takes the
 page's: if the two don't read together, add a text colour to
-`paneShell.surface`, or set `fold.spine` with both.
+`paneShell.surface`, or set `fold.spine` with both. `neon-terminal`'s surface
+lets some of `root.container` and `root.viewport` through: if you keep the
+surface and give those a light colour, set `fold.spine`, `swipeCardSurface`
+and `swipeCardText` too, or the labels are light on light.
 
 On a touch screen a thin divider's hit area reaches past its gutter so that
 it is at least 32 px across; a fold's spines are drawn above it, so a tap on

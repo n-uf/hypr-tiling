@@ -67,7 +67,11 @@ export interface TilingThemeRootTokens {
 
 /** Pane host shell surfaces + interaction-state rings. */
 export interface TilingThemePaneShellTokens {
-  /** Pane article shell: bg/gradient, radius, shadow/rim, backdrop-filter. */
+  /**
+   * Pane article shell: bg/gradient, radius, shadow/rim, backdrop-filter. A
+   * fold's spines and the workspace swipe's card take it too: in a surface of
+   * your own, a text colour here is theirs.
+   */
   readonly surface: string;
   /** Pane body scroll region text color/leading. */
   readonly bodyText: string;
@@ -284,8 +288,8 @@ export interface TilingThemeFoldTokens {
   /**
    * Every spine segment's look, at rest and when it cannot open. Replaces the
    * pane shell classes a spine takes by default; the segment's layout classes
-   * stay the library's. Name both its background and its text colour: without
-   * one, the label takes the page's text colour.
+   * stay the library's. Name both a background and a text colour: without a
+   * text colour, the label takes the page's.
    */
   readonly spine?: string;
   /**
