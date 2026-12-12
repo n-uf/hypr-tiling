@@ -284,9 +284,8 @@ export interface TilingThemeFoldTokens {
   /**
    * Every spine segment's look, at rest and when it cannot open. Replaces the
    * pane shell classes a spine takes by default; the segment's layout classes
-   * stay the library's. Name both its background and its text colour: the label
-   * takes the page's text colour unless you do, or unless the pane surface is a
-   * built-in theme's, which brings its own.
+   * stay the library's. Name both its background and its text colour: without
+   * one, the label takes the page's text colour.
    */
   readonly spine?: string;
   /**
@@ -703,22 +702,23 @@ export function resolveControlDisabled(theme: TilingTheme): string {
 }
 
 /**
- * What a spine adds to each built-in pane surface: its label's colour, the same as that theme's body text. The built-in
- * surfaces are dark and name no text colour, so a label would otherwise take the page's, dark on dark on a light page.
- * `clean-flat`'s surface is translucent: its spine is also painted solid, or a light page would show through the label.
+ * What the library's own labels add to a built-in pane surface (a fold's spines, the swipe's workspace card): a text
+ * colour, the same as that theme's body text. The built-in surfaces are dark and name no text colour, so a label would
+ * otherwise take the page's, dark on dark on a light page. `clean-flat`'s surface lets most of the page through: it is
+ * also painted solid, or the light text would be on a light page.
  *
  * Keyed by the surface and not put in the themes' `fold.spine`, because hosts make a theme by spreading a built-in one:
  * one that brings its own surface keeps it on its spines, where a spread `fold.spine` would replace it.
  */
-const BUILT_IN_SPINE_INK: ReadonlyMap<string, string> = new Map([
+const BUILT_IN_SURFACE_INK: ReadonlyMap<string, string> = new Map([
   [NEON_TERMINAL_THEME.paneShell.surface, "text-slate-200"],
   [CLEAN_FLAT_THEME.paneShell.surface, "bg-slate-900 text-slate-300"],
   [MOSAIC_THEME.paneShell.surface, "text-stone-300"],
 ]);
 
-/** The classes a spine adds to the pane surface it takes: none when the theme sets `fold.spine` or a surface of its own. */
-export function resolveSpineInk(theme: TilingTheme): string | undefined {
-  return theme.fold?.spine == null ? BUILT_IN_SPINE_INK.get(theme.paneShell.surface) : undefined;
+/** The classes a library label adds to the theme's pane surface: none when the theme brings a surface of its own. */
+export function resolveSurfaceInk(theme: TilingTheme): string | undefined {
+  return BUILT_IN_SURFACE_INK.get(theme.paneShell.surface);
 }
 
 /** Resolve a theme id (or the default) to its `TilingTheme`. */

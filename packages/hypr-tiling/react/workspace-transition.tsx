@@ -32,7 +32,8 @@ import {
 import { leafMotionFrameLoop } from "./leaf-motion-dom";
 import { isDevelopment } from "./development";
 import { pageFrame, scrollPaddingPx, type PageFrameRect, type PageInset } from "./page-frame";
-import { resolveWorkspaceTransition, useTilingTheme } from "./theme";
+import { cn } from "./cn";
+import { resolveSurfaceInk, resolveWorkspaceTransition, useTilingTheme } from "./theme";
 import { useLatestRef } from "./use-latest-ref";
 import { useMirroredState } from "./use-mirrored-state";
 import {
@@ -1125,7 +1126,8 @@ function WorkspaceCard(props: {
   const { card, theme } = props;
   const ref = React.useRef<HTMLDivElement | null>(null);
   const host: CardHostColors = useCardHostColors(ref);
-  // The host's pane colours, where it set them; else the theme's pane surface and the inherited text colour.
+  // The host's pane colours, where it set them; else the theme's pane surface, with the text colour a built-in one
+  // brings (not over a surface the host set), and the inherited one otherwise.
   const textStyle: React.CSSProperties | null = host.text ? { color: styleVariableRef("swipeCardText") } : null;
   return (
     <div
@@ -1133,7 +1135,7 @@ function WorkspaceCard(props: {
       {...{ [WORKSPACE_TRANSITION_CARD_ATTR]: "" }}
       aria-hidden="true"
       inert
-      className={theme.paneShell.surface}
+      className={cn(theme.paneShell.surface, host.surface ? undefined : resolveSurfaceInk(theme))}
       style={{
         position: "absolute",
         inset: 0,

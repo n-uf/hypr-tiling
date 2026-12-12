@@ -50,14 +50,15 @@ A swipe stays exactly under the finger. A trackpad swipe can open folded panes, 
   and was not set again, so now and then the swipe stayed where it was, neither
   switching nor going back, until the next scroll.
 
-### Fold spines
+### Labels on the built-in themes' surfaces
 
-- **Changed: the default look of a fold's spines.** With a built-in theme, a
-  spine's label now has its own light text colour. It took the page's, so on a
-  page with dark text it was dark on the theme's dark surface and couldn't be
-  read. `clean-flat`'s spines are also painted solid (`slate-900`), where its
-  pane surface lets the page through. A theme that sets `fold.spine`, or a
-  `paneShell.surface` of its own, looks as before.
+- **Changed: the default look of a fold's spines, and of the card a workspace
+  swipe brings in.** With a built-in theme, their labels now have a light text
+  colour of their own. They took the page's, so on a page with dark text they
+  were dark on the theme's dark surface and couldn't be read. With `clean-flat`
+  both are also painted solid (`slate-900`), where its pane surface lets the
+  page through. A theme with a `paneShell.surface` of its own looks as before,
+  and so do spines with `fold.spine` and a card with `swipeCardSurface`.
 
 ## 26.12.11 — 2026-12-10
 

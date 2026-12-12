@@ -81,10 +81,9 @@ function tilesOf(node: TilingLayoutNode): TilingTile[] {
 }
 
 const query: URLSearchParams = new URLSearchParams(window.location.search);
-const themeId: TilingThemeId | undefined = TILING_THEMES.map((theme): string => theme.id).includes(query.get("theme") ?? "")
-  ? (query.get("theme") as TilingThemeId)
-  : undefined;
-if (query.get("page") === "light") Object.assign(document.body.style, { backgroundColor: "#ffffff", color: "#1c1917" });
+const themeId: TilingThemeId | undefined = (query.get("theme") as TilingThemeId | null) ?? undefined;
+if (themeId != null && !TILING_THEMES.some((theme): boolean => theme.id === themeId)) throw new Error(`no built-in theme "${themeId}"`);
+Object.assign(document.body.style, query.get("page") === "light" ? { backgroundColor: "#ffffff", color: "#1c1917" } : { color: "#e7e5e4" });
 
 const seed: number = Number(query.get("seed") ?? "1");
 const random = seeded(seed * 7919);

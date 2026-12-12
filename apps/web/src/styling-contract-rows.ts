@@ -68,6 +68,6 @@ export const STYLING_VARIABLE_ROWS: ReadonlyArray<StylingVariableRow> = [
     name: "--hpt-swipe-card-text",
     draws: "the card's text",
     when: "as the card",
-    fallback: "the theme's pane title colour",
+    fallback: "the theme's light text over a built-in pane surface, else the page's text colour",
   },
 ];
