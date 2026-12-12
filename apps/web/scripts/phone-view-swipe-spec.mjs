@@ -195,18 +195,9 @@ await scene("trackpad", async ({ page, state, settled, body, wheel, is }) => {
     turns += 1;
   }
   is("past the last fold comes the next workspace", [(await state()).workspace !== start.workspace, turns > 1], [true, true]);
-  is(
-    "the browser's back swipe is kept out of the frame",
-    await page.evaluate(() => {
-      const { x, y, width, height } = document.querySelector("[data-mouse-swipe]").getBoundingClientRect();
-      for (let node = document.elementFromPoint(x + width / 2, y + height / 2); node != null; node = node.parentElement) {
-        if (getComputedStyle(node).overscrollBehaviorX !== "auto") return true;
-        if (node.hasAttribute("data-mouse-swipe")) return false;
-      }
-      return false;
-    }),
-    true,
-  );
+  // The page's own overscroll decides the browser's back swipe; headless Chromium has none to try.
+  const pageOverscroll = () => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX);
+  is("the page gives the browser no back swipe in the Phone view", await pageOverscroll(), "none");
 });
 
 await scene("not a swipe", async ({ page, settled, body, text, places, swiping, drag, selected, clicks, is }) => {
@@ -364,6 +355,7 @@ await scene(
     is("a sideways drag selects text and changes nothing", [(await selected()) > 5, await settled()], [true, start]);
     await wheel(at, 300);
     is("a plain sideways trackpad swipe changes nothing", await settled(), start);
+    is("the page's back swipe is the browser's", await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX), "auto");
     is("the frame isn't marked", await page.locator("[data-mouse-swipe]").count(), 0);
     const toggle = page.getByRole("button", { name: "Phone view" });
     await toggle.click();
