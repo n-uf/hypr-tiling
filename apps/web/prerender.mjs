@@ -18,6 +18,7 @@ const {
   render,
   renderHead,
   renderHomeFirstPaintStyle,
+  missingPhoneCopy,
   renderDocs,
   renderDocsHead,
   docsPagePaths,
@@ -36,6 +37,22 @@ const {
 // The home ships both layouts (desktop, then mobile); the inline style shows
 // the one that fits the viewport before any script runs.
 const appHtml = render();
+// The home HTML carries one <h1> (the mobile copy's is a placeholder the first-paint
+// script turns into the heading) and every line of the phone layout's words, in both
+// copies: two columns in the desktop copy, the Features pane's section in each.
+if ((appHtml.match(/<h1\b/g) ?? []).length !== 1) {
+  throw new Error("prerender: the home HTML must carry exactly one <h1>");
+}
+const missingPhoneLines = missingPhoneCopy(appHtml);
+if (missingPhoneLines.length > 0) {
+  throw new Error(`prerender: the home HTML lacks the phone layout's words: ${missingPhoneLines.join(" | ")}`);
+}
+if ((appHtml.match(/data-phone-view-column=/g) ?? []).length !== 2) {
+  throw new Error("prerender: the desktop home copy must carry the Phone view's two columns");
+}
+if ((appHtml.match(/data-phone-section=/g) ?? []).length !== 2) {
+  throw new Error("prerender: each home copy must carry the Features pane's \"On a phone\" section");
+}
 const headHtml = `${renderHead()}\n    ${renderHomeFirstPaintStyle()}`;
 // Every docs page (the hub at /docs, one page per topic below it), by path.
 const docsHtmlByPath = new Map(docsPagePaths().map((path) => [path, renderDocs(path)]));
