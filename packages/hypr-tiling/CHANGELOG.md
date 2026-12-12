@@ -9,7 +9,7 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A swipe stays exactly under the finger. On a phone, a finger held on a title bar now picks the pane up while the layout folds; this is on by default. Folded panes' labels can be read with every built-in theme, whatever the page's text colour; this changes the default look. A trackpad swipe can open folded panes, as an opt-in, and one between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
+A swipe stays exactly under the finger. On a phone, a finger held on a title bar now picks the pane up while the layout folds; this is on by default. Folded panes' labels can be read with every built-in theme, whatever the page's text colour; this changes the default look. Three more gestures are opt-ins: a trackpad swipe opens folded panes, a double-click or double tap on a title bar maximizes its pane, and a finger's swipe along a tab strip switches its tabs. A trackpad swipe between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
 
 ### Layout after a move
 
