@@ -17,6 +17,8 @@ const FOLDED_SIDE_SELECTOR: string = '[data-hpt-fold-side="folded"]';
 
 /** A trackpad's sideways run either way, as a paged swipe says it pages one (`SWIPE_PAGES_ATTRIBUTE`). */
 const WHEEL_PAGES: string = "wx+ wx-";
+/** A finger's sideways swipe either way, said the same way. */
+const TOUCH_PAGES: string = "x+ x-";
 
 /** How long a swipe that doesn't turn the fold takes to slide back (ms), where no strip draws it. */
 const FOLD_SWIPE_RETURN_MS: number = 180;
@@ -113,9 +115,11 @@ export function useFoldSwipe(params: {
     const root: HTMLElement | null = rootRef.current;
     if (root != null) {
       // While a fold turns, the layout says it takes a trackpad's run itself, so the workspace swipe further out
-      // leaves that run alone: the turning fold's own swipe is blocked and would let it through.
-      if (wheel && (spent || isFoldTurnRunningWithin(root))) root.setAttribute(SWIPE_PAGES_ATTRIBUTE, WHEEL_PAGES);
-      else root.removeAttribute(SWIPE_PAGES_ATTRIBUTE);
+      // leaves that run alone: the turning fold's own swipe is blocked and would let it through. The lockout blocks a
+      // finger's swipe of the fold too, so then the layout takes a finger as well.
+      if (wheel && spent) root.setAttribute(SWIPE_PAGES_ATTRIBUTE, `${WHEEL_PAGES} ${TOUCH_PAGES}`);
+      else if (wheel && isFoldTurnRunningWithin(root)) root.setAttribute(SWIPE_PAGES_ATTRIBUTE, WHEEL_PAGES);
+      else if (root.hasAttribute(SWIPE_PAGES_ATTRIBUTE)) root.removeAttribute(SWIPE_PAGES_ATTRIBUTE);
     }
     for (const [element, pager] of pagers.current) {
       const blocked: boolean = spent || latest.current.blocked || isFoldTurnRunningOver(element);

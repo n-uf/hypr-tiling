@@ -9,7 +9,7 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-After a move on a busy page, panes no longer keep sizes the window can't honour.
+A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
 
 ### Layout after a move
 
