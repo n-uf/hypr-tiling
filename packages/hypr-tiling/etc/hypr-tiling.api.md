@@ -299,6 +299,11 @@ export interface ResolvedTilingDropHitZoneGeometryCapability {
 }
 
 // @public
+export interface ResolvedTilingFoldsCapability {
+    wheelSwipe: boolean;
+}
+
+// @public
 export interface ResolvedTilingGroupingCapability {
     enable: boolean;
     groupOnDrop: boolean;
@@ -347,6 +352,7 @@ export interface ResolvedTilingInteractionCapabilities {
     dragRecovery: ResolvedTilingDragRecoveryCapability;
     dropHitZoneGeometry: ResolvedTilingDropHitZoneGeometryCapability;
     focus: boolean;
+    folds?: ResolvedTilingFoldsCapability;
     grouping: ResolvedTilingGroupingCapability;
     keyBindings: ResolvedTilingKeyBindings;
     keymap: ResolvedTilingKeymap;
@@ -904,6 +910,11 @@ export interface TilingFoldMinPanePx {
 }
 
 // @public
+export interface TilingFoldsCapability {
+    wheelSwipe?: boolean;
+}
+
+// @public
 export interface TilingGroupingCapability {
     enable?: boolean;
     groupOnDrop?: boolean;
@@ -990,6 +1001,7 @@ export interface TilingInteractionCapabilities {
     dragRecovery?: TilingDragRecoveryCapability;
     dropHitZoneGeometry?: TilingDropHitZoneGeometryCapability;
     focus?: boolean;
+    folds?: TilingFoldsCapability;
     grouping?: boolean | TilingGroupingCapability;
     keyBindings?: TilingKeyBindings;
     keymap?: TilingKeymap;

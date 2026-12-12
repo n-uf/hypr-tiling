@@ -12570,15 +12570,19 @@ const TilingRendererComponent = React.forwardRef<
     ],
   );
 
-  // Swipe to flip (touch): a sideways swipe toward a fold's spine opens it,
-  // as a tap on the spine does. Each open side is its own swipe, inside the
-  // workspace swipe's element, so it is the nearer one that way; any other
-  // way goes on to the workspace. Only a pane actually lifted blocks it (a
+  // Swipe to flip (touch, and a trackpad under `folds.wheelSwipe`): a
+  // sideways swipe toward a fold's spine opens it, as a tap on the spine
+  // does. Each open side is its own swipe, inside the workspace swipe's
+  // element, so it is the nearer one that way; any other way goes on to the
+  // workspace. Only a pane actually lifted blocks it (a
   // press on a title bar arms a drag first).
   const foldBySplitIdRef = useLatestRef(foldBySplitId);
+  const foldWheelSwipe: boolean =
+    foldBySplitId != null && interactionCapabilities.folds?.wheelSwipe === true;
   useFoldSwipe({
     rootRef: viewportRef,
     enabled: foldBySplitId != null,
+    wheel: foldWheelSwipe,
     blocked: dragState.phase === "dragging" || dragState.phase === "settling",
     config: interactionCapabilities.swipe,
     // Says at once whether the fold turns: the focus it asks for is the
@@ -13044,7 +13048,9 @@ const TilingRendererComponent = React.forwardRef<
       <div
         ref={assignRootElement}
         tabIndex={-1}
-        style={rootStyle}
+        // A trackpad swipe past a fold never reaches the browser's own back
+        // and forward swipe, as with the workspace's wheel swipe.
+        style={foldWheelSwipe ? { ...rootStyle, overscrollBehaviorX: "contain" } : rootStyle}
         className={cn(
           "hpt-root",
           theme.root.container,

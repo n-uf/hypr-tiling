@@ -302,8 +302,10 @@ export { accentHue, type TilingAccentHue } from "./engine/accent-hues";
 export { isWorkspaceNavigationCommand } from "./engine/commands";
 export { WORKSPACE_KEY_BINDINGS } from "./engine/keybindings";
 export type {
+  ResolvedTilingFoldsCapability,
   ResolvedTilingWorkspacesCapability,
   TilingControlledChangeReason,
+  TilingFoldsCapability,
   TilingWorkspacesCapability,
   TilingWorkspaceSwitchEvent,
   TilingWorkspaceSwitchVia,
