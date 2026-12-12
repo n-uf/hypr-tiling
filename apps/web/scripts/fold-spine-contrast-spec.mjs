@@ -109,24 +109,22 @@ async function readSpines(page, name) {
         // The canvas reads any CSS colour (oklch too) as the bytes the browser paints.
         swatch.fillStyle = spine.color;
         swatch.fillRect(0, 0, 1, 1);
-        const ink = luminance(swatch.getImageData(0, 0, 1, 1).data);
+        const inkBytes = swatch.getImageData(0, 0, 1, 1).data;
+        const ink = luminance(inkBytes);
         const box = [Math.round(spine.x * scale), Math.round(spine.y * scale), Math.max(1, Math.round(spine.width * scale)), Math.max(1, Math.round(spine.height * scale))];
         const text = withText.getImageData(...box).data;
         const back = withoutText.getImageData(...box).data;
-        // A letter is where the two pictures differ, at least half as much as they ever do (its edges are blended).
-        const change = [];
+        // A letter is where the text took a pixel at least half way from the colour behind it to its own (a letter's
+        // edges are blended). Each pixel is asked by itself, so a label that fades out at one end fails there.
+        const apart = (a, b, at) => Math.abs(a[0] - b[at]) + Math.abs(a[1] - b[at + 1]) + Math.abs(a[2] - b[at + 2]);
+        let lowest = Infinity;
         for (let i = 0; i < back.length; i += 4) {
-          change.push(Math.abs(text[i] - back[i]) + Math.abs(text[i + 1] - back[i + 1]) + Math.abs(text[i + 2] - back[i + 2]));
-        }
-        const most = Math.max(...change);
-        // Nothing drawn, or drawn in the colour behind it: no contrast at all.
-        let lowest = most === 0 ? 1 : Infinity;
-        change.forEach((amount, pixel) => {
-          if (most === 0 || amount < most / 2) return;
-          const behind = luminance(back.subarray(pixel * 4, pixel * 4 + 3));
+          if (apart(text.subarray(i, i + 3), back, i) < apart(inkBytes, back, i) / 2) continue;
+          const behind = luminance(back.subarray(i, i + 3));
           lowest = Math.min(lowest, (Math.max(ink, behind) + 0.05) / (Math.min(ink, behind) + 0.05));
-        });
-        return { color: spine.color, lowest };
+        }
+        // No letter found: nothing was drawn that can be read.
+        return { color: spine.color, lowest: lowest === Infinity ? 1 : lowest };
       });
     },
     [labels, written.toString("base64"), blank.toString("base64")],
