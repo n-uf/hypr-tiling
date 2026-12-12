@@ -58,8 +58,10 @@ dependencies, React peers, the version and the license. It reads them from
 `apps/web/src/proof-facts.generated.ts`, which `scripts/proof-facts.mjs`
 writes; never edit that file by hand. CI fails when the committed copy differs
 from what its build writes, so after a change to the package's code, tests,
-dependencies or version, run `pnpm build` and commit the file. If `main` has
-moved, rebase first: the counts and sizes are of the merged result.
+dependencies or version, run `pnpm build` and commit the file. The gzip sizes
+may be up to 0.5% apart, since machines compress a little differently;
+everything else must be equal. If `main` has moved, rebase first: the counts
+and sizes are of the merged result.
 
 ## Public API boundary (`api:check` / `api:docs`)
 
