@@ -40,7 +40,7 @@ export const DEFAULT_TOUCH_SCROLL_AXIS: DragScrollAxis = "vertical";
  * Movement (CSS px) predominantly along the scroll axis, BEFORE the long-press
  * elapses, that classifies a touch gesture as a scroll → release to the page.
  * Smaller than a deliberate-drag intent so a flick scroll escapes promptly; the
- * drag handle still carries `touch-action: none` so the browser does not also
+ * drag handle still carries `touch-action: pinch-zoom` so the browser does not also
  * scroll, but the escape lets a mistargeted flick fall through as a no-op.
  */
 export const DRAG_TOUCH_SCROLL_ESCAPE_PX: number = 10;

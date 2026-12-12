@@ -324,12 +324,12 @@ describe("TilingRenderer set mode — wheel swipe navigation (N1)", (): void => 
     expect(onWorkspacesChange).not.toHaveBeenCalled();
   });
 
-  it("touchSwipe sets touch-action: pan-y on the root", (): void => {
+  it("touchSwipe keeps sideways pans off the root, and two fingers still zoom", (): void => {
     const { result } = renderControlled({
       interaction: { workspaces: { switch: { wheelSwipe: true, touchSwipe: true } } },
     });
     const host: HTMLElement = root(result);
-    expect(host.style.touchAction).toBe("pan-y");
+    expect(host.style.touchAction).toBe("pan-y pinch-zoom");
     expect(host.style.overscrollBehaviorX).toBe("contain");
   });
 });

@@ -79,7 +79,7 @@ export interface TabStripProps {
   onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
   /** A press on a tab; returns whether it began a drag (then it stops there). */
   onTabPointerDown?: (event: React.PointerEvent<HTMLElement>, index: number) => boolean;
-  /** Touches on the strip drag it: `touch-action: none`. */
+  /** Touches on the strip drag it, and two fingers zoom the page: `touch-action: pinch-zoom`. */
   touchDrag?: boolean;
   /** A click on the strip or any of its items, seen before them (capture). */
   onClickCapture?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -272,7 +272,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
       )}
       style={
         onPointerDown != null && touchDrag === true
-          ? { ...stripThemeStyle(theme, height, nested), touchAction: "none" }
+          ? { ...stripThemeStyle(theme, height, nested), touchAction: "pinch-zoom" }
           : stripThemeStyle(theme, height, nested)
       }
       onPointerDown={onPointerDown}

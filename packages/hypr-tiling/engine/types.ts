@@ -2324,7 +2324,7 @@ export interface TilingRenderTileGroupContext {
  * - the pane root must carry `data-leaf-id={leafId}` (the renderer resolves the
  *   drag source through the `[data-leaf-id]` attribute) and wire `onFocus`,
  *   `onPointerMove`, `onPointerLeave`;
- * - the drag handle wires `onHandlePointerDown` with `touch-action: none`;
+ * - the drag handle wires `onHandlePointerDown` with `touch-action: pinch-zoom`;
  * - header action buttons must `stopPropagation` on pointer-down + click so a
  *   click does not start a drag or steal focus;
  * - the body renders only when `paneBodyRenderMode === "render-content"`.

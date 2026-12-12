@@ -1392,7 +1392,8 @@ The numbers are one config for every swipe, `interaction.swipe`
 `flickRestMs` 100: a finger resting that long before it lifts isn't
 flicking). With a workspace swipe on, or `folds.wheelSwipe` while the layout
 folds, the root gets `overscroll-behavior-x: contain` (and
-`touch-action: pan-y` for the workspace's touch swipe).
+`touch-action: pan-y pinch-zoom` for the workspace's touch swipe, so two
+fingers still zoom the page).
 
 ```tsx
 <TilingWorkspaceSwipeScope>

@@ -16,6 +16,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
+import { SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
 import { paintedSpines, type RailOffset } from "@n-uf/placement/tiling";
 import type * as FoldLayoutModule from "../engine/fold-layout";
 
@@ -250,12 +251,14 @@ function Host({
   preview,
   hover,
   touchDrag,
+  touchSwipe,
 }: {
   record: Run["host"];
   handle: Run["handle"];
   two: boolean;
   config: TilingLayoutConfig;
   touchDrag?: { enable: boolean };
+  touchSwipe?: boolean;
   preview?: "snap" | "indicator";
   hover?: (point: TilingClientPoint) => TilingExternalDragHover | null;
 }): React.ReactElement {
@@ -283,7 +286,7 @@ function Host({
         dragRecovery: { enable: false },
         customCursor: false,
         paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
-        workspaces: { springLoad: { dwellMs: DWELL_MS } },
+        workspaces: { springLoad: { dwellMs: DWELL_MS }, switch: { touchSwipe } },
         touchDrag,
       }}
     />
@@ -296,12 +299,12 @@ function advance(ms: number): void {
   });
 }
 
-function pointer(target: EventTarget, type: string, point: TilingClientPoint, pointerType: string = "mouse"): void {
+function pointer(target: EventTarget, type: string, point: TilingClientPoint, pointerType: string = "mouse", pointerId: number = 1): void {
   target.dispatchEvent(
     new PointerEvent(type, {
       bubbles: true,
       cancelable: true,
-      pointerId: 1,
+      pointerId,
       pointerType,
       button: 0,
       buttons: type === "pointerup" ? 0 : 1,
@@ -325,11 +328,12 @@ function mount(
     preview?: "snap" | "indicator";
     hover?: (point: TilingClientPoint) => TilingExternalDragHover | null;
     touchDrag?: { enable: boolean };
+    touchSwipe?: boolean;
   } = {},
 ): Run {
   const run: Run = { handle: React.createRef<TilingCommandHandle | null>(), host: { set: setOf(props.two === true), maximized: props.maximized ?? null } };
   const host: React.ReactElement = (
-    <Host record={run.host} handle={run.handle} two={props.two === true} config={props.config ?? PHONE} preview={props.preview} hover={props.hover} touchDrag={props.touchDrag} />
+    <Host record={run.host} handle={run.handle} two={props.two === true} config={props.config ?? PHONE} preview={props.preview} hover={props.hover} touchDrag={props.touchDrag} touchSwipe={props.touchSwipe} />
   );
   render(props.strict === true ? <React.StrictMode>{host}</React.StrictMode> : host);
   advance(40);
@@ -442,6 +446,36 @@ describe("pickup while folded", (): void => {
     act((): void => pointer(window, "pointerup", onS, "touch"));
     advance(800);
     expect(readLeafNodeIds(activeLayout(run)).map((id) => findLeafById(activeLayout(run), id)!.tileId)).toEqual(["p", "q", "s", "r"]);
+  });
+
+  it("a press that may become a hold leaves the workspace its swipe; a pane picked up takes it", (): void => {
+    const run = mount({ two: true, touchSwipe: true });
+    focusInOrder(run);
+    /** The ways the workspace swipe, the pager that is no fold's, pages now. */
+    const ways = (): string | null => document.querySelector(`[${SWIPE_PAGES_ATTRIBUTE}]:not([data-hpt-fold-split])`)!.getAttribute(SWIPE_PAGES_ATTRIBUTE);
+    const atRest: string | null = ways();
+    expect(atRest).toContain("x+");
+    hold(run, "r", LONG_PRESS_MS - 1);
+    expect(ways()).toBe(atRest);
+    advance(1);
+    expect(ways()).toBe("");
+    escape();
+  });
+
+  it.each([
+    ["before the hold", LONG_PRESS_MS - 1],
+    ["after it", LONG_PRESS_MS],
+  ])("a second finger %s cancels: nothing is picked up, or the pane goes back", (_when: string, ms: number): void => {
+    const run = mount();
+    focusInOrder(run);
+    const before: string = JSON.stringify(activeLayout(run));
+    const at: TilingClientPoint = hold(run, "r", ms);
+    act((): void => pointer(document.body, "pointerdown", { x: at.x + 60, y: at.y + 60 }, "touch", 2));
+    advance(2 * LONG_PRESS_MS + 800);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+    act((): void => pointer(window, "pointerup", at, "touch"));
+    advance(800);
+    expect(JSON.stringify(activeLayout(run))).toBe(before);
   });
 
   it("with touchDrag off a held touch picks nothing up", (): void => {
