@@ -206,6 +206,69 @@ describe("folds.wheelSwipe", () => {
     expect(scene.at()).toEqual({ focus: "a", switched: [] });
   });
 
+  describe("while a trackpad turn's lockout runs", () => {
+    /** Longer than any turn, so the lockout alone is what is left. */
+    const LOCKOUT_MS: number = 5000;
+
+    function Layout({ layout, wheelSwipe }: { layout: TilingLayoutNode; wheelSwipe: boolean }): React.ReactElement {
+      const [focus, setFocus] = React.useState<string | null>("a");
+      return (
+        <TilingRenderer
+          layout={layout}
+          tiles={TILES}
+          config={CONFIG}
+          focusedLeafId={focus}
+          onFocusedLeafChange={setFocus}
+          onLayoutChange={(): void => undefined}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false, swipe: { lockoutMs: LOCKOUT_MS }, folds: { wheelSwipe } }}
+        />
+      );
+    }
+    const viewportOf = (container: HTMLElement): HTMLElement => container.querySelector("[data-hpt-viewport]") as HTMLElement;
+    const advance = (ms: number): void => act((): void => void jest.advanceTimersByTime(ms));
+    /** A trackpad swipe that turned `a`'s fold: the turn is over, the lockout isn't. */
+    async function turned(strict: boolean = false): Promise<ReturnType<typeof render>> {
+      const view = render(<Layout layout={ROW} wheelSwipe />, strict ? { wrapper: React.StrictMode } : {});
+      await act(async (): Promise<void> => undefined);
+      for (let i = 0; i < 12; i += 1) {
+        const pane = view.container.querySelector('[data-hpt-leaf="a"]') as Element;
+        act((): void => void pane.dispatchEvent(new WheelEvent("wheel", { deltaX: 40, bubbles: true, cancelable: true })));
+        advance(STEP_MS);
+      }
+      advance(SETTLED_MS);
+      expect(pagesOf(viewportOf(view.container))).toEqual(["wx+", "wx-", "x+", "x-"]);
+      return view;
+    }
+
+    it.each([false, true])("the layout takes every swipe until it ends (StrictMode: %s)", async (strict: boolean) => {
+      const { container } = await turned(strict);
+      advance(LOCKOUT_MS);
+      expect(viewportOf(container).hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
+    });
+
+    it.each([
+      ["the option goes off", <Layout key="layout" layout={ROW} wheelSwipe={false} />],
+      ["the layout unfolds", <Layout key="layout" layout={leaf("a")} wheelSwipe />],
+    ])("lets go when %s", async (_what: string, next: React.ReactElement) => {
+      const { container, rerender } = await turned();
+      const viewport: HTMLElement = viewportOf(container);
+      rerender(React.cloneElement(next, { key: null }));
+      expect(viewport.hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
+      advance(LOCKOUT_MS);
+      expect(viewportOf(container).hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
+    });
+
+    it("unmounting clears its timer", async () => {
+      const { unmount } = await turned();
+      const cleared = jest.spyOn(window, "clearTimeout");
+      const before: number = jest.getTimerCount();
+      unmount();
+      expect(cleared).toHaveBeenCalled();
+      expect(jest.getTimerCount()).toBeLessThan(before);
+      cleared.mockRestore();
+    });
+  });
+
   it("keeps the browser's back swipe out of a folded layout, only while it is on", () => {
     const layoutOnly = (folds: { wheelSwipe?: boolean } | undefined): HTMLElement =>
       render(<TilingRenderer layout={ROW} tiles={TILES} config={CONFIG} interaction={{ folds }} onLayoutChange={(): void => undefined} />).container;

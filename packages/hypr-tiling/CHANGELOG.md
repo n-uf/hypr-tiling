@@ -9,6 +9,8 @@ the version number alone does not flag them.
 
 ## Unreleased
 
+A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe between workspaces no longer hangs half way.
+
 ### Gestures while the layout folds
 
 - **New: a trackpad swipe opens a folded pane.** With `interaction.folds.wheelSwipe`

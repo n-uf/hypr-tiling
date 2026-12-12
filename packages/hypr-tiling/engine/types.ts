@@ -1292,8 +1292,8 @@ export interface TilingInteractionCapabilities {
   workspaces?: boolean | TilingWorkspacesCapability;
   /**
    * The swipe's numbers, for every swipe the renderer runs: a sideways swipe on a folded split's open side towards
-   * its rail opens the folded pane, and (with `workspaces.switch`'s `wheelSwipe` / `touchSwipe`) a swipe past the
-   * last fold that way changes workspace. The nearest thing that way takes a swipe: content that can still scroll
+   * its rail opens the folded pane (a finger's; a trackpad's with `folds.wheelSwipe`), and (with
+   * `workspaces.switch`'s `wheelSwipe` / `touchSwipe`) a swipe past the last fold that way changes workspace. The nearest thing that way takes a swipe: content that can still scroll
    * that way, then the fold, then the workspace. Fields not given keep `TILING_SWIPE_DEFAULTS`.
    */
   swipe?: Partial<TilingSwipeConfig>;
@@ -1686,7 +1686,10 @@ export interface ResolvedTilingInteractionCapabilities {
   workspaces: ResolvedTilingWorkspacesCapability;
   /** The swipe's numbers, every field explicit. */
   swipe: TilingSwipeConfig;
-  /** Resolved fold-opening capability (always set by the resolver). */
+  /**
+   * Resolved fold-opening capability. The resolver always sets it; optional so an object of this type built by hand
+   * before the field existed still type-checks.
+   */
   folds?: ResolvedTilingFoldsCapability;
 }
 
