@@ -16,6 +16,7 @@
     "labels:spec": "node scripts/fold-labels-spec.mjs",
     "structure:spec": "node scripts/structural-css-spec.mjs",
     "phone-view:spec": "node scripts/phone-view-swipe-spec.mjs",
+    "gestures:spec": "node scripts/fold-gestures-spec.mjs",
     "predev": "node scripts/content-index.mjs --show-drafts",
     "dev": "vite",
     "pretypecheck": "node scripts/content-index.mjs",
