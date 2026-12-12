@@ -434,6 +434,27 @@ describe("pickup while folded", (): void => {
     escape();
   });
 
+  it("a touch that leaves just before the hold is over, its move not drawn yet, picks nothing up while folded", (): void => {
+    const run = mount();
+    focusInOrder(run);
+    const at: TilingClientPoint = hold(run, "r", LONG_PRESS_MS - 4);
+    act((): void => pointer(window, "pointermove", { x: at.x - 100, y: at.y }, "touch"));
+    advance(4);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+    advance(2 * LONG_PRESS_MS);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+    expect([open(), spines()]).toEqual([["p", "r", "s"], ["q"]]);
+    cleanup();
+    // A finger that only trembles then is still a hold.
+    const still = mount();
+    focusInOrder(still);
+    const there: TilingClientPoint = hold(still, "r", LONG_PRESS_MS - 4);
+    act((): void => pointer(window, "pointermove", { x: there.x - 1, y: there.y }, "touch"));
+    advance(4);
+    expect(document.querySelector("[data-hpt-lifted]")).not.toBeNull();
+    escape();
+  });
+
   it("a touch held on a title bar picks the pane up while folded, not before the hold, and a release drops it", (): void => {
     const run = mount();
     focusInOrder(run);

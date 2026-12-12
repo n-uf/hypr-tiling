@@ -9860,6 +9860,7 @@ const TilingRendererComponent = React.forwardRef<
     const coalescer: FrameCoalescer<DragMachinePoint> =
       createFrameCoalescer<DragMachinePoint>(
         (payload: DragMachinePoint): void => {
+          unreadMove = null;
           inputDriver.processPointerSample(payload);
           updateSnap(payload);
           const phase: DragMachineState = dragStateRef.current;
@@ -9887,11 +9888,17 @@ const TilingRendererComponent = React.forwardRef<
     // not double-fire.
     const armedAtSetup: DragMachineState = dragStateRef.current;
 
+    /** The last move, until its frame reads it. */
+    let unreadMove: DragMachinePoint | null = null;
     let longPressTimerId: number | null = null;
     if (armedAtSetup.phase === "armed" && armedAtSetup.touchDrag) {
       longPressTimerId = window.setTimeout((): void => {
         longPressTimerId = null;
-        const held: DragMachineState = dragStateRef.current;
+        // A move still waiting for its frame counts first: a finger that has already left is a swipe, not a hold.
+        if (unreadMove != null) {
+          inputDriver.processPointerSample(unreadMove);
+        }
+        const held: DragMachineState = controller.getState().drag;
         if (
           held.phase !== "armed" ||
           !held.touchDrag ||
@@ -9939,7 +9946,8 @@ const TilingRendererComponent = React.forwardRef<
       // The lifted pane follows the pointer in the same task as the event
       // (held 1:1, drawn before the next paint), not on the coalesced frame.
       placeHeldPane({ x: event.clientX, y: event.clientY }, true);
-      coalescer.schedule({ x: event.clientX, y: event.clientY });
+      unreadMove = { x: event.clientX, y: event.clientY };
+      coalescer.schedule(unreadMove);
     };
     const handlePointerUp = (event: PointerEvent): void => {
       if (event.pointerId !== owningPointerId) {
