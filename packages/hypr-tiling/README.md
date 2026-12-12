@@ -1367,6 +1367,11 @@ never changes.
   one until the wheel rests, and a commit swallows the trackpad's momentum
   for `lockoutMs`. `modifier` requires a key on a wheel run (touch ignores
   it); without it the wheel scrolls normally.
+- Folded panes open by a finger's swipe whenever the layout folds. A
+  trackpad's swipe opens them too with `interaction.folds.wheelSwipe` (off by
+  default), under the same `modifier`: turn it on beside
+  `workspaces.switch.wheelSwipe` and one swipe opens the fold, the next goes
+  on to the workspace. One swipe opens one pane: its momentum opens no other.
 - Content that keeps its own gestures (a map, a carousel, a slider) carries
   `TILING_KEEP_SWIPE_ATTRIBUTE` (`data-swipe-keep`; `"x"` or `"y"` for one
   axis): a swipe that starts on it is its own.
@@ -1573,8 +1578,8 @@ set for a fixed dashboard (vertical resize only; no drag, focus, maximize,
 pane switching or title-bar controls). `resolveInteractionCapabilities`
 returns the shape with every default filled in. Opt-in, off by default:
 `paneTitleBarControls.collapse`, `paneSwitching.showContentToggle`,
-`workspaces.switch.wheelSwipe`, `.touchSwipe` and `.transition`, and
-`workspaces.springLoad`.
+`workspaces.switch.wheelSwipe`, `.touchSwipe` and `.transition`,
+`workspaces.springLoad`, and `folds.wheelSwipe`.
 
 ### Keyboard
 
@@ -1932,8 +1937,9 @@ interaction={{
 most panes it can give `fold.minPanePx` (a number, or `{ width, height }`). A
 split that must fold keeps the side you focused open, and the other side
 becomes a spine `fold.spineSizePx` thick (30 by default) on its edge, which a
-tap, the arrow keys or a swipe opens. Folds are never written into the layout
-you store.
+tap, the arrow keys or a swipe opens (a trackpad's swipe needs
+`interaction.folds.wheelSwipe`). Folds are never written into the layout you
+store.
 
 **Size to the visible screen.** Give the renderer's box `height: 100dvh`,
 with `height: 100vh` before it for browsers without dynamic viewport units.
