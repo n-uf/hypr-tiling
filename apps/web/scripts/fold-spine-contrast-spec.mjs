@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The callbacks handed to the page run in the browser:
-/* global window, document, getComputedStyle, createImageBitmap, fetch */
+/* global window, document, getComputedStyle, createImageBitmap */
 // Browser spec: a folded pane's label can be read with every built-in theme, on a white page with dark text and on a
 // dark page with light text.
 //
@@ -12,7 +12,9 @@
 // is red for neon-terminal and mosaic on the light page.
 //
 // The surfaces are gradients and see-through colours, so what is behind a label is read from the picture: the strip is
-// photographed with its text hidden, and the label's colour has at least 4.5:1 contrast with every pixel under it.
+// photographed with its text and without, and the label's colour has at least 4.5:1 contrast with every pixel behind a
+// letter. (Not the label's whole box: a long label's reaches the strip's rounded corners, where the page shows.)
+// `--shots <folder>` keeps the pictures.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -23,6 +25,8 @@ import { chromium } from "playwright-core";
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const urlAt = process.argv.indexOf("--url");
 const givenUrl = urlAt >= 0 ? process.argv[urlAt + 1] : undefined;
+const shotsAt = process.argv.indexOf("--shots");
+const shots = shotsAt >= 0 ? process.argv[shotsAt + 1] : null;
 /** The red control: what the library adds to a spine over a built-in surface is taken off again, so the check must fail. */
 const control = process.argv.includes("--control");
 const ADDED = ["text-slate-200", "text-slate-300", "text-stone-300", "bg-slate-900"];
@@ -60,30 +64,40 @@ async function startServer() {
   return { server, url: `http://127.0.0.1:${server.httpServer.address().port}` };
 }
 
-/** The lowest contrast of each spine's label over the pixels behind it. */
-async function readSpines(page) {
+/** The lowest contrast of each spine's label over the pixels behind its letters. */
+async function readSpines(page, name) {
   if (control) {
     await page.evaluate((added) => {
       for (const spine of document.querySelectorAll("[data-hpt-fold-spine]")) spine.classList.remove(...added);
     }, ADDED);
   }
+  // A spine inside a folded side isn't drawn: its label has no box.
   const labels = await page.evaluate(() =>
-    [...document.querySelectorAll("[data-hpt-fold-spine] > span")].map((label) => {
-      const r = label.getBoundingClientRect();
-      return { color: getComputedStyle(label).color, x: r.x, y: r.y, width: r.width, height: r.height };
-    }),
+    [...document.querySelectorAll("[data-hpt-fold-spine] > span")]
+      .map((label) => {
+        const r = label.getBoundingClientRect();
+        return { color: getComputedStyle(label).color, x: r.x, y: r.y, width: r.width, height: r.height };
+      })
+      .filter((label) => label.width > 0 && label.height > 0),
   );
+  const written = await page.screenshot(shots == null ? {} : { path: resolve(shots, `${name}.png`) });
   const hide = await page.addStyleTag({ content: "[data-hpt-fold-spine] > span { visibility: hidden !important }" });
-  const picture = (await page.screenshot()).toString("base64");
+  const blank = await page.screenshot();
   await hide.evaluate((style) => style.remove());
   return page.evaluate(
-    async ([spines, png]) => {
-      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
-      const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      const scale = bitmap.width / window.innerWidth;
+    async ([spines, writtenPng, blankPng]) => {
+      const pictureOf = async (png) => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.drawImage(bitmap, 0, 0);
+        return context;
+      };
+      const [withText, withoutText] = [await pictureOf(writtenPng), await pictureOf(blankPng)];
+      const swatch = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const scale = withText.canvas.width / window.innerWidth;
       const luminance = ([r, g, b]) => {
         const [lr, lg, lb] = [r, g, b].map((value) => {
           const unit = value / 255;
@@ -93,20 +107,29 @@ async function readSpines(page) {
       };
       return spines.map((spine) => {
         // The canvas reads any CSS colour (oklch too) as the bytes the browser paints.
-        context.fillStyle = spine.color;
-        context.fillRect(0, 0, 1, 1);
-        const ink = luminance(context.getImageData(0, 0, 1, 1).data);
-        context.drawImage(bitmap, 0, 0);
-        const { data } = context.getImageData(Math.round(spine.x * scale), Math.round(spine.y * scale), Math.max(1, Math.round(spine.width * scale)), Math.max(1, Math.round(spine.height * scale)));
-        let lowest = Infinity;
-        for (let i = 0; i < data.length; i += 4) {
-          const back = luminance(data.subarray(i, i + 3));
-          lowest = Math.min(lowest, (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05));
+        swatch.fillStyle = spine.color;
+        swatch.fillRect(0, 0, 1, 1);
+        const ink = luminance(swatch.getImageData(0, 0, 1, 1).data);
+        const box = [Math.round(spine.x * scale), Math.round(spine.y * scale), Math.max(1, Math.round(spine.width * scale)), Math.max(1, Math.round(spine.height * scale))];
+        const text = withText.getImageData(...box).data;
+        const back = withoutText.getImageData(...box).data;
+        // A letter is where the two pictures differ, at least half as much as they ever do (its edges are blended).
+        const change = [];
+        for (let i = 0; i < back.length; i += 4) {
+          change.push(Math.abs(text[i] - back[i]) + Math.abs(text[i + 1] - back[i + 1]) + Math.abs(text[i + 2] - back[i + 2]));
         }
+        const most = Math.max(...change);
+        // Nothing drawn, or drawn in the colour behind it: no contrast at all.
+        let lowest = most === 0 ? 1 : Infinity;
+        change.forEach((amount, pixel) => {
+          if (most === 0 || amount < most / 2) return;
+          const behind = luminance(back.subarray(pixel * 4, pixel * 4 + 3));
+          lowest = Math.min(lowest, (Math.max(ink, behind) + 0.05) / (Math.min(ink, behind) + 0.05));
+        });
         return { color: spine.color, lowest };
       });
     },
-    [labels, picture],
+    [labels, written.toString("base64"), blank.toString("base64")],
   );
 }
 
@@ -126,7 +149,7 @@ try {
         await page.goto(`${base}/fold-spine-touch-spec.html?seed=${seed}&theme=${theme}&page=${pageColours}`);
         await page.waitForFunction(() => window.__foldSpec?.ready === true && document.querySelector("[data-hpt-leaf]") != null);
         await page.waitForTimeout(200);
-        for (const spine of await readSpines(page)) {
+        for (const spine of await readSpines(page, `${theme}-${pageColours}-${seed}`)) {
           spines += 1;
           lowest = Math.min(lowest, spine.lowest);
         }
