@@ -428,7 +428,7 @@ try {
     is("goes through the tabs, both ways", seen, ["Pane a", "Pane f", "Pane g", "Pane f"]);
     // On to the last tab, then past it.
     await swipe(-220);
-    is("the last tab is open, the fold as it was", [await tab(), (await state()).pane], ["Pane g", "a"]);
+    is("the last tab is open and has the focus, the fold as it was", [await tab(), (await state()).pane], ["Pane g", "g"]);
     await swipe(-220);
     is("past the last tab it turns the fold", await state(), { pane: "b", workspace: "one" });
   });
