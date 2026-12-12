@@ -97,12 +97,12 @@ export const PHONE_GESTURES: ReadonlyArray<PhoneGesture> = [
   {
     id: "double-tap-title-bar",
     gesture: "Double-tap a title bar",
-    does: "Fills the layout with that pane, if you turn it on. Again to go back.",
+    does: "Fills the layout with that pane. Again to go back.",
   },
   {
     id: "swipe-tabs",
     gesture: "Swipe along the tabs",
-    does: "Switches between grouped panes, if you turn it on.",
+    does: "Switches between grouped panes.",
   },
   {
     id: "drag-divider",
