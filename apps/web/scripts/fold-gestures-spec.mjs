@@ -91,8 +91,8 @@ async function scene(name, options, run) {
 }
 
 /** Opens the scene and hands `run` the helpers; page errors fail the case. */
-async function sceneOnce(name, { query = "", viewport = PHONE, touch = false }, run) {
-  const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
+async function sceneOnce(name, { query = "", viewport = PHONE, touch = false, reducedMotion = "no-preference" }, run) {
+  const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, reducedMotion });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -396,6 +396,31 @@ try {
     is("two more restore it, and the page isn't zoomed", [await maximized(page), await scale(page), (await state()).workspace], [null, 1, "one"]);
   });
 
+  // Nothing glides, so the second tap's click comes when something else is already under the finger.
+  await scene("double tap on the lower pane, reduced motion", { touch: true, reducedMotion: "reduce" }, async (tools) => {
+    const { page, settle, state, over, finger, lift, is } = tools;
+    const at = await over(TEXT);
+    await finger({ x: at.x + 110, y: at.y }, { x: at.x - 110, y: at.y });
+    await lift();
+    await settle();
+    const title = (pane) =>
+      page.evaluate((id) => {
+        const r = document.querySelector(`[data-handle="${id}"]`).getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, pane);
+    await page.evaluate(() => {
+      window.__clicked = [];
+      window.addEventListener("click", (event) => window.__clicked.push(event.target.closest("[data-handle]")?.dataset.handle ?? event.target.nodeName));
+    });
+    const clicked = () => page.evaluate(() => window.__clicked.splice(0));
+    await taps(tools, await title("e"), 2);
+    await settle();
+    is("maximizes it, and no click reaches what came under the finger", [await maximized(page), await clicked()], ["e", ["e"]]);
+    await taps(tools, await title("e"), 2);
+    await settle();
+    is("restores it, and it keeps the focus", [await maximized(page), (await state()).pane, await clicked()], [null, "e", ["e"]]);
+  });
+
   await scene("double click on a title bar", { viewport: DESKTOP, query: "&full=1" }, async ({ page, settle, over, is }) => {
     const at = await over(HANDLE);
     await page.mouse.dblclick(at.x, at.y);
@@ -431,6 +456,20 @@ try {
     is("the last tab is open and has the focus, the fold as it was", [await tab(), (await state()).pane], ["Pane g", "g"]);
     await swipe(-220);
     is("past the last tab it turns the fold", await state(), { pane: "b", workspace: "one" });
+  });
+
+  await scene("slow tap on a tab", { touch: true, query: "&tabs=1" }, async ({ page, settle, lift, touchTo, atRest, is }) => {
+    const at = await page.evaluate(() => {
+      const r = [...document.querySelectorAll('.hpt-group-tab-strip [role="tab"]')].find((tab) => tab.textContent === "Pane f").getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const before = await order(page);
+    await touchTo("touchStart", [at]);
+    await page.waitForTimeout(350);
+    await lift();
+    await settle();
+    const open = await page.evaluate(() => document.querySelector('.hpt-group-tab-strip [role="tab"][aria-selected="true"]').textContent);
+    is("opens it and moves nothing", [open, await order(page), await lifted(page), await atRest()], ["Pane f", before, false, true]);
   });
 } finally {
   await browser.close();

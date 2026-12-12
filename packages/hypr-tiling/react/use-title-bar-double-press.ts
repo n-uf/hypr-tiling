@@ -7,6 +7,9 @@ import { useLatestRef } from "./use-latest-ref";
 /** How far apart the two taps of a finger may land, px: a fingertip is less exact than a mouse (motion's 5 px). */
 const DOUBLE_TAP_PX: number = 24;
 
+/** How long after a tap its click may still come, ms. */
+const TAP_CLICK_MS: number = 500;
+
 /**
  * A double press on a pane's title bar, by mouse, pen or finger: `onDouble` runs as the second press is released. The
  * first one is a press like any other, done when it is released, so nothing waits to see whether a second one comes.
@@ -70,9 +73,35 @@ export function useTitleBarDoublePress(params: {
           press.cancel();
           return;
         }
-        if (press.up({ x: up.clientX, y: up.clientY }, up.timeStamp) === "doubleActivate") latest.current.onDouble(leafId);
+        if (press.up({ x: up.clientX, y: up.clientY }, up.timeStamp) !== "doubleActivate") return;
+        if (touch) swallowTapClick();
+        latest.current.onDouble(leafId);
       });
     },
     [latest],
+  );
+}
+
+/**
+ * A tap's click comes after its `pointerup`, to whatever is under the finger by then. The layout has just changed, and
+ * where nothing glides (reduced motion) that is already another pane: its link, or its title bar. So the click of the
+ * tap that did it reaches nothing. A tap that gets no click, or whose click is late, is over at the next press.
+ */
+function swallowTapClick(): void {
+  const listeners: AbortController = new AbortController();
+  const stop = (): void => {
+    listeners.abort();
+    window.clearTimeout(timer);
+  };
+  const timer: number = window.setTimeout(stop, TAP_CLICK_MS);
+  window.addEventListener("pointerdown", stop, { capture: true, signal: listeners.signal });
+  window.addEventListener(
+    "click",
+    (click: MouseEvent): void => {
+      stop();
+      click.preventDefault();
+      click.stopImmediatePropagation();
+    },
+    { capture: true, signal: listeners.signal },
   );
 }
