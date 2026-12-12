@@ -36,14 +36,6 @@ A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe betwe
   and was not set again, so now and then the swipe stayed where it was, neither
   switching nor going back, until the next scroll.
 
-<!--
-At the release, then delete this note: take "from the next release" off
-`interaction.folds.wheelSwipe` in the README, in `TilingFoldsCapability`
-(engine/types.ts, then api:docs) and in the site's docs-page.tsx and llms.ts;
-and add `folds.wheelSwipe` to the lists of what is off by default: the README's
-"Opt-in, off by default" and the two in docs-page.tsx.
--->
-
 ## 26.12.11 — 2026-12-10
 
 Requires `@n-uf/placement` 26.12.18. Adds SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root` plus inline structural styles on portaled overlays) so Tailwind is looks-only; live per-tile `minBBoxPx` and `maxBBoxPx` sizing hints with unified `Math.max` tab-group aggregation, lift-frozen drags, and quiet rest-time reactivity; `createPersistedTilingLayout` lifecycle, healing, and default-omission upgrades alongside standalone `layoutsEquivalent`; refused-drop feedback for withheld torn-tab swaps under `grouping.groupOnDrop: false`; and fixes for tab-group collapse refusal, cross-layout multi-selection key isolation, disabled Group control reasons, first-keypress keyboard resize on clamped dividers, and coarse-pointer title-bar control stacking.
