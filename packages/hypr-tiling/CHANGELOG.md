@@ -60,7 +60,8 @@ A swipe stays exactly under the finger. Folded panes' labels can be read with ev
   page through. A theme with a `paneShell.surface` of its own looks as before,
   and so do spines with `fold.spine` and a card with `swipeCardSurface`. If
   your theme keeps a built-in pane surface but puts a light colour behind it,
-  set one of those, or the labels are light on light.
+  set `fold.spine` for the spines, and `swipeCardSurface` with `swipeCardText`
+  for the card, or the labels are light on light.
 
 ## 26.12.11 — 2026-12-10
 
