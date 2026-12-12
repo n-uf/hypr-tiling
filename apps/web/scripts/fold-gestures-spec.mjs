@@ -397,7 +397,8 @@ try {
   });
 
   // Nothing glides, so the second tap's click comes when something else is already under the finger.
-  await scene("double tap on the lower pane, reduced motion", { touch: true, reducedMotion: "reduce" }, async (tools) => {
+  // With touch drags off nothing else prevents the tap's mouse events, and a `mousedown` moves the focus.
+  for (const [drags, query] of [["", ""], [", touch drags off", "&drag=0"]]) await scene(`double tap on the lower pane, reduced motion${drags}`, { touch: true, reducedMotion: "reduce", query }, async (tools) => {
     const { page, settle, state, over, finger, lift, is } = tools;
     const at = await over(TEXT);
     await finger({ x: at.x + 110, y: at.y }, { x: at.x - 110, y: at.y });
@@ -410,7 +411,7 @@ try {
       }, pane);
     await page.evaluate(() => {
       window.__clicked = [];
-      window.addEventListener("click", (event) => window.__clicked.push(event.target.closest("[data-handle]")?.dataset.handle ?? event.target.nodeName));
+      for (const type of ["click", "dblclick"]) window.addEventListener(type, (event) => window.__clicked.push(event.target.closest("[data-handle]")?.dataset.handle ?? event.target.nodeName));
     });
     const clicked = () => page.evaluate(() => window.__clicked.splice(0));
     await taps(tools, await title("e"), 2);

@@ -7,7 +7,7 @@ import { useLatestRef } from "./use-latest-ref";
 /** How far apart the two taps of a finger may land, px: a fingertip is less exact than a mouse (motion's 5 px). */
 const DOUBLE_TAP_PX: number = 24;
 
-/** How long after a tap its click may still come, ms. */
+/** How long after a tap its click and double-click may still come, ms. */
 const TAP_CLICK_MS: number = 500;
 
 /**
@@ -83,9 +83,10 @@ export function useTitleBarDoublePress(params: {
 }
 
 /**
- * A tap's click comes after its `pointerup`, to whatever is under the finger by then. The layout has just changed, and
- * where nothing glides (reduced motion) that is already another pane: its link, or its title bar. So the click of the
- * tap that did it reaches nothing. A tap that gets no click, or whose click is late, is over at the next press.
+ * A tap's mouse events, click and double-click come after its `pointerup`, to whatever is under the finger by then. The
+ * layout has just changed, and where nothing glides (reduced motion) that is already another pane: its link, its title
+ * bar, a field its `mousedown` would focus. So those of the tap that did it reach nothing, until the next press or for
+ * `TAP_CLICK_MS` (how many of them come differs by browser). A click from code or the keyboard (`detail` 0) isn't a tap's.
  */
 function swallowTapClick(): void {
   const listeners: AbortController = new AbortController();
@@ -94,14 +95,14 @@ function swallowTapClick(): void {
     window.clearTimeout(timer);
   };
   const timer: number = window.setTimeout(stop, TAP_CLICK_MS);
-  window.addEventListener("pointerdown", stop, { capture: true, signal: listeners.signal });
-  window.addEventListener(
-    "click",
-    (click: MouseEvent): void => {
-      stop();
-      click.preventDefault();
-      click.stopImmediatePropagation();
-    },
-    { capture: true, signal: listeners.signal },
-  );
+  const options: AddEventListenerOptions = { capture: true, signal: listeners.signal };
+  const swallow = (event: MouseEvent): void => {
+    if (event.detail === 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener("pointerdown", stop, options);
+  for (const type of ["mousedown", "mouseup", "click", "dblclick"] as const) {
+    window.addEventListener(type, swallow, options);
+  }
 }

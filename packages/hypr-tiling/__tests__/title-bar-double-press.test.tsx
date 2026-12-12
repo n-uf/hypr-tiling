@@ -160,6 +160,27 @@ describe.each(["mouse", "touch"])("a double press on a title bar (%s)", (kind: s
     expect(probe.changes.filter((change: string): boolean => change.startsWith("maximize"))).toEqual([]);
   });
 
+  it("a finger's second tap keeps its own mouse events and click from the page, and nobody else's", (): void => {
+    mount();
+    time += 5000;
+    const seen: string[] = [];
+    const note = (event: Event): void => void seen.push(`${event.type} ${(event as MouseEvent).detail}`);
+    const types = ["mousedown", "mouseup", "click", "dblclick"] as const;
+    for (const type of types) document.body.addEventListener(type, note);
+    const fire = (type: string, detail: number): void =>
+      act((): void => void titleBar("b").dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail })));
+    press(titleBar("a"), { kind });
+    press(titleBar("a"), { kind });
+    // From code or the keyboard: not the tap's.
+    fire("click", 0);
+    for (const type of types) fire(type, 1);
+    // The next press ends it.
+    press(titleBar("b"), { kind, after: 10 });
+    fire("click", 1);
+    for (const type of types) document.body.removeEventListener(type, note);
+    expect(seen).toEqual(["click 0", ...(kind === "touch" ? [] : types.map((type) => `${type} 1`)), "click 1"]);
+  });
+
   it("is off by default and where maximize is off", (): void => {
     for (const props of [{ on: false }, { maximize: false }]) {
       const probe = mount(props);

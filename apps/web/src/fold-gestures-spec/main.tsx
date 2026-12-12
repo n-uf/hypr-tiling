@@ -24,6 +24,7 @@ import "../index.css";
  * - `modifier=meta|alt|shift`: the key a trackpad swipe needs;
  * - `idle=<ms>`: how long a trackpad run rests before it ends (`swipe.wheelIdleMs`; the spec takes it longer, so a busy
  *   laptop's late samples don't cut a run in two);
+ * - `drag=0`: a finger moves no pane (`touchDrag` off);
  * - `tabs=1`: the first place is a tab group of `a`, `f` and `g`;
  * - `full=1`: the whole window instead of a 390 × 844 frame.
  */
@@ -64,6 +65,7 @@ const INTERACTION: TilingInteractionCapabilities = {
     ...(idle != null ? { wheelIdleMs: Number(idle) } : {}),
   },
   folds: { wheelSwipe: query.get("wheel") !== "0" },
+  touchDrag: { enable: query.get("drag") !== "0" },
   maximize: { titleBarDoubleClick: true },
   grouping: { swipeTabs: true },
   workspaces: { switch: { wheelSwipe: true, touchSwipe: true, transition: "slide" } },
