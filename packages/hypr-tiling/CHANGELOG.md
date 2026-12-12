@@ -9,13 +9,17 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-### Layout reconciliation
+After a move on a busy page, panes no longer keep sizes the window can't honour.
 
-- **Fixed: a layout could stay unreconciled after a move on a busy page.** The
-  check that runs 150 ms after a move (it clamps ratios the size can't honour)
-  was skipped when the host hadn't drawn the last reported layout by then, and
-  it never ran again until the next move. It now runs once the host has drawn
-  it. A host that ignores the report is still sent nothing more.
+### Layout after a move
+
+- **Fixed: after a move on a busy page, panes could keep sizes the window can't
+  honour.** The renderer corrects such sizes 150 ms after a move. When the page
+  was too busy to draw the moved layout within that time, the correction was
+  skipped, and the sizes stayed until the next move. It now runs once the new
+  layout is drawn, so on a busy page `onLayoutChange` can report a correction
+  later than 150 ms after the move. A host that ignores the move is still sent
+  nothing more.
 
 ## 26.12.11 — 2026-12-10
 
