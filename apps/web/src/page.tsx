@@ -64,6 +64,7 @@ import {
   HOME_WORKSPACE_SEED,
   nextHomeWorkspaceName,
 } from "./home-workspaces";
+import { useMouseSwipe } from "./phone-view-mouse-swipe";
 import { FeaturesWithPhoneText, IntroPhoneText, PhoneStage } from "./phone-view-text";
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
@@ -858,6 +859,9 @@ export function HomePage({
   const [phoneViewOn, setPhoneViewOn] = React.useState<boolean>(false);
   const phoneViewAvailable: boolean = useIsPhoneViewAvailable();
   const phoneView: boolean = phoneViewOn && phoneViewAvailable && !isMobile;
+  // In the phone frame a sideways mouse drag swipes, as a finger does on a phone.
+  const phoneFrameRef = React.useRef<HTMLDivElement>(null);
+  useMouseSwipe(phoneFrameRef, phoneView);
   const scenarioHost: ScenarioHost = {
     atDefaults: workspaceController.atDefaults,
     // Phones don't group (see `interaction.grouping`).
@@ -1132,6 +1136,7 @@ export function HomePage({
           isMobile={isMobile}
         >
           <div
+            ref={phoneFrameRef}
             // Read: a column, so the page fills the rest of the screen (its box
             // is the swipe area and the bounds of the swipe's cues). Phone view:
             // the same element (the renderer isn't remounted) as a centred phone
