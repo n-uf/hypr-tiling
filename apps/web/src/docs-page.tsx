@@ -1861,7 +1861,8 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   Every interaction is on by default except{" "}
                   <Code>paneTitleBarControls.collapse</Code>, the workspace
                   swipes and transition (<Code>workspaces.switch</Code>),{" "}
-                  <Code>workspaces.springLoad</Code> and the tab strip&rsquo;s
+                  <Code>workspaces.springLoad</Code>, a trackpad&rsquo;s swipe
+                  over folds (<Code>folds.wheelSwipe</Code>) and the tab strip&rsquo;s
                   dev-only content toggle
                   (<Code>paneSwitching.showContentToggle</Code>); those are off
                   unless you ask for them.
@@ -2217,7 +2218,9 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   both sides <Code>minPanePx</Code> (one number, or a width and
                   a height) folds: the side with focus stays open and the other
                   becomes a spine <Code>spineSizePx</Code> thick on its edge. A
-                  tap on the spine, or a swipe towards it, opens that pane.
+                  tap on the spine, or a finger&rsquo;s swipe towards it, opens that
+                  pane (a trackpad&rsquo;s swipe too, with{" "}
+                  <Code>interaction.folds.wheelSwipe</Code>).
                   Folds come from the container&apos;s size and the panes
                   focused most recently, in order: the renderer keeps that
                   order itself, and a drop sets it to the order its preview
@@ -2410,7 +2413,8 @@ function ConceptsBody(): React.ReactElement {
                 behavior; presets are just pre-filled partials. You configure by
                 turning things off, not wiring things on — the few opt-ins
                 (<Code>paneTitleBarControls.collapse</Code>, the workspace
-                swipes and transition, <Code>workspaces.springLoad</Code>, the
+                swipes and transition, <Code>workspaces.springLoad</Code>,{" "}
+                <Code>folds.wheelSwipe</Code>, the
                 dev-only pane-content toggle) are off by default.
               </ConceptCard>
             </div>
