@@ -111,13 +111,13 @@ export function useFoldSwipe(params: {
   }, []);
 
   const sendBlocks = React.useCallback((): void => {
-    const spent: boolean = lockoutTimer.current != null;
+    const spent: boolean = wheel && lockoutTimer.current != null;
     const root: HTMLElement | null = rootRef.current;
     if (root != null) {
       // While a fold turns, the layout says it takes a trackpad's run itself, so the workspace swipe further out
       // leaves that run alone: the turning fold's own swipe is blocked and would let it through. The lockout blocks a
       // finger's swipe of the fold too, so then the layout takes a finger as well.
-      if (wheel && spent) root.setAttribute(SWIPE_PAGES_ATTRIBUTE, `${WHEEL_PAGES} ${TOUCH_PAGES}`);
+      if (spent) root.setAttribute(SWIPE_PAGES_ATTRIBUTE, `${WHEEL_PAGES} ${TOUCH_PAGES}`);
       else if (wheel && isFoldTurnRunningWithin(root)) root.setAttribute(SWIPE_PAGES_ATTRIBUTE, WHEEL_PAGES);
       else if (root.hasAttribute(SWIPE_PAGES_ATTRIBUTE)) root.removeAttribute(SWIPE_PAGES_ATTRIBUTE);
     }
