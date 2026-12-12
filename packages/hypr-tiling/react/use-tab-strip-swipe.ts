@@ -25,7 +25,8 @@ export function useTabStripSwipe(params: {
     wheel: false,
     touch: true,
     band: false,
-    config,
+    // `wrap` is the workspaces': past the last tab comes the fold or the next workspace, not the first tab.
+    config: { ...config, wrap: false },
     hasPrev: activeIndex > 0,
     hasNext: activeIndex < count - 1,
     blocked,

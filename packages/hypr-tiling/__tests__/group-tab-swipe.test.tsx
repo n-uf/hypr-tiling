@@ -60,7 +60,7 @@ interface Run {
   workspace: () => string;
 }
 
-function mount(active: string, grouping: { swipeTabs?: boolean; enable?: boolean } = { swipeTabs: true }): Run {
+function mount(active: string, grouping: { swipeTabs?: boolean; enable?: boolean } = { swipeTabs: true }, wrap: boolean = false): Run {
   let current: TilingWorkspaceSet = { activeId: "w1", workspaces: [{ id: "w1", name: "One", layout: grouped(active) }, { id: "w2", name: "Two", layout: leaf("z") }] };
   function Host(): React.ReactElement {
     const [set, setSet] = React.useState<TilingWorkspaceSet>(current);
@@ -73,7 +73,7 @@ function mount(active: string, grouping: { swipeTabs?: boolean; enable?: boolean
         onWorkspacesChange={setSet}
         tiles={TILES}
         config={{ gapPx: 8, minPaneSizePx: 120, handleSizePx: 8 }}
-        interaction={{ dragRecovery: { enable: false }, customCursor: false, grouping, workspaces: { switch: { touchSwipe: true } } }}
+        interaction={{ dragRecovery: { enable: false }, customCursor: false, grouping, swipe: { wrap }, workspaces: { switch: { touchSwipe: true } } }}
       />
     );
   }
@@ -138,8 +138,8 @@ describe("grouping.swipeTabs", (): void => {
     expect([run.tab(), run.workspace()]).toEqual(["b", "w1"]);
   });
 
-  it("past the last tab the swipe is the workspace's", (): void => {
-    const run = mount("c");
+  it.each([false, true])("past the last tab the swipe is the workspace's (`swipe.wrap`: %s)", (wrap: boolean): void => {
+    const run = mount("c", { swipeTabs: true }, wrap);
     expect(strip().getAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe("x-");
     swipe(strip(), -170);
     expect(run.workspace()).toBe("w2");
