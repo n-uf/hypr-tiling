@@ -50,6 +50,7 @@ beforeAll((): void => {
 
 afterEach((): void => {
   cleanup();
+  jest.restoreAllMocks();
 });
 
 afterAll((): void => {
@@ -76,7 +77,9 @@ const ROW: TilingLayoutNode = {
     second: { kind: "split", id: "c3", axis: "horizontal", ratio: 0.5, first: leaf("c"), second: leaf("d") },
   },
 };
-const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c", "d", "solo"].map((id: string): TilingTile => ({ id, title: id, rows: [`${id} body`] }));
+/** A second workspace that folds too: `e` open, `f` folded on its right. */
+const FOLDED_PAIR: TilingLayoutNode = { kind: "split", id: "p1", axis: "horizontal", ratio: 0.5, first: leaf("e"), second: leaf("f") };
+const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c", "d", "e", "f", "solo"].map((id: string): TilingTile => ({ id, title: id, rows: [`${id} body`] }));
 const CONFIG: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: { width: 220, height: 200 } } };
 
 /** Between two samples of a run, as a trackpad sends them. */
@@ -93,15 +96,19 @@ interface Scene {
   readonly rest: (ms?: number) => void;
 }
 
-/** A workspace set whose first workspace is {@link ROW}, `a` focused, its trackpad swipes on. */
-async function renderSet(folds: { wheelSwipe?: boolean } | undefined, swipe: Partial<TilingSwipeConfig> = {}): Promise<Scene> {
+/** A workspace set whose first workspace is {@link ROW}, `a` focused, its trackpad swipes on; `second` is the other workspace. */
+async function renderSet(
+  folds: { wheelSwipe?: boolean } | undefined,
+  swipe: Partial<TilingSwipeConfig> = {},
+  second: TilingLayoutNode = leaf("solo"),
+): Promise<Scene> {
   const switched: string[] = [];
   let focused: string | null = "a";
   function Host(): React.ReactElement {
     const [set, setSet] = React.useState<TilingWorkspaceSet>({
       workspaces: [
         { id: "one", name: "one", layout: ROW },
-        { id: "two", name: "two", layout: leaf("solo") },
+        { id: "two", name: "two", layout: second },
       ],
       activeId: "one",
     });
@@ -187,6 +194,26 @@ describe("folds.wheelSwipe", () => {
     expect(scene.at()).toEqual({ focus: "c", switched: [] });
   });
 
+  it("a swipe that changed workspace turns no fold there: its late momentum is spent, and the next swipe is a new one", async () => {
+    const scene = await renderSet({ wheelSwipe: true }, {}, FOLDED_PAIR);
+    for (let i = 0; i < 3; i += 1) {
+      scene.run(12, 40);
+      scene.rest();
+    }
+    expect(scene.at()).toEqual({ focus: "d", switched: [] });
+    scene.run(12, 40);
+    // Past the run's idle end: the workspace changes, then the trackpad's tail goes on over the new one.
+    scene.rest(140);
+    expect(scene.at()).toEqual({ focus: "e", switched: ["two"] });
+    scene.run(120, 20);
+    scene.rest();
+    expect(scene.at()).toEqual({ focus: "e", switched: ["two"] });
+    expect(scene.container.querySelector("[data-hpt-viewport]")?.hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
+    scene.run(12, 40);
+    scene.rest();
+    expect(scene.at()).toEqual({ focus: "f", switched: ["two"] });
+  });
+
   it("needs the swipe's modifier held, as the workspace's wheel swipe does", async () => {
     const scene = await renderSet({ wheelSwipe: true }, { modifier: "meta" });
     scene.run(12, 40);
@@ -269,8 +296,6 @@ describe("folds.wheelSwipe", () => {
       expect(cleared()).not.toContain(lockouts.at(-1));
       unmount();
       expect(cleared()).toContain(lockouts.at(-1));
-      set.mockRestore();
-      clear.mockRestore();
     });
   });
 
