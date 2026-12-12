@@ -132,9 +132,11 @@ beforeAll((): void => {
     class StubPointerEvent extends MouseEvent {
       readonly pointerId: number;
       readonly pointerType: string;
+      readonly isPrimary: boolean;
       constructor(type: string, init: PointerEventInit = {}) {
         super(type, init);
         this.pointerId = init.pointerId ?? 0;
+        this.isPrimary = init.isPrimary ?? false;
         this.pointerType = init.pointerType ?? "mouse";
       }
     }
@@ -306,6 +308,7 @@ function pointer(target: EventTarget, type: string, point: TilingClientPoint, po
       cancelable: true,
       pointerId,
       pointerType,
+      isPrimary: pointerId === 1,
       button: 0,
       buttons: type === "pointerup" ? 0 : 1,
       clientX: point.x,
@@ -478,6 +481,22 @@ describe("pickup while folded", (): void => {
     act((): void => pointer(window, "pointerup", at, "touch"));
     advance(800);
     expect(JSON.stringify(activeLayout(run))).toBe(before);
+  });
+
+  it("a second finger on another title bar cancels the first one's hold and starts none of its own", (): void => {
+    const run = mount();
+    focusInOrder(run);
+    const at: TilingClientPoint = hold(run, "r", LONG_PRESS_MS - 1);
+    const second: HTMLElement = document.querySelector<HTMLElement>('[data-hpt-leaf="p"] article header')!;
+    act((): void => pointer(second, "pointerdown", { x: 20, y: 20 }, "touch", 2));
+    advance(2 * LONG_PRESS_MS);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+    act((): void => pointer(window, "pointerup", { x: 20, y: 20 }, "touch", 2));
+    act((): void => pointer(window, "pointerup", at, "touch"));
+    // One finger again: it picks up.
+    hold(run, "r", LONG_PRESS_MS);
+    expect(document.querySelector("[data-hpt-lifted]")).not.toBeNull();
+    escape();
   });
 
   it("with touchDrag off a held touch picks nothing up", (): void => {

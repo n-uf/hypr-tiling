@@ -49,7 +49,7 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
   instead of `none`, and the root of a layout with
   `workspaces.switch.touchSwipe` sets `pan-y pinch-zoom` instead of `pan-y`.
 - **Changed: a second finger cancels a pane drag by touch.** The pane goes back
-  to where it was picked up.
+  to where it was picked up, and the second finger picks nothing up itself.
 - **New: a trackpad swipe opens a folded pane.** With `interaction.folds.wheelSwipe`
   (off by default) a sideways trackpad or horizontal-wheel swipe over a folded
   layout opens the pane folded that way, as a finger's swipe does. With

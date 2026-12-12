@@ -477,6 +477,11 @@ function isSameExternalDragTarget(
     : true;
 }
 
+/** A finger that comes down while another is (an event that doesn't say, as a test's stub, is a first one). */
+function isSecondFinger(event: React.PointerEvent): boolean {
+  return event.pointerType === "touch" && (event.isPrimary as boolean | undefined) === false;
+}
+
 function resolveDragPointerType(pointerType: string): DragPointerType {
   if (pointerType === "touch") {
     return "touch";
@@ -10810,7 +10815,8 @@ const TilingRendererComponent = React.forwardRef<
       if (event.pointerType === "mouse" && event.button !== 0) {
         return false;
       }
-      if (event.pointerType === "touch" && !interactionCapabilities.touchDrag.enable) {
+      // A second finger picks nothing up, as on a title bar.
+      if (event.pointerType === "touch" && (!interactionCapabilities.touchDrag.enable || isSecondFinger(event))) {
         return false;
       }
       const phase: DragMachineState["phase"] = dragStateRef.current.phase;
@@ -11400,6 +11406,11 @@ const TilingRendererComponent = React.forwardRef<
               event.pointerType === "touch" &&
               !interactionCapabilities.touchDrag.enable
             ) {
+              return;
+            }
+            // A second finger has just ended the first one's press (the window
+            // listener above); it starts none of its own with two fingers down.
+            if (isSecondFinger(event)) {
               return;
             }
             const currentPhase: DragMachineState["phase"] =

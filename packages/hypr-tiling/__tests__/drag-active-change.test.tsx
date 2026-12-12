@@ -140,8 +140,8 @@ describe("D1 and D2: the callback's edges, and one value with the render arg", (
         await step((): void => pointer(window, "pointermove", 100 + Math.floor(random() * 800), 20 + Math.floor(random() * 560), { pointerType }), 5);
         checks += agree(probe);
       }
-      if (n % 7 === 3) {
-        // A second pointer mid-drag starts nothing and ends nothing.
+      if (n % 7 === 3 && pointerType !== "touch") {
+        // A second pointer during a mouse's or pen's drag starts nothing and ends nothing (a finger's: the next test).
         await step((): void => pointer(probe.header("B"), "pointerdown", 600, 10, { pointerType: "touch", pointerId: 2 }));
         await step((): void => pointer(window, "pointerup", 600, 10, { pointerType: "touch", pointerId: 2, buttons: 0 }));
         expect({ n, values: drags(probe) }).toEqual({ n, values: [true] });
@@ -189,6 +189,21 @@ describe("D1 and D2: the callback's edges, and one value with the render arg", (
     expect(underThreshold).toBeGreaterThanOrEqual(19);
     expect(secondPointers).toBeGreaterThanOrEqual(10);
     expect(checks).toBeGreaterThanOrEqual(200);
+  });
+
+  it("a second finger ends a finger's drag, once, and drops nothing", async (): Promise<void> => {
+    const probe: Probe = mount();
+    await lift(probe, "touch");
+    await step((): void => pointer(window, "pointermove", 750, 150, { pointerType: "touch" }));
+    expect(drags(probe)).toEqual([true]);
+    await step((): void => pointer(probe.header("B"), "pointerdown", 600, 10, { pointerType: "touch", pointerId: 2 }), 60);
+    expect(drags(probe)).toEqual([true, false]);
+    agree(probe);
+    await step((): void => pointer(window, "pointerup", 600, 10, { pointerType: "touch", pointerId: 2 }));
+    await step((): void => pointer(window, "pointermove", 750, 160, { pointerType: "touch" }));
+    await step((): void => pointer(window, "pointerup", 750, 160, { pointerType: "touch" }), 60);
+    expect(drags(probe)).toEqual([true, false]);
+    expect(probe.events().filter((event) => event.kind === "layout")).toEqual([]);
   });
 });
 
