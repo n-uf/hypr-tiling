@@ -550,6 +550,11 @@ export function resetWorkspaceSet(set: TilingWorkspaceSet, defaults: TilingWorks
 export function resolveDragCursorPresentation(resolvedTarget: DragResolvedTarget | null, sourceLeafId: string): DragCursorPresentation;
 
 // @public
+export interface ResolvedTilingFoldsCapability {
+    wheelSwipe: boolean;
+}
+
+// @public
 export interface ResolvedTilingSwipeCues {
     readonly between: TilingSwipeCuesBetween;
     readonly ends: TilingSwipeCuesEnds;
@@ -815,6 +820,11 @@ export interface TilingFoldPlan extends TilingLayoutGeometry {
     leafFolds: ReadonlyMap<string, ReadonlyArray<string>>;
     leaves: ReadonlyMap<string, TilingRect>;
     splits: ReadonlyMap<string, TilingSplitGeometry>;
+}
+
+// @public
+export interface TilingFoldsCapability {
+    wheelSwipe?: boolean;
 }
 
 // @public

@@ -164,6 +164,9 @@ export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCa
     springLoad: null,
   },
   swipe: TILING_SWIPE_DEFAULTS,
+  // Opt-in as the workspace's wheel swipe is: a horizontal wheel over a folded
+  // layout does nothing unless the host asked for it.
+  folds: { wheelSwipe: false },
 };
 
 /**
@@ -315,6 +318,7 @@ export function resolveInteractionCapabilities(
     grouping: resolveGroupingCapability(capabilities?.grouping),
     workspaces: resolveWorkspacesCapability(capabilities?.workspaces),
     swipe: capabilities?.swipe == null ? TILING_SWIPE_DEFAULTS : resolveSwipeConfig(capabilities.swipe),
+    folds: { wheelSwipe: capabilities?.folds?.wheelSwipe ?? false },
   };
 }
 
