@@ -19,8 +19,8 @@ export function createSwipeClock(): SchedulerPort {
   const moved: Map<number, number> = new Map<number, number>();
   const now = (): number => Math.floor(host.now() * PARTS_PER_MS) / PARTS_PER_MS;
   return {
-    requestFrame: host.requestFrame,
-    cancelFrame: host.cancelFrame,
+    requestFrame: (callback: () => void): number => host.requestFrame(callback),
+    cancelFrame: (handle: number): void => host.cancelFrame(handle),
     now,
     setTimer: (callback: () => void, ms: number): number => {
       const due: number = now() + ms;
