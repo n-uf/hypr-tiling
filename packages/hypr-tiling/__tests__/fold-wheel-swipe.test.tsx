@@ -247,12 +247,13 @@ describe("folds.wheelSwipe", () => {
     });
 
     it.each([
-      ["the option goes off", <Layout key="layout" layout={ROW} wheelSwipe={false} />],
-      ["the layout unfolds", <Layout key="layout" layout={leaf("a")} wheelSwipe />],
-    ])("lets go when %s", async (_what: string, next: React.ReactElement) => {
+      ["the option goes off", { layout: ROW, wheelSwipe: false }],
+      ["the layout unfolds", { layout: leaf("a"), wheelSwipe: true }],
+    ])("lets go when %s", async (_what: string, next: { layout: TilingLayoutNode; wheelSwipe: boolean }) => {
       const { container, rerender } = await turned();
       const viewport: HTMLElement = viewportOf(container);
-      rerender(React.cloneElement(next, { key: null }));
+      rerender(<Layout {...next} />);
+      expect(viewportOf(container)).toBe(viewport);
       expect(viewport.hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
       advance(LOCKOUT_MS);
       expect(viewportOf(container).hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
