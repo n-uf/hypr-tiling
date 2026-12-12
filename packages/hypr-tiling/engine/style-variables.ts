@@ -50,7 +50,10 @@ export interface TilingStyleVariableValues {
    * Default: the theme's pane surface.
    */
   swipeCardSurface?: string;
-  /** `--hpt-swipe-card-text`: the card's text colour, read like `swipeCardSurface`. Default: the theme's pane title colour. */
+  /**
+   * `--hpt-swipe-card-text`: the card's text colour, read like `swipeCardSurface`. Default: the theme's light
+   * text over a built-in pane surface, else the page's text colour.
+   */
   swipeCardText?: string;
 }
 

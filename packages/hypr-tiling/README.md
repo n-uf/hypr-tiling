@@ -182,7 +182,7 @@ import { TilingRenderer, tilingStyleVariables } from "@n-uf/hypr-tiling";
 | `swipeChipTransform` | `--hpt-swipe-chip-transform` | the pill's `text-transform` | as the pill | `none` |
 | `swipeChipTracking` | `--hpt-swipe-chip-tracking` | the pill's `letter-spacing` | as the pill | `normal` |
 | `swipeCardSurface` | `--hpt-swipe-card-surface` | the background of the card that stands in for the incoming workspace | while a swipe is held, under `transition: "slide"` or `"fade"` | the theme's pane surface |
-| `swipeCardText` | `--hpt-swipe-card-text` | the card's text | as the card | the theme's pane title colour |
+| `swipeCardText` | `--hpt-swipe-card-text` | the card's text | as the card | the theme's light text over a built-in pane surface, else the page's text colour |
 
 Under reduced motion, or with `transition: "none"` (the default), no swipe
 cue is drawn. Set the pill's fields to your active workspace tab's look:
@@ -212,8 +212,9 @@ segment (its layout stays the library's), and `fold.spineEnabled` is what only
 a segment that opens does (hover, press, the pointer cursor), added after
 `fold.spine` and never on a segment that cannot open (focus selection off).
 Without `fold.spine` a spine takes the pane surface. Over a built-in theme's
-surface its label has a text colour of its own; over your own surface it takes
-the page's, so set one there if the two don't read together.
+surface its label has a text colour of its own. Over your own it takes the
+page's: if the two don't read together, add a text colour to
+`paneShell.surface`, or set `fold.spine` with both.
 
 On a touch screen a thin divider's hit area reaches past its gutter so that
 it is at least 32 px across; a fold's spines are drawn above it, so a tap on

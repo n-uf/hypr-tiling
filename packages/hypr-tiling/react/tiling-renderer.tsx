@@ -423,7 +423,7 @@ import {
   resolveControlDisabled,
   resolveDragChrome,
   resolvePaneDropAffordanceClasses,
-  resolveSpineInk,
+  resolveSurfaceInk,
   resolveTilingTheme,
   useTilingTheme,
   type TilingTheme,
@@ -11085,8 +11085,8 @@ const TilingRendererComponent = React.forwardRef<
                       className={cn(
                         // The theme's spine look replaces the pane shell's; the layout classes stay the library's.
                         theme.fold?.spine ?? theme.paneShell.surface,
-                        // A built-in surface is dark whatever the page is: its label brings its own colour.
-                        resolveSpineInk(theme),
+                        // A built-in surface is dark: its label brings its own colour, not the page's.
+                        theme.fold?.spine == null ? resolveSurfaceInk(theme) : undefined,
                         // ring-inset: the rail clips what is drawn outside a segment.
                         "absolute flex cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
                         // What only a segment that opens does: never on a disabled one.

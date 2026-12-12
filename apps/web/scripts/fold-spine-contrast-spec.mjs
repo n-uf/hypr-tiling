@@ -8,7 +8,8 @@
 //
 // Without --url it starts the web app's vite dev server itself, on a free port, and stops it at the end. It needs the
 // Chromium playwright-core finds in ~/Library/Caches/ms-playwright. NOT wired into CI: CI has no browser. Run it after
-// touching a built-in theme's pane surface or the spines' look.
+// touching a built-in theme's pane surface or the spines' look. `--control` takes the labels' own colours off again, and
+// is red for neon-terminal and mosaic on the light page.
 //
 // The surfaces are gradients and see-through colours, so what is behind a label is read from the picture: the strip is
 // photographed with its text hidden, and the label's colour has at least 4.5:1 contrast with every pixel under it.
@@ -22,11 +23,15 @@ import { chromium } from "playwright-core";
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const urlAt = process.argv.indexOf("--url");
 const givenUrl = urlAt >= 0 ? process.argv[urlAt + 1] : undefined;
+/** The red control: what the library adds to a spine over a built-in surface is taken off again, so the check must fail. */
+const control = process.argv.includes("--control");
+const ADDED = ["text-slate-200", "text-slate-300", "text-stone-300", "bg-slate-900"];
 const MIN_CONTRAST = 4.5;
 const THEMES = ["neon-terminal", "clean-flat", "mosaic"];
 const PAGES = ["light", "dark"];
-/** Seeded layouts: between them, spines down a side and spines along the top or bottom. */
+/** Seeded layouts, and the fewest labels they must draw between them (some may fold nothing). */
 const SEEDS = [1, 2, 3, 4, 5, 6];
+const MIN_LABELS = 6;
 const TIMEOUT_MS = 180_000;
 
 function findChromium() {
@@ -57,6 +62,11 @@ async function startServer() {
 
 /** The lowest contrast of each spine's label over the pixels behind it. */
 async function readSpines(page) {
+  if (control) {
+    await page.evaluate((added) => {
+      for (const spine of document.querySelectorAll("[data-hpt-fold-spine]")) spine.classList.remove(...added);
+    }, ADDED);
+  }
   const labels = await page.evaluate(() =>
     [...document.querySelectorAll("[data-hpt-fold-spine] > span")].map((label) => {
       const r = label.getBoundingClientRect();
@@ -121,7 +131,7 @@ try {
           lowest = Math.min(lowest, spine.lowest);
         }
       }
-      const ok = spines >= SEEDS.length && lowest >= MIN_CONTRAST;
+      const ok = spines >= MIN_LABELS && lowest >= MIN_CONTRAST;
       if (!ok) failures += 1;
       console.log(`${ok ? "ok  " : "FAIL"} ${theme} on a ${pageColours} page: ${spines} labels, lowest contrast ${lowest.toFixed(1)}:1`);
       await context.close();

@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { TILING_THEMES, type TilingTheme } from "../react/theme";
-import type { TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
+import type { TilingInteractionCapabilities, TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
 import { installProbeDom, resizeContainer } from "./helpers/probe-dom";
 import { mountProbe, QUIET, type Probe } from "./helpers/probe-host";
 
@@ -30,9 +30,9 @@ afterEach((): void => {
 });
 
 /** The spine's classes that set a text colour or a background. */
-function paints(theme: TilingTheme): string[] {
+function paints(theme: TilingTheme, interaction: TilingInteractionCapabilities = QUIET): string[] {
   resizeContainer(400, 600);
-  probe = mountProbe({ layout: LAYOUT, config: FOLDS, interaction: QUIET, props: { theme }, builtInTile: true });
+  probe = mountProbe({ layout: LAYOUT, config: FOLDS, interaction,props: { theme }, builtInTile: true });
   const spine: Element = probe.container.querySelector("[data-hpt-fold-spine]")!;
   return [...spine.classList].filter((name: string): boolean => /^(text|bg)-/.test(name));
 }
@@ -46,6 +46,10 @@ describe("a spine's label over the pane surface", (): void => {
     expect(paints({ ...theme, paneShell: { ...theme.paneShell, surface: "border bg-white" } })).toEqual(["bg-white"]);
     probe?.unmount();
     expect(paints({ ...theme, fold: { spine: "bg-amber-50" } })).toEqual(["bg-amber-50"]);
+  });
+
+  it("a spine that can't open (focus selection off) names it too", (): void => {
+    expect(paints(TILING_THEMES[2]!, { ...QUIET, focus: false })).toContain("text-stone-300");
   });
 
   it("only hover classes set: the label keeps its colour", (): void => {

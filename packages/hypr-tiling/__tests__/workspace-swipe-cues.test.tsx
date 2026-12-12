@@ -256,10 +256,13 @@ describe("the incoming slot while a swipe is held", () => {
     const lines: HTMLElement[] = Array.from(shown.children) as HTMLElement[];
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(line.style.color).toBe("var(--hpt-swipe-card-text)");
+    // Over the host's surface the built-in theme's light text stays out of it.
+    expect(shown.className).not.toContain("text-slate-200");
     cleanup();
-    // No host colours: the theme's pane surface (its class), no inline background or colour.
+    // No host colours: the theme's pane surface and the text colour it is read in (classes), nothing inline.
     const plain = render(React.createElement(Host));
     hold(plain);
+    expect(card(plain)?.className).toContain("text-slate-200");
     expect(card(plain)?.style.background).toBe("");
     expect(card(plain)?.style.color).toBe("");
   });
