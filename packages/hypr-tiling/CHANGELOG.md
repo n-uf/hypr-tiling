@@ -32,8 +32,8 @@ A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe betwe
   workspace it switched to. New types `TilingFoldsCapability` and
   `ResolvedTilingFoldsCapability`.
 - **Fixed: with `interaction.swipe.wrap` on, a swipe away from a folded pane
-  opened it.** `wrap` is for workspaces only. Such a swipe now goes on to the
-  workspace, as it does without `wrap`.
+  opened it.** `wrap` is for workspaces only. Such a swipe now goes to the pane
+  folded on its own side, or else to the workspace, as it does without `wrap`.
 - **Fixed: a trackpad swipe between workspaces could hang half way.** The timer
   that ends a trackpad swipe sometimes fired a fraction of a millisecond early
   and was not set again, so now and then the swipe stayed where it was, neither
