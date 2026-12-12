@@ -19,8 +19,17 @@ git grep -n -i -E "next release|from the next$" -- packages/hypr-tiling/README.m
     `TilingFoldsCapability.wheelSwipe`. Then `pnpm build` and
     `pnpm api:docs` in `packages/hypr-tiling`.
   - `apps/web/src/docs-page.tsx` (two places) and `apps/web/src/llms.ts`.
+- `interaction.maximize.titleBarDoubleClick`
+  - `packages/hypr-tiling/README.md`: "Maximize".
+  - `packages/hypr-tiling/engine/types.ts`: its own comment, then `api:docs` as
+    above.
+- `interaction.grouping.swipeTabs`
+  - `packages/hypr-tiling/README.md`: the table of `grouping` options.
+  - `packages/hypr-tiling/engine/types.ts`: its own comment, then `api:docs` as
+    above.
 
 ## Add to the lists of what is off by default
 
-- `folds.wheelSwipe`: the README's "Opt-in, off by default" and the two lists in
+- `folds.wheelSwipe`, `maximize.titleBarDoubleClick` and `grouping.swipeTabs`:
+  the README's "Opt-in, off by default" and the two lists in
   `apps/web/src/docs-page.tsx`.
