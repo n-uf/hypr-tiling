@@ -1055,8 +1055,10 @@ export function HomePage({
       },
       resizeHandlesVisible: skin === "mosaic",
       keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
-      // A trackpad swipes workspaces with Cmd held, so a plain sideways scroll stays the panes'.
-      swipe: { modifier: "meta" },
+      // A trackpad swipes workspaces with Cmd held, so a plain sideways scroll stays the panes'. In the Phone view it
+      // needs no key and opens folded panes too, as a finger does on a phone.
+      swipe: { modifier: phoneView ? null : "meta" },
+      folds: { wheelSwipe: phoneView },
       workspaces: {
         enable: true,
         followMovedLeaf: true,
@@ -1070,7 +1072,7 @@ export function HomePage({
         springLoad: { dwellMs: 450 },
       },
     }),
-    [isMobile, skin, swipeCues.between, swipeCues.ends],
+    [isMobile, phoneView, skin, swipeCues.between, swipeCues.ends],
   );
 
   const background: React.CSSProperties = SKIN_PAGE_BACKGROUND[skin];
