@@ -2005,7 +2005,9 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>switch.wheelSwipe</Code> /{" "}
                   <Code>switch.touchSwipe</Code> (a swipe goes to the nearest
                   thing that way: content that can still scroll, then a folded
-                  pane, then the workspace; its numbers and an optional{" "}
+                  pane, then the workspace; a trackpad opens folded panes only
+                  with <Code>interaction.folds.wheelSwipe</Code> (from the next
+                  release); its numbers and an optional{" "}
                   <Code>modifier: &quot;meta&quot;</Code> are in{" "}
                   <Code>interaction.swipe</Code>),{" "}
                   <Code>switch.transition</Code> (default{" "}
@@ -2215,7 +2217,10 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   both sides <Code>minPanePx</Code> (one number, or a width and
                   a height) folds: the side with focus stays open and the other
                   becomes a spine <Code>spineSizePx</Code> thick on its edge. A
-                  tap on the spine, or a swipe towards it, opens that pane.
+                  tap on the spine, or a finger&rsquo;s swipe towards it, opens that
+                  pane (a trackpad&rsquo;s swipe too, with{" "}
+                  <Code>interaction.folds.wheelSwipe</Code>, from the next
+                  release).
                   Folds come from the container&apos;s size and the panes
                   focused most recently, in order: the renderer keeps that
                   order itself, and a drop sets it to the order its preview

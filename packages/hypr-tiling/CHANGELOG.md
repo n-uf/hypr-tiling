@@ -9,7 +9,7 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-After a move on a busy page, panes no longer keep sizes the window can't honour.
+A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
 
 ### Layout after a move
 
@@ -20,6 +20,24 @@ After a move on a busy page, panes no longer keep sizes the window can't honour.
   layout is drawn, so on a busy page `onLayoutChange` can report a correction
   later than 150 ms after the move. A host that ignores the move is still sent
   nothing more.
+
+### Gestures while the layout folds
+
+- **New: a trackpad swipe opens a folded pane.** With `interaction.folds.wheelSwipe`
+  (off by default) a sideways trackpad or horizontal-wheel swipe over a folded
+  layout opens the pane folded that way, as a finger's swipe does. With
+  `workspaces.switch.wheelSwipe` on too, a swipe past the last fold changes
+  workspace. It follows `interaction.swipe`, the `modifier` included, and one
+  swipe does one thing: its momentum opens no other pane, nor one in the
+  workspace it switched to. New types `TilingFoldsCapability` and
+  `ResolvedTilingFoldsCapability`.
+- **Fixed: with `interaction.swipe.wrap` on, a swipe away from a folded pane
+  opened it.** `wrap` is for workspaces only. Such a swipe now goes to the pane
+  folded on its own side, or else to the workspace, as it does without `wrap`.
+- **Fixed: a trackpad swipe between workspaces could hang half way.** The timer
+  that ends a trackpad swipe sometimes fired a fraction of a millisecond early
+  and was not set again, so now and then the swipe stayed where it was, neither
+  switching nor going back, until the next scroll.
 
 ## 26.12.11 — 2026-12-10
 

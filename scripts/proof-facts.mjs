@@ -6,7 +6,8 @@
 // whole @n-uf/motion and @n-uf/placement modules it imports), runtime dependencies,
 // React peer ranges, license, and version. The docs prebuild runs this so the
 // site states what the package it is built from has; CI fails when the
-// committed file differs from what its build wrote.
+// committed file differs from what its build wrote (proof-facts-check.mjs; the
+// gzip sizes may differ a little, as they do between machines).
 
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";

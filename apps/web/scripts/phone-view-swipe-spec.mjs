@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // The callbacks handed to the page run in the browser:
 /* global window, document, getSelection, getComputedStyle, innerWidth */
-// Browser spec: the Phone view's mouse (src/phone-view-mouse-swipe.ts), on the home page itself, with real mouse input.
+// Browser spec: the Phone view's mouse (src/phone-view-mouse-swipe.ts) and trackpad, on the home page itself, with real
+// mouse and wheel input.
 //
 //   pnpm --filter hypr-tiling-web phone-view:spec [-- --url http://localhost:5300]
 //
 // Without --url it starts the web app's vite dev server itself, on a free port, and stops it at the end. It needs the
 // Chromium playwright-core finds in ~/Library/Caches/ms-playwright. NOT wired into CI: CI has no browser. Run it after
-// touching the mouse swipe, the Phone view's frame or the library's touch swipes.
+// touching the mouse swipe, the Phone view's frame or the library's touch and trackpad swipes.
 //
-// What it checks: a drag either way turns a fold, the last fold then the next workspace, a drag too short to count,
-// Escape and leaving the window, a click on a strip, a link and a button, text selection, a code block, a divider
-// drag, a title-bar drag, the cursors, the words beside the frame in every skin at 1280 × 720, and the desktop with the Phone view off.
+// What it checks, by mouse and by trackpad: a swipe either way turns a fold, the last fold then the next workspace. Then
+// a drag too short to count, Escape and leaving the window, a click on a strip, a link and a button, text selection, a
+// code block, a divider drag, a title-bar drag, the cursors, the words beside the frame in every skin at 1280 × 720,
+// and the desktop with the Phone view off.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -133,6 +135,11 @@ async function scene(name, run, { phone = true, viewport = { width: 1440, height
     }
     if (release) await page.mouse.up();
   };
+  /** A trackpad's sideways run; `dx` over 0 is a swipe to the left. No waits: a gap would end the run on a busy laptop. */
+  const wheel = async (at, dx, samples = 6) => {
+    await page.mouse.move(at.x, at.y);
+    for (let i = 0; i < samples; i += 1) await page.mouse.wheel(dx / samples, 0);
+  };
   const selected = () => page.evaluate(() => getSelection().toString().length);
   const middle = async (locator) => {
     const box = await locator.boundingBox();
@@ -144,7 +151,7 @@ async function scene(name, run, { phone = true, viewport = { width: 1440, height
     document.addEventListener("click", () => (window.__clicks += 1));
   });
   try {
-    await run({ page, state, settled, text, body, places, swiping, drag, selected, middle, clicks, is: (what, actual, expected) => check(`${name}: ${what}`, actual, expected) });
+    await run({ page, state, settled, text, body, places, swiping, drag, wheel, selected, middle, clicks, is: (what, actual, expected) => check(`${name}: ${what}`, actual, expected) });
   } catch (error) {
     check(`${name}: runs to its end`, String(error).split("\n")[0], "done");
   }
@@ -172,6 +179,25 @@ await scene("swipe", async ({ state, settled, body, drag, selected, clicks, is }
   is("past the last fold comes the next workspace", [now.workspace !== start.workspace, turns > 1], [true, true]);
   await drag(await body(), 200);
   is("and a drag back returns to the first one", (await settled()).workspace, start.workspace);
+});
+
+await scene("trackpad", async ({ page, state, settled, body, wheel, is }) => {
+  const start = await settled();
+  await wheel(await body(), 300);
+  const next = await settled();
+  is("a swipe to the left turns a fold, without a key", [next.workspace === start.workspace, JSON.stringify(next.folded) !== JSON.stringify(start.folded)], [true, true]);
+  await wheel(await body(), -300);
+  is("a swipe to the right turns it back", await settled(), start);
+  let turns = 0;
+  while ((await state()).workspace === start.workspace && turns < 12) {
+    await wheel(await body(), 300);
+    await settled();
+    turns += 1;
+  }
+  is("past the last fold comes the next workspace", [(await state()).workspace !== start.workspace, turns > 1], [true, true]);
+  // The page's own overscroll decides the browser's back swipe; headless Chromium has none to try.
+  const pageOverscroll = () => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX);
+  is("the page gives the browser no back swipe in the Phone view", await pageOverscroll(), "none");
 });
 
 await scene("not a swipe", async ({ page, settled, body, text, places, swiping, drag, selected, clicks, is }) => {
@@ -316,7 +342,7 @@ await scene(
 
 await scene(
   "Phone view off",
-  async ({ page, state, settled, drag, selected, is }) => {
+  async ({ page, state, settled, drag, wheel, selected, is }) => {
     const start = await state();
     const at = await page.evaluate(() => {
       for (let y = 140; y < 800; y += 6) {
@@ -327,6 +353,9 @@ await scene(
     });
     await drag(at, 120);
     is("a sideways drag selects text and changes nothing", [(await selected()) > 5, await settled()], [true, start]);
+    await wheel(at, 300);
+    is("a plain sideways trackpad swipe changes nothing", await settled(), start);
+    is("the page's back swipe is the browser's", await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX), "auto");
     is("the frame isn't marked", await page.locator("[data-mouse-swipe]").count(), 0);
     const toggle = page.getByRole("button", { name: "Phone view" });
     await toggle.click();

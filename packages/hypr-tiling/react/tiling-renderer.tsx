@@ -4930,6 +4930,8 @@ interface TilingWorkspaceCommandBridge {
   onRootElementChange?: (element: HTMLDivElement | null) => void;
   /** Mirrors "the drag FSM is not idle" so a swipe never arms under a drag. */
   onDragGestureActiveChange?: (active: boolean) => void;
+  /** When a trackpad's swipe last changed workspace (the window's clock): its momentum turns no fold in the new one. */
+  workspaceWheeledAt?: { readonly current: number | null };
   /** Inline style merged onto the root (`overscroll-behavior-x` / `touch-action` for swipe). */
   rootStyle?: React.CSSProperties;
   /** The workspace half of the command state (the set, its seed, follow), read when the router asks. */
@@ -5209,6 +5211,7 @@ const TilingRendererComponent = React.forwardRef<
     commandNotice: commandNoticeProp,
     onRootElementChange,
     onDragGestureActiveChange,
+    workspaceWheeledAt,
     rootStyle,
     expectedTileIds: expectedTileIdsProp,
     workspaceId: paneWorkspaceId = TILING_MAIN_WORKSPACE_ID,
@@ -12570,15 +12573,20 @@ const TilingRendererComponent = React.forwardRef<
     ],
   );
 
-  // Swipe to flip (touch): a sideways swipe toward a fold's spine opens it,
-  // as a tap on the spine does. Each open side is its own swipe, inside the
-  // workspace swipe's element, so it is the nearer one that way; any other
-  // way goes on to the workspace. Only a pane actually lifted blocks it (a
+  // Swipe to flip (touch, and a trackpad under `folds.wheelSwipe`): a
+  // sideways swipe toward a fold's spine opens it, as a tap on the spine
+  // does. Each open side is its own swipe, inside the workspace swipe's
+  // element, so it is the nearer one that way; any other way goes on to the
+  // workspace. Only a pane actually lifted blocks it (a
   // press on a title bar arms a drag first).
   const foldBySplitIdRef = useLatestRef(foldBySplitId);
+  const foldWheelSwipe: boolean =
+    foldBySplitId != null && interactionCapabilities.folds?.wheelSwipe === true;
   useFoldSwipe({
     rootRef: viewportRef,
     enabled: foldBySplitId != null,
+    wheel: foldWheelSwipe,
+    workspaceWheeledAt,
     blocked: dragState.phase === "dragging" || dragState.phase === "settling",
     config: interactionCapabilities.swipe,
     // Says at once whether the fold turns: the focus it asks for is the
@@ -13044,7 +13052,9 @@ const TilingRendererComponent = React.forwardRef<
       <div
         ref={assignRootElement}
         tabIndex={-1}
-        style={rootStyle}
+        // A trackpad swipe past a fold never reaches the browser's own back
+        // and forward swipe, as with the workspace's wheel swipe.
+        style={foldWheelSwipe ? { ...rootStyle, overscrollBehaviorX: "contain" } : rootStyle}
         className={cn(
           "hpt-root",
           theme.root.container,
@@ -14134,6 +14144,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     },
     [runOwnWorkspaceCommand],
   );
+  const workspaceWheeledAt = React.useRef<number | null>(null);
+  const noteWheelSwitch = React.useCallback((): void => {
+    workspaceWheeledAt.current = WINDOW_SCHEDULER_PORT.now();
+  }, []);
   // The band past an end, the settle gate and the stage's scrub are the
   // swipe-stage wiring's (`swipeStage`).
   useWorkspaceSwipeDriver({
@@ -14146,6 +14160,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     hasNext: activeIndex >= 0 && activeIndex < workspaces.workspaces.length - 1,
     dragActive: dragGestureActive,
     dispatch: dispatchSwipeCommand,
+    onWheelCommit: noteWheelSwitch,
     settleGate: swipeStage.settleGate,
     activeIndex: Math.max(0, activeIndex),
     count: workspaces.workspaces.length,
@@ -14450,6 +14465,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         commandNotice={commandNotice}
         onRootElementChange={observeSwipeHost}
         onDragGestureActiveChange={observeDragGesture}
+        workspaceWheeledAt={workspaceWheeledAt}
         rootStyle={swipeRootStyle}
         expectedTileIds={census.activeTileIds}
         workspaceId={activeId}

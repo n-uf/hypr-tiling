@@ -937,6 +937,12 @@ export function HomePage({
       document.documentElement.classList.remove("home-read");
     };
   }, [isReadMode]);
+  // A plain two-finger swipe over the Phone view's frame is the layout's, never the browser's back gesture
+  // (index.html, `home-phone-view`).
+  React.useEffect((): (() => void) => {
+    document.documentElement.classList.toggle("home-phone-view", phoneView);
+    return (): void => document.documentElement.classList.remove("home-phone-view");
+  }, [phoneView]);
   // Read scrolls the document: a switch to another workspace starts it at the
   // top (not at the old page's offset). Entering Read from a reload keeps the
   // browser's own scroll restoration; from Tiles it starts at the top (Tiles
@@ -1055,8 +1061,10 @@ export function HomePage({
       },
       resizeHandlesVisible: skin === "mosaic",
       keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
-      // A trackpad swipes workspaces with Cmd held, so a plain sideways scroll stays the panes'.
-      swipe: { modifier: "meta" },
+      // A trackpad swipes workspaces with Cmd held, so a plain sideways scroll stays the panes'. In the Phone view it
+      // needs no key and opens folded panes too, as a finger does on a phone.
+      swipe: { modifier: phoneView ? null : "meta" },
+      folds: { wheelSwipe: phoneView },
       workspaces: {
         enable: true,
         followMovedLeaf: true,
@@ -1070,7 +1078,7 @@ export function HomePage({
         springLoad: { dwellMs: 450 },
       },
     }),
-    [isMobile, skin, swipeCues.between, swipeCues.ends],
+    [isMobile, phoneView, skin, swipeCues.between, swipeCues.ends],
   );
 
   const background: React.CSSProperties = SKIN_PAGE_BACKGROUND[skin];

@@ -67,13 +67,11 @@ jobs:
       # gzip bytes per entry, runtime dependencies, React peers, version,
       # license) come from a generated, committed file. The build above rewrote
       # it (the web app's prebuild runs scripts/proof-facts.mjs): fail if the
-      # committed copy differs. The diff shows each stale value.
+      # committed copy differs, naming each stale value. The gzip sizes may be
+      # up to 0.5% apart, because another machine's zlib compresses the same
+      # files a little differently; everything else must be equal.
       - name: Site proof facts up to date
-        run: |
-          if ! git diff --exit-code -- apps/web/src/proof-facts.generated.ts; then
-            echo "::error file=apps/web/src/proof-facts.generated.ts::Stale proof facts. Rebase on main, run 'pnpm build' and commit this file."
-            exit 1
-          fi
+        run: node scripts/proof-facts-check.mjs
 
       # Generated API reference must not drift from the source TSDoc: regenerate
       # and fail on any diff to the committed snapshot.
