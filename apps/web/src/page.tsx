@@ -937,6 +937,12 @@ export function HomePage({
       document.documentElement.classList.remove("home-read");
     };
   }, [isReadMode]);
+  // A plain two-finger swipe over the Phone view's frame is the layout's, never the browser's back gesture
+  // (index.html, `home-phone-view`).
+  React.useEffect((): (() => void) => {
+    document.documentElement.classList.toggle("home-phone-view", phoneView);
+    return (): void => document.documentElement.classList.remove("home-phone-view");
+  }, [phoneView]);
   // Read scrolls the document: a switch to another workspace starts it at the
   // top (not at the old page's offset). Entering Read from a reload keeps the
   // browser's own scroll restoration; from Tiles it starts at the top (Tiles
