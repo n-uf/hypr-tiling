@@ -1,10 +1,12 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import {
+  TILING_THEMES,
   TilingRenderer,
   type TilingLayoutConfig,
   type TilingLayoutNode,
   type TilingLeafNode,
+  type TilingThemeId,
   type TilingTile,
 } from "@n-uf/hypr-tiling";
 import "../index.css";
@@ -14,6 +16,9 @@ import "../index.css";
  * fold config, built-in tiles with their title-bar controls, tab groups with their strips. `?seed=<n>` picks the
  * layout. `window.__foldSpec` reports the focused pane and how many layout changes the host was told of, so a tap can
  * be read as "opened that pane" and "started no resize".
+ *
+ * scripts/fold-spine-contrast-spec.mjs reads the spines' labels on it: `?theme=<id>` picks a built-in theme, and
+ * `?page=light` makes the page white with dark text (the page is dark with light text otherwise).
  */
 
 interface FoldSpec {
@@ -75,7 +80,13 @@ function tilesOf(node: TilingLayoutNode): TilingTile[] {
   return [...tilesOf(node.first), ...tilesOf(node.second)];
 }
 
-const seed: number = Number(new URLSearchParams(window.location.search).get("seed") ?? "1");
+const query: URLSearchParams = new URLSearchParams(window.location.search);
+const themeId: TilingThemeId | undefined = TILING_THEMES.map((theme): string => theme.id).includes(query.get("theme") ?? "")
+  ? (query.get("theme") as TilingThemeId)
+  : undefined;
+if (query.get("page") === "light") Object.assign(document.body.style, { backgroundColor: "#ffffff", color: "#1c1917" });
+
+const seed: number = Number(query.get("seed") ?? "1");
 const random = seeded(seed * 7919);
 const INITIAL: TilingLayoutNode = tree(random, 3 + Math.floor(random() * 4), { leaf: 0, split: 0, group: 0 });
 const TILES: ReadonlyArray<TilingTile> = tilesOf(INITIAL);
@@ -95,6 +106,7 @@ function Scene(): React.ReactElement {
         layout={layout}
         tiles={TILES}
         config={PHONE}
+        themeId={themeId}
         focusedLeafId={focused}
         onFocusedLeafChange={setFocused}
         onLayoutChange={(next: TilingLayoutNode): void => {

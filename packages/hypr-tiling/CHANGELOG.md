@@ -50,6 +50,15 @@ A swipe stays exactly under the finger. A trackpad swipe can open folded panes, 
   and was not set again, so now and then the swipe stayed where it was, neither
   switching nor going back, until the next scroll.
 
+### Fold spines
+
+- **Changed: the default look of a fold's spines.** With a built-in theme, a
+  spine's label now has its own light text colour. It took the page's, so on a
+  page with dark text it was dark on the theme's dark surface and couldn't be
+  read. `clean-flat`'s spines are also painted solid (`slate-900`), where its
+  pane surface lets the page through. A theme that sets `fold.spine`, or a
+  `paneShell.surface` of its own, looks as before.
+
 ## 26.12.11 — 2026-12-10
 
 Requires `@n-uf/placement` 26.12.18. Adds SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root` plus inline structural styles on portaled overlays) so Tailwind is looks-only; live per-tile `minBBoxPx` and `maxBBoxPx` sizing hints with unified `Math.max` tab-group aggregation, lift-frozen drags, and quiet rest-time reactivity; `createPersistedTilingLayout` lifecycle, healing, and default-omission upgrades alongside standalone `layoutsEquivalent`; refused-drop feedback for withheld torn-tab swaps under `grouping.groupOnDrop: false`; and fixes for tab-group collapse refusal, cross-layout multi-selection key isolation, disabled Group control reasons, first-keypress keyboard resize on clamped dividers, and coarse-pointer title-bar control stacking.

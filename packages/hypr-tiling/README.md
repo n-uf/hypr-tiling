@@ -211,6 +211,9 @@ member); `fold.spine` replaces the pane shell's classes on every spine
 segment (its layout stays the library's), and `fold.spineEnabled` is what only
 a segment that opens does (hover, press, the pointer cursor), added after
 `fold.spine` and never on a segment that cannot open (focus selection off).
+Without `fold.spine` a spine takes the pane surface. Over a built-in theme's
+surface its label has a text colour of its own; over your own surface it takes
+the page's, so set one there if the two don't read together.
 
 On a touch screen a thin divider's hit area reaches past its gutter so that
 it is at least 32 px across; a fold's spines are drawn above it, so a tap on
