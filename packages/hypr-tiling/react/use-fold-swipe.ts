@@ -73,9 +73,10 @@ export function releaseSpeedPxPerS(frames: ReadonlyArray<TrackedFrame>, liftedAt
  * or back to 0. The machine is told `settled` only when the strip has ended, and nothing arms while a fold turns in
  * the section (`isFoldTurnRunningOver`), nor while `blocked` (a pane lifted by a drag).
  *
- * With `wheel` a trackpad's sideways run swipes the same way, and one swipe's momentum can't turn a second fold or
- * change workspace: while a fold turns, and for `lockoutMs` after a trackpad turned one, the layout takes the trackpad
- * and does nothing with it. A turn hands the open side to another element, whose new pager never saw the run, so every
+ * With `wheel` a trackpad's sideways run swipes the same way. Two things keep a swipe's momentum from doing a second
+ * one: while any fold turns the layout takes the trackpad and does nothing with it, and for `lockoutMs` after a
+ * trackpad turned a fold or changed workspace (`workspaceWheeledAt`) it takes the trackpad and a finger. Momentum still
+ * running then stays taken until the trackpad rests `wheelIdleMs`; what comes after that is a new swipe. A turn hands the open side to another element, whose new pager never saw the run, so every
  * pager that starts (or stops being blocked) mid-run is told the run is taken.
  */
 export function useFoldSwipe(params: {
@@ -83,6 +84,8 @@ export function useFoldSwipe(params: {
   enabled: boolean;
   /** A trackpad's sideways run swipes too (default: a finger only). */
   wheel?: boolean;
+  /** When a trackpad's swipe last changed workspace (the window's clock), `null` before any: read after each render. */
+  workspaceWheeledAt?: { readonly current: number | null };
   blocked: boolean;
   config: TilingSwipeConfig;
   /** Turn the fold: returns whether it turns (false when nothing would open). */
@@ -95,6 +98,8 @@ export function useFoldSwipe(params: {
   const lastWheelAt = React.useRef<number | null>(null);
   /** Runs from a trackpad swipe's commit for `lockoutMs`, as the workspace swipe's lockout does. */
   const lockoutTimer = React.useRef<number | null>(null);
+  /** The trackpad's workspace change whose lockout has started, so each starts one. */
+  const lockedOutFor = React.useRef<number | null>(null);
   const latest = useLatestRef(params);
   const pagers = React.useRef<Map<HTMLElement, FoldPager>>(new Map());
   const scheduler: SchedulerPort = React.useMemo(
@@ -129,19 +134,20 @@ export function useFoldSwipe(params: {
     }
   }, [latest, config, scheduler, rootRef, wheel]);
 
-  /** A trackpad swipe turned a fold: no fold and no workspace takes the trackpad again for `lockoutMs`. */
-  const startLockout = React.useCallback((): void => {
+  /** A trackpad swipe turned a fold or changed workspace: no fold and no workspace takes the trackpad again for `ms`. */
+  const startLockout = React.useCallback((ms: number): void => {
     if (lockoutTimer.current != null) scheduler.clearTimer(lockoutTimer.current);
     lockoutTimer.current = scheduler.setTimer((): void => {
       lockoutTimer.current = null;
       sendBlocks();
-    }, config.lockoutMs);
+    }, ms);
     sendBlocks();
-  }, [config, scheduler, sendBlocks]);
+  }, [scheduler, sendBlocks]);
   React.useEffect(
     (): (() => void) => (): void => {
       if (lockoutTimer.current != null) scheduler.clearTimer(lockoutTimer.current);
       lockoutTimer.current = null;
+      lockedOutFor.current = null;
     },
     [scheduler],
   );
@@ -194,12 +200,23 @@ export function useFoldSwipe(params: {
       // eslint-disable-next-line react-hooks/immutability -- a function declaration, hoisted; the effect runs after it exists
       pagers.current.set(element, createFoldPager(element, token));
     }
+    // A trackpad's swipe brought this workspace in: what is left of its lockout holds here too, so its momentum turns
+    // no fold. The run had ended before the switch, so the pagers made above can't tell it is the same swipe.
+    const wheeledAt: number | null = latest.current.workspaceWheeledAt?.current ?? null;
+    if (wheel && wheeledAt != null && wheeledAt !== lockedOutFor.current) {
+      lockedOutFor.current = wheeledAt;
+      const left: number = wheeledAt + config.lockoutMs - scheduler.now();
+      if (left > 0) {
+        startLockout(left);
+        return;
+      }
+    }
     sendBlocks();
   });
 
   function flip(splitId: string, input: "wheel" | "touch"): boolean {
     const turns: boolean = latest.current.onFlip(splitId);
-    if (turns && input === "wheel") startLockout();
+    if (turns && input === "wheel") startLockout(config.lockoutMs);
     return turns;
   }
 
