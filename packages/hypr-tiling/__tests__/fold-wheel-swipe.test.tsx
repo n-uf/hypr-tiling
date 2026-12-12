@@ -260,10 +260,17 @@ describe("folds.wheelSwipe", () => {
     });
 
     it("unmounting clears its timer", async () => {
+      const set = jest.spyOn(window, "setTimeout");
+      const clear = jest.spyOn(window, "clearTimeout");
       const { unmount } = await turned();
-      expect(jest.getTimerCount()).toBeGreaterThan(0);
+      const lockouts: unknown[] = set.mock.results.filter((_, i: number): boolean => set.mock.calls[i][1] === LOCKOUT_MS).map((result): unknown => result.value);
+      expect(lockouts.length).toBeGreaterThan(0);
+      const cleared = (): unknown[] => clear.mock.calls.map(([handle]): unknown => handle);
+      expect(cleared()).not.toContain(lockouts.at(-1));
       unmount();
-      expect(jest.getTimerCount()).toBe(0);
+      expect(cleared()).toContain(lockouts.at(-1));
+      set.mockRestore();
+      clear.mockRestore();
     });
   });
 
