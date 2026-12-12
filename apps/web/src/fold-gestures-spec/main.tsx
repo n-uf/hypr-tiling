@@ -85,23 +85,23 @@ const WIDE: string = Array.from({ length: 60 }, (_: unknown, i: number): string 
 
 window.__gestureSpec = { ready: false, focused: null, workspace: "one", layoutChanges: 0, phases: [] };
 
-function Pane(args: TilingRenderTileProps): React.ReactElement {
-  const id: string = args.tile.id;
+function Pane({ tile, onFocus, groupDropTargetRef, onHandlePointerDown, isTouchRearrangeEnabled }: TilingRenderTileProps): React.ReactElement {
+  const id: string = tile.id;
   return (
     <article
       data-pane={id}
       tabIndex={-1}
-      onFocus={args.onFocus}
+      onFocus={onFocus}
       className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-white/15 bg-[#151a22] text-[13px] leading-6 text-slate-200"
     >
       <header
-        ref={args.groupDropTargetRef}
-        onPointerDown={args.onHandlePointerDown}
+        ref={groupDropTargetRef}
+        onPointerDown={onHandlePointerDown}
         data-handle={id}
         className="cursor-grab select-none px-3 py-2 font-semibold"
-        style={{ touchAction: args.isTouchRearrangeEnabled === true ? "none" : undefined }}
+        style={{ touchAction: isTouchRearrangeEnabled === true ? "none" : undefined }}
       >
-        {args.tile.title}
+        {tile.title}
       </header>
       <div data-scroller="body" className="min-h-0 flex-1 overflow-y-auto px-3">
         <input data-input={id} aria-label={`Input in pane ${id}`} defaultValue={`typed in ${id}`} className="mb-2 w-full bg-black/40 px-2" />
