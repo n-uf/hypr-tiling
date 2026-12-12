@@ -3,9 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 
 // One swipe: the site draws swipes but never runs one of its own. Every sideways swipe on the home (Tiles, Read)
-// is the library's, so the site's sources hold no touch listeners and none of the swipe's numbers.
+// is the library's, so the site's sources hold no touch listeners and none of the swipe's numbers. One file names the
+// touch events to send them: the Phone view's mouse drag, which the library then takes as a finger's. It listens for
+// none of them, and the swipe's numbers are the library's there too.
 
 const SRC: string = __dirname;
+const SENDS_TOUCHES: string = "phone-view-mouse-swipe.ts";
+const TOUCH_EVENT: RegExp = /^touch(start|move|end|cancel)$/;
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name: string): string[] => {
@@ -22,9 +26,18 @@ describe("the site runs no swipe of its own", (): void => {
     for (const path of sources(SRC)) {
       const text = readFileSync(path, "utf8");
       for (const word of text.match(/\b(touchstart|touchmove|touchend|touchcancel|commitFraction|commitVelocityPxMs|thresholdPx|lockoutMs|flickRestMs|edgeZonePx|RUBBER_BAND|FLICK_MAX_IDLE_MS)\b/g) ?? []) {
-        found.push(`${path.slice(SRC.length + 1)}: ${word}`);
+        const name: string = path.slice(SRC.length + 1);
+        if (name === SENDS_TOUCHES && TOUCH_EVENT.test(word)) continue;
+        found.push(`${name}: ${word}`);
       }
     }
     expect(found).toEqual([]);
+  });
+
+  it("the Phone view's mouse drag sends touches and listens for none", (): void => {
+    const text = readFileSync(join(SRC, SENDS_TOUCHES), "utf8");
+    const calls: string[] = [...text.matchAll(/(\w+)\(\s*"touch(?:start|move|end|cancel)"/g)].map((call: RegExpMatchArray): string => call[1]);
+    expect(new Set(calls)).toEqual(new Set(["sendTouch"]));
+    expect(text).not.toMatch(/\bonTouch/);
   });
 });
