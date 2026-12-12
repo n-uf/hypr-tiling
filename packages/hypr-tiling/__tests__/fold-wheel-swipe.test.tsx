@@ -261,12 +261,9 @@ describe("folds.wheelSwipe", () => {
 
     it("unmounting clears its timer", async () => {
       const { unmount } = await turned();
-      const cleared = jest.spyOn(window, "clearTimeout");
-      const before: number = jest.getTimerCount();
+      expect(jest.getTimerCount()).toBeGreaterThan(0);
       unmount();
-      expect(cleared).toHaveBeenCalled();
-      expect(jest.getTimerCount()).toBeLessThan(before);
-      cleared.mockRestore();
+      expect(jest.getTimerCount()).toBe(0);
     });
   });
 
