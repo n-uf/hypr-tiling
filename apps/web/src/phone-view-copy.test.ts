@@ -34,7 +34,7 @@ describe("the phone layout copy", (): void => {
     expect(PHONE_LAYOUT_COPY.turnOnHeading).toBe("Turn it on");
     expect(PHONE_LAYOUT_COPY.offNote).toBe("Folding is off until you set it.");
     expect(PHONE_GESTURES_COPY.heading).toBe("Touch gestures in the phone layout");
-    expect(PHONE_GESTURES_COPY.pageNote).toBe("Using a mouse here? Click a strip to open its pane.");
+    expect(PHONE_GESTURES_COPY.pageNote).toBe("Try it here: drag sideways with the mouse.");
   });
 
   it("keeps the claims to what the library does (workspace swipes are opt-in, the page stays still only when nothing scrolls, folding leaves the saved layout alone)", (): void => {
