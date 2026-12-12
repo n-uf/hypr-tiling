@@ -79,6 +79,7 @@ const RESOLVED_DEFAULTS: ResolvedTilingInteractionCapabilities = {
     edgeZonePx: 24,
     flickRestMs: 100,
   },
+  folds: { wheelSwipe: false },
 };
 
 describe("resolveInteractionCapabilities (defaulting)", (): void => {
