@@ -28,12 +28,21 @@ A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe betwe
   layout opens the pane folded that way, as a finger's swipe does. With
   `workspaces.switch.wheelSwipe` on too, a swipe past the last fold changes
   workspace. It follows `interaction.swipe`, the `modifier` included, and one
-  swipe opens one pane: its momentum opens no other. New types
-  `TilingFoldsCapability` and `ResolvedTilingFoldsCapability`.
+  swipe does one thing: its momentum opens no other pane, nor one in the
+  workspace it switched to. New types `TilingFoldsCapability` and
+  `ResolvedTilingFoldsCapability`.
 - **Fixed: a trackpad swipe between workspaces could hang half way.** The timer
   that ends a trackpad swipe sometimes fired a fraction of a millisecond early
   and was not set again, so now and then the swipe stayed where it was, neither
   switching nor going back, until the next scroll.
+
+<!--
+At the release, then delete this note: take "from the next release" off
+`interaction.folds.wheelSwipe` in the README, in `TilingFoldsCapability`
+(engine/types.ts, then api:docs) and in the site's docs-page.tsx and llms.ts;
+and add `folds.wheelSwipe` to the lists of what is off by default: the README's
+"Opt-in, off by default" and the two in docs-page.tsx.
+-->
 
 ## 26.12.11 — 2026-12-10
 
