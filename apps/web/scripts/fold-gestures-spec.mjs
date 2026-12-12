@@ -102,7 +102,20 @@ async function sceneOnce(name, { query = "", viewport = PHONE, touch = false }, 
   await page.waitForFunction(() => window.__gestureSpec?.ready === true && document.querySelector("[data-hpt-leaf]") != null);
   await page.waitForTimeout(300);
   const cdp = await context.newCDPSession(page);
-  const settle = (ms = SETTLED_MS) => page.waitForTimeout(ms);
+  /** The run's end and the turn, then, on a busy laptop, until nothing swipes or moves any more. A swipe that hangs doesn't get there, and the check after this fails. */
+  const settle = async (ms = SETTLED_MS) => {
+    await page.waitForTimeout(ms);
+    await page
+      .waitForFunction(
+        () =>
+          (window.__gestureSpec.phases.at(-1) ?? "idle").startsWith("idle") &&
+          document.getAnimations().every((animation) => animation.playState !== "running") &&
+          [...document.querySelectorAll("[data-hpt-fold-side], [data-hpt-leaf]")].every((element) => ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(getComputedStyle(element).transform)),
+        undefined,
+        { timeout: 20_000 },
+      )
+      .catch(() => console.log(`note ${name}: still moving 20 s after a swipe`));
+  };
   const state = () => page.evaluate(() => ({ pane: window.__gestureSpec.focused, workspace: window.__gestureSpec.workspace }));
   /** The middle of what matches `selector` in the open pane. */
   const over = (selector) =>
@@ -123,7 +136,11 @@ async function sceneOnce(name, { query = "", viewport = PHONE, touch = false }, 
       await page.waitForTimeout(STEP_MS);
     }
     // Chromium hands them over on its own time: a busy laptop's can come long after the calls above.
-    await page.waitForFunction((count) => window.__wheelAt.length >= count, samples);
+    const arrived = await page.waitForFunction((count) => window.__wheelAt.length >= count, samples, { timeout: 20_000 }).catch(() => null);
+    if (arrived === null) {
+      await context.close();
+      throw new Stalled("samples missing 20 s after the last one");
+    }
     const longest = await page.evaluate(() => Math.max(0, ...window.__wheelAt.slice(1).map((t, i) => t - window.__wheelAt[i])));
     if (longest > LONGEST_GAP_MS) {
       await context.close();
@@ -144,7 +161,14 @@ async function sceneOnce(name, { query = "", viewport = PHONE, touch = false }, 
     page.evaluate(() =>
       [...document.querySelectorAll("[data-hpt-fold-side], [data-hpt-leaf]")].every((element) => ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(getComputedStyle(element).transform)),
     );
-  await run({ page, settle, state, over, wheel, finger, lift, touchTo, atRest, is: (what, actual, expected) => check(`${name}: ${what}`, JSON.stringify(actual) === JSON.stringify(expected), { actual, expected }) });
+  let red = false;
+  const is = (what, actual, expected) => {
+    const ok = JSON.stringify(actual) === JSON.stringify(expected);
+    red ||= !ok;
+    check(`${name}: ${what}`, ok, { actual, expected });
+  };
+  await run({ page, settle, state, over, wheel, finger, lift, touchTo, atRest, is });
+  if (red) console.log(`note ${name}: workspace swipe phases ${JSON.stringify(await page.evaluate(() => window.__gestureSpec.phases))}`);
   check(`${name}: no page errors`, errors.length === 0, errors);
   await context.close();
 }
