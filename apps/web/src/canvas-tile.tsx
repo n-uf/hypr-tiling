@@ -9,7 +9,7 @@ import {
 import { CANVAS_THEME } from "./canvas-theme";
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
-import { paneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
+import { usePaneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 
 // The CANVAS skin's pane chrome — an ENGINEERING INSTRUMENT panel, LED-lit.
 // This supersedes the earlier standup desktop-window frame entirely (no
@@ -173,7 +173,7 @@ export function CanvasTile(args: TilingRenderTileProps): React.ReactElement {
       ? "border-slate-400"
       : "";
   const index: string = String(args.paneOrdinal).padStart(2, "0");
-  const metrics: PaneContentMetrics | null = paneContentMetrics(args.tile.id);
+  const metrics: PaneContentMetrics | null = usePaneContentMetrics(args.tile.id);
   // Whether either uniform-color control key renders (drives the divider that
   // separates the control cluster from the per-pane LED identity). A dragged
   // pane is this same pane, lifted: it keeps its controls.

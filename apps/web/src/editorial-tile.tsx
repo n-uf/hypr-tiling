@@ -8,7 +8,7 @@ import {
 } from "@n-uf/hypr-tiling";
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
-import { paneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
+import { usePaneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 
 // The EDITORIAL skin's pane chrome — the "paper & ink" counterpart to the
 // Mosaic `DocTile`. It is a deliberate departure in EVERY chrome axis, not a
@@ -73,7 +73,7 @@ export function EditorialTile(args: TilingRenderTileProps): React.ReactElement {
       ? "border-[#241f17]/45"
       : "border-[#e2dac6]";
   const folio: string = String(args.paneOrdinal).padStart(2, "0");
-  const metrics: PaneContentMetrics | null = paneContentMetrics(args.tile.id);
+  const metrics: PaneContentMetrics | null = usePaneContentMetrics(args.tile.id);
 
   return (
     <TilingPaneRoot
