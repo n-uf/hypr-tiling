@@ -1,0 +1,324 @@
+import * as React from "react";
+import { SKIN_FOCUS_RING } from "./focus-ring";
+import type { HomeSkin } from "./page";
+import {
+  PHONE_GESTURES,
+  PHONE_GESTURES_COPY,
+  PHONE_LAYOUT_COPY,
+  PHONE_SECTION_TITLE,
+  type PhoneGesture,
+} from "./phone-view-copy";
+
+// The words about the phone layout, drawn in each skin's own type and colours
+// (the pane vocabulary of `docs.tsx`, `content-editorial.tsx` and
+// `content-canvas.tsx`, on the page's own surface). They read from
+// `phone-view-copy.ts` and show in two places:
+//
+//   - `PhoneViewColumn`: two columns in the gaps either side of the Phone
+//     view's frame, in the prerendered HTML of the desktop home, shown while
+//     the Phone view is on;
+//   - `PhoneLayoutSection`: the "On a phone" section at the end of the
+//     Features pane, shown wherever the columns are not (a phone, a window
+//     narrower than the Phone view's switch, the desktop with the view off),
+//     so a visitor on any screen can read the same words once.
+//
+// The columns draw nothing but text: they sit outside the renderer's box, so
+// its pointer events, wheel and Cmd-swipe never reach them.
+
+type Variant = "column" | "pane";
+
+interface TextTokens {
+  /** The section title (h2). */
+  readonly title: string;
+  /** Lead-in decoration drawn before the title (a tick), or null. */
+  readonly titleMark: string | null;
+  /** A rule under the title, or null. */
+  readonly titleRule: string | null;
+  /** A heading under the pane section's title. */
+  readonly sub: string;
+  /** The small caps heading ("Turn it on"). */
+  readonly kicker: string;
+  readonly body: string;
+  readonly strong: string;
+  readonly link: string;
+  readonly pre: string;
+  readonly list: string;
+  readonly row: string;
+  readonly does: string;
+}
+
+// Contrast on the skin's own page surface (the columns) and pane surface (the
+// section): every text colour here is at least 4.5:1 on both. The panes' own
+// kickers are lighter than that; these are the next step darker.
+const TOKENS: Record<HomeSkin, TextTokens> = {
+  mosaic: {
+    title:
+      "font-display text-[20px] font-medium leading-tight tracking-[-0.01em] text-stone-50",
+    titleMark: "h-3.5 w-[2px] shrink-0 rounded-full bg-amber-300/70",
+    titleRule: null,
+    sub: "font-display text-[17px] font-medium leading-snug text-stone-100",
+    kicker: "font-mono text-[10px] uppercase tracking-[0.32em] text-amber-300",
+    body: "text-[15px] leading-[1.6] text-stone-300",
+    strong: "font-semibold text-stone-100",
+    link: "text-amber-200 underline decoration-amber-400/40 underline-offset-[3px] transition-colors hover:text-amber-100 hover:decoration-amber-300/70",
+    pre: "overflow-x-auto rounded-md border border-white/[0.08] bg-[#0a0b0d] p-3 font-mono text-[12px] leading-relaxed text-stone-300",
+    list: "flex flex-col divide-y divide-white/[0.06]",
+    row: "flex flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0",
+    does: "text-stone-400",
+  },
+  editorial: {
+    title: "font-display text-[24px] font-normal leading-[1.1] tracking-[-0.01em] text-[#241f17]",
+    titleMark: null,
+    titleRule: "h-px w-full bg-[#ddd3bd]",
+    sub: "font-display text-[19px] font-normal leading-[1.2] text-[#241f17]",
+    kicker: "font-mono text-[10px] uppercase tracking-[0.34em] text-[#5f5646]",
+    body: "text-[15px] leading-[1.7] text-[#4b4335]",
+    strong: "font-semibold text-[#241f17]",
+    link: "text-[#241f17] underline decoration-[#bcae90] underline-offset-[3px] transition-colors hover:decoration-[#241f17]",
+    pre: "overflow-x-auto border-l-2 border-[#c9bd9f] bg-[#f3eede] py-3 pl-4 pr-3 font-mono text-[12px] leading-relaxed text-[#3a3327]",
+    list: "flex flex-col",
+    row: "flex flex-col gap-0.5 border-t border-[#d9cfb8] py-2.5 first:border-t-0 first:pt-0 last:pb-0",
+    does: "text-[#4b4335]",
+  },
+  canvas: {
+    title: "font-mono text-[13px] font-semibold uppercase leading-snug tracking-[0.16em] text-slate-800",
+    titleMark: "mt-px h-2 w-2 shrink-0 rounded-[1px] bg-cyan-400 shadow-[0_0_5px_0_rgba(34,211,238,0.85)]",
+    titleRule: "h-px w-full bg-slate-300",
+    sub: "font-mono text-[12px] font-semibold uppercase leading-snug tracking-[0.12em] text-slate-800",
+    kicker: "font-mono text-[10px] uppercase tracking-[0.28em] text-slate-600",
+    body: "text-[15px] leading-[1.6] text-slate-600",
+    strong: "font-semibold text-slate-900",
+    link: "text-cyan-700 underline decoration-cyan-300 underline-offset-[3px] transition-colors hover:decoration-cyan-500",
+    pre: "overflow-x-auto rounded-[1px] border border-slate-300 bg-slate-50 p-3 font-mono text-[12px] leading-relaxed text-slate-700",
+    list: "flex flex-col divide-y divide-slate-300",
+    row: "flex flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0",
+    does: "text-slate-600",
+  },
+};
+
+type HeadingTag = "h2" | "h3" | "h4";
+
+function Heading({
+  tag,
+  className,
+  children,
+}: {
+  tag: HeadingTag;
+  className: string;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return React.createElement(tag, { className }, children);
+}
+
+// The section title: the skin's headline, with its mark or rule.
+function Title({
+  skin,
+  tag,
+  children,
+}: {
+  skin: HomeSkin;
+  tag: HeadingTag;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const tokens: TextTokens = TOKENS[skin];
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-2.5">
+        {tokens.titleMark == null ? null : <span aria-hidden className={tokens.titleMark} />}
+        <Heading tag={tag} className={tokens.title}>
+          {children}
+        </Heading>
+      </div>
+      {tokens.titleRule == null ? null : <span aria-hidden className={tokens.titleRule} />}
+    </div>
+  );
+}
+
+// The first column's words: what the layout does, and how to turn it on.
+function LayoutCopy({ skin, variant }: { skin: HomeSkin; variant: Variant }): React.ReactElement {
+  const tokens: TextTokens = TOKENS[skin];
+  const column: boolean = variant === "column";
+  return (
+    <div className="flex flex-col gap-3">
+      {column ? (
+        <Title skin={skin} tag="h2">
+          {PHONE_LAYOUT_COPY.heading}
+        </Title>
+      ) : (
+        <Heading tag="h3" className={tokens.sub}>
+          {PHONE_LAYOUT_COPY.heading}
+        </Heading>
+      )}
+      <p className={tokens.body}>{PHONE_LAYOUT_COPY.paragraph}</p>
+      <Heading tag={column ? "h3" : "h4"} className={`${tokens.kicker} mt-1`}>
+        {PHONE_LAYOUT_COPY.turnOnHeading}
+      </Heading>
+      <pre className={tokens.pre}>
+        <code>{PHONE_LAYOUT_COPY.sample}</code>
+      </pre>
+      <p className={tokens.body}>{PHONE_LAYOUT_COPY.offNote}</p>
+      <p className={`${tokens.body} max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center`}>
+        <a
+          href={PHONE_LAYOUT_COPY.guideHref}
+          className={`${tokens.link} rounded-[2px] ${SKIN_FOCUS_RING[skin]}`}
+        >
+          {PHONE_LAYOUT_COPY.guideLabel}
+        </a>
+      </p>
+    </div>
+  );
+}
+
+// The second column's words: the gestures, each in bold with what it does.
+function GestureCopy({
+  skin,
+  variant,
+  gestures,
+}: {
+  skin: HomeSkin;
+  variant: Variant;
+  gestures: ReadonlyArray<PhoneGesture>;
+}): React.ReactElement {
+  const tokens: TextTokens = TOKENS[skin];
+  const column: boolean = variant === "column";
+  return (
+    <div className="flex flex-col gap-3">
+      {column ? (
+        <Title skin={skin} tag="h2">
+          {PHONE_GESTURES_COPY.heading}
+        </Title>
+      ) : (
+        <Heading tag="h3" className={tokens.sub}>
+          {PHONE_GESTURES_COPY.heading}
+        </Heading>
+      )}
+      <ul className={tokens.list}>
+        {gestures.map(
+          (item: PhoneGesture): React.ReactElement => (
+            <li key={item.id} className={`${tokens.row} ${tokens.body}`}>
+              <strong className={tokens.strong}>{item.gesture}</strong>{" "}
+              <span className={tokens.does}>{item.does}</span>
+            </li>
+          ),
+        )}
+      </ul>
+      {column ? <p className={tokens.body}>{PHONE_GESTURES_COPY.pageNote}</p> : null}
+    </div>
+  );
+}
+
+// The phone frame is 390 px wide, centred in the stage; each column's box runs
+// from the stage's edge to 2rem from the frame, and the text sits against the
+// frame (it hugs it on a wide window, so the three read as one group). The box
+// is as tall as the stage and centres its text on the frame; a window too short
+// for the text scrolls the text, not the page.
+const COLUMN_BOX: string = "pointer-events-none absolute inset-y-0 items-center";
+const COLUMN_TEXT: string =
+  "pointer-events-auto max-h-full w-[19.5rem] max-w-full overflow-y-auto overscroll-contain px-1 py-1";
+
+/**
+ * One column beside the Phone view's frame: `"left"` holds what the layout
+ * does and how to turn it on, `"right"` the gestures. Render it whenever the
+ * desktop home is, so the prerendered HTML carries it (left before the frame
+ * and right after it, so the tab order follows the page); `shown` (the Phone
+ * view is on) decides whether it paints. It is positioned against the stage, so
+ * the frame's size and place do not change when it appears.
+ */
+export function PhoneViewColumn({
+  skin,
+  side,
+  shown,
+}: {
+  skin: HomeSkin;
+  side: "left" | "right";
+  shown: boolean;
+}): React.ReactElement {
+  const display: string = shown ? "flex" : "hidden";
+  return side === "left" ? (
+    <div
+      data-phone-view-column="left"
+      className={`${COLUMN_BOX} ${display} left-0 right-[calc(50%+195px+2rem)] justify-end`}
+    >
+      <div className={COLUMN_TEXT}>
+        <LayoutCopy skin={skin} variant="column" />
+      </div>
+    </div>
+  ) : (
+    <div
+      data-phone-view-column="right"
+      className={`${COLUMN_BOX} ${display} left-[calc(50%+195px+2rem)] right-0 justify-start`}
+    >
+      <div className={COLUMN_TEXT}>
+        <GestureCopy skin={skin} variant="column" gestures={PHONE_GESTURES} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The stage the home draws its demo in: the demo's box (`children`) fills it,
+ * and, on the desktop home, the Phone view's two columns sit against it, left
+ * before the demo and right after it in the tree (so the tab order follows
+ * the page). A phone has no columns. The wrapper is the same in every layout,
+ * so the demo is never remounted when the layout changes.
+ */
+export function PhoneStage({
+  skin,
+  phoneView,
+  isMobile,
+  children,
+}: {
+  skin: HomeSkin;
+  /** The Phone view is on: the columns paint. */
+  phoneView: boolean;
+  isMobile: boolean;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {isMobile ? null : <PhoneViewColumn skin={skin} side="left" shown={phoneView} />}
+      {children}
+      {isMobile ? null : <PhoneViewColumn skin={skin} side="right" shown={phoneView} />}
+    </div>
+  );
+}
+
+/**
+ * "On a phone", the end of the Features pane: the same words as the columns,
+ * for a screen the Phone view does not draw on. The page's own line about
+ * clicking a strip is left out: it is about the frame, and a phone taps.
+ */
+function PhoneLayoutSection({ skin }: { skin: HomeSkin }): React.ReactElement {
+  return (
+    <div data-phone-section="" className="flex flex-col gap-4 pt-2">
+      <Title skin={skin} tag="h2">
+        {PHONE_SECTION_TITLE}
+      </Title>
+      <LayoutCopy skin={skin} variant="pane" />
+      <GestureCopy skin={skin} variant="pane" gestures={PHONE_GESTURES} />
+    </div>
+  );
+}
+
+/**
+ * The Features pane's body, with the "On a phone" section after it unless the
+ * Phone view is on (then the same words are beside the frame, and a screen
+ * shows them once).
+ */
+export function FeaturesWithPhoneText({
+  skin,
+  phoneView,
+  children,
+}: {
+  skin: HomeSkin;
+  phoneView: boolean;
+  children: React.ReactNode;
+}): React.ReactElement {
+  // One wrapper either way, so turning the view on or off doesn't remount the pane's body.
+  return (
+    <div className="flex flex-col gap-4">
+      {children}
+      {phoneView ? null : <PhoneLayoutSection skin={skin} />}
+    </div>
+  );
+}

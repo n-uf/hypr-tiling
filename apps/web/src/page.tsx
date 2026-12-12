@@ -64,6 +64,7 @@ import {
   HOME_WORKSPACE_SEED,
   nextHomeWorkspaceName,
 } from "./home-workspaces";
+import { FeaturesWithPhoneText, PhoneStage } from "./phone-view-text";
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
 import { ReadStackMobile } from "./mobile-home/read-stack";
@@ -982,6 +983,14 @@ export function HomePage({
               <RepoLink skin={skin} />
             </div>
           </div>
+        ) : pane.id === "features" ? (
+          // The words about the phone layout: beside the Phone view's frame
+          // while it is on (see the stage below), here whenever it is not (a
+          // phone, a window under the switch's width, the desktop at rest), so
+          // every screen reads them once.
+          <FeaturesWithPhoneText skin={skin} phoneView={phoneView}>
+            {body}
+          </FeaturesWithPhoneText>
         ) : (
           body
         );
@@ -1109,82 +1118,94 @@ export function HomePage({
           phoneView={phoneView}
           onPhoneViewChange={setPhoneViewOn}
         />
-        <div
-          // Read: a column, so the page fills the rest of the screen (its box
-          // is the swipe area and the bounds of the swipe's cues). Phone view:
-          // the same element (the renderer isn't remounted) as a centred phone
-          // frame, about 390×844, shorter where the window is.
-          className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""} ${
-            phoneView
-              ? `my-auto max-h-[844px] w-[390px] max-w-full self-center overflow-hidden rounded-[28px] border ${
-                  skin === "mosaic" ? "border-white/20" : "border-black/20"
-                }`
-              : ""
-          }`}
-          style={SKIN_SWIPE_STAGE[skin]}
-          {...workspaceTabs.panelProps(workspaceController.set.activeId)}
+        <PhoneStage
+          // The stage: the phone frame (or, in every other layout, the
+          // demo's own box) and, beside the frame, the Phone view's two
+          // columns of words (not on a phone). It fills the rest of the
+          // screen as the frame did before, so the frame's size and place
+          // don't change; the columns are positioned against it, out of the
+          // flow.
+          skin={skin}
+          phoneView={phoneView}
+          isMobile={isMobile}
         >
-          {isReadMode ? (
-            // Phone, Read: the active workspace's panes as one stacked page;
-            // the bar's tabs switch workspaces as in Tiles, and a swipe is
-            // drawn as Tiles draws it (the same interaction and theme).
-            <ReadStackMobile
-              tiles={tiles}
-              workspaces={workspaceController.set}
-              onWorkspacesChange={workspaceController.onWorkspacesChange}
-              interaction={interaction}
-              theme={rendererTheme}
-              themeId={RENDERER_THEME_ID}
-              skin={skin}
-            />
-          ) : (
-            // Every other viewport, phones in Tiles included: the one
-            // workspace set and renderer. Where a split doesn't fit it folds
-            // (`LAYOUT_CONFIG.fold`), so a phone shows one pane with spines,
-            // and turning it keeps the same workspaces and focus.
-            <TilingRenderer
-              ref={commandHandleRef}
-              workspaces={workspaceController.set}
-              onWorkspacesChange={workspaceController.onWorkspacesChange}
-              workspaceDefaults={HOME_WORKSPACE_SEED}
-              tiles={tiles}
-              config={isMobile || phoneView ? PHONE_LAYOUT_CONFIG : LAYOUT_CONFIG}
-              interaction={interaction}
-              orphanTiles="report"
-              inactiveWorkspaces="keep-mounted"
-              // Canvas runs its full consumer-authored `TilingTheme` (the `theme`
-              // prop takes precedence over `themeId`), so the renderer-owned
-              // surfaces (root/viewport/divider/drag chrome) paint the Canvas desk
-              // vocabulary too. Mosaic and Editorial keep the built-in `mosaic`
-              // theme via `themeId` (Editorial's pane chrome is fully custom and
-              // its renderer-owned surfaces stay transparent under `mosaic`).
-              theme={rendererTheme}
-              themeId={RENDERER_THEME_ID}
-              focusedLeafId={focusedLeafId}
-              onFocusedLeafChange={setFocusedLeafId}
-              maximizedLeafId={shownMaximizedLeafId}
-              onMaximizedLeafChange={setMaximizedLeafId}
-              {...workspaceTabs.rendererProps}
-              onWorkspaceSwitch={onWorkspaceSwitch}
-              // The top bar's drop-preview switch: snap to slot (default) or indicator.
-              dragPreview={dragPreview}
-              // The top bar's held switch; "auto" is the renderer's default, so no prop.
-              heldLook={heldLook === "auto" ? undefined : heldLook}
-              renderTile={(args: TilingRenderTileProps): React.ReactNode =>
-                // Each skin's tile consumes the library `TilingRenderTileProps`
-                // directly — group representation comes from `args.group`. A
-                // dragged pane is the same pane, lifted. No prop threading.
-                skin === "editorial" ? (
-                  <EditorialTile {...args} />
-                ) : skin === "canvas" ? (
-                  <CanvasTile {...args} />
-                ) : (
-                  <DocTile {...args} />
-                )
-              }
-            />
-          )}
-        </div>
+          <div
+            // Read: a column, so the page fills the rest of the screen (its box
+            // is the swipe area and the bounds of the swipe's cues). Phone view:
+            // the same element (the renderer isn't remounted) as a centred phone
+            // frame, about 390×844, shorter where the window is.
+            className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""} ${
+              phoneView
+                ? `my-auto max-h-[844px] w-[390px] max-w-full self-center overflow-hidden rounded-[28px] border ${
+                    skin === "mosaic" ? "border-white/20" : "border-black/20"
+                  }`
+                : ""
+            }`}
+            style={SKIN_SWIPE_STAGE[skin]}
+            {...workspaceTabs.panelProps(workspaceController.set.activeId)}
+          >
+            {isReadMode ? (
+              // Phone, Read: the active workspace's panes as one stacked page;
+              // the bar's tabs switch workspaces as in Tiles, and a swipe is
+              // drawn as Tiles draws it (the same interaction and theme).
+              <ReadStackMobile
+                tiles={tiles}
+                workspaces={workspaceController.set}
+                onWorkspacesChange={workspaceController.onWorkspacesChange}
+                interaction={interaction}
+                theme={rendererTheme}
+                themeId={RENDERER_THEME_ID}
+                skin={skin}
+              />
+            ) : (
+              // Every other viewport, phones in Tiles included: the one
+              // workspace set and renderer. Where a split doesn't fit it folds
+              // (`LAYOUT_CONFIG.fold`), so a phone shows one pane with spines,
+              // and turning it keeps the same workspaces and focus.
+              <TilingRenderer
+                ref={commandHandleRef}
+                workspaces={workspaceController.set}
+                onWorkspacesChange={workspaceController.onWorkspacesChange}
+                workspaceDefaults={HOME_WORKSPACE_SEED}
+                tiles={tiles}
+                config={isMobile || phoneView ? PHONE_LAYOUT_CONFIG : LAYOUT_CONFIG}
+                interaction={interaction}
+                orphanTiles="report"
+                inactiveWorkspaces="keep-mounted"
+                // Canvas runs its full consumer-authored `TilingTheme` (the `theme`
+                // prop takes precedence over `themeId`), so the renderer-owned
+                // surfaces (root/viewport/divider/drag chrome) paint the Canvas desk
+                // vocabulary too. Mosaic and Editorial keep the built-in `mosaic`
+                // theme via `themeId` (Editorial's pane chrome is fully custom and
+                // its renderer-owned surfaces stay transparent under `mosaic`).
+                theme={rendererTheme}
+                themeId={RENDERER_THEME_ID}
+                focusedLeafId={focusedLeafId}
+                onFocusedLeafChange={setFocusedLeafId}
+                maximizedLeafId={shownMaximizedLeafId}
+                onMaximizedLeafChange={setMaximizedLeafId}
+                {...workspaceTabs.rendererProps}
+                onWorkspaceSwitch={onWorkspaceSwitch}
+                // The top bar's drop-preview switch: snap to slot (default) or indicator.
+                dragPreview={dragPreview}
+                // The top bar's held switch; "auto" is the renderer's default, so no prop.
+                heldLook={heldLook === "auto" ? undefined : heldLook}
+                renderTile={(args: TilingRenderTileProps): React.ReactNode =>
+                  // Each skin's tile consumes the library `TilingRenderTileProps`
+                  // directly — group representation comes from `args.group`. A
+                  // dragged pane is the same pane, lifted. No prop threading.
+                  skin === "editorial" ? (
+                    <EditorialTile {...args} />
+                  ) : skin === "canvas" ? (
+                    <CanvasTile {...args} />
+                  ) : (
+                    <DocTile {...args} />
+                  )
+                }
+              />
+            )}
+          </div>
+        </PhoneStage>
         {isMobile ? null : (
           <HomeBottomBar
             skin={skin}
