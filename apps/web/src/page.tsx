@@ -1090,8 +1090,11 @@ export function HomePage({
             homeTabLabel(tab.tileId, tab.title),
         },
       },
-      maximize: { keepGroupTabStrip: true },
+      // The phone layout's gestures, on a phone and in the Phone view: a double tap (there, a double-click too) on a
+      // title bar maximizes the pane, and a swipe along a group's tabs switches them.
+      maximize: { keepGroupTabStrip: true, titleBarDoubleClick: isMobile || phoneView },
       grouping: {
+        swipeTabs: isMobile || phoneView,
         enable: groupingEnabled,
         showGroupTabStrip: true,
         groupTabStrip: {

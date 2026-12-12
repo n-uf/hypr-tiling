@@ -51,10 +51,13 @@ describe("the phone layout copy", (): void => {
   });
 
   // Add a finger gesture's name here when it is added to PHONE_GESTURES.
-  it("lists the four gestures that work today, each with a bold name and what it does", (): void => {
+  it("lists the seven gestures that work today, each with a bold name and what it does", (): void => {
     expect(PHONE_GESTURES.map((item) => item.gesture)).toEqual([
       "Swipe sideways",
       "Tap a strip",
+      "Hold a title bar",
+      "Double-tap a title bar",
+      "Swipe along the tabs",
       "Drag a divider",
       "Scroll a pane",
     ]);
