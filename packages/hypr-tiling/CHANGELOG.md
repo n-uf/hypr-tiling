@@ -35,9 +35,10 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
 ### Gestures while the layout folds
 
 - **Changed: a finger held on a title bar, or on a tab group's strip, picks
-  the pane or the group up while the layout folds.** Before, a touch moved panes only where
-  nothing folded, so on a phone they couldn't be moved at all. Now a finger that
-  rests on the title bar for `interaction.touchDrag.longPressMs` (220 ms) lifts the pane, and holding it
+  the pane or the group up while the layout folds.** Before, a touch moved
+  panes only where nothing folded, so on a phone they couldn't be moved at all.
+  Now a finger that rests on the title bar for
+  `interaction.touchDrag.longPressMs` (220 ms) lifts the pane, and holding it
   over a spine opens that pane (`fold.springLoad`). A sideways swipe before the
   hold still turns the fold. This is on by default; `touchDrag: { enable: false }`
   turns it off. Two things follow on a page that folds and scrolls as a whole:
