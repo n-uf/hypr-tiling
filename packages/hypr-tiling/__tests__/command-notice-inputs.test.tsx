@@ -281,7 +281,8 @@ describe("N2, a pane drag tells nothing from its lift to its release", (): void 
     }
     expect(drags).toBeGreaterThanOrEqual(30);
     expect([...kinds].sort()).toEqual(["mouse:member", "mouse:pane", "touch:member", "touch:pane"]);
-  });
+    // 36 drags in real time: 7 s of jest's 10 on a quiet machine.
+  }, 60_000);
 });
 
 describe("N3 and N4: the reads inside a tell are the ones drawn next, and every changed read is told", (): void => {
