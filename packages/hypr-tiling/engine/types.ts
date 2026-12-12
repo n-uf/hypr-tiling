@@ -1376,7 +1376,7 @@ export interface TilingWorkspacesCapability {
  * ends as a `cycle-workspace` command through the ordinary dispatch path and
  * reports `onWorkspaceSwitch({ via: "swipe" })`. While either input is on the
  * renderer root carries `overscroll-behavior-x: contain`; with `touchSwipe`
- * also `touch-action: pan-y`.
+ * also `touch-action: pan-y pinch-zoom`.
  */
 export interface TilingWorkspaceSwitchCapability {
   /** Trackpad / horizontal-wheel swipe (its numbers, the `modifier` included, are `interaction.swipe`). Default `false`. */
