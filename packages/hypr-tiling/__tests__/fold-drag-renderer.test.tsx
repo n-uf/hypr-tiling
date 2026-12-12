@@ -2,8 +2,8 @@
  * @jest-environment jsdom
  *
  * The drag in a folded layout, in the renderer. A folded layout (`config.fold`, a phone on its side: 844 × 390) takes
- * a drag: a mouse or pen picks up a pane drawn open, a touch does not yet (a sideways swipe on a title bar is the fold
- * swipe's gesture); a pane carried in on a spring-loaded tab can be dropped on any pane drawn open. A spine takes no
+ * a drag: a mouse or pen picks up a pane drawn open, a touch only when it is held (a sideways swipe on a title bar is
+ * the fold swipe's gesture); a pane carried in on a spring-loaded tab can be dropped on any pane drawn open. A spine takes no
  * drop. The drop lands where the preview showed: the fold order the drop commits is the preview's, and a later focus
  * change moves the focused pane to the front of that order without flipping any other fold. Escape after a carry
  * opens the carried pane. Keyboard moves stay refused while folded.
@@ -76,6 +76,8 @@ const GEOMETRY: Map<string, Box> = new Map<string, Box>();
 /** Each rail's stubbed scroll offset and lengths, by the split id heading it. */
 const RAIL_SCROLL: Map<string, { top: number; left: number }> = new Map();
 const DWELL_MS: number = 300;
+/** `interaction.touchDrag.longPressMs` by default. */
+const LONG_PRESS_MS: number = 220;
 
 function boxOf(element: HTMLElement): Box | null {
   const id: string | null = element.getAttribute("data-hpt-leaf");
@@ -247,11 +249,13 @@ function Host({
   config,
   preview,
   hover,
+  touchDrag,
 }: {
   record: Run["host"];
   handle: Run["handle"];
   two: boolean;
   config: TilingLayoutConfig;
+  touchDrag?: { enable: boolean };
   preview?: "snap" | "indicator";
   hover?: (point: TilingClientPoint) => TilingExternalDragHover | null;
 }): React.ReactElement {
@@ -280,6 +284,7 @@ function Host({
         customCursor: false,
         paneSwitching: { showTabStrip: false, showSwitcherOverlay: false },
         workspaces: { springLoad: { dwellMs: DWELL_MS } },
+        touchDrag,
       }}
     />
   );
@@ -319,11 +324,12 @@ function mount(
     config?: TilingLayoutConfig;
     preview?: "snap" | "indicator";
     hover?: (point: TilingClientPoint) => TilingExternalDragHover | null;
+    touchDrag?: { enable: boolean };
   } = {},
 ): Run {
   const run: Run = { handle: React.createRef<TilingCommandHandle | null>(), host: { set: setOf(props.two === true), maximized: props.maximized ?? null } };
   const host: React.ReactElement = (
-    <Host record={run.host} handle={run.handle} two={props.two === true} config={props.config ?? PHONE} preview={props.preview} hover={props.hover} />
+    <Host record={run.host} handle={run.handle} two={props.two === true} config={props.config ?? PHONE} preview={props.preview} hover={props.hover} touchDrag={props.touchDrag} />
   );
   render(props.strict === true ? <React.StrictMode>{host}</React.StrictMode> : host);
   advance(40);
@@ -358,6 +364,17 @@ function lift(run: Run, id: string, pointerType: string = "mouse"): boolean {
   moveTo({ x: press.x + step.x * 2, y: press.y + step.y * 2 }, pointerType);
   moveTo({ x: press.x + step.x * 3, y: press.y + step.y * 3 }, pointerType);
   return document.querySelector(`[data-hpt-lifted] [data-hpt-leaf="${id}"]`) != null;
+}
+
+/** A finger down on `id`'s title bar, still for `ms`; where it is. */
+function hold(run: Run, id: string, ms: number): TilingClientPoint {
+  layOutDrawn(activeLayout(run));
+  const header: HTMLElement = document.querySelector<HTMLElement>(`[data-hpt-leaf="${id}"] article header`)!;
+  const box: Box = GEOMETRY.get(id) ?? AREA;
+  const press: TilingClientPoint = { x: box.x + box.width / 2, y: box.y + 10 };
+  act((): void => pointer(header, "pointerdown", press, "touch"));
+  advance(ms);
+  return press;
 }
 
 function release(point: TilingClientPoint): void {
@@ -396,17 +413,42 @@ describe("pickup while folded", (): void => {
     }
   });
 
-  it("a touch does not pick up a pane while folded", (): void => {
-    // (The title bar's `touch-action` is off for touch while folded; jsdom drops that property, so it is not read here.)
+  it("a touch that moves before the hold picks nothing up while folded, however long it stays down after", (): void => {
     const run = mount();
     focusInOrder(run);
     expect(lift(run, "r", "touch")).toBe(false);
+    advance(2 * LONG_PRESS_MS);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
     expect([open(), spines()]).toEqual([["p", "r", "s"], ["q"]]);
     cleanup();
-    // The same touch where nothing folds picks the pane up.
+    // The same touch where nothing folds picks the pane up at once.
     const wide = mount({ config: { ...PHONE, fold: false } });
     expect(lift(wide, "r", "touch")).toBe(true);
     escape();
+  });
+
+  it("a touch held on a title bar picks the pane up while folded, not before the hold, and a release drops it", (): void => {
+    const run = mount();
+    focusInOrder(run);
+    const at: TilingClientPoint = hold(run, "r", LONG_PRESS_MS - 1);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
+    advance(1);
+    expect(document.querySelector('[data-hpt-lifted] [data-hpt-leaf="r"]')).not.toBeNull();
+    // The lift is the drawn layout.
+    expect(spines()).toEqual(["q"]);
+    const onS: TilingClientPoint = dropPoint(activeLayout(run), "r", ["p", "q", "r", "s"], "s");
+    moveTo({ x: at.x + 20, y: at.y + 20 }, "touch");
+    moveTo(onS, "touch");
+    act((): void => pointer(window, "pointerup", onS, "touch"));
+    advance(800);
+    expect(readLeafNodeIds(activeLayout(run)).map((id) => findLeafById(activeLayout(run), id)!.tileId)).toEqual(["p", "q", "s", "r"]);
+  });
+
+  it("with touchDrag off a held touch picks nothing up", (): void => {
+    const run = mount({ touchDrag: { enable: false } });
+    focusInOrder(run);
+    hold(run, "r", 2 * LONG_PRESS_MS);
+    expect(document.querySelector("[data-hpt-lifted]")).toBeNull();
   });
 
   it("the maximized pane of a workspace that folds once unmaximized can be picked up: the drag draws the whole tree, folded", (): void => {
@@ -464,7 +506,7 @@ describe("pickup while folded", (): void => {
     }
   });
 
-  it("a custom tile is told a touch picks it up only where nothing folds, and isRearrangeEnabled stays true while folded", (): void => {
+  it.each([true, false])("a custom tile is told whether a touch picks it up while folded (touchDrag.enable: %s), and isRearrangeEnabled stays true", (enable: boolean): void => {
     const seen: Map<string, { rearrange: boolean; touch: boolean | undefined }> = new Map();
     const tiles: TilingTile[] = ["p", "q", "r", "s"].map((id) => ({ id, title: id }));
     CONTAINER.width = 1440;
@@ -475,7 +517,7 @@ describe("pickup while folded", (): void => {
           layout={ROW}
           tiles={tiles}
           config={PHONE}
-          interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false, touchDrag: { enable } }}
           onLayoutChange={(): void => undefined}
           renderTile={(args: TilingRenderTileProps): React.ReactNode => {
             seen.set(args.tile.id, { rearrange: args.isRearrangeEnabled, touch: args.isTouchRearrangeEnabled });
@@ -491,7 +533,7 @@ describe("pickup while folded", (): void => {
         window.dispatchEvent(new Event("resize"));
       });
       advance(400);
-      expect(seen.get("p")).toEqual({ rearrange: true, touch: false });
+      expect(seen.get("p")).toEqual({ rearrange: true, touch: enable });
     } finally {
       CONTAINER.width = 844;
       CONTAINER.height = 390;
@@ -512,9 +554,9 @@ describe("TilingDragHandle and the touch flag", (): void => {
     return element.props.style;
   }
 
-  it("sets touch-action: none while a touch picks up and when the flag is absent; while folded the touch is the fold swipe's", (): void => {
-    expect(handleStyle(true)).toEqual({ touchAction: "none", color: "red" });
-    expect(handleStyle(undefined)).toEqual({ touchAction: "none", color: "red" });
+  it("keeps the browser's panning off while a touch can pick up and when the flag is absent; two fingers still zoom", (): void => {
+    expect(handleStyle(true)).toEqual({ touchAction: "pinch-zoom", color: "red" });
+    expect(handleStyle(undefined)).toEqual({ touchAction: "pinch-zoom", color: "red" });
     expect(handleStyle(false)).toEqual({ color: "red" });
   });
 });
@@ -1174,6 +1216,21 @@ describe("a held pane parked on a spine", (): void => {
       expect(open()).toContain("q");
     });
   }
+
+  it("a held finger on a phone: the pane picked up by the hold opens the pane whose spine it parks on", (): void => {
+    upright((): void => {
+      const run = mount({ two: true, preview: "indicator" });
+      expect([open(), spines()]).toEqual([["a"], ["b"]]);
+      const at = hold(run, "a", LONG_PRESS_MS);
+      const onB = centre(stripAt(activeLayout(run), "a", ["a", "b"], "b"));
+      moveTo({ x: at.x + 20, y: at.y + 20 }, "touch");
+      moveTo(onB, "touch");
+      advance(FIRE);
+      expect([open(), spines()]).toEqual([["b"], ["a"]]);
+      escape();
+      expect([open(), spines()]).toEqual([["a"], ["b"]]);
+    });
+  });
 
   it("it stays open for the drag; another strip opens its pane and folds the first (one fold); a drop then lands held pane first", (): void => {
     const { run, before, onQ } = rowWithR({ preview: "indicator" });

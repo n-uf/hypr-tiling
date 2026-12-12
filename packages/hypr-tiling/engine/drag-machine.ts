@@ -163,6 +163,8 @@ export type DragMachineState =
        * mouse/pen press leaves it `false` and uses the immediate threshold pickup.
        */
       touchDrag: boolean;
+      /** TRUE iff only the long-press picks this touch up (see `resolveTouchArmedMove`). */
+      holdOnly?: boolean;
       sourceLeafId: string;
       /** What the drag moves (absent: the one pane). */
       subject?: DragSubject;
@@ -211,6 +213,8 @@ export type DragMachineEvent =
       type: "POINTER_DOWN";
       pointerId: number;
       pointerType: DragPointerType;
+      /** A touch that only the long-press picks up: travel before it releases the press (the layout folds). */
+      holdOnly?: boolean;
       sourceLeafId: string;
       /** What the press picks up: the pane (default) or its whole tab group. */
       subject?: DragSubject;
@@ -352,7 +356,10 @@ export type TouchArmedMoveResolution = "hold" | "pickup" | "scroll-escape";
  *   is a deliberate drag → `pickup`; anything smaller is finger jitter → `hold`;
  * - once the long-press has elapsed (`longPressSatisfied: true`, i.e. the held
  *   finger already crossed into a drag intent), any threshold-crossing travel is
- *   a `pickup` and scroll escape no longer applies.
+ *   a `pickup` and scroll escape no longer applies;
+ * - with `holdOnly` (the layout folds, and a sideways swipe turns the fold) only
+ *   the long-press picks up: travel past the pickup threshold before it, whatever
+ *   way it goes, is `scroll-escape`.
  *
  * The renderer's `LONG_PRESS` timer short-circuits a held finger straight to
  * `dragging`, so in practice the reducer only consults this with
@@ -363,6 +370,7 @@ export function resolveTouchArmedMove(params: {
   origin: DragMachinePoint;
   client: DragMachinePoint;
   longPressSatisfied: boolean;
+  holdOnly?: boolean;
   pickupThresholdPx?: number;
   scrollEscapePx?: number;
   scrollAxis?: DragScrollAxis;
@@ -373,6 +381,9 @@ export function resolveTouchArmedMove(params: {
   const crossedThreshold: boolean = hasCrossedPickupThreshold(params.origin, params.client, pickupThresholdPx);
   if (params.longPressSatisfied) {
     return crossedThreshold ? "pickup" : "hold";
+  }
+  if (params.holdOnly === true) {
+    return crossedThreshold ? "scroll-escape" : "hold";
   }
   const dx: number = params.client.x - params.origin.x;
   const dy: number = params.client.y - params.origin.y;
@@ -586,6 +597,7 @@ function armedFrom(event: Extract<DragMachineEvent, { type: "POINTER_DOWN" }>): 
     pointerId: event.pointerId,
     pointerType: event.pointerType,
     touchDrag: event.pointerType === "touch",
+    ...(event.holdOnly === true ? { holdOnly: true } : {}),
     sourceLeafId: event.sourceLeafId,
     ...(event.subject != null ? { subject: event.subject } : {}),
     anchorFootprint: event.anchorFootprint,
@@ -661,6 +673,7 @@ export function dragMachineReducer(state: DragMachineState, event: DragMachineEv
               origin: state.originClient,
               client: event.client,
               longPressSatisfied: false,
+              holdOnly: state.holdOnly,
             });
             if (resolution === "scroll-escape") {
               return { phase: "idle" };

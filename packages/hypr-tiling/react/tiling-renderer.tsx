@@ -3411,7 +3411,7 @@ function DefaultTilingTile({
             onToggleMultiSelect();
           }
         }}
-        style={isTouchRearrangeEnabled ? { touchAction: "none" } : undefined}
+        style={isTouchRearrangeEnabled ? { touchAction: "pinch-zoom" } : undefined}
         className={cn(
           theme.paneHeader.base,
           "gap-2",
@@ -5602,8 +5602,8 @@ const TilingRendererComponent = React.forwardRef<
     ],
   );
   // PER-PANE static drag gate. `isRearrangeEnabled`
-  // is the capability master switch (touch also waits for the layout to
-  // unfold: `isTouchRearrangeEnabled` below) — it is no longer ANDed with a
+  // is the capability master switch (for touch see
+  // `isTouchRearrangeEnabled` below) — it is no longer ANDed with a
   // whole-tree static flag. The static geometry is handled per-leaf instead:
   // `collectLeafFootprints` is static-aware (a pinned static pane gets its exact
   // extent, the flexible sibling fills), and `rearrangeGatedLeafIds` marks the
@@ -5637,10 +5637,10 @@ const TilingRendererComponent = React.forwardRef<
   // Whether the layout folds at this size (`config.fold`). Which splits fold
   // doesn't depend on focus, so this asks with none. A drag reads the folded
   // layout as drawn (placement's `tilingDrag` with the same fold), so a pane
-  // drawn open is picked up with a mouse or a pen while anything is folded;
-  // touch is not (a sideways touch travel on a title bar would be a pickup,
-  // and it is the fold swipe's own gesture), nor are the keyboard moves (the
-  // command router refuses them while folded).
+  // drawn open is picked up while anything is folded: by a mouse or a pen as
+  // ever, by a touch only when it is held (a sideways touch travel before that
+  // is the fold swipe's own gesture). The keyboard moves are not (the command
+  // router refuses them while folded).
   const isLayoutFolded: boolean = React.useMemo(
     (): boolean =>
       Boolean(config.fold) &&
@@ -5659,10 +5659,11 @@ const TilingRendererComponent = React.forwardRef<
   // The rearrange gate for a pointer drag, folded or not; a drag that is live
   // keeps its targets and its look whatever folds meanwhile.
   const isRearrangeEnabled: boolean = commandGates.rearrangeEnabled;
-  // A touch press picks a pane up only where nothing folds; the title bar's
-  // `touch-action: none` follows it, so a touch there pans natively while
-  // folded.
-  const isTouchRearrangeEnabled: boolean = isRearrangeEnabled && !isLayoutFolded;
+  // Whether a touch press can pick a pane up; the title bar's `touch-action`
+  // follows it. While the layout folds and touch drags are off, a touch there
+  // pans natively.
+  const isTouchRearrangeEnabled: boolean =
+    isRearrangeEnabled && (!isLayoutFolded || interactionCapabilities.touchDrag.enable);
   const rearrangeGatedLeafIds: ReadonlySet<string> = React.useMemo(
     (): ReadonlySet<string> => collectStaticGatedLeafIds(layout),
     [layout],
@@ -10795,10 +10796,6 @@ const TilingRendererComponent = React.forwardRef<
       if (event.pointerType === "touch" && !interactionCapabilities.touchDrag.enable) {
         return false;
       }
-      // While the layout folds a touch press on a strip picks nothing up (as on a title bar).
-      if (event.pointerType === "touch" && !isTouchRearrangeEnabled) {
-        return false;
-      }
       const phase: DragMachineState["phase"] = dragStateRef.current.phase;
       if (phase === "armed" || phase === "dragging") {
         return false;
@@ -10834,6 +10831,8 @@ const TilingRendererComponent = React.forwardRef<
         type: "POINTER_DOWN",
         pointerId: event.nativeEvent.pointerId,
         pointerType: resolveDragPointerType(event.pointerType),
+        // As on a title bar.
+        holdOnly: event.pointerType === "touch" && isLayoutFolded,
         sourceLeafId,
         subject: tabMemberId == null ? "group" : "pane",
         anchorFootprint: {
@@ -10856,9 +10855,9 @@ const TilingRendererComponent = React.forwardRef<
       drawnClientRectOf,
       groupFrameClientRect,
       interactionCapabilities.touchDrag.enable,
+      isLayoutFolded,
       isLeafRearrangeEligible,
       isMultiSelectGroupingEnabled,
-      isTouchRearrangeEnabled,
       onLiveHitLogChange,
       setFocusedLeaf,
     ],
@@ -11386,11 +11385,6 @@ const TilingRendererComponent = React.forwardRef<
             ) {
               return;
             }
-            // While the layout folds a touch press picks nothing up: a sideways
-            // touch travel would be a pickup, and it is the fold swipe's gesture.
-            if (event.pointerType === "touch" && !isTouchRearrangeEnabled) {
-              return;
-            }
             const currentPhase: DragMachineState["phase"] =
               dragStateRef.current.phase;
             if (currentPhase === "armed" || currentPhase === "dragging") {
@@ -11439,6 +11433,9 @@ const TilingRendererComponent = React.forwardRef<
               type: "POINTER_DOWN",
               pointerId: event.nativeEvent.pointerId,
               pointerType: resolveDragPointerType(event.pointerType),
+              // While the layout folds only a held touch picks up: a travel
+              // before that is the fold swipe's gesture, or a scroll.
+              holdOnly: event.pointerType === "touch" && isLayoutFolded,
               sourceLeafId: node.id,
               ...(isGroupedPane ? { subject: "group" as const } : {}),
               anchorFootprint: {
@@ -12533,6 +12530,7 @@ const TilingRendererComponent = React.forwardRef<
       isTitleBarSizingEnabled,
       isTitleBarAcquireSpaceEnabled,
       dispatchCommandRef,
+      isLayoutFolded,
       isLeafRearrangeEligible,
       isTouchRearrangeEnabled,
       renderTile,

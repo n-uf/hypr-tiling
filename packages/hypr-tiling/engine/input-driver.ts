@@ -152,6 +152,7 @@ export function createDragInputDriver(host: DragInputDriverHost): DragInputDrive
           origin: current.originClient,
           client,
           longPressSatisfied: false,
+          holdOnly: current.holdOnly,
         });
         if (resolution === "scroll-escape") {
           host.dispatch({ type: "POINTER_MOVE", pointerId: owningPointerId, client });

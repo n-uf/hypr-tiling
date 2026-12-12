@@ -1970,16 +1970,22 @@ then your own value.
 drawn, folds included, so a pane drops where the pointer is over it on screen
 and lands where the preview showed. A spine takes no drop: over a rail nothing
 is offered and the held pane keeps its look. A mouse or a pen picks up any
-pane drawn open; a touch does not yet while the layout folds (a sideways swipe
-on a title bar turns the fold), and keyboard moves stay off while it folds. A
+pane drawn open. A finger does when it holds the title bar still for
+`interaction.touchDrag.longPressMs` (220 ms); a sideways swipe there before
+that still turns the fold. A pane held over a spine opens that spine's pane
+(`fold.springLoad`), which is how a pane moves to a place that isn't on screen.
+`touchDrag: { enable: false }` keeps touch for swipes and scrolling. Keyboard
+moves stay off while the layout folds. A
 pane carried in on a spring-loaded tab can be dropped on any pane drawn open,
 and while it is held the workspace keeps the sides it showed before; at the
 drop, or when the carry is cancelled, the layout folds once around it, with
 the carried pane open. Which side of a fold opens follows the panes you
 focused last, and a drop sets it to what the preview showed. A custom tile's
-`isTouchRearrangeEnabled` is `false` while the layout folds: set
-`touch-action: none` on a handle only while it is true (`TilingDragHandle`
-does it for you), so a touch on it can still turn the fold.
+`isTouchRearrangeEnabled` says whether a touch can pick it up: set
+`touch-action: pinch-zoom` on a handle only while it is true
+(`TilingDragHandle` does it for you), or the browser takes the held finger for
+a scroll. `none` works too, but then two fingers on the handle don't zoom the
+page.
 
 **Many panes on one rail.** By default (`fold.spineSegments: "shrink"`) a
 rail's segments share its length, however short each gets. With
