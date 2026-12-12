@@ -1297,6 +1297,25 @@ export interface TilingInteractionCapabilities {
    * that way, then the fold, then the workspace. Fields not given keep `TILING_SWIPE_DEFAULTS`.
    */
   swipe?: Partial<TilingSwipeConfig>;
+  /** What opens a folded pane beside a tap on its spine and a finger's swipe (see {@link TilingFoldsCapability}). */
+  folds?: TilingFoldsCapability;
+}
+
+/** Opening folded panes, the `folds` slot of `interaction`. It matters only while the layout folds (`config.fold`). */
+export interface TilingFoldsCapability {
+  /**
+   * A sideways trackpad / horizontal-wheel swipe opens a folded pane, as a finger's does: the nearest thing that way
+   * takes it, so with `workspaces.switch.wheelSwipe` the same swipe past the last fold changes workspace. It follows
+   * `interaction.swipe`, the `modifier` included. While it is on and the layout folds, the renderer root carries
+   * `overscroll-behavior-x: contain`. Default `false`.
+   */
+  wheelSwipe?: boolean;
+}
+
+/** Resolved {@link TilingFoldsCapability}. */
+export interface ResolvedTilingFoldsCapability {
+  /** A trackpad swipe opens a folded pane. */
+  wheelSwipe: boolean;
 }
 
 /**
@@ -1667,6 +1686,8 @@ export interface ResolvedTilingInteractionCapabilities {
   workspaces: ResolvedTilingWorkspacesCapability;
   /** The swipe's numbers, every field explicit. */
   swipe: TilingSwipeConfig;
+  /** Resolved fold-opening capability (always set by the resolver). */
+  folds?: ResolvedTilingFoldsCapability;
 }
 
 /** Fully-resolved key-binding registry (no optional fields). */

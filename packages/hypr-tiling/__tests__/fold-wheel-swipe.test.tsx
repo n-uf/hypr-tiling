@@ -1,0 +1,216 @@
+/**
+ * @jest-environment jsdom
+ *
+ * `interaction.folds.wheelSwipe`: a trackpad's sideways run opens a folded pane as a finger's swipe does, under the
+ * same rule (the nearest thing that way) and the same `interaction.swipe`, and one run turns one fold.
+ *
+ * One fake clock for the whole file: the panes' motion shares one frame loop, which keeps the frame function it was
+ * made with, so a clock swapped between tests would leave later turns waiting for a frame that never comes.
+ *
+ * jsdom has no layout: every element's client size is `VIEWPORT`.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
+import * as React from "react";
+import { act, cleanup, render } from "@testing-library/react";
+import { SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
+import type { TilingSwipeConfig } from "../engine/swipe-config";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingWorkspaceSet } from "../engine/workspace-set";
+import { TilingRenderer } from "../react/tiling-renderer";
+
+const VIEWPORT = { width: 390, height: 844 };
+const originals: Array<[string, PropertyDescriptor | undefined]> = [];
+
+beforeAll((): void => {
+  for (const [name, read] of [
+    ["clientWidth", (): number => VIEWPORT.width],
+    ["clientHeight", (): number => VIEWPORT.height],
+  ] as const) {
+    originals.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
+    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: read });
+  }
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: (): void => undefined,
+    removeEventListener: (): void => undefined,
+    addListener: (): void => undefined,
+    removeListener: (): void => undefined,
+  })) as unknown as typeof window.matchMedia;
+  const globalScope = globalThis as unknown as { ResizeObserver?: unknown };
+  if (typeof globalScope.ResizeObserver === "undefined") {
+    globalScope.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  }
+  jest.useFakeTimers();
+});
+
+afterEach((): void => {
+  cleanup();
+});
+
+afterAll((): void => {
+  jest.useRealTimers();
+  for (const [name, descriptor] of originals) {
+    if (descriptor != null) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+  }
+});
+
+const leaf = (id: string): TilingLeafNode => ({ kind: "leaf", id, tileId: id });
+/** `a | b | c | d` in a row: one fits at 390 px, the others fold beside it. */
+const ROW: TilingLayoutNode = {
+  kind: "split",
+  id: "c1",
+  axis: "horizontal",
+  ratio: 0.5,
+  first: leaf("a"),
+  second: {
+    kind: "split",
+    id: "c2",
+    axis: "horizontal",
+    ratio: 0.5,
+    first: leaf("b"),
+    second: { kind: "split", id: "c3", axis: "horizontal", ratio: 0.5, first: leaf("c"), second: leaf("d") },
+  },
+};
+const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c", "d", "solo"].map((id: string): TilingTile => ({ id, title: id, rows: [`${id} body`] }));
+const CONFIG: TilingLayoutConfig = { gapPx: 14, minPaneSizePx: 180, handleSizePx: 8, fold: { minPanePx: { width: 220, height: 200 } } };
+
+/** Between two samples of a run, as a trackpad sends them. */
+const STEP_MS: number = 8;
+/** Past a run's end, the turn and the lockout. */
+const SETTLED_MS: number = 2000;
+
+interface Scene {
+  readonly container: HTMLElement;
+  /** Where the host is: the focused pane, and every workspace switched to. */
+  readonly at: () => { focus: string | null; switched: string[] };
+  /** A trackpad run over the pane open now. */
+  readonly run: (samples: number, deltaX: number, init?: WheelEventInit) => void;
+  readonly rest: (ms?: number) => void;
+}
+
+/** A workspace set whose first workspace is {@link ROW}, `a` focused, its trackpad swipes on. */
+async function renderSet(folds: { wheelSwipe?: boolean } | undefined, swipe: Partial<TilingSwipeConfig> = {}): Promise<Scene> {
+  const switched: string[] = [];
+  let focused: string | null = "a";
+  function Host(): React.ReactElement {
+    const [set, setSet] = React.useState<TilingWorkspaceSet>({
+      workspaces: [
+        { id: "one", name: "one", layout: ROW },
+        { id: "two", name: "two", layout: leaf("solo") },
+      ],
+      activeId: "one",
+    });
+    const [focus, setFocus] = React.useState<string | null>("a");
+    focused = focus;
+    return (
+      <TilingRenderer
+        tiles={TILES}
+        config={CONFIG}
+        focusedLeafId={focus}
+        onFocusedLeafChange={setFocus}
+        workspaces={set}
+        onWorkspacesChange={(next: TilingWorkspaceSet): void => {
+          if (next.activeId !== set.activeId) switched.push(next.activeId);
+          setSet(next);
+        }}
+        interaction={{ dragRecovery: { enable: false }, customCursor: false, swipe, folds, workspaces: { switch: { wheelSwipe: true } } }}
+      />
+    );
+  }
+  const { container } = render(<Host />);
+  await act(async (): Promise<void> => undefined);
+  const rest = (ms: number = SETTLED_MS): void => {
+    act((): void => {
+      jest.advanceTimersByTime(ms);
+    });
+  };
+  return {
+    container,
+    at: () => ({ focus: focused, switched: [...switched] }),
+    rest,
+    run: (samples: number, deltaX: number, init: WheelEventInit = {}): void => {
+      for (let i = 0; i < samples; i += 1) {
+        const pane = container.querySelector(`[data-hpt-leaf="${focused}"]`) as Element;
+        act((): void => {
+          pane.dispatchEvent(new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true, ...init }));
+        });
+        rest(STEP_MS);
+      }
+    },
+  };
+}
+
+const pagesOf = (element: Element | null | undefined): string[] => element?.getAttribute(SWIPE_PAGES_ATTRIBUTE)?.split(" ") ?? [];
+const rootStyleOf = (container: HTMLElement): CSSStyleDeclaration | undefined => container.querySelector<HTMLElement>(".hpt-root")?.style;
+
+describe("folds.wheelSwipe", () => {
+  it("opens the fold that way, then the next, and past the last one changes workspace", async () => {
+    const scene = await renderSet({ wheelSwipe: true });
+    expect(pagesOf(scene.container.querySelector("[data-hpt-fold-flip]"))).toEqual(["x+", "wx+"]);
+    const visited: Array<string | null> = [];
+    for (let i = 0; i < 3; i += 1) {
+      scene.run(12, 40);
+      scene.rest();
+      visited.push(scene.at().focus);
+    }
+    expect({ visited, switched: scene.at().switched }).toEqual({ visited: ["b", "c", "d"], switched: [] });
+    scene.run(12, 40);
+    scene.rest();
+    expect(scene.at().switched).toEqual(["two"]);
+  });
+
+  it("off by default: the fold pages a finger only, and the trackpad goes on to the workspace", async () => {
+    const scene = await renderSet(undefined);
+    expect(pagesOf(scene.container.querySelector("[data-hpt-fold-flip]"))).toEqual(["x+"]);
+    scene.run(12, 40);
+    scene.rest();
+    expect(scene.at().switched).toEqual(["two"]);
+  });
+
+  it("turns one fold per swipe: the same run's late momentum opens nothing and changes no workspace", async () => {
+    const scene = await renderSet({ wheelSwipe: true });
+    scene.run(12, 40);
+    // The trackpad pauses just past the run's idle end (the fold turns), then its tail goes on through the turn.
+    scene.rest(140);
+    scene.run(120, 20);
+    scene.rest();
+    expect(scene.at()).toEqual({ focus: "b", switched: [] });
+    // At rest nothing holds the trackpad, and the next swipe is a new one.
+    expect(scene.container.querySelector("[data-hpt-viewport]")?.hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
+    scene.run(12, 40);
+    scene.rest();
+    expect(scene.at()).toEqual({ focus: "c", switched: [] });
+  });
+
+  it("needs the swipe's modifier held, as the workspace's wheel swipe does", async () => {
+    const scene = await renderSet({ wheelSwipe: true }, { modifier: "meta" });
+    scene.run(12, 40);
+    scene.rest();
+    expect(scene.at()).toEqual({ focus: "a", switched: [] });
+    scene.run(12, 40, { metaKey: true });
+    scene.rest();
+    expect(scene.at()).toEqual({ focus: "b", switched: [] });
+  });
+
+  it("a mostly vertical run, and a short slow one, open nothing", async () => {
+    const scene = await renderSet({ wheelSwipe: true });
+    scene.run(12, 20, { deltaY: 40 });
+    scene.rest();
+    scene.run(12, 3);
+    scene.rest();
+    expect(scene.at()).toEqual({ focus: "a", switched: [] });
+  });
+
+  it("keeps the browser's back swipe out of a folded layout, only while it is on", () => {
+    const layoutOnly = (folds: { wheelSwipe?: boolean } | undefined): HTMLElement =>
+      render(<TilingRenderer layout={ROW} tiles={TILES} config={CONFIG} interaction={{ folds }} onLayoutChange={(): void => undefined} />).container;
+    expect(rootStyleOf(layoutOnly({ wheelSwipe: true }))?.overscrollBehaviorX).toBe("contain");
+    cleanup();
+    expect(rootStyleOf(layoutOnly(undefined))?.overscrollBehaviorX ?? "").toBe("");
+  });
+});
