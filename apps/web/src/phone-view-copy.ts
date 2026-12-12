@@ -90,6 +90,21 @@ export const PHONE_GESTURES: ReadonlyArray<PhoneGesture> = [
     does: "Opens that pane.",
   },
   {
+    id: "hold-title-bar",
+    gesture: "Hold a title bar",
+    does: "Picks the pane up, so you can move it. Hold it over a strip to open that pane.",
+  },
+  {
+    id: "double-tap-title-bar",
+    gesture: "Double-tap a title bar",
+    does: "Fills the layout with that pane, if you turn it on. Again to go back.",
+  },
+  {
+    id: "swipe-tabs",
+    gesture: "Swipe along the tabs",
+    does: "Switches between grouped panes, if you turn it on.",
+  },
+  {
     id: "drag-divider",
     gesture: "Drag a divider",
     does: "Resizes the two panes beside it. The touch area is wider than the line you see.",
