@@ -36,8 +36,13 @@ describe("the site runs no swipe of its own", (): void => {
 
   it("the Phone view's mouse drag sends touches and listens for none", (): void => {
     const text = readFileSync(join(SRC, SENDS_TOUCHES), "utf8");
-    const calls: string[] = [...text.matchAll(/(\w+)\(\s*"touch(?:start|move|end|cancel)"/g)].map((call: RegExpMatchArray): string => call[1]);
-    expect(new Set(calls)).toEqual(new Set(["sendTouch"]));
-    expect(text).not.toMatch(/\bonTouch/);
+    expect(text).toMatch(/sendTouch\("touchstart"/);
+    // All its touch words: comments, the events' type, the calls that send them and the look at which one is sent.
+    const rest: string = text
+      .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")
+      .replace(/^type TouchType = .*$/m, "")
+      .replace(/sendTouch\("touch\w+"/g, "")
+      .replace(/type === "touch\w+"/g, "");
+    expect(rest).not.toMatch(/touch(start|move|end|cancel)/i);
   });
 });

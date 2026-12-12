@@ -22,7 +22,7 @@ export type PressDecision = "wait" | "swipe" | "browser";
 export function decidePress({ dx, dy, heldMs }: { dx: number; dy: number; heldMs: number }): PressDecision {
   if (Math.hypot(dx, dy) < DECIDE_PX) return "wait";
   if (heldMs >= HOLD_TO_SELECT_MS) return "browser";
-  // The library's own measure of "sideways", so what starts here it takes.
+  // Mirrors the library's measure of "sideways" (it exports none), so what starts here it takes.
   return Math.abs(dx) > 2 * Math.abs(dy) ? "swipe" : "browser";
 }
 
