@@ -7,6 +7,22 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### Gestures while the layout folds
+
+- **New: a trackpad swipe opens a folded pane.** With `interaction.folds.wheelSwipe`
+  (off by default) a sideways trackpad or horizontal-wheel swipe over a folded
+  layout opens the pane folded that way, as a finger's swipe does. With
+  `workspaces.switch.wheelSwipe` on too, a swipe past the last fold changes
+  workspace. It follows `interaction.swipe`, the `modifier` included, and one
+  swipe opens one pane: its momentum opens no other. New types
+  `TilingFoldsCapability` and `ResolvedTilingFoldsCapability`.
+- **Fixed: a trackpad swipe between workspaces could hang half way.** The timer
+  that ends a trackpad swipe sometimes fired a fraction of a millisecond early
+  and was not set again, so now and then the swipe stayed where it was, neither
+  switching nor going back, until the next scroll.
+
 ## 26.12.11 — 2026-12-10
 
 Requires `@n-uf/placement` 26.12.18. Adds SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root` plus inline structural styles on portaled overlays) so Tailwind is looks-only; live per-tile `minBBoxPx` and `maxBBoxPx` sizing hints with unified `Math.max` tab-group aggregation, lift-frozen drags, and quiet rest-time reactivity; `createPersistedTilingLayout` lifecycle, healing, and default-omission upgrades alongside standalone `layoutsEquivalent`; refused-drop feedback for withheld torn-tab swaps under `grouping.groupOnDrop: false`; and fixes for tab-group collapse refusal, cross-layout multi-selection key isolation, disabled Group control reasons, first-keypress keyboard resize on clamped dividers, and coarse-pointer title-bar control stacking.
