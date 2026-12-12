@@ -2,3 +2,18 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* The Phone view's frame (phone-view-mouse-swipe.ts): a hand wherever a drag can swipe. Links, buttons, strips, title
+   bars and dividers keep their own cursor; code and fields, where a drag selects, keep the text one. */
+[data-mouse-swipe] {
+  cursor: grab;
+}
+[data-mouse-swipe] :is(pre, input, textarea) {
+  cursor: text;
+}
+[data-mouse-swiping],
+[data-mouse-swiping] * {
+  cursor: grabbing !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
