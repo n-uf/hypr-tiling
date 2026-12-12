@@ -1659,6 +1659,7 @@ while `paneSwitching` is on.
 | `enable` | `true` | Groups form and break: merge, eject, ungroup, a tab dragged out |
 | `showGroupTabStrip` | `true` | The built-in tab strip over a group of two or more |
 | `groupOnDrop` | `true` | A drop can form or join a group. With `false` no join place is offered: a pointer over another group's strip or a host drop element reads as over that pane, a tab still reorders inside its own strip, and a tab dragged out still leaves its group. No drop puts a pane in a group it was not in: a loose pane's swap over a group's member trades places with the whole group. A tab dragged out of its group cannot trade places with a pane outside it; over that pane's centre the swap is refused (rest layout in `snap` preview with the tab still detached, invalid custom cursor when enabled, no drop indicator or swap wash, no `onPaneShort`), and a release puts the tab back. Keyboard move mode and the `swap-panes` command are not drops and swap as before. Commands and the multi-selection still group. Ignored when `enable` is `false` |
+| `swipeTabs` | `false` | A finger swiping along the built-in strip switches tabs, left for the next one. Past the first or last tab the swipe goes to the fold or the workspace. A finger then drags a tab or the group only once it is held (`touchDrag.longPressMs`) |
 
 The built-in strip is the canonical chrome: with `grouping.showGroupTabStrip`
 left at its default `true`, a group of two or more members paints a tab row

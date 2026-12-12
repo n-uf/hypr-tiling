@@ -4,7 +4,9 @@ import type {
   ResolvedTilingGroupTabStripTheme,
   TilingGroupTabMember,
 } from "../engine/types";
+import { TILING_SWIPE_DEFAULTS, type TilingSwipeConfig } from "../engine/swipe-config";
 import { cn } from "./cn";
+import { useTabStripSwipe } from "./use-tab-strip-swipe";
 
 /**
  * One tab in the built-in strip. `index` is the insert slot a drop on this
@@ -43,6 +45,12 @@ export interface GroupTabStripProps {
    * Leave unset when touch drag is off: the strip then scrolls like the page.
    */
   stripTouchDrag?: boolean;
+  /** A finger's swipe along the strip switches tabs (`grouping.swipeTabs`); unset, it doesn't. */
+  swipe?: {
+    readonly config: TilingSwipeConfig;
+    /** A pane is being dragged: no swipe. */
+    readonly blocked: boolean;
+  };
   /**
    * An Alt/Opt+click anywhere on the strip (a tab included) selects or
    * deselects the whole group in the multi-selection, and does nothing else.
@@ -79,8 +87,8 @@ export interface TabStripProps {
   onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
   /** A press on a tab; returns whether it began a drag (then it stops there). */
   onTabPointerDown?: (event: React.PointerEvent<HTMLElement>, index: number) => boolean;
-  /** Touches on the strip drag it, and two fingers zoom the page: `touch-action: pinch-zoom`. */
-  touchDrag?: boolean;
+  /** What the browser still does with a touch on the strip; unset, all of it. */
+  touchAction?: "pinch-zoom" | "pan-y pinch-zoom";
   /** A click on the strip or any of its items, seen before them (capture). */
   onClickCapture?: (event: React.MouseEvent<HTMLElement>) => void;
 }
@@ -189,7 +197,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
     nested,
     onPointerDown,
     onTabPointerDown,
-    touchDrag,
+    touchAction,
     onClickCapture,
   } = props;
   const tabRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
@@ -271,9 +279,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
         isMergeTarget ? "ring-2 ring-violet-400/50" : "",
       )}
       style={
-        onPointerDown != null && touchDrag === true
-          ? { ...stripThemeStyle(theme, height, nested), touchAction: "pinch-zoom" }
-          : stripThemeStyle(theme, height, nested)
+        touchAction == null ? stripThemeStyle(theme, height, nested) : { ...stripThemeStyle(theme, height, nested), touchAction }
       }
       onPointerDown={onPointerDown}
       onClickCapture={onClickCapture}
@@ -404,6 +410,7 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
     onStripPointerDown,
     onTabPointerDown,
     stripTouchDrag,
+    swipe,
     onMultiSelectToggle,
   } = props;
   const theme = options.theme;
@@ -413,6 +420,16 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
   const activeMember: GroupTabStripMember | undefined = members.find(
     (member: GroupTabStripMember): boolean => member.active,
   );
+  const [stripElement, setStripElement] = React.useState<HTMLDivElement | null>(null);
+  useTabStripSwipe({
+    element: stripElement,
+    enabled: swipe != null,
+    blocked: swipe?.blocked === true,
+    activeIndex: members.findIndex((member: GroupTabStripMember): boolean => member.active),
+    count: members.length,
+    config: swipe?.config ?? TILING_SWIPE_DEFAULTS,
+    onSwitch: (index: number): void => onActivate(index + 1),
+  });
   const items: ReadonlyArray<TabStripItem> = members.map(
     (member: GroupTabStripMember): TabStripItem => ({
       id: member.id,
@@ -489,7 +506,10 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
       placement={options.placement}
       placementAttrName="data-hpt-group-tab-placement"
       isMergeTarget={isMergeTarget}
-      setRef={setRef}
+      setRef={(element: HTMLDivElement | null): void => {
+        setStripElement(element);
+        setRef(element);
+      }}
       onActivate={(index: number): void => {
         onActivate(index + 1);
       }}
@@ -505,7 +525,8 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
       tabIndexAttrName="data-member-index"
       nested={nested}
       onPointerDown={onStripPointerDown}
-      touchDrag={stripTouchDrag}
+      // A drag takes every pan, a swipe the sideways one; two fingers zoom the page.
+      touchAction={stripTouchDrag === true ? "pinch-zoom" : swipe != null ? "pan-y pinch-zoom" : undefined}
       onClickCapture={
         onMultiSelectToggle != null
           ? (event: React.MouseEvent<HTMLElement>): void => {
