@@ -9,6 +9,7 @@
     "content:check": "node scripts/content-index.mjs --check",
     "og": "node scripts/render-og.mjs",
     "icons": "node scripts/render-icons.mjs",
+    "spine-contrast:spec": "node scripts/fold-spine-contrast-spec.mjs",
     "motion:spec": "node scripts/motion-spec.mjs",
     "page:spec": "node scripts/page-stage-spec.mjs",
     "scroll:spec": "node scripts/scroll-move-spec.mjs",

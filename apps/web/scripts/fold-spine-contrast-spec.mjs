@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+// The callbacks handed to the page run in the browser:
+/* global window, document, getComputedStyle, createImageBitmap, fetch */
+// Browser spec: a folded pane's label can be read with every built-in theme, on a white page with dark text and on a
+// dark page with light text.
+//
+//   pnpm --filter hypr-tiling-web spine-contrast:spec [-- --url http://localhost:5300]
+//
+// Without --url it starts the web app's vite dev server itself, on a free port, and stops it at the end. It needs the
+// Chromium playwright-core finds in ~/Library/Caches/ms-playwright. NOT wired into CI: CI has no browser. Run it after
+// touching a built-in theme's pane surface or the spines' look.
+//
+// The surfaces are gradients and see-through colours, so what is behind a label is read from the picture: the strip is
+// photographed with its text hidden, and the label's colour has at least 4.5:1 contrast with every pixel under it.
+
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const urlAt = process.argv.indexOf("--url");
+const givenUrl = urlAt >= 0 ? process.argv[urlAt + 1] : undefined;
+const MIN_CONTRAST = 4.5;
+const THEMES = ["neon-terminal", "clean-flat", "mosaic"];
+const PAGES = ["light", "dark"];
+/** Seeded layouts: between them, spines down a side and spines along the top or bottom. */
+const SEEDS = [1, 2, 3, 4, 5, 6];
+const TIMEOUT_MS = 180_000;
+
+function findChromium() {
+  if (process.env.MOTION_SPEC_CHROMIUM) return process.env.MOTION_SPEC_CHROMIUM;
+  const cache = resolve(homedir(), "Library/Caches/ms-playwright");
+  if (!existsSync(cache)) return undefined;
+  const dirs = readdirSync(cache).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop()));
+  for (const arch of ["arm64", "x64"]) {
+    for (const dir of dirs) {
+      const path = resolve(cache, dir, `chrome-headless-shell-mac-${arch}/chrome-headless-shell`);
+      if (dir.startsWith("chromium_headless_shell-") && existsSync(path)) return path;
+    }
+  }
+  return undefined;
+}
+
+async function startServer() {
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    root: webRoot,
+    configFile: resolve(webRoot, "vite.config.ts"),
+    logLevel: "error",
+    server: { port: 0, strictPort: false, host: "127.0.0.1" },
+  });
+  await server.listen();
+  return { server, url: `http://127.0.0.1:${server.httpServer.address().port}` };
+}
+
+/** The lowest contrast of each spine's label over the pixels behind it. */
+async function readSpines(page) {
+  const labels = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-hpt-fold-spine] > span")].map((label) => {
+      const r = label.getBoundingClientRect();
+      return { color: getComputedStyle(label).color, x: r.x, y: r.y, width: r.width, height: r.height };
+    }),
+  );
+  const hide = await page.addStyleTag({ content: "[data-hpt-fold-spine] > span { visibility: hidden !important }" });
+  const picture = (await page.screenshot()).toString("base64");
+  await hide.evaluate((style) => style.remove());
+  return page.evaluate(
+    async ([spines, png]) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      const scale = bitmap.width / window.innerWidth;
+      const luminance = ([r, g, b]) => {
+        const [lr, lg, lb] = [r, g, b].map((value) => {
+          const unit = value / 255;
+          return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+      };
+      return spines.map((spine) => {
+        // The canvas reads any CSS colour (oklch too) as the bytes the browser paints.
+        context.fillStyle = spine.color;
+        context.fillRect(0, 0, 1, 1);
+        const ink = luminance(context.getImageData(0, 0, 1, 1).data);
+        context.drawImage(bitmap, 0, 0);
+        const { data } = context.getImageData(Math.round(spine.x * scale), Math.round(spine.y * scale), Math.max(1, Math.round(spine.width * scale)), Math.max(1, Math.round(spine.height * scale)));
+        let lowest = Infinity;
+        for (let i = 0; i < data.length; i += 4) {
+          const back = luminance(data.subarray(i, i + 3));
+          lowest = Math.min(lowest, (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05));
+        }
+        return { color: spine.color, lowest };
+      });
+    },
+    [labels, picture],
+  );
+}
+
+const own = givenUrl == null ? await startServer() : null;
+const base = givenUrl ?? own.url;
+const browser = await chromium.launch({ executablePath: findChromium(), headless: true });
+let failures = 0;
+try {
+  for (const pageColours of PAGES) {
+    for (const theme of THEMES) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.setDefaultTimeout(TIMEOUT_MS);
+      let lowest = Infinity;
+      let spines = 0;
+      for (const seed of SEEDS) {
+        await page.goto(`${base}/fold-spine-touch-spec.html?seed=${seed}&theme=${theme}&page=${pageColours}`);
+        await page.waitForFunction(() => window.__foldSpec?.ready === true && document.querySelector("[data-hpt-leaf]") != null);
+        await page.waitForTimeout(200);
+        for (const spine of await readSpines(page)) {
+          spines += 1;
+          lowest = Math.min(lowest, spine.lowest);
+        }
+      }
+      const ok = spines >= SEEDS.length && lowest >= MIN_CONTRAST;
+      if (!ok) failures += 1;
+      console.log(`${ok ? "ok  " : "FAIL"} ${theme} on a ${pageColours} page: ${spines} labels, lowest contrast ${lowest.toFixed(1)}:1`);
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+  await own?.server.close();
+}
+console.log(failures === 0 ? "fold spine contrast: green" : `fold spine contrast: red (${failures} of ${THEMES.length * PAGES.length} failed)`);
+process.exit(failures === 0 ? 0 : 1);
