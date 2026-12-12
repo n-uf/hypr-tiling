@@ -16,12 +16,15 @@
  *   (it was sent a normalize of it);
  * - a host that dispatches from inside a report (a control): the newer report is the one the settle compares with;
  * - set mode: the wrapper reports a layout too (a workspace switch after a move in the same handler), and the settle
- *   still reconciles the layout the host holds after it.
+ *   still reconciles the layout the host holds after it;
+ * - a page too busy to draw the host's answer within the idle time gets its settle once it has (red: the settle came
+ *   due, was skipped, and never ran again).
  *
  * jsdom has no layout: the viewport's client size is `VIEWPORT`. A host that answers later commits in a real timer,
- * outside `act` (inside it, a state update waits for the end of the act, so every host would answer late).
+ * outside `act` (inside it, a state update waits for the end of the act, so every host would answer late). Nothing
+ * here waits a fixed time: `settled` watches the settle's own timer, so a loaded machine only makes it slower.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
@@ -77,8 +80,33 @@ afterAll((): void => {
   }
 });
 
+/** The settle's timers: those waiting now, and how many have run. */
+const settles: { readonly waiting: Set<unknown>; ran: number } = { waiting: new Set<unknown>(), ran: 0 };
+
+beforeEach((): void => {
+  settles.waiting.clear();
+  settles.ran = 0;
+  const set = window.setTimeout.bind(window) as (run: () => void, ms?: number) => number;
+  const clear = window.clearTimeout.bind(window) as (handle?: number) => void;
+  jest.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number): number => {
+    if (ms !== LAYOUT_RECONCILE_IDLE_MS) return set(run, ms);
+    const handle: number = set((): void => {
+      settles.waiting.delete(handle);
+      settles.ran += 1;
+      run();
+    }, ms);
+    settles.waiting.add(handle);
+    return handle;
+  }) as unknown as typeof window.setTimeout);
+  jest.spyOn(window, "clearTimeout").mockImplementation(((handle?: number): void => {
+    settles.waiting.delete(handle);
+    clear(handle);
+  }) as unknown as typeof window.clearTimeout);
+});
+
 afterEach((): void => {
   cleanup();
+  jest.restoreAllMocks();
   actFlag.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -96,6 +124,30 @@ const UNRECONCILED: TilingLayoutNode = {
 };
 const SWAP: TilingCommand = { kind: "swap-panes", sourceLeafId: "A", targetLeafId: "B" };
 const sleep = (ms: number): Promise<void> => new Promise((resolve): void => void setTimeout(resolve, ms));
+const SETTLE_TIMEOUT_MS: number = 20_000;
+
+/**
+ * Waits until a settle has run, none is waiting, and the host holds what it last took (`answered`), for a few turns of
+ * the event loop in a row: what a settle reports, and one armed by the host's answer, come in the turn after.
+ */
+async function settled(answered: () => boolean): Promise<void> {
+  const deadline: number = Date.now() + SETTLE_TIMEOUT_MS;
+  for (let quiet = 0; quiet < 5; ) {
+    if (Date.now() > deadline) {
+      throw new Error(`not settled after ${SETTLE_TIMEOUT_MS} ms: ${settles.ran} settles ran, ${settles.waiting.size} waiting, host answered: ${answered()}`);
+    }
+    await sleep(10);
+    quiet = settles.ran > 0 && settles.waiting.size === 0 && answered() ? quiet + 1 : 0;
+  }
+}
+
+/** Keeps the page busy: timers come due, and React draws nothing. */
+function busy(ms: number): void {
+  const end: number = Date.now() + ms;
+  while (Date.now() < end) {
+    // Nothing: the time is the point.
+  }
+}
 
 const tileOrder = (node: TilingLayoutNode): string =>
   node.kind === "leaf" ? node.tileId : node.kind === "split" ? `${tileOrder(node.first)},${tileOrder(node.second)}` : "group";
@@ -115,6 +167,8 @@ type HostKind = "echo" | "late" | "ignore" | "edit" | "nested";
 async function swapAndSettle(kind: HostKind): Promise<{ reports: string[]; held: string }> {
   const reports: string[] = [];
   let held: TilingLayoutNode = UNRECONCILED;
+  // What the host has taken, held once it is drawn.
+  let taken: TilingLayoutNode = UNRECONCILED;
   const ref = React.createRef<TilingCommandHandle>();
   const raw = (node: TilingLayoutNode): TilingLayoutNode =>
     node.kind === "split"
@@ -134,6 +188,7 @@ async function swapAndSettle(kind: HostKind): Promise<{ reports: string[]; held:
           reports.push(sig(next));
           if (kind === "ignore") return;
           const applied: TilingLayoutNode = kind === "edit" ? raw(next) : next;
+          taken = applied;
           if (kind === "late") {
             setTimeout((): void => setLayout(applied), 300);
           } else {
@@ -150,7 +205,7 @@ async function swapAndSettle(kind: HostKind): Promise<{ reports: string[]; held:
   actFlag.IS_REACT_ACT_ENVIRONMENT = false;
   render(<Host />);
   ref.current?.dispatch(SWAP);
-  await sleep(LAYOUT_RECONCILE_IDLE_MS + 450);
+  await settled((): boolean => held === taken);
   return { reports, held: sig(held) };
 }
 
@@ -201,7 +256,10 @@ describe("the idle settle in a workspace set", () => {
   };
   const W2: TilingSplitNode = { kind: "split", id: "w2col", axis: "vertical", ratio: 0.99, first: leaf("D", "d"), second: leaf("E", "e") };
 
-  it("a move and then a switch in one handler: the settle reconciles the workspace the host shows", async () => {
+  it.each([
+    ["", 0],
+    [", also on a page busy past the idle time", LAYOUT_RECONCILE_IDLE_MS * 2],
+  ])("a move and then a switch in one handler: the settle reconciles the workspace the host shows%s", async (_when: string, busyMs: number) => {
     const sets: TilingWorkspaceSet[] = [];
     let held: TilingWorkspaceSet = {
       activeId: "w1",
@@ -233,7 +291,8 @@ describe("the idle settle in a workspace set", () => {
     // The move arms the settle; the switch reports the other workspace's layout through the wrapper.
     ref.current?.dispatch({ kind: "swap-panes", sourceLeafId: "A", targetLeafId: "B" });
     ref.current?.dispatch({ kind: "switch-workspace", workspaceId: "w2" });
-    await sleep(LAYOUT_RECONCILE_IDLE_MS + 450);
+    busy(busyMs);
+    await settled((): boolean => held === sets.at(-1));
     expect(held.activeId).toBe("w2");
     const shown: TilingLayoutNode | null = held.workspaces.find((workspace) => workspace.id === "w2")?.layout ?? null;
     expect(shown).not.toBeNull();
