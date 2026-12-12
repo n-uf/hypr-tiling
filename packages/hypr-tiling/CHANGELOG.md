@@ -7,6 +7,16 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+### Layout reconciliation
+
+- **Fixed: a layout could stay unreconciled after a move on a busy page.** The
+  check that runs 150 ms after a move (it clamps ratios the size can't honour)
+  was skipped when the host hadn't drawn the last reported layout by then, and
+  it never ran again until the next move. It now runs once the host has drawn
+  it. A host that ignores the report is still sent nothing more.
+
 ## 26.12.11 — 2026-12-10
 
 Requires `@n-uf/placement` 26.12.18. Adds SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root` plus inline structural styles on portaled overlays) so Tailwind is looks-only; live per-tile `minBBoxPx` and `maxBBoxPx` sizing hints with unified `Math.max` tab-group aggregation, lift-frozen drags, and quiet rest-time reactivity; `createPersistedTilingLayout` lifecycle, healing, and default-omission upgrades alongside standalone `layoutsEquivalent`; refused-drop feedback for withheld torn-tab swaps under `grouping.groupOnDrop: false`; and fixes for tab-group collapse refusal, cross-layout multi-selection key isolation, disabled Group control reasons, first-keypress keyboard resize on clamped dividers, and coarse-pointer title-bar control stacking.
