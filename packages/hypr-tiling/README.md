@@ -1936,9 +1936,17 @@ the nested tier (see Tab groups). `grouping.showGroupTabStrip: false` still
 hides the strip. Set `keepGroupTabStrip: false` to fill the viewport with
 the leaf alone (the previous grouped-maximize look).
 
+`maximize.titleBarDoubleClick` (default `false`): a double-click or a double tap
+on a title bar maximizes the pane, and another restores it, as the title bar's
+button and `Alt+Enter` do. Single clicks and taps aren't delayed. A custom tile
+needs nothing but `onHandlePointerDown`; where no touch picks the pane up, set
+`touch-action: manipulation` on the handle while the tile's
+`isTitleBarDoubleClickEnabled` is true (`TilingDragHandle` does it), or a phone
+takes the double tap for a zoom.
+
 ```tsx
 interaction={{
-  maximize: { enable: true, keepGroupTabStrip: true },
+  maximize: { enable: true, keepGroupTabStrip: true, titleBarDoubleClick: true },
 }}
 ```
 

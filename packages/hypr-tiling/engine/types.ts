@@ -843,6 +843,12 @@ export interface TilingMaximizeCapability {
    */
   keepGroupTabStrip?: boolean;
   /**
+   * A double-click or a double tap on a pane's title bar maximizes the pane, and another restores it: it dispatches the
+   * same `toggle-maximize` command as the title bar's button and `Alt+Enter`, and nothing where `enable` is `false`. A
+   * single click or tap is not delayed: it does what it did, at once. Default `false`.
+   */
+  titleBarDoubleClick?: boolean;
+  /**
    * Per-capability keybinding overrides for `toggleMaximize` / `restore`. These
    * take precedence over the top-level `keymap`, which takes precedence over the
    * documented defaults.
@@ -986,6 +992,8 @@ export interface ResolvedTilingMaximizeCapability {
    * visible) instead of as a bare leaf.
    */
   keepGroupTabStrip: boolean;
+  /** Whether a double-click or a double tap on a title bar maximizes and restores its pane. */
+  titleBarDoubleClick: boolean;
 }
 
 /** Resolved pane-switching capability (no optional fields). */
@@ -2457,6 +2465,13 @@ export interface TilingRenderTileProps {
    * renders stays right.
    */
   onToggleMaximize: () => void;
+  /**
+   * Whether a double-click or a double tap on the title bar maximizes the pane (`maximize.titleBarDoubleClick`). The
+   * renderer counts the presses `onHandlePointerDown` gets. Where no touch picks the pane up, set
+   * `touch-action: manipulation` on the handle while this is `true` (`TilingDragHandle` does it), or a phone's browser
+   * takes the double tap for a zoom.
+   */
+  isTitleBarDoubleClickEnabled?: boolean;
   /**
    * Whether the per-pane title-bar sizing control (FLEX / STATIC H / STATIC W /
    * BOTH) is enabled (`paneTitleBarControls.sizing`). Whether a press would

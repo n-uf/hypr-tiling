@@ -79,6 +79,13 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
   set `fold.spine` for the spines, and `swipeCardSurface` with `swipeCardText`
   for the card, or the labels are light on light.
 
+### Maximize from the title bar
+
+- **Added: `interaction.maximize.titleBarDoubleClick`.** A double-click or a
+  double tap on a title bar maximizes the pane, and another restores it. Off by
+  default. Single clicks and taps aren't delayed. Custom tiles read
+  `isTitleBarDoubleClickEnabled`.
+
 ## 26.12.11 — 2026-12-10
 
 Requires `@n-uf/placement` 26.12.18. Adds SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root` plus inline structural styles on portaled overlays) so Tailwind is looks-only; live per-tile `minBBoxPx` and `maxBBoxPx` sizing hints with unified `Math.max` tab-group aggregation, lift-frozen drags, and quiet rest-time reactivity; `createPersistedTilingLayout` lifecycle, healing, and default-omission upgrades alongside standalone `layoutsEquivalent`; refused-drop feedback for withheld torn-tab swaps under `grouping.groupOnDrop: false`; and fixes for tab-group collapse refusal, cross-layout multi-selection key isolation, disabled Group control reasons, first-keypress keyboard resize on clamped dividers, and coarse-pointer title-bar control stacking.

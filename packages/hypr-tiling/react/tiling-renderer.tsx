@@ -430,7 +430,8 @@ import {
   type TilingThemeDragChromeTokens,
   type TilingThemeId,
 } from "./theme";
-import { TilingPaneTitleBarContent } from "./tiling-pane-primitives";
+import { handleTouchAction, TilingPaneTitleBarContent } from "./tiling-pane-primitives";
+import { useTitleBarDoublePress } from "./use-title-bar-double-press";
 import {
   useWorkspaceSwipeDriver,
   useWorkspaceSwipeStore,
@@ -3137,6 +3138,7 @@ function DefaultTilingTile({
   isTouchRearrangeEnabled,
   isMaximized,
   isMaximizeEnabled,
+  isTitleBarDoubleClickEnabled,
   onToggleMaximize,
   isTitleBarSizingEnabled,
   paneControls,
@@ -3416,7 +3418,7 @@ function DefaultTilingTile({
             onToggleMultiSelect();
           }
         }}
-        style={isTouchRearrangeEnabled ? { touchAction: "pinch-zoom" } : undefined}
+        style={{ touchAction: handleTouchAction({ isTouchRearrangeEnabled, isTitleBarDoubleClickEnabled }) }}
         className={cn(
           theme.paneHeader.base,
           "gap-2",
@@ -5702,6 +5704,8 @@ const TilingRendererComponent = React.forwardRef<
     interactionCapabilities.paneSwitching.showTabStrip;
   const paneTabStripOptions: ResolvedTilingPaneTabStripOptions =
     interactionCapabilities.paneSwitching.tabStrip;
+  const isTitleBarDoubleClickEnabled: boolean =
+    isMaximizeEnabled && interactionCapabilities.maximize.titleBarDoubleClick;
   const keepGroupTabStrip: boolean =
     interactionCapabilities.maximize.keepGroupTabStrip;
   const showContentToggle: boolean =
@@ -8964,6 +8968,13 @@ const TilingRendererComponent = React.forwardRef<
   // may hold a callback across renders (a memoized handler, a timer), and its
   // press must act on the state of now, not of the render that made it.
   const dispatchCommandRef = useLatestRef(dispatchCommand);
+  const countTitleBarPress = useTitleBarDoublePress({
+    enabled: isTitleBarDoubleClickEnabled,
+    isDragging: (): boolean => controller.getState().drag.phase === "dragging",
+    onDouble: (leafId: string): void => {
+      dispatchCommandRef.current(paneControlCommand(leafId, { kind: "maximize" }));
+    },
+  });
 
   // A pane tab, a switcher card and the switcher's commit are one command:
   // `focus-jump` with the pane's number in the state this handler has asked
@@ -11291,6 +11302,7 @@ const TilingRendererComponent = React.forwardRef<
           moveTargetPlacement,
           isMaximized: isMaximizedLeaf,
           isMaximizeEnabled,
+          isTitleBarDoubleClickEnabled,
           // The title-bar controls dispatch their commands (`pane-controls`):
           // a press does what `dispatch` does, and nothing where `canRun` is
           // false. Through the latest dispatch, so a callback a tile holds
@@ -11392,6 +11404,7 @@ const TilingRendererComponent = React.forwardRef<
               }
               return;
             }
+            countTitleBarPress(node.id, event);
             // Per-leaf gate: a statically sized pane is not a drag source.
             if (!isLeafRearrangeEligible(node.id)) {
               return;
@@ -12580,6 +12593,8 @@ const TilingRendererComponent = React.forwardRef<
       showGroupTabStrip,
       showPaneTabStrip,
       keepGroupTabStrip,
+      isTitleBarDoubleClickEnabled,
+      countTitleBarPress,
       prefersReducedMotion,
       groupContextByActiveLeafId,
       keptOrderKeys,

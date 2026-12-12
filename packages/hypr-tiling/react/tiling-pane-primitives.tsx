@@ -96,9 +96,21 @@ export interface TilingDragHandleProps extends Omit<
     | "isMultiSelectGroupingEnabled"
     | "onToggleMultiSelect"
     | "isTouchRearrangeEnabled"
+    | "isTitleBarDoubleClickEnabled"
   >;
   /** Forwarded to the handle element (a host group-drop target, for example). */
   ref?: React.Ref<HTMLDivElement>;
+}
+
+/**
+ * A title bar's `touch-action`: no panning where a touch picks the pane up, no double-tap zoom where a double tap
+ * maximizes it, the browser's own otherwise. Two fingers zoom the page in all three.
+ */
+export function handleTouchAction(
+  pane: Pick<TilingRenderTileProps, "isTouchRearrangeEnabled" | "isTitleBarDoubleClickEnabled">,
+): "pinch-zoom" | "manipulation" | undefined {
+  if (pane.isTouchRearrangeEnabled !== false) return "pinch-zoom";
+  return pane.isTitleBarDoubleClickEnabled === true ? "manipulation" : undefined;
 }
 
 /**
@@ -106,7 +118,9 @@ export interface TilingDragHandleProps extends Omit<
  * renderer's `onHandlePointerDown` and sets `touch-action: pinch-zoom` so a
  * touch held there starts a drag instead of scrolling and two fingers still
  * zoom the page, except while the pane's `isTouchRearrangeEnabled` is `false`
- * (no touch picks the pane up); absent, it is set. It folds in the Alt/Opt+click
+ * (no touch picks the pane up); absent, it is set. Then it sets
+ * `touch-action: manipulation` while `isTitleBarDoubleClickEnabled` is `true`, so
+ * a double tap isn't the browser's zoom. It folds in the Alt/Opt+click
  * multi-select toggle (which must not establish focus). Renders a `<div>`;
  * bring your own `className` / `style` / children.
  *
@@ -122,7 +136,7 @@ export function TilingDragHandle({
     <div
       ref={ref}
       {...rest}
-      style={pane.isTouchRearrangeEnabled === false ? style : { touchAction: "pinch-zoom", ...style }}
+      style={handleTouchAction(pane) == null ? style : { touchAction: handleTouchAction(pane), ...style }}
       onPointerDown={pane.onHandlePointerDown}
       onClick={(event: React.MouseEvent<HTMLElement>): void => {
         // Alt/Opt+click toggles this pane's multi-selection WITHOUT changing
