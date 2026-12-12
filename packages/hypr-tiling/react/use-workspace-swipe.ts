@@ -187,8 +187,8 @@ interface UsePagedSwipeParams {
   readonly blocked: boolean;
   /** Every change of the machine's state (after the commit callback, when one runs). */
   readonly onState: (state: PagedSwipeState, sizePx: number) => void;
-  /** A committed swipe: switch the workspace. */
-  readonly onCommit: (target: TilingWorkspaceSwipeTarget) => void;
+  /** A committed swipe (by a trackpad or a finger): switch the workspace. */
+  readonly onCommit: (target: TilingWorkspaceSwipeTarget, input: "wheel" | "touch") => void;
   /** Holds the settle until the host's transition is done; without one it ends at once. A stale `done` is inert. */
   readonly settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
   readonly scheduler?: SchedulerPort;
@@ -247,7 +247,7 @@ function usePagedSwipe(params: UsePagedSwipeParams): void {
       const sizePx: number = Math.max(1, element.clientWidth);
       if (next.phase === "settling" && previous.phase !== "settling") {
         if (next.outcome === "commit" && next.target != null) {
-          latest.current.onCommit(next.target);
+          latest.current.onCommit(next.target, next.input);
         }
         latest.current.onState(next, sizePx);
         const mine: number = ++serial;
@@ -308,6 +308,8 @@ export interface UseWorkspaceSwipeDriverParams {
   dragActive: boolean;
   /** Dispatch the committed `cycle-workspace` command through the renderer's command path. */
   dispatch: (command: TilingCommand) => void;
+  /** A trackpad's swipe is about to switch the workspace (before `dispatch`). */
+  onWheelCommit?: () => void;
   /** Holds the settle until the switch transition has settled; omitted → it ends at once. */
   settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
   /** Timer / clock port; default the `window` scheduler. */
@@ -381,9 +383,10 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
     },
     [latest, store],
   );
-  const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget): void => {
+  const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget, input: "wheel" | "touch"): void => {
+    if (input === "wheel") latest.current.onWheelCommit?.();
     dispatchRef.current(swipeCommitCommand(target));
-  }, [dispatchRef]);
+  }, [dispatchRef, latest]);
   usePagedSwipe({
     element: params.element,
     wheel: params.wheel,
