@@ -71,6 +71,39 @@ const leaf = (id: string, more: Partial<TilingLeafNode> = {}): TilingLeafNode =>
   ...more,
 });
 
+/**
+ * Polls `read` (one short act per try, so React flushes the work the frame loop and the timers queued) until it holds;
+ * `false` when `timeoutMs` ran out first. The condition must be a signal that something HAPPENED (the lift was built,
+ * the commit was told), never the expected outcome of the property under test: a hold that is lost or flickers must
+ * still be read as it is, and fail the assertion that follows.
+ */
+async function until(read: () => boolean, timeoutMs: number = 10_000): Promise<boolean> {
+  const deadline: number = Date.now() + timeoutMs;
+  while (!read()) {
+    if (Date.now() > deadline) {
+      return false;
+    }
+    await act(async (): Promise<void> => {
+      await wait(10);
+    });
+  }
+  return true;
+}
+
+/** {@link until}, failing the test with `what` named when it never happens. */
+async function untilHappens(read: () => boolean, what: string, timeoutMs: number = 10_000): Promise<void> {
+  if (!(await until(read, timeoutMs))) {
+    throw new Error(`Timed out after ${timeoutMs} ms waiting for ${what}.`);
+  }
+}
+
+/**
+ * Resolves once the next animation frame has run. The renderer takes `pointermove`s on the frame loop (latest wins),
+ * and callbacks run in the order they were requested, so a frame requested after a move runs after the frame that
+ * resolves that move.
+ */
+const afterNextFrame = (): Promise<void> => new Promise<void>((resolve): void => void window.requestAnimationFrame((): void => resolve()));
+
 const ON: TilingInteractionCapabilities = {
   ...QUIET,
   paneTitleBarControls: { collapse: true, acquireSpace: true, sizing: true },
@@ -241,10 +274,19 @@ describe("M2: mid-drag hold survival and lift-time snapshot preservation", () =>
           pointer(probe.header("A"), "pointerdown", 200, 12, { pointerType });
           await wait(pointerType === "touch" ? 25 : 4);
         });
+        const lifted = (): boolean => probe.container.querySelector("[data-hpt-drag-held]") != null;
+        if (pointerType === "touch") {
+          // A held finger lifts when its long press (15 ms, on a timer) fires.
+          await untilHappens(lifted, "the touch long press to lift the pane");
+        }
         await act(async (): Promise<void> => {
           pointer(window, "pointermove", 240, 60, { pointerType });
           await wait(10);
         });
+        // The lift snapshots `tiles` when it is built, on the frame that takes this first move: wait for the lift
+        // itself (a drag in flight draws its hold label) before the first mid-drag tiles update, or a loaded run
+        // builds it from an already updated `tiles` and the control and mutated drags differ by the test's own timing.
+        await untilHappens(lifted, "the first pointermove to lift the pane");
         // Move to destination across 12 frames, mutating tile.minBBoxPx on EVERY frame when mutateMidDrag is true
         // (including huge 850px values that cross the fit threshold and would refuse the drop under fresh tiles!).
         const frames = 12;
@@ -263,6 +305,10 @@ describe("M2: mid-drag hold survival and lift-time snapshot preservation", () =>
           await act(async (): Promise<void> => {
             pointer(window, "pointermove", x, y, { pointerType });
             await wait(frame === frames ? 30 : 2);
+            if (frame === frames) {
+              // The hold is read once the frame that took the last move has run, not after a fixed time.
+              await afterNextFrame();
+            }
           });
         }
         const heldBeforeRelease = probe.container.querySelector("[data-hpt-drag-held]")?.getAttribute("data-hpt-drag-held") ?? null;
@@ -270,6 +316,9 @@ describe("M2: mid-drag hold survival and lift-time snapshot preservation", () =>
           pointer(window, "pointerup", dest.x, dest.y, { pointerType });
           await wait(15);
         });
+        // The drop tells its layout when it settles: wait for that tell. A drop that commits nothing runs out the
+        // timeout and is left to the assertions below (the hold, then `committed`), which name what differed.
+        await until((): boolean => probe.events().some((event) => event.kind === "layout"));
         const layoutEvents = probe.events().filter((event): event is Extract<typeof event, { kind: "layout" }> => event.kind === "layout");
         const committed = layoutEvents.length > 0 ? layoutEvents[layoutEvents.length - 1]!.layout : null;
         return { heldBeforeRelease, committed, probe };
