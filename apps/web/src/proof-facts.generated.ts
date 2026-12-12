@@ -21,10 +21,10 @@ export interface ProofFacts {
 export const PROOF_FACTS: ProofFacts = {
   version: "26.12.11",
   testSuites: 186,
-  tests: 3111,
-  gzipIndexBytes: 188423,
-  gzipIndexWithLibrariesBytes: 276552,
-  gzipEngineBytes: 39108,
+  tests: 3112,
+  gzipIndexBytes: 188427,
+  gzipIndexWithLibrariesBytes: 276458,
+  gzipEngineBytes: 39128,
   runtimeDependencyCount: 4,
   runtimeDependencies: [
     "@n-uf/motion",
