@@ -10865,8 +10865,8 @@ const TilingRendererComponent = React.forwardRef<
         type: "POINTER_DOWN",
         pointerId: event.nativeEvent.pointerId,
         pointerType: resolveDragPointerType(event.pointerType),
-        // As on a title bar.
-        holdOnly: event.pointerType === "touch" && isLayoutFolded,
+        // As on a title bar; and where a swipe along the strip switches tabs.
+        holdOnly: event.pointerType === "touch" && (isLayoutFolded || interactionCapabilities.grouping.swipeTabs),
         sourceLeafId,
         subject: tabMemberId == null ? "group" : "pane",
         anchorFootprint: {
@@ -10888,6 +10888,7 @@ const TilingRendererComponent = React.forwardRef<
       dispatchDrag,
       drawnClientRectOf,
       groupFrameClientRect,
+      interactionCapabilities.grouping.swipeTabs,
       interactionCapabilities.touchDrag.enable,
       isLayoutFolded,
       isLeafRearrangeEligible,
@@ -11816,6 +11817,11 @@ const TilingRendererComponent = React.forwardRef<
               });
             }}
             stripTouchDrag={isStripDraggable && interactionCapabilities.touchDrag.enable}
+            swipe={
+              interactionCapabilities.grouping.swipeTabs && !isLiftedPane && !isUndrawnPlace(hidden)
+                ? { config: interactionCapabilities.swipe, blocked: dragState.phase === "dragging" || dragState.phase === "settling" }
+                : undefined
+            }
             onMultiSelectToggle={
               isMultiSelectGroupingEnabled
                 ? (): void => {

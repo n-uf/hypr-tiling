@@ -144,6 +144,7 @@ export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCa
     enable: true,
     showGroupTabStrip: true,
     groupOnDrop: true,
+    swipeTabs: false,
     groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
   },
   // Gesture switching is opt-IN (like `showContentToggle` / `collapse`): a
@@ -407,6 +408,7 @@ function resolveGroupingCapability(
       enable: grouping,
       showGroupTabStrip: TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.showGroupTabStrip,
       groupOnDrop: TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.groupOnDrop,
+      swipeTabs: TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.swipeTabs,
       groupTabStrip: resolveGroupTabStripOptions(undefined),
     };
   }
@@ -418,6 +420,7 @@ function resolveGroupingCapability(
       ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.showGroupTabStrip,
     // Ignored while grouping is off: no drop groups then anyway, and a swap stays as it is.
     groupOnDrop: !enable || (grouping?.groupOnDrop ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.groupOnDrop),
+    swipeTabs: grouping?.swipeTabs ?? TILING_INTERACTION_CAPABILITY_DEFAULTS.grouping.swipeTabs,
     groupTabStrip: resolveGroupTabStripOptions(grouping?.groupTabStrip),
   };
 }

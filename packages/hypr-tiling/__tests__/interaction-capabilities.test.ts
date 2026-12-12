@@ -54,6 +54,7 @@ const RESOLVED_DEFAULTS: ResolvedTilingInteractionCapabilities = {
     enable: true,
     showGroupTabStrip: true,
     groupOnDrop: true,
+    swipeTabs: false,
     groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
   },
   workspaces: {
@@ -566,12 +567,14 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       enable: true,
       showGroupTabStrip: true,
       groupOnDrop: true,
+      swipeTabs: false,
       groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
     expect(resolveInteractionCapabilities({}).grouping).toEqual({
       enable: true,
       showGroupTabStrip: true,
       groupOnDrop: true,
+      swipeTabs: false,
       groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
   });
@@ -584,6 +587,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
         enable: false,
         showGroupTabStrip: true,
         groupOnDrop: true,
+        swipeTabs: false,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
     });
@@ -596,6 +600,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
         enable: true,
         showGroupTabStrip: false,
         groupOnDrop: true,
+        swipeTabs: false,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
     });
@@ -605,6 +610,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
         enable: false,
         showGroupTabStrip: true,
         groupOnDrop: true,
+        swipeTabs: false,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
     });
@@ -616,6 +622,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
         enable: false,
         showGroupTabStrip: false,
         groupOnDrop: true,
+        swipeTabs: false,
         groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
       },
     });
@@ -623,6 +630,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       enable: true,
       showGroupTabStrip: true,
       groupOnDrop: false,
+      swipeTabs: false,
       groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
     // Ignored while grouping is off: swaps stay as they are.
@@ -630,6 +638,7 @@ describe("resolveInteractionCapabilities (defaulting)", (): void => {
       enable: false,
       showGroupTabStrip: true,
       groupOnDrop: true,
+      swipeTabs: false,
       groupTabStrip: TILING_GROUP_TAB_STRIP_DEFAULTS,
     });
   });

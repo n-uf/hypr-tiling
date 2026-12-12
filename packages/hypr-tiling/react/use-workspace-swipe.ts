@@ -187,7 +187,7 @@ interface UsePagedSwipeParams {
   readonly blocked: boolean;
   /** Every change of the machine's state (after the commit callback, when one runs). */
   readonly onState: (state: PagedSwipeState, sizePx: number) => void;
-  /** A committed swipe (by a trackpad or a finger): switch the workspace. */
+  /** A committed swipe (by a trackpad or a finger): switch the page. */
   readonly onCommit: (target: TilingWorkspaceSwipeTarget, input: "wheel" | "touch") => void;
   /** Holds the settle until the host's transition is done; without one it ends at once. A stale `done` is inert. */
   readonly settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
@@ -214,7 +214,7 @@ export function useConfigByValue(config: TilingSwipeConfig): TilingSwipeConfig {
 }
 
 /** A paged swipe on `element`, its context, block and settle kept in step with React (internal). */
-function usePagedSwipe(params: UsePagedSwipeParams): void {
+export function usePagedSwipe(params: UsePagedSwipeParams): void {
   const { element, wheel, touch, band, hasPrev, hasNext, blocked } = params;
   const config: TilingSwipeConfig = useConfigByValue(params.config);
   const latest = useLatestRef<UsePagedSwipeParams>(params);

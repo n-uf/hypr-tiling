@@ -1483,6 +1483,13 @@ export interface TilingGroupingCapability {
    */
   groupOnDrop?: boolean;
   /**
+   * A finger swiping along a group's built-in tab strip switches its tabs: to the left for the next one, as with
+   * workspaces. Past the first or last tab the swipe is the fold's or the workspace's, as anywhere else. The numbers
+   * are `swipe`'s. A finger then drags a tab or the group only once it is held for `touchDrag.longPressMs`, where
+   * nothing folds too. The same command as a tap on a tab (`group-tab-jump`) runs. Default `false`.
+   */
+  swipeTabs?: boolean;
+  /**
    * Built-in group tab strip. Ignored when `showGroupTabStrip` is `false`.
    * Omitted fields resolve to the defaults in `groupTabStrip` below.
    */
@@ -1648,6 +1655,8 @@ export interface ResolvedTilingGroupingCapability {
   showGroupTabStrip: boolean;
   /** Whether a drop forms or joins a group. Default `true`; always `true` while `enable` is `false` (the option is ignored then). */
   groupOnDrop: boolean;
+  /** Whether a finger's swipe along a group's tab strip switches its tabs. Default `false`. */
+  swipeTabs: boolean;
   /** Resolved built-in strip options (present even when the strip is hidden). */
   groupTabStrip: ResolvedTilingGroupTabStripOptions;
 }

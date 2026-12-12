@@ -86,6 +86,14 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
   default. Single clicks and taps aren't delayed. Custom tiles read
   `isTitleBarDoubleClickEnabled`.
 
+### Swipe between a group's tabs
+
+- **Added: `interaction.grouping.swipeTabs`.** A finger swiping along a tab
+  group's built-in strip switches its tabs, left for the next one. Past the
+  first or last tab the swipe turns the fold or changes workspace, as before.
+  Off by default. With it on, a finger drags a tab or the group only once it is
+  held for `touchDrag.longPressMs`, where nothing folds too.
+
 ## 26.12.11 — 2026-12-10
 
 Requires `@n-uf/placement` 26.12.18. Adds SDK-shipped structural layout CSS (`@layer base` scoped to `.hpt-root` plus inline structural styles on portaled overlays) so Tailwind is looks-only; live per-tile `minBBoxPx` and `maxBBoxPx` sizing hints with unified `Math.max` tab-group aggregation, lift-frozen drags, and quiet rest-time reactivity; `createPersistedTilingLayout` lifecycle, healing, and default-omission upgrades alongside standalone `layoutsEquivalent`; refused-drop feedback for withheld torn-tab swaps under `grouping.groupOnDrop: false`; and fixes for tab-group collapse refusal, cross-layout multi-selection key isolation, disabled Group control reasons, first-keypress keyboard resize on clamped dividers, and coarse-pointer title-bar control stacking.
