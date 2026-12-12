@@ -47,7 +47,7 @@ export const PHONE_FOLD_CONFIG: TilingLayoutConfig = {
 export const PHONE_LAYOUT_COPY = {
   heading: "A React mobile layout from the same tree",
   paragraph:
-    "You don't build a second layout for phones. When the screen is too narrow for two panes, the one you're using stays open and the others fold into thin strips at the edge. On a wider screen they open again. The layout you save never changes.",
+    "You don't build a second layout for phones. When panes don't fit side by side, the ones you're using stay open and the others fold into thin strips at the edge. On a wider screen they open again. Folding never changes the layout you save.",
   turnOnHeading: "Turn it on",
   // At most 6 lines; `PHONE_FOLD_CONFIG` is the same object.
   sample: [
@@ -73,15 +73,16 @@ export interface PhoneGesture {
 }
 
 /**
- * The gestures that work today, in the order the list shows them. More are
- * being built: add each one here when it ships, and the columns, the Features
- * pane's section and the tests follow.
+ * The gestures that work today, in the order the list shows them. Finger
+ * gestures only: this list also shows on a phone. Add each one here when it
+ * ships, and its name to the list in `phone-view-copy.test.ts`. What a mouse or
+ * trackpad does in the Phone view goes in `PHONE_GESTURES_COPY.pageNote`.
  */
 export const PHONE_GESTURES: ReadonlyArray<PhoneGesture> = [
   {
     id: "swipe-sideways",
     gesture: "Swipe sideways",
-    does: "Brings in the folded pane on that side. When none is left, you move to the next workspace.",
+    does: "Brings in the folded pane on that side. With workspace swipes turned on, swiping past the last one changes workspace.",
   },
   {
     id: "tap-strip",
@@ -96,19 +97,26 @@ export const PHONE_GESTURES: ReadonlyArray<PhoneGesture> = [
   {
     id: "scroll-pane",
     gesture: "Scroll a pane",
-    does: "Each pane scrolls on its own, and the page behind it stays still.",
+    does: "Each pane scrolls on its own. When the page itself has nothing to scroll, it stays still.",
   },
 ];
 
 /** The second column: the gestures, and a line for a visitor who tries it here. */
 export const PHONE_GESTURES_COPY = {
   heading: "Touch gestures in the phone layout",
-  /** Shown beside the Phone view only: it is about the frame on this page, not about a phone. */
-  pageNote: "On this page, click a strip to open its pane.",
+  /** Shown beside the Phone view only: it is about the mouse on this page, not about a phone. */
+  pageNote: "Using a mouse here? Click a strip to open its pane.",
 } as const;
 
-/** Every line of words the columns and the section show, as plain text. */
-export function phoneCopyTexts(): ReadonlyArray<string> {
+/** The home copy a line of words is checked in: the desktop home, or the phone's. */
+export type PhoneCopyHome = "desktop" | "mobile";
+
+/**
+ * Every line of words one home copy carries, as plain text. The desktop copy
+ * has all of them; the mobile copy has no columns, so it lacks `pageNote` and
+ * nothing else.
+ */
+export function phoneCopyTexts(home: PhoneCopyHome = "desktop"): ReadonlyArray<string> {
   return [
     PHONE_SECTION_TITLE,
     PHONE_LAYOUT_COPY.heading,
@@ -118,9 +126,17 @@ export function phoneCopyTexts(): ReadonlyArray<string> {
     PHONE_LAYOUT_COPY.offNote,
     PHONE_LAYOUT_COPY.guideLabel,
     PHONE_GESTURES_COPY.heading,
-    PHONE_GESTURES_COPY.pageNote,
+    ...(home === "desktop" ? [PHONE_GESTURES_COPY.pageNote] : []),
     ...PHONE_GESTURES.flatMap((item): ReadonlyArray<string> => [item.gesture, item.does]),
   ];
+}
+
+/**
+ * The words of the "On a phone" section, for a pane footer's read-time and
+ * word count: all of them except `pageNote`, which only the columns show.
+ */
+export function phoneSectionText(): string {
+  return phoneCopyTexts("mobile").join(" ");
 }
 
 /** Text as React writes it into server HTML. */
@@ -134,10 +150,49 @@ export function escapeForHtml(text: string): string {
 }
 
 /**
- * The lines of {@link phoneCopyTexts} the built home HTML does not carry. The
- * prerender fails the build on any: the words must be in the HTML of `/`, not
- * made on a click.
+ * The lines of {@link phoneCopyTexts} one home copy's HTML does not carry (the
+ * desktop copy by default).
  */
-export function missingPhoneCopy(html: string): ReadonlyArray<string> {
-  return phoneCopyTexts().filter((text): boolean => !html.includes(escapeForHtml(text)));
+export function missingPhoneCopy(html: string, home: PhoneCopyHome = "desktop"): ReadonlyArray<string> {
+  return phoneCopyTexts(home).filter((text): boolean => !html.includes(escapeForHtml(text)));
+}
+
+const COPY_MARK: string = 'data-home-first-paint="';
+
+/**
+ * What is wrong with the built HTML of `/`, one line each; none when it is
+ * sound. Each home copy is checked on its own (the prerender joins the desktop
+ * copy and the mobile copy, each `<main>` marked `data-home-first-paint`): the
+ * desktop copy carries every line, the Phone view's two columns and the
+ * section once (in Features); the mobile copy carries every line but the
+ * columns' `pageNote`, no column and the section once (in Intro). The
+ * prerender fails the build on any.
+ */
+export function phoneCopyProblems(html: string): ReadonlyArray<string> {
+  const copies: ReadonlyArray<string> = html.split(COPY_MARK).slice(1);
+  const found: Record<string, string> = {};
+  for (const copy of copies) {
+    found[copy.slice(0, copy.indexOf('"'))] = copy;
+  }
+  const problems: Array<string> = [];
+  for (const home of ["desktop", "mobile"] as const) {
+    const copy: string | undefined = found[home];
+    if (copy === undefined) {
+      problems.push(`the ${home} home copy is missing`);
+      continue;
+    }
+    for (const text of missingPhoneCopy(copy, home)) {
+      problems.push(`the ${home} home copy lacks: ${text}`);
+    }
+    const columns: number = copy.split("data-phone-view-column=").length - 1;
+    const wantColumns: number = home === "desktop" ? 2 : 0;
+    if (columns !== wantColumns) {
+      problems.push(`the ${home} home copy has ${columns} Phone view column(s), not ${wantColumns}`);
+    }
+    const sections: number = copy.split("data-phone-section=").length - 1;
+    if (sections !== 1) {
+      problems.push(`the ${home} home copy has ${sections} "On a phone" section(s), not 1`);
+    }
+  }
+  return problems;
 }
