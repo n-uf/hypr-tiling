@@ -1,13 +1,12 @@
 import type { TilingLayoutConfig } from "@n-uf/hypr-tiling";
 import { docsPageByPath } from "./docs-pages";
 
-// The words beside the home's Phone view, and the "On a phone" section of the
-// Features pane. One source, three places: the two columns in the gaps either
-// side of the phone frame (`phone-view-text.tsx`, shown while the Phone view
-// is on), the Features pane's section (shown whenever the columns are not, so
-// a phone and a window narrower than the Phone view's switch read the same
-// words), and the unit tests. Pure data: no React, so the tests read it
-// as it is.
+// The words beside the home's Phone view, and the "On a phone" section. One
+// source, three places: the two columns in the gaps either side of the phone
+// frame (`phone-view-text.tsx`, shown while the Phone view is on), the section
+// (the Intro pane on a phone, the Features pane on the desktop home with the
+// view off, so every screen reads the same words once), and the unit tests.
+// Pure data: no React, so the tests read it as it is.
 //
 // Facts checked against the README, the package README and the docs guide:
 // folding is off until `config.fold` is set; the open side is the focused one;
@@ -16,7 +15,7 @@ import { docsPageByPath } from "./docs-pages";
 // the next workspace; a coarse pointer gets a 32 px divider hit area; a pane's
 // vertical overscroll never reaches a page with nothing to scroll.
 
-/** The title of the Features pane's section. */
+/** The title of the "On a phone" section. */
 export const PHONE_SECTION_TITLE: string = "On a phone";
 
 /** The guide the section links to: found in the docs registry, so a renamed or removed guide fails the build. */

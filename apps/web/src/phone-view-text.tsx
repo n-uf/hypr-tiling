@@ -17,10 +17,12 @@ import {
 //   - `PhoneViewColumn`: two columns in the gaps either side of the Phone
 //     view's frame, in the prerendered HTML of the desktop home, shown while
 //     the Phone view is on;
-//   - `PhoneLayoutSection`: the "On a phone" section at the end of the
-//     Features pane, shown wherever the columns are not (a phone, a window
-//     narrower than the Phone view's switch, the desktop with the view off),
-//     so a visitor on any screen can read the same words once.
+//   - `PhoneLayoutSection`: the "On a phone" section, shown wherever the
+//     columns are not, so a visitor on any screen can read the same words
+//     once: at the end of the Intro pane on a phone (the one pane the phone's
+//     first paint, and so its prerendered HTML, carries: the other panes mount
+//     after hydration), at the end of the Features pane on the desktop home
+//     with the view off (also a window narrower than the view's switch).
 //
 // The columns draw nothing but text: they sit outside the renderer's box, so
 // its pointer events, wheel and Cmd-swipe never reach them.
@@ -284,11 +286,11 @@ export function PhoneStage({
 }
 
 /**
- * "On a phone", the end of the Features pane: the same words as the columns,
+ * "On a phone": the same words as the columns, as a section that ends a pane,
  * for a screen the Phone view does not draw on. The page's own line about
  * clicking a strip is left out: it is about the frame, and a phone taps.
  */
-function PhoneLayoutSection({ skin }: { skin: HomeSkin }): React.ReactElement {
+export function PhoneLayoutSection({ skin }: { skin: HomeSkin }): React.ReactElement {
   return (
     <div data-phone-section="" className="flex flex-col gap-4 pt-2">
       <Title skin={skin} tag="h2">
@@ -301,24 +303,25 @@ function PhoneLayoutSection({ skin }: { skin: HomeSkin }): React.ReactElement {
 }
 
 /**
- * The Features pane's body, with the "On a phone" section after it unless the
- * Phone view is on (then the same words are beside the frame, and a screen
- * shows them once).
+ * The Features pane's body, with the "On a phone" section after it when `show`
+ * (the desktop home with the Phone view off; a phone has it in the Intro pane,
+ * and with the view on the same words are beside the frame, so a screen shows
+ * them once).
  */
 export function FeaturesWithPhoneText({
   skin,
-  phoneView,
+  show,
   children,
 }: {
   skin: HomeSkin;
-  phoneView: boolean;
+  show: boolean;
   children: React.ReactNode;
 }): React.ReactElement {
   // One wrapper either way, so turning the view on or off doesn't remount the pane's body.
   return (
     <div className="flex flex-col gap-4">
       {children}
-      {phoneView ? null : <PhoneLayoutSection skin={skin} />}
+      {show ? <PhoneLayoutSection skin={skin} /> : null}
     </div>
   );
 }

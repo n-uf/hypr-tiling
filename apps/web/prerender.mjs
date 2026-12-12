@@ -50,8 +50,11 @@ if (missingPhoneLines.length > 0) {
 if ((appHtml.match(/data-phone-view-column=/g) ?? []).length !== 2) {
   throw new Error("prerender: the desktop home copy must carry the Phone view's two columns");
 }
-if ((appHtml.match(/data-phone-section=/g) ?? []).length !== 2) {
-  throw new Error("prerender: each home copy must carry the Features pane's \"On a phone\" section");
+// Each copy has the "On a phone" section once: the desktop copy in the Features pane, the
+// mobile copy in the Intro pane (the one pane a phone's first paint carries).
+const homeCopies = appHtml.split('data-home-first-paint="').slice(1);
+if (homeCopies.length !== 2 || homeCopies.some((copy) => (copy.match(/data-phone-section=/g) ?? []).length !== 1)) {
+  throw new Error("prerender: each home copy must carry the \"On a phone\" section once");
 }
 const headHtml = `${renderHead()}\n    ${renderHomeFirstPaintStyle()}`;
 // Every docs page (the hub at /docs, one page per topic below it), by path.
