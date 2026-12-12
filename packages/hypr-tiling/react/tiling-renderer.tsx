@@ -5897,6 +5897,8 @@ const TilingRendererComponent = React.forwardRef<
   const pendingResizeRatioRef = React.useRef<number | null>(null);
   const resizeRafHandleRef = React.useRef<number | null>(null);
   const layoutIdleSettleHandleRef = React.useRef<number | null>(null);
+  // An idle settle came due before the host held the last report: it is owed once the host does.
+  const isLayoutIdleSettleOwedRef = React.useRef<boolean>(false);
   const resizeStateRef = useLatestRef<TilingSplitResizeState | null>(resizeState);
   // SINGLE drag-lifecycle owner (Pointer Events + explicit FSM). Replaces the
   // scattered HTML5-DnD state slots (`dragSourceLeafId` / `dropState` /
@@ -8126,6 +8128,7 @@ const TilingRendererComponent = React.forwardRef<
   );
 
   const cancelLayoutIdleSettle = React.useCallback((): void => {
+    isLayoutIdleSettleOwedRef.current = false;
     if (layoutIdleSettleHandleRef.current != null) {
       WINDOW_SCHEDULER_PORT.clearTimer(layoutIdleSettleHandleRef.current);
       layoutIdleSettleHandleRef.current = null;
@@ -8173,9 +8176,11 @@ const TilingRendererComponent = React.forwardRef<
         // host ignored is not sent again. And only once the host holds what was
         // last reported: a host that has not applied it yet (it commits later
         // than the idle time) holds an older layout, and a normalize of that
-        // would be reported over the newer edit.
+        // would be reported over the newer edit. The settle is then owed: the
+        // effect below arms it again when the host holds the report.
         const lastReported: TilingLayoutNode | null = requested.lastReportedLayout();
         if (lastReported != null && !layoutsEqual(lastReported, committedLayoutRef.current)) {
+          isLayoutIdleSettleOwedRef.current = true;
           return;
         }
         commitNormalizedLayout(committedLayoutRef.current);
@@ -8183,6 +8188,19 @@ const TilingRendererComponent = React.forwardRef<
       LAYOUT_RECONCILE_IDLE_MS,
     );
   }, [cancelLayoutIdleSettle, commitNormalizedLayout, committedLayoutRef, requested, resizeStateRef]);
+
+  // A host that held the last report only after the idle time (a busy page is
+  // enough): its settle was skipped, and is armed again now. A host that never
+  // holds it is sent nothing more.
+  React.useEffect((): void => {
+    if (!isLayoutIdleSettleOwedRef.current) {
+      return;
+    }
+    const lastReported: TilingLayoutNode | null = requested.lastReportedLayout();
+    if (lastReported == null || layoutsEqual(lastReported, layout)) {
+      armLayoutIdleSettle();
+    }
+  }, [armLayoutIdleSettle, layout, requested]);
 
   // Integrity settle: heal missing/duplicate host tiles and (in dev) fill-slack
   // voids so a poison controlled tree cannot stick after load or a missed commit.
