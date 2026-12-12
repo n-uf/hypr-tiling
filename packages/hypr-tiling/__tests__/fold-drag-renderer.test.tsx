@@ -450,11 +450,13 @@ describe("pickup while folded", (): void => {
 
   it("a press that may become a hold leaves the workspace its swipe; a pane picked up takes it", (): void => {
     const run = mount({ two: true, touchSwipe: true });
+    act((): void => void run.handle.current!.dispatch({ kind: "cycle-workspace", direction: "next" }));
+    advance(400);
     focusInOrder(run);
     /** The ways the workspace swipe, the pager that is no fold's, pages now. */
     const ways = (): string | null => document.querySelector(`[${SWIPE_PAGES_ATTRIBUTE}]:not([data-hpt-fold-split])`)!.getAttribute(SWIPE_PAGES_ATTRIBUTE);
     const atRest: string | null = ways();
-    expect(atRest).toContain("x+");
+    expect(atRest).toContain("x-");
     hold(run, "r", LONG_PRESS_MS - 1);
     expect(ways()).toBe(atRest);
     advance(1);

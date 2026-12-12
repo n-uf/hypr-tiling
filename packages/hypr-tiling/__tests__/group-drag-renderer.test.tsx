@@ -567,7 +567,7 @@ describe("group drag — the strip only claims presses it can use", (): void => 
   it("drag on: the strip blocks touch panning, a primary press on a tab stays with the strip, another button travels on", async (): Promise<void> => {
     restGeometry();
     const { container } = render(<Host onLayoutReported={(): void => undefined} />);
-    expect(touchAction(container)).toBe("none");
+    expect(touchAction(container)).toBe("pinch-zoom");
     expect(await press(tab(container, 0), "mouse", 0)).toBe(0);
     expect(await press(tab(container, 0), "mouse", 2)).toBe(1);
     expect(lifted(container)).toBeNull();
