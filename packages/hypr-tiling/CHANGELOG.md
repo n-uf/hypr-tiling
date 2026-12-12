@@ -41,10 +41,13 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
   `interaction.touchDrag.longPressMs` (220 ms) lifts the pane, and holding it
   over a spine opens that pane (`fold.springLoad`). A sideways swipe before the
   hold still turns the fold. This is on by default; `touchDrag: { enable: false }`
-  turns it off. Two things follow on a page that folds and scrolls as a whole:
-  a scroll can't start on a title bar, as already where nothing folds, and a
-  custom tile's `isTouchRearrangeEnabled` is now `true` there too.
-- **Changed: two fingers zoom the page wherever they land.** The default title
+  turns it off. Three things follow while the layout folds, as already where
+  nothing folds: a page that scrolls as a whole can't be scrolled from a title
+  bar; a touch on a title bar focuses its pane at once, and not only when it
+  turns out to be a tap; and a custom tile's `isTouchRearrangeEnabled` is
+  `true`.
+- **Changed: two fingers zoom the page wherever they land, except on a divider
+  that can be dragged.** The default title
   bar, `TilingDragHandle` and a tab group's strip set `touch-action: pinch-zoom`
   instead of `none`, and the root of a layout with
   `workspaces.switch.touchSwipe` sets `pan-y pinch-zoom` instead of `pan-y`.
