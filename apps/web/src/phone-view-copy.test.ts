@@ -65,8 +65,9 @@ describe("the config sample", (): void => {
 
   it("is the typed config object it stands for (the type check holds that one to TilingLayoutConfig)", (): void => {
     const inner: string = PHONE_LAYOUT_COPY.sample.slice("config={".length, -1);
-    const evaluated: unknown = new Function(`return (${inner});`)();
-    expect(evaluated).toEqual(PHONE_FOLD_CONFIG);
+    // The sample is a plain object literal: quote its keys, drop trailing commas, read it as JSON.
+    const asJson: string = inner.replace(/([A-Za-z]\w*):/g, '"$1":').replace(/,(\s*\})/g, "$1");
+    expect(JSON.parse(asJson)).toEqual(PHONE_FOLD_CONFIG);
     expect(PHONE_FOLD_CONFIG.fold).toBeDefined();
   });
 });

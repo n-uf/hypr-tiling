@@ -64,7 +64,7 @@ import {
   HOME_WORKSPACE_SEED,
   nextHomeWorkspaceName,
 } from "./home-workspaces";
-import { FeaturesWithPhoneText, PhoneStage } from "./phone-view-text";
+import { FeaturesWithPhoneText, PhoneLayoutSection, PhoneStage } from "./phone-view-text";
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
 import { ReadStackMobile } from "./mobile-home/read-stack";
@@ -982,13 +982,15 @@ export function HomePage({
             <div className="flex flex-wrap items-center gap-2.5">
               <RepoLink skin={skin} />
             </div>
+            {/* The words about the phone layout (`phone-view-text.tsx`), one
+                place per screen: a phone reads them here, at the end of the
+                pane its first paint (and so the prerendered HTML) carries. */}
+            {isMobile ? <PhoneLayoutSection skin={skin} /> : null}
           </div>
         ) : pane.id === "features" ? (
-          // The words about the phone layout: beside the Phone view's frame
-          // while it is on (see the stage below), here whenever it is not (a
-          // phone, a window under the switch's width, the desktop at rest), so
-          // every screen reads them once.
-          <FeaturesWithPhoneText skin={skin} phoneView={phoneView}>
+          // The desktop reads them at the end of Features, except while the
+          // Phone view is on: then they sit beside its frame (the stage below).
+          <FeaturesWithPhoneText skin={skin} show={!isMobile && !phoneView}>
             {body}
           </FeaturesWithPhoneText>
         ) : (
