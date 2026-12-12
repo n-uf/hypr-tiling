@@ -12,6 +12,6 @@ export const EDITORIAL_THEME: TilingTheme = {
   fold: {
     spine: "rounded-[4px] border border-[#e2dac6] bg-[#fbf9f2] text-[#4b4335]",
     spineEnabled:
-      "cursor-pointer transition-colors hover:border-[#d7ccb2] hover:bg-[#efe8d6] hover:text-[#241f17] focus-visible:text-[#241f17] focus-visible:ring-[#241f17]/60",
+      "transition-colors hover:border-[#d7ccb2] hover:bg-[#efe8d6] hover:text-[#241f17] focus-visible:text-[#241f17] focus-visible:ring-[#241f17]/60",
   },
 };

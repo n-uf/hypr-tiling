@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The callbacks handed to the page run in the browser:
-/* global window, document, getComputedStyle, requestAnimationFrame */
+/* global document, getComputedStyle, requestAnimationFrame */
 // Browser spec: on the home page, a folded strip's label can be read in every skin.
 //
 //   pnpm --filter hypr-tiling-web labels:spec [-- --url http://localhost:5300] [--shots <folder>]
@@ -160,7 +160,8 @@ async function checkStates(page, name, { drag }) {
       (element) => element.getClientRects().length > 0,
     );
     const rect = handle?.getBoundingClientRect();
-    return rect === undefined ? null : { x: rect.x + 40, y: rect.y + rect.height / 2 };
+    // Past the middle: some skins' controls are on the left.
+    return rect === undefined ? null : { x: rect.x + rect.width * 0.6, y: rect.y + rect.height / 2 };
   });
   check(`${name}, a pane can be picked up`, grip !== null);
   if (grip === null) return;
@@ -168,6 +169,7 @@ async function checkStates(page, name, { drag }) {
   await page.mouse.down();
   await page.mouse.move(grip.x + 12, grip.y + 12, { steps: 4 });
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+  check(`${name}, the pane is held over the strip`, (await page.locator(`[data-hpt-drag-spine="${leaf}"]`).count()) === 1);
   // Read before the hold opens the strip's pane.
   await checkLabels(page, `${name}, under a dragged pane`, leaf);
   await page.keyboard.press("Escape");
