@@ -1368,10 +1368,11 @@ never changes.
   for `lockoutMs`. `modifier` requires a key on a wheel run (touch ignores
   it); without it the wheel scrolls normally.
 - Folded panes open by a finger's swipe whenever the layout folds. A
-  trackpad's swipe opens them too with `interaction.folds.wheelSwipe` (off by
-  default), under the same `modifier`: turn it on beside
+  trackpad's swipe opens them too with `interaction.folds.wheelSwipe` (from the
+  next release; off by default), under the same `modifier`: turn it on beside
   `workspaces.switch.wheelSwipe` and one swipe opens the fold, the next goes
-  on to the workspace. One swipe opens one pane: its momentum opens no other.
+  on to the workspace. One swipe does one thing: its momentum opens no other
+  pane, nor one in the workspace it switched to.
 - Content that keeps its own gestures (a map, a carousel, a slider) carries
   `TILING_KEEP_SWIPE_ATTRIBUTE` (`data-swipe-keep`; `"x"` or `"y"` for one
   axis): a swipe that starts on it is its own.
@@ -1381,8 +1382,9 @@ The numbers are one config for every swipe, `interaction.swipe`
 `commitFraction` 0.35, `commitVelocityPxMs` 0.6, `wheelIdleMs` 120,
 `lockoutMs` 350, `wrap` false, `modifier` null, `edgeZonePx` 24,
 `flickRestMs` 100: a finger resting that long before it lifts isn't
-flicking). When enabled the root gets `overscroll-behavior-x: contain` (and
-`touch-action: pan-y` for touch).
+flicking). With a workspace swipe on, or `folds.wheelSwipe` while the layout
+folds, the root gets `overscroll-behavior-x: contain` (and
+`touch-action: pan-y` for the workspace's touch swipe).
 
 ```tsx
 <TilingWorkspaceSwipeScope>
@@ -1578,8 +1580,8 @@ set for a fixed dashboard (vertical resize only; no drag, focus, maximize,
 pane switching or title-bar controls). `resolveInteractionCapabilities`
 returns the shape with every default filled in. Opt-in, off by default:
 `paneTitleBarControls.collapse`, `paneSwitching.showContentToggle`,
-`workspaces.switch.wheelSwipe`, `.touchSwipe` and `.transition`,
-`workspaces.springLoad`, and `folds.wheelSwipe`.
+`workspaces.switch.wheelSwipe`, `.touchSwipe` and `.transition`, and
+`workspaces.springLoad`.
 
 ### Keyboard
 
@@ -1938,8 +1940,8 @@ most panes it can give `fold.minPanePx` (a number, or `{ width, height }`). A
 split that must fold keeps the side you focused open, and the other side
 becomes a spine `fold.spineSizePx` thick (30 by default) on its edge, which a
 tap, the arrow keys or a swipe opens (a trackpad's swipe needs
-`interaction.folds.wheelSwipe`). Folds are never written into the layout you
-store.
+`interaction.folds.wheelSwipe`, from the next release). Folds are never written
+into the layout you store.
 
 **Size to the visible screen.** Give the renderer's box `height: 100dvh`,
 with `height: 100vh` before it for browsers without dynamic viewport units.
@@ -2012,7 +2014,7 @@ yours, a pane's overscroll still scrolls it. What stays yours:
 - the document's own `overscroll-behavior` (a page-wide
   `html { overscroll-behavior: none }`, say) applies as before;
 - `overscroll-behavior-x` is untouched (the back gesture), apart from the
-  workspace swipe's `contain`;
+  `contain` of a workspace swipe and of `folds.wheelSwipe`;
 - inside a frame nothing is contained: the parent page owns pull-to-refresh.
 
 The rule needs the root to be a scroll container: a theme's `root.container`

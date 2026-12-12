@@ -1308,7 +1308,7 @@ export interface TilingFoldsCapability {
    * A sideways trackpad / horizontal-wheel swipe opens a folded pane, as a finger's does: the nearest thing that way
    * takes it, so with `workspaces.switch.wheelSwipe` the same swipe past the last fold changes workspace. It follows
    * `interaction.swipe`, the `modifier` included. While it is on and the layout folds, the renderer root carries
-   * `overscroll-behavior-x: contain`. Default `false`.
+   * `overscroll-behavior-x: contain`. Default `false`. (From the next release.)
    */
   wheelSwipe?: boolean;
 }
@@ -1641,11 +1641,12 @@ export interface ResolvedTilingGroupingCapability {
 }
 
 /**
- * Fully-resolved interaction capabilities (always set by the resolver; `folds` is optional so that an object resolved
- * before it existed still fits). The resolved
- * shape is a structural superset of `TilingInteractionCapabilities`, so a
- * resolved object can be re-fed to `resolveInteractionCapabilities` (idempotent)
- * and passed straight back into the `interaction` prop.
+ * Fully-resolved interaction capabilities. The resolver sets every field;
+ * `folds` is typed optional so objects built before it existed still
+ * type-check. The resolved shape is a structural superset of
+ * `TilingInteractionCapabilities`, so a resolved object can be re-fed to
+ * `resolveInteractionCapabilities` (idempotent) and passed straight back into
+ * the `interaction` prop.
  */
 export interface ResolvedTilingInteractionCapabilities {
   /** Resolved divider resize capability. */

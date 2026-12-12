@@ -1861,8 +1861,7 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   Every interaction is on by default except{" "}
                   <Code>paneTitleBarControls.collapse</Code>, the workspace
                   swipes and transition (<Code>workspaces.switch</Code>),{" "}
-                  <Code>workspaces.springLoad</Code>, a trackpad&rsquo;s swipe
-                  over folds (<Code>folds.wheelSwipe</Code>) and the tab strip&rsquo;s
+                  <Code>workspaces.springLoad</Code> and the tab strip&rsquo;s
                   dev-only content toggle
                   (<Code>paneSwitching.showContentToggle</Code>); those are off
                   unless you ask for them.
@@ -2007,8 +2006,8 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>switch.touchSwipe</Code> (a swipe goes to the nearest
                   thing that way: content that can still scroll, then a folded
                   pane, then the workspace; a trackpad opens folded panes only
-                  with <Code>interaction.folds.wheelSwipe</Code>; its numbers
-                  and an optional{" "}
+                  with <Code>interaction.folds.wheelSwipe</Code> (from the next
+                  release); its numbers and an optional{" "}
                   <Code>modifier: &quot;meta&quot;</Code> are in{" "}
                   <Code>interaction.swipe</Code>),{" "}
                   <Code>switch.transition</Code> (default{" "}
@@ -2220,7 +2219,8 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   becomes a spine <Code>spineSizePx</Code> thick on its edge. A
                   tap on the spine, or a finger&rsquo;s swipe towards it, opens that
                   pane (a trackpad&rsquo;s swipe too, with{" "}
-                  <Code>interaction.folds.wheelSwipe</Code>).
+                  <Code>interaction.folds.wheelSwipe</Code>, from the next
+                  release).
                   Folds come from the container&apos;s size and the panes
                   focused most recently, in order: the renderer keeps that
                   order itself, and a drop sets it to the order its preview
@@ -2413,8 +2413,7 @@ function ConceptsBody(): React.ReactElement {
                 behavior; presets are just pre-filled partials. You configure by
                 turning things off, not wiring things on — the few opt-ins
                 (<Code>paneTitleBarControls.collapse</Code>, the workspace
-                swipes and transition, <Code>workspaces.springLoad</Code>,{" "}
-                <Code>folds.wheelSwipe</Code>, the
+                swipes and transition, <Code>workspaces.springLoad</Code>, the
                 dev-only pane-content toggle) are off by default.
               </ConceptCard>
             </div>
