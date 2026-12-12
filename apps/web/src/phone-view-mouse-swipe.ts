@@ -4,21 +4,21 @@
 // touchstart, touchmove and touchend to what was pressed, as a browser's device mode does. The library does the
 // rest: the same folds, workspaces, thresholds and flicks as under a finger.
 //
-// A drag in text can also mean "select this", so the first few pixels decide (`decidePress`):
-// - straight away and mostly sideways: a swipe. Nothing is selected and nothing is clicked at its end.
-// - up, down or slantwise, or after holding still for half a second: the browser's own drag, which selects text.
+// A drag in text can also mean "select this", so its first few pixels decide (`decidePress`):
+// - mostly sideways: a swipe. Nothing is selected and nothing is clicked at its end.
+// - up, down or slantwise, or any way once the press is half a second old: the browser's own drag, which selects text.
 // Left alone from the press on: the second press of a double click (it selects words), a press with a key held, and
-// a press on a title bar, a divider, a field or anything that scrolls sideways itself (code).
+// a press on a title bar, a divider, a field, code or anything else that scrolls sideways itself.
 import * as React from "react";
 
 /** How far the mouse goes before the drag is a swipe or the browser's. */
 export const DECIDE_PX = 8;
-/** A press held still this long selects text, whichever way it then goes. */
+/** A press this old before it has gone {@link DECIDE_PX} selects text, whichever way it goes. */
 export const HOLD_TO_SELECT_MS = 500;
 
 export type PressDecision = "wait" | "swipe" | "browser";
 
-/** What a press has become, from how far the mouse went and how long it was held before that. */
+/** What a press has become, from how far the mouse went and how old the press is. */
 export function decidePress({ dx, dy, heldMs }: { dx: number; dy: number; heldMs: number }): PressDecision {
   if (Math.hypot(dx, dy) < DECIDE_PX) return "wait";
   if (heldMs >= HOLD_TO_SELECT_MS) return "browser";
@@ -33,6 +33,7 @@ const OWN_DRAG: string = [
   "input",
   "textarea",
   "select",
+  "pre",
   "[contenteditable]",
 ].join(", ");
 
@@ -42,9 +43,8 @@ function scrollsSideways(element: Element): boolean {
 
 /** Whether a drag that starts on `target` is already something else's. */
 function dragIsTaken(target: Element, frame: Element): boolean {
-  if (target.closest(OWN_DRAG) != null) return true;
   for (let node: Element | null = target; node != null && node !== frame; node = node.parentElement) {
-    if (scrollsSideways(node)) return true;
+    if (node.matches(OWN_DRAG) || scrollsSideways(node)) return true;
   }
   return false;
 }
@@ -57,12 +57,13 @@ interface Press {
   readonly at: number;
   /** What was pressed and everything around it: where the finger's events go, though the first of them may leave the page. */
   readonly path: ReadonlyArray<EventTarget>;
-  swiping: boolean;
+  /** "spent": its swipe was cancelled and the button is still down, so it still selects and clicks nothing. */
+  phase: "undecided" | "swiping" | "spent";
 }
 
 /**
  * Sends a finger's event. A plain `Event` with the touch fields, in every browser: desktop Safari and Firefox have no
- * `TouchEvent` to construct, and listeners read only these fields.
+ * `TouchEvent` to construct, and the library's listeners read only these fields.
  */
 function sendTouch(type: TouchType, press: Press, x: number, y: number): void {
   const target: EventTarget | undefined = press.path.find((node) => node instanceof Element && node.isConnected);
@@ -79,73 +80,76 @@ export function startMouseSwipe(frame: HTMLElement): () => void {
   const on = <K extends keyof WindowEventMap>(type: K, listener: (event: WindowEventMap[K]) => void): void =>
     window.addEventListener(type, listener, { capture: true, signal: listeners.signal });
 
+  // On the root, not the frame: a long swipe leaves the frame, and must not select the words beside it.
+  const marks: DOMStringMap = document.documentElement.dataset;
   let press: Press | null = null;
   // The click the browser makes of a swipe's press and release.
   let swallowClick: boolean = false;
 
-  const finish = (type: "touchend" | "touchcancel", x: number, y: number): void => {
-    const ended: Press | null = press;
-    press = null;
-    if (ended?.swiping !== true) return;
-    delete frame.dataset.mouseSwiping;
-    sendTouch(type, ended, x, y);
-  };
+  /** The swipe goes back; the press selects and clicks nothing more until the button is up. */
   const cancel = (): void => {
-    if (press != null) finish("touchcancel", press.x, press.y);
+    if (press?.phase === "swiping") {
+      press.phase = "spent";
+      sendTouch("touchcancel", press, press.x, press.y);
+    } else if (press?.phase === "undecided") press = null;
+  };
+  /** The button is up: where, or `null` when that was out of the page's sight. */
+  const release = (at: { readonly x: number; readonly y: number } | null): void => {
+    const released: Press | null = press;
+    if (released?.phase === "swiping" && at == null) cancel();
+    press = null;
+    delete marks.mouseSwiping;
+    swallowClick = released != null && released.phase !== "undecided";
+    if (released?.phase === "swiping" && at != null) sendTouch("touchend", released, at.x, at.y);
   };
 
   on("pointerdown", (event) => {
-    cancel();
+    release(null);
     swallowClick = false;
     if (event.pointerType !== "mouse" || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const target: EventTarget | null = event.target;
     if (!(target instanceof Element) || !frame.contains(target) || dragIsTaken(target, frame)) return;
-    press = { x: event.clientX, y: event.clientY, at: event.timeStamp, path: event.composedPath(), swiping: false };
+    press = { x: event.clientX, y: event.clientY, at: event.timeStamp, path: event.composedPath(), phase: "undecided" };
   });
   on("mousedown", (event) => {
     if (event.detail > 1) press = null;
   });
   on("pointermove", (event) => {
     if (press == null || event.pointerType !== "mouse") return;
-    const { clientX: x, clientY: y } = event;
-    const left: boolean = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
-    // No button down: it was released where the page couldn't see it.
-    if (left || (event.buttons & 1) === 0) {
-      // The release may still come as a click on the page.
-      swallowClick = press.swiping;
-      cancel();
+    if ((event.buttons & 1) === 0) {
+      release(null);
       return;
     }
-    if (!press.swiping) {
+    const { clientX: x, clientY: y } = event;
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) cancel();
+    if (press?.phase === "undecided") {
       const decision: PressDecision = decidePress({ dx: x - press.x, dy: y - press.y, heldMs: event.timeStamp - press.at });
       if (decision === "wait") return;
       if (decision === "browser") {
         press = null;
         return;
       }
-      press.swiping = true;
-      frame.dataset.mouseSwiping = "";
-      // The few letters the browser selected on the way here.
-      window.getSelection()?.removeAllRanges();
+      press.phase = "swiping";
+      marks.mouseSwiping = "";
       sendTouch("touchstart", press, press.x, press.y);
     }
-    sendTouch("touchmove", press, x, y);
+    if (press == null) return;
+    // The browser began to select at the press.
+    window.getSelection()?.removeAllRanges();
+    if (press.phase === "swiping") sendTouch("touchmove", press, x, y);
   });
   on("pointerup", (event) => {
-    if (press == null || event.pointerType !== "mouse" || event.button !== 0) return;
-    swallowClick = press.swiping;
-    finish("touchend", event.clientX, event.clientY);
+    if (press != null && event.pointerType === "mouse" && event.button === 0) release({ x: event.clientX, y: event.clientY });
   });
-  on("pointercancel", cancel);
+  on("pointercancel", () => release(null));
   on("blur", (event) => {
     if (event.target === window) cancel();
   });
   on("keydown", (event) => {
-    if (event.key !== "Escape" || press?.swiping !== true) return;
+    if (event.key !== "Escape" || press?.phase !== "swiping") return;
     // This Escape is the swipe's, not the maximized pane's.
     event.preventDefault();
     event.stopImmediatePropagation();
-    swallowClick = true;
     cancel();
   });
   on("click", (event) => {
@@ -160,12 +164,12 @@ export function startMouseSwipe(frame: HTMLElement): () => void {
     if (press != null) event.preventDefault();
   });
   on("selectstart", (event) => {
-    if (press?.swiping === true) event.preventDefault();
+    if (press != null && press.phase !== "undecided") event.preventDefault();
   });
 
   frame.dataset.mouseSwipe = "";
   return (): void => {
-    cancel();
+    release(null);
     listeners.abort();
     delete frame.dataset.mouseSwipe;
   };
