@@ -1,10 +1,15 @@
 // The CI check of the committed proof facts: everything exact, the gzip sizes within 0.5%.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { staleFacts } from "../../../scripts/proof-facts-check.mjs";
+import { fileURLToPath } from "node:url";
+import { staleFacts } from "../../../scripts/proof-facts-compare.mjs";
 
 const FACTS = readFileSync(new URL("../src/proof-facts.generated.ts", import.meta.url), "utf8");
+const SCRIPTS = fileURLToPath(new URL("../../../scripts/", import.meta.url));
 /** The real file with one field's value changed. */
 const withField = (name, value) => {
   const line = new RegExp(`^(  ${name}: ).+(,)$`, "m");
@@ -63,7 +68,45 @@ test("a size that is missing on either side fails", () => {
   assert.notDeepEqual(staleFacts(without, FACTS), []);
 });
 
-test("a file with no sizes it can read fails", () => {
-  const other = FACTS.replaceAll(/Bytes: (\d+),/g, "Bytes: $1 + 0,");
+test("a file with no sizes fails", () => {
+  const other = FACTS.replaceAll(/^ {2}gzip\w*Bytes: \d+,\n/gm, "");
   assert.match(staleFacts(other, other)[0], /no gzip sizes/);
+});
+
+for (const value of ["0", "-5", "NaN", "undefined", "1.5", ""]) {
+  test(`a size of "${value}" fails, also when both sides hold it`, () => {
+    const broken = withField("gzipEngineBytes", value);
+    assert.match(staleFacts(broken, broken).join(), /^gzipEngineBytes: .*a size is a whole number above 0$/);
+    assert.notDeepEqual(staleFacts(FACTS, broken), []);
+    assert.notDeepEqual(staleFacts(broken, FACTS), []);
+  });
+}
+
+test("the command checks by its own path and through a symlink: exit 0 when up to date, 1 when not", () => {
+  const dir = mkdtempSync(join(tmpdir(), "proof-facts-check-"));
+  try {
+    const repo = join(dir, "repo");
+    const facts = join(repo, "apps/web/src/proof-facts.generated.ts");
+    mkdirSync(join(repo, "apps/web/src"), { recursive: true });
+    mkdirSync(join(repo, "scripts"));
+    for (const name of ["proof-facts-check.mjs", "proof-facts-compare.mjs"]) cpSync(join(SCRIPTS, name), join(repo, "scripts", name));
+    writeFileSync(facts, FACTS);
+    const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repo, stdio: "pipe" });
+    git("init", "-q");
+    git("add", ".");
+    git("commit", "-qm", "facts");
+    symlinkSync(repo, join(dir, "link"));
+    symlinkSync(join(repo, "scripts/proof-facts-check.mjs"), join(dir, "check.mjs"));
+    const paths = [join(repo, "scripts/proof-facts-check.mjs"), join(dir, "link/scripts/proof-facts-check.mjs"), join(dir, "check.mjs")];
+    const run = (path) => spawnSync(process.execPath, [path], { encoding: "utf8", cwd: dir });
+    for (const path of paths) assert.equal(run(path).status, 0, run(path).stderr);
+    writeFileSync(facts, withField("tests", 1));
+    for (const path of paths) {
+      const { status, stderr } = run(path);
+      assert.equal(status, 1, path);
+      assert.match(stderr, /built "tests: 1,"/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
