@@ -7,7 +7,11 @@ import {
   PHONE_GUIDE_HREF,
   PHONE_LAYOUT_COPY,
   PHONE_SECTION_TITLE,
+  phoneCopyTexts,
+  phoneSectionText,
 } from "./phone-view-copy";
+import { paneContentMetrics } from "./pane-metrics";
+import { phoneSectionExtraText } from "./phone-view-text";
 
 // The words beside the Phone view are data: these hold the data to what the
 // brief and the library say, so a later edit can't drift from either.
@@ -30,9 +34,23 @@ describe("the phone layout copy", (): void => {
     expect(PHONE_LAYOUT_COPY.turnOnHeading).toBe("Turn it on");
     expect(PHONE_LAYOUT_COPY.offNote).toBe("Folding is off until you set it.");
     expect(PHONE_GESTURES_COPY.heading).toBe("Touch gestures in the phone layout");
-    expect(PHONE_GESTURES_COPY.pageNote).toBe("On this page, click a strip to open its pane.");
+    expect(PHONE_GESTURES_COPY.pageNote).toBe("Using a mouse here? Click a strip to open its pane.");
   });
 
+  it("keeps the claims to what the library does (workspace swipes are opt-in, the page stays still only when nothing scrolls, folding leaves the saved layout alone)", (): void => {
+    const does = (id: string): string => PHONE_GESTURES.find((item) => item.id === id)?.does ?? "";
+    expect(does("swipe-sideways")).toBe(
+      "Brings in the folded pane on that side. With workspace swipes turned on, swiping past the last one changes workspace.",
+    );
+    expect(does("scroll-pane")).toBe(
+      "Each pane scrolls on its own. When the page itself has nothing to scroll, it stays still.",
+    );
+    expect(PHONE_LAYOUT_COPY.paragraph).toBe(
+      "You don't build a second layout for phones. When panes don't fit side by side, the ones you're using stay open and the others fold into thin strips at the edge. On a wider screen they open again. Folding never changes the layout you save.",
+    );
+  });
+
+  // Add a finger gesture's name here when it is added to PHONE_GESTURES.
   it("lists the four gestures that work today, each with a bold name and what it does", (): void => {
     expect(PHONE_GESTURES.map((item) => item.gesture)).toEqual([
       "Swipe sideways",
@@ -51,6 +69,42 @@ describe("the phone layout copy", (): void => {
       expect(text).not.toMatch(/operator/i);
       expect(text).not.toMatch(/open[- ]source/i);
     }
+  });
+});
+
+describe("what each home copy and each pane footer counts", (): void => {
+  it("the mobile copy has every line but the columns' click line", (): void => {
+    const desktop: ReadonlyArray<string> = phoneCopyTexts("desktop");
+    const mobile: ReadonlyArray<string> = phoneCopyTexts("mobile");
+    expect(desktop.filter((text) => !mobile.includes(text))).toEqual([PHONE_GESTURES_COPY.pageNote]);
+    expect(mobile.filter((text) => !desktop.includes(text))).toEqual([]);
+  });
+
+  it("the section's words for a footer leave out the click line", (): void => {
+    const text: string = phoneSectionText();
+    expect(text).not.toContain(PHONE_GESTURES_COPY.pageNote);
+    expect(text).toContain(PHONE_LAYOUT_COPY.paragraph);
+    expect(text).toContain(PHONE_GESTURES_COPY.heading);
+  });
+
+  it("a footer count grows by the section's words, and only where extra text is given", (): void => {
+    const plain = paneContentMetrics("features");
+    const extra = paneContentMetrics("features", phoneSectionText());
+    expect(plain).not.toBeNull();
+    expect(extra).not.toBeNull();
+    expect(extra?.words).toBeGreaterThan((plain?.words ?? 0) + 60);
+    // The count reads the words with runs of white space (the sample's indents) as one space.
+    const added: number = phoneSectionText().replace(/\s+/g, " ").trim().length + 1;
+    expect(extra?.chars).toBe((plain?.chars ?? 0) + added);
+    expect(paneContentMetrics("features", "")).toEqual(plain);
+    // No pane, no footer, extra words or not.
+    expect(paneContentMetrics("no-such-pane", phoneSectionText())).toBeNull();
+  });
+
+  it("only the pane that shows the section counts it: Intro on a phone, Features on the desktop with the view off, none with it on", (): void => {
+    expect(phoneSectionExtraText({ isMobile: true, phoneView: false })).toEqual({ intro: phoneSectionText() });
+    expect(phoneSectionExtraText({ isMobile: false, phoneView: false })).toEqual({ features: phoneSectionText() });
+    expect(phoneSectionExtraText({ isMobile: false, phoneView: true })).toEqual({});
   });
 });
 

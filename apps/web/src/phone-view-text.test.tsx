@@ -2,8 +2,15 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "@jest/globals";
 import { joinPrerenderedHomeCopies } from "./home-first-paint";
+import { paneContentMetrics, usePaneContentMetrics } from "./pane-metrics";
 import type { HomeSkin } from "./page";
-import { FeaturesWithPhoneText, PhoneLayoutSection, PhoneStage } from "./phone-view-text";
+import {
+  FeaturesWithPhoneText,
+  IntroPhoneText,
+  PhoneLayoutSection,
+  PhoneStage,
+  phoneSectionPane,
+} from "./phone-view-text";
 import {
   PHONE_GESTURES,
   PHONE_GESTURES_COPY,
@@ -12,7 +19,9 @@ import {
   PHONE_SECTION_TITLE,
   escapeForHtml,
   missingPhoneCopy,
+  phoneCopyProblems,
   phoneCopyTexts,
+  phoneSectionText,
 } from "./phone-view-copy";
 
 // The phone layout's words are in the built HTML of `/`: the two columns beside
@@ -32,12 +41,23 @@ function stage(skin: HomeSkin, phoneView: boolean, isMobile: boolean): string {
   );
 }
 
-function features(skin: HomeSkin, show: boolean): string {
+/** The Features pane as the page builds it, for a screen (`isMobile`, `phoneView`). */
+function featuresOn(skin: HomeSkin, isMobile: boolean, phoneView: boolean): string {
   return renderToStaticMarkup(
-    <FeaturesWithPhoneText skin={skin} show={show}>
+    <FeaturesWithPhoneText skin={skin} isMobile={isMobile} phoneView={phoneView}>
       <p>the features</p>
     </FeaturesWithPhoneText>,
   );
+}
+
+/** The Features pane of the desktop home with the Phone view off: it carries the section. */
+function features(skin: HomeSkin, show: boolean): string {
+  return featuresOn(skin, false, !show);
+}
+
+/** The end of the Intro pane as the page builds it. */
+function introOn(skin: HomeSkin, isMobile: boolean, phoneView: boolean): string {
+  return renderToStaticMarkup(<IntroPhoneText skin={skin} isMobile={isMobile} phoneView={phoneView} />);
 }
 
 /** The opening tag of the element carrying `attribute`. */
@@ -146,6 +166,76 @@ describe("the Features pane (the desktop home with the Phone view off)", (): voi
   }
 });
 
+// The page's wiring (`page.tsx` can't load in jest: the changelog is a Vite `?raw`
+// import), through the components it renders its panes with and the one decision
+// they share: the section shows once per screen, in the pane that screen reads.
+describe("where the section shows, for each screen", (): void => {
+  const SCREENS: ReadonlyArray<{
+    name: string;
+    isMobile: boolean;
+    phoneView: boolean;
+    pane: "intro" | "features" | null;
+  }> = [
+    { name: "the desktop home, Phone view off", isMobile: false, phoneView: false, pane: "features" },
+    { name: "the desktop home, Phone view on", isMobile: false, phoneView: true, pane: null },
+    { name: "a phone", isMobile: true, phoneView: false, pane: "intro" },
+  ];
+
+  for (const screen of SCREENS) {
+    for (const skin of SKINS) {
+      it(`${skin}, ${screen.name}: the section is in ${screen.pane ?? "no pane (the columns carry it)"}, once`, (): void => {
+        expect(phoneSectionPane(screen)).toBe(screen.pane);
+        const inFeatures: number = occurrences(featuresOn(skin, screen.isMobile, screen.phoneView), "data-phone-section");
+        const inIntro: number = occurrences(introOn(skin, screen.isMobile, screen.phoneView), "data-phone-section");
+        expect(inFeatures).toBe(screen.pane === "features" ? 1 : 0);
+        expect(inIntro).toBe(screen.pane === "intro" ? 1 : 0);
+        // The Features body is there either way.
+        expect(featuresOn(skin, screen.isMobile, screen.phoneView)).toContain("the features");
+      });
+    }
+  }
+
+  it("a phone never gets the section in Features, with the Phone view on or off (so `show` can't be always true)", (): void => {
+    for (const phoneView of [false, true]) {
+      expect(featuresOn("mosaic", true, phoneView)).not.toContain("data-phone-section");
+    }
+    expect(featuresOn("mosaic", false, true)).not.toContain("data-phone-section");
+  });
+});
+
+describe("the pane footers count what the pane shows", (): void => {
+  /** What a pane's footer reads under the stage for a screen. */
+  function footerWords(paneId: string, isMobile: boolean, phoneView: boolean): number {
+    const Probe = (): React.ReactElement => <i>{usePaneContentMetrics(paneId)?.words ?? 0}</i>;
+    const html: string = renderToStaticMarkup(
+      <PhoneStage skin="mosaic" phoneView={phoneView} isMobile={isMobile}>
+        <Probe />
+      </PhoneStage>,
+    );
+    return Number(/<i>(\d+)<\/i>/.exec(html)?.[1]);
+  }
+  const bare = (paneId: string): number => paneContentMetrics(paneId)?.words ?? 0;
+  const section: number = (paneContentMetrics("intro", phoneSectionText())?.words ?? 0) - bare("intro");
+
+  it("Intro counts the section on a phone and nothing otherwise", (): void => {
+    expect(footerWords("intro", true, false)).toBe(bare("intro") + section);
+    expect(footerWords("intro", false, false)).toBe(bare("intro"));
+    expect(footerWords("intro", false, true)).toBe(bare("intro"));
+  });
+
+  it("Features counts the section on the desktop with the view off, not on a phone or with it on", (): void => {
+    expect(footerWords("features", false, false)).toBe(bare("features") + section);
+    expect(footerWords("features", true, false)).toBe(bare("features"));
+    expect(footerWords("features", false, true)).toBe(bare("features"));
+    expect(section).toBeGreaterThan(60);
+  });
+
+  it("other panes never change", (): void => {
+    expect(footerWords("proof", true, false)).toBe(bare("proof"));
+    expect(footerWords("proof", false, false)).toBe(bare("proof"));
+  });
+});
+
 describe("the words reach the built HTML", (): void => {
   it("a page with the columns and the section lacks none of them", (): void => {
     const html: string = stage("mosaic", false, false) + features("mosaic", true);
@@ -155,6 +245,43 @@ describe("the words reach the built HTML", (): void => {
   it("names the lines a page lacks (the build fails on these)", (): void => {
     expect(missingPhoneCopy(features("mosaic", true))).toEqual([PHONE_GESTURES_COPY.pageNote]);
     expect(missingPhoneCopy("<p>nothing</p>")).toEqual(phoneCopyTexts());
+  });
+
+  // The two home copies, as the prerender joins them (each `<main data-home-first-paint>`).
+  const homes = (desktopBody: string, mobileBody: string): string =>
+    `<main data-home-first-paint="desktop"><h1>x</h1>${desktopBody}</main><main data-home-first-paint="mobile"><span role="heading" aria-level="1">x</span>${mobileBody}</main>`;
+  const desktopBody: string = stage("mosaic", false, false) + features("mosaic", true);
+  const mobileBody: string = introOn("mosaic", true, false) + stage("mosaic", false, true);
+
+  it("passes when each copy carries its own words (the mobile one needs no click line)", (): void => {
+    expect(phoneCopyProblems(homes(desktopBody, mobileBody))).toEqual([]);
+  });
+
+  it("fails when one line is missing from the mobile copy alone, though the desktop copy has it", (): void => {
+    const lacking: string = mobileBody.replace(escapeForHtml(PHONE_LAYOUT_COPY.offNote), "");
+    expect(lacking).not.toBe(mobileBody);
+    const problems: ReadonlyArray<string> = phoneCopyProblems(homes(desktopBody, lacking));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("mobile");
+    expect(problems[0]).toContain(PHONE_LAYOUT_COPY.offNote);
+    // The whole page still "has" the line, so only a per-copy check sees it.
+    expect(missingPhoneCopy(homes(desktopBody, lacking))).toEqual([]);
+  });
+
+  it("fails when the desktop copy lacks the click line, a missing section or a column", (): void => {
+    expect(phoneCopyProblems(homes(features("mosaic", true), mobileBody))).toEqual(
+      expect.arrayContaining([expect.stringContaining(PHONE_GESTURES_COPY.pageNote)]),
+    );
+    expect(phoneCopyProblems(homes(desktopBody, ""))).not.toEqual([]);
+    expect(phoneCopyProblems(homes(stage("mosaic", false, false), mobileBody))).toEqual(
+      expect.arrayContaining([expect.stringContaining("section")]),
+    );
+  });
+
+  it("fails when a home copy is absent", (): void => {
+    expect(phoneCopyProblems(desktopBody)).toEqual(
+      expect.arrayContaining([expect.stringContaining("desktop home copy is missing")]),
+    );
   });
 
   it("keeps one <h1> in the joined home: the copies' words add headings below it, never another", (): void => {
