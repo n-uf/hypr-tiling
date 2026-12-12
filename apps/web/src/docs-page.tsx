@@ -1706,7 +1706,7 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>TilingPaneRoot</Code> spreads{" "}
                   <Code>data-leaf-id</Code> + the focus/hover handlers,{" "}
                   <Code>TilingDragHandle</Code> wires the drag pickup with{" "}
-                  <Code>touch-action: none</Code> and the Alt/Opt+click group
+                  <Code>touch-action: pinch-zoom</Code> and the Alt/Opt+click group
                   toggle, <Code>TilingPaneAction</Code> is a header button that
                   stops propagation so it never starts a drag or steals focus, and{" "}
                   <Code>TilingPaneBody</Code> renders its children only in{" "}

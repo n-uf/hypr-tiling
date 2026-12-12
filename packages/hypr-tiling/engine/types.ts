@@ -172,7 +172,8 @@ export type TilingDragMode = "preview" | "live";
  * - `longPressMs` — how long a finger must be held before the press becomes a
  *   drag pickup (the tap/scroll-vs-drag disambiguator). A pre-long-press
  *   scroll-axis flick releases to the page; mouse/pen skip this delay entirely.
- *   Default `220`.
+ *   While the layout folds the hold is the only touch pickup: any travel before
+ *   it is the fold swipe's. Default `220`.
  */
 export interface TilingTouchDragCapability {
   /** Allow touch pointers to start a drag. Default `true`. */
@@ -2411,15 +2412,17 @@ export interface TilingRenderTileProps {
   isFocused: boolean;
   /**
    * Whether drag-to-rearrange is enabled for this pane (drives handle affordance). It stays `true` while the layout
-   * folds, where a mouse or a pen still picks the pane up; a touch does not then (see
+   * folds, where a mouse or a pen still picks the pane up, and a touch that is held (see
    * {@link TilingRenderTileProps.isTouchRearrangeEnabled}).
    */
   isRearrangeEnabled: boolean;
   /**
-   * Whether a touch press on this pane's drag handle picks it up: `isRearrangeEnabled`, and the layout does not
-   * fold. While the layout folds a touch there is left to the browser and the fold swipe, so a custom handle should
-   * set `touch-action: none` only while this is `true`; with it set while folded, a touch on the handle neither pans
-   * nor drags. Always set by the renderer; absent (a props object built by hand) counts as `isRearrangeEnabled`.
+   * Whether a touch on this pane's drag handle can pick it up. While the layout folds only a touch held for
+   * `touchDrag.longPressMs` does; a swipe before that turns the fold. It is `false` where the pane can't be moved, and
+   * while the layout folds with `touchDrag.enable: false`. A custom handle should set `touch-action: pinch-zoom` (or
+   * `none`, which also stops two fingers from zooming the page there) only while this is `true`, or the browser takes
+   * the held finger for a scroll. Always set by the renderer; absent (a props object built by hand) counts as
+   * `isRearrangeEnabled`.
    */
   isTouchRearrangeEnabled?: boolean;
   /**
@@ -2677,8 +2680,8 @@ export interface TilingDefaultTileProps extends TilingRenderTileProps {
    */
   paneControls: TilingPaneControlsAvailability;
   /**
-   * Whether a touch press on the title bar picks the pane up: `isRearrangeEnabled`, and the layout does not fold. The
-   * title bar's `touch-action: none` follows it, so a touch there pans natively while the layout folds.
+   * Whether a touch on the title bar can pick the pane up (see {@link TilingRenderTileProps.isTouchRearrangeEnabled}).
+   * The title bar's `touch-action: pinch-zoom` follows it.
    */
   isTouchRearrangeEnabled: boolean;
   /** Human-readable drop-intent resolution path (debug overlay), or `null`. */

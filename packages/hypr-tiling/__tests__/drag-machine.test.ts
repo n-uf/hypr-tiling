@@ -516,6 +516,14 @@ describe("drag-machine — touch pickup classifier (resolveTouchArmedMove, pure)
     expect(resolution).toBe("pickup");
   });
 
+  it("holdOnly: any travel past the pickup threshold before the long-press lets the press go, whatever way it goes", (): void => {
+    for (const client of [{ x: 120, y: 102 }, { x: 102, y: 120 }, { x: 93, y: 100 }]) {
+      expect(resolveTouchArmedMove({ origin, client, longPressSatisfied: false, holdOnly: true })).toBe("scroll-escape");
+    }
+    expect(resolveTouchArmedMove({ origin, client: { x: 103, y: 102 }, longPressSatisfied: false, holdOnly: true })).toBe("hold");
+    expect(resolveTouchArmedMove({ origin, client: { x: 120, y: 102 }, longPressSatisfied: true, holdOnly: true })).toBe("pickup");
+  });
+
   it("long-press satisfied but sub-threshold travel → hold", (): void => {
     expect(
       resolveTouchArmedMove({ origin, client: { x: 101, y: 101 }, longPressSatisfied: true }),
