@@ -10,8 +10,8 @@
 // touching the mouse swipe, the Phone view's frame or the library's touch swipes.
 //
 // What it checks: a drag either way turns a fold, the last fold then the next workspace, a drag too short to count,
-// Escape and leaving the window, a click on a strip, a link and a button, text selection, a divider drag, a title-bar
-// drag, the cursors, the words beside the frame in every skin at 1280 × 720, and the desktop with the Phone view off.
+// Escape and leaving the window, a click on a strip, a link and a button, text selection, a code block, a divider
+// drag, a title-bar drag, the cursors, the words beside the frame in every skin at 1280 × 720, and the desktop with the Phone view off.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -95,17 +95,34 @@ async function scene(name, run, { phone = true, viewport = { width: 1440, height
     }
     return state();
   };
-  /** A spot of plain pane text in the frame. */
-  const text = () =>
-    page.evaluate(() => {
+  /** A spot in an open pane's body where a drag may swipe, over a paragraph when `paragraph`. */
+  const spot = (paragraph) =>
+    page.evaluate((needsParagraph) => {
       const frame = document.querySelector("[data-mouse-swipe]").getBoundingClientRect();
-      for (let y = frame.top + 80; y < frame.bottom - 40; y += 6) {
-        const x = frame.left + frame.width / 2;
-        const at = document.elementFromPoint(x, y);
-        if (at?.closest("p") != null && at.closest("a, button, pre, .cursor-grab") == null) return { x, y };
+      for (const part of [0.5, 0.35, 0.65]) {
+        for (let y = frame.top + 60; y < frame.bottom - 30; y += 5) {
+          const x = frame.left + frame.width * part;
+          const at = document.elementFromPoint(x, y);
+          if (at?.closest("[data-leaf-id]") == null || at.closest("a, button, label, input, select, pre, summary, [role], .cursor-grab") !== at.closest('[role="tabpanel"]')) continue;
+          if (!needsParagraph || at.closest("p") != null) return { x, y };
+        }
       }
-      return null;
-    });
+      throw new Error("no spot to press");
+    }, paragraph);
+  const text = () => spot(true);
+  const body = () => spot(false);
+  const swiping = () => page.locator("html[data-mouse-swiping]").count();
+  /** Where every pane shown is drawn: the layout as a visitor sees it. */
+  const places = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("[data-mouse-swipe] [data-leaf-id]")]
+        .filter((pane) => pane.checkVisibility({ visibilityProperty: true }))
+        .map((pane) => {
+          const box = pane.getBoundingClientRect();
+          return [pane.dataset.leafId, ...[box.x, box.y, box.width, box.height].map(Math.round)].join(" ");
+        })
+        .sort(),
+    );
   const drag = async (from, dx, dy = 0, { steps = 12, holdMs = 0, release = true } = {}) => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -127,7 +144,7 @@ async function scene(name, run, { phone = true, viewport = { width: 1440, height
     document.addEventListener("click", () => (window.__clicks += 1));
   });
   try {
-    await run({ page, state, settled, text, drag, selected, middle, clicks, is: (what, actual, expected) => check(`${name}: ${what}`, actual, expected) });
+    await run({ page, state, settled, text, body, places, swiping, drag, selected, middle, clicks, is: (what, actual, expected) => check(`${name}: ${what}`, actual, expected) });
   } catch (error) {
     check(`${name}: runs to its end`, String(error).split("\n")[0], "done");
   }
@@ -135,46 +152,64 @@ async function scene(name, run, { phone = true, viewport = { width: 1440, height
   await context.close();
 }
 
-await scene("swipe", async ({ state, settled, text, drag, selected, clicks, is }) => {
+await scene("swipe", async ({ state, settled, body, drag, selected, clicks, is }) => {
   const start = await state();
-  await drag(await text(), -200);
+  await drag(await body(), -200);
   const next = await settled();
   is("a drag to the left turns a fold and stays in the workspace", [next.workspace === start.workspace, JSON.stringify(next.folded) !== JSON.stringify(start.folded)], [true, true]);
   is("it selects nothing and clicks nothing", [await selected(), await clicks()], [0, 0]);
-  await drag(await text(), 200);
+  await drag(await body(), 200);
   is("a drag to the right turns it back", await settled(), start);
   let turns = 0;
   let now = start;
   while (now.workspace === start.workspace && turns < 12) {
     const before = JSON.stringify(now);
-    await drag(await text(), -200);
+    await drag(await body(), -200);
     now = await settled();
     turns += 1;
     if (JSON.stringify(now) === before) break;
   }
   is("past the last fold comes the next workspace", [now.workspace !== start.workspace, turns > 1], [true, true]);
-  await drag(await text(), 200);
+  await drag(await body(), 200);
   is("and a drag back returns to the first one", (await settled()).workspace, start.workspace);
 });
 
-await scene("not a swipe", async ({ page, state, settled, text, drag, is }) => {
-  const start = await state();
-  await drag(await text(), -40, 0, { steps: 20 });
-  await page.waitForTimeout(200);
-  is("a short slow drag goes back", await settled(), start);
-  await drag(await text(), -200, 0, { release: false });
-  is("the frame shows the drag as a swipe", await page.evaluate(() => [document.querySelectorAll("[data-mouse-swiping]").length, getComputedStyle(document.querySelector("[data-mouse-swiping] p")).cursor]), [1, "grabbing"]);
-  await page.keyboard.press("Escape");
+await scene("not a swipe", async ({ page, settled, body, text, places, swiping, drag, selected, clicks, is }) => {
+  await settled();
+  const start = await places();
+  const back = async () => {
+    await settled();
+    return places();
+  };
+  await drag(await body(), -60, 0, { steps: 20, release: false });
+  is("a short drag moves the pane", [await swiping(), JSON.stringify(await places()) !== JSON.stringify(start)], [1, true]);
+  await page.waitForTimeout(300);
   await page.mouse.up();
-  is("Escape cancels it", await settled(), start);
+  is("let go at rest, it goes back", await back(), start);
   await drag(await text(), -200, 0, { release: false });
+  is("the hand closes", await page.evaluate(() => getComputedStyle(document.querySelector("[data-mouse-swipe] p")).cursor), "grabbing");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  is("Escape cancels it with the button still down", await places(), start);
+  const at = await page.evaluate(() => {
+    const box = document.querySelector('[data-phone-view-column="left"] p').getBoundingClientRect();
+    return { x: box.x + 20, y: box.y + box.height / 2 };
+  });
+  await page.mouse.move(at.x, at.y, { steps: 8 });
+  is("and what follows selects nothing", await selected(), 0);
+  await page.mouse.up();
+  is("nor clicks", [await back(), await clicks(), await swiping()], [start, 0, 0]);
+  await drag(await body(), -200, 0, { release: false });
   await page.mouse.move(-5, 300);
   await page.mouse.up();
-  is("leaving the window cancels it", await settled(), start);
-  is("nothing is left marked as a swipe", await page.locator("[data-mouse-swiping]").count(), 0);
+  is("leaving the window cancels it", [await back(), await swiping()], [start, 0]);
+  const from = await text();
+  await drag(from, at.x - from.x, 0, { steps: 20, release: false });
+  is("a swipe that ends on the words beside the frame selects none", [await swiping(), await selected()], [1, 0]);
+  await page.mouse.up();
 });
 
-await scene("text selection", async ({ page, state, text, drag, selected, is }) => {
+await scene("text selection", async ({ page, state, settled, text, drag, selected, is }) => {
   const start = await state();
   await drag(await text(), 6, 60);
   is("a drag down selects text", [(await selected()) > 5, await state()], [true, start]);
@@ -184,6 +219,15 @@ await scene("text selection", async ({ page, state, text, drag, selected, is }) 
   const at = await text();
   await page.mouse.dblclick(at.x, at.y);
   is("a double click selects a word", (await selected()) > 0, true);
+  // Install shows a short command that fits.
+  await page.locator('[data-hpt-fold-spine-leaf="install"]:visible').click();
+  await settled();
+  const code = page.locator('[data-mouse-swipe] [data-leaf-id="install"] pre').first();
+  await code.scrollIntoViewIfNeeded();
+  const box = await code.boundingBox();
+  const opened = await state();
+  await drag({ x: box.x + 20, y: box.y + box.height / 2 }, 120);
+  is("a sideways drag in code selects it", [(await selected()) > 5, await settled()], [true, opened]);
 });
 
 await scene("clicks", async ({ page, state, settled, drag, middle, clicks, is }) => {
@@ -193,7 +237,11 @@ await scene("clicks", async ({ page, state, settled, drag, middle, clicks, is })
   await strip.click();
   const opened = await settled();
   is("a click on a strip opens its pane", [opened.folded.includes(leaf), opened.workspace], [false, start.workspace]);
-  const link = page.locator("[data-mouse-swipe] a:visible").first();
+  // Intro has links: back to it, then bring one into sight.
+  const intro = page.locator('[data-mouse-swipe] [data-hpt-fold-spine-leaf="intro"]:visible');
+  if ((await intro.count()) > 0) await intro.click();
+  await settled();
+  const link = page.locator('[data-mouse-swipe] [data-leaf-id="intro"] a').first();
   await link.scrollIntoViewIfNeeded();
   await page.evaluate(() => {
     window.__followed = 0;
@@ -207,16 +255,15 @@ await scene("clicks", async ({ page, state, settled, drag, middle, clicks, is })
   is("a click on a link follows it", await page.evaluate(() => window.__followed), 1);
   const before = await clicks();
   const from = await state();
-  await drag(at, at.x > 720 ? -200 : 200);
+  await drag(at, -200); // Intro comes first, so the folded panes are to its right.
   const after = await settled();
   is("a drag from a link swipes and doesn't follow it", [await clicks(), JSON.stringify(after) !== JSON.stringify(from)], [before, true]);
-  const button = page.locator("[data-mouse-swipe] .cursor-grab button:visible").first();
-  await button.click();
+  await page.locator('[data-mouse-swipe] button[aria-label="maximize pane"]:visible').first().click();
   await settled();
-  is("a click on a title bar's button still works", (await clicks()) > before, true);
+  is("a click on a title bar's button does its work", await page.locator('[data-mouse-swipe] button[aria-label="restore pane"]:visible').count(), 1);
 });
 
-await scene("other drags", async ({ page, state, settled, drag, middle, is }) => {
+await scene("other drags", async ({ page, state, settled, places, swiping, drag, middle, is }) => {
   const start = await state();
   // A divider across a stack of open panes, wherever this layout shows one.
   const divider = page.locator('[data-mouse-swipe] [role="separator"]:visible').first();
@@ -228,18 +275,20 @@ await scene("other drags", async ({ page, state, settled, drag, middle, is }) =>
     await settled();
     is("a divider drag resizes", [(await divider.getAttribute("aria-valuenow")) !== value, (await state()).folded], [true, start.folded]);
   } else is("a divider is there to drag", false, true);
+  const before = await places();
   const bar = page.locator("[data-mouse-swipe] .cursor-grab:visible").first();
   const box = await bar.boundingBox();
   const from = { x: box.x + box.width * 0.6, y: box.y + box.height / 2 };
   await drag(from, -60, 30, { release: false });
   is(
     "a title-bar drag picks the pane up, not a swipe",
-    await page.evaluate(() => [document.querySelectorAll("[data-mouse-swiping]").length, document.querySelectorAll("[data-hpt-drag-held]").length > 0]),
+    [await swiping(), (await page.locator("[data-hpt-drag-held]").count()) > 0],
     [0, true],
   );
   await page.keyboard.press("Escape");
   await page.mouse.up();
-  is("and Escape puts it back", (await settled()).workspace, start.workspace);
+  await settled();
+  is("and Escape puts it back", await places(), before);
 });
 
 await scene("cursors", async ({ page, is }) => {
