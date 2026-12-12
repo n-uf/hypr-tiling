@@ -34,9 +34,9 @@ import {
 } from "../engine/swipe-config";
 import type { TilingCommand } from "../engine/types";
 import { switchWorkspace, type TilingWorkspace } from "../engine/workspace-set";
+import { createSwipeClock } from "./swipe-clock";
 import { useLatestRef } from "./use-latest-ref";
 import type { TilingWorkspaceSetController } from "./use-tiling-workspace-set-controller";
-import { createWindowSchedulerPort } from "./window-scheduler-port";
 
 /** How a swipe ended. */
 export type TilingSwipeOutcome = "commit" | "cancel";
@@ -220,7 +220,7 @@ function usePagedSwipe(params: UsePagedSwipeParams): void {
   const latest = useLatestRef<UsePagedSwipeParams>(params);
   const onRef = React.useRef<PagedSwipeOn | null>(null);
   const scheduler: SchedulerPort = React.useMemo(
-    (): SchedulerPort => params.scheduler ?? createWindowSchedulerPort(),
+    (): SchedulerPort => params.scheduler ?? createSwipeClock(),
     [params.scheduler],
   );
   const enabled: boolean = element != null && (wheel || touch);
