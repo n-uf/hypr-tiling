@@ -204,6 +204,7 @@ import {
   type SpineDwellState,
 } from "../engine/spine-open";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldFlipToken } from "../engine/fold-swipe";
+import { isSecondFinger } from "./second-finger";
 import { useFoldSwipe } from "./use-fold-swipe";
 import { FoldFlipCapture } from "./fold-flip-capture";
 import { PaneScrollKeeper, STABLE_PANE_ATTRIBUTE } from "./pane-scroll-keeper";
@@ -476,11 +477,6 @@ function isSameExternalDragTarget(
   return a.kind === "workspace-tab" && b.kind === "workspace-tab"
     ? a.workspaceId === b.workspaceId
     : true;
-}
-
-/** A finger that comes down while another is (an event that doesn't say, as a test's stub, is a first one). */
-function isSecondFinger(event: React.PointerEvent): boolean {
-  return event.pointerType === "touch" && (event.isPrimary as boolean | undefined) === false;
 }
 
 function resolveDragPointerType(pointerType: string): DragPointerType {
