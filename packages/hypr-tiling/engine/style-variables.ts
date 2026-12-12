@@ -52,7 +52,7 @@ export interface TilingStyleVariableValues {
   swipeCardSurface?: string;
   /**
    * `--hpt-swipe-card-text`: the card's text colour, read like `swipeCardSurface`. Default: the theme's light
-   * text over a built-in pane surface, else the page's text colour.
+   * text over a built-in pane surface that `swipeCardSurface` doesn't replace, else the page's text colour.
    */
   swipeCardText?: string;
 }
