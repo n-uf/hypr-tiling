@@ -37,6 +37,7 @@ import {
 import { preloadRoute } from "./docs-route";
 import { DOC_PANES, REPO_URL } from "./docs";
 import { DocTile } from "./tile";
+import { EDITORIAL_THEME } from "./editorial-theme";
 import { EditorialTile } from "./editorial-tile";
 import { EditorialPaneContent } from "./content-editorial";
 import { CanvasTile } from "./canvas-tile";
@@ -256,9 +257,15 @@ const CHIP_TAB_TYPE: TilingStyleVariableValues = {
 };
 /**
  * The bundled theme both views draw with. Canvas passes its own full theme as
- * well (`theme` wins over `themeId`); Mosaic and Editorial keep this one.
+ * well, and Editorial this one with its own folded strips (`theme` wins over
+ * `themeId`); Mosaic keeps this one.
  */
 const RENDERER_THEME_ID: TilingThemeId = "mosaic";
+const SKIN_RENDERER_THEME: Record<HomeSkin, TilingTheme | undefined> = {
+  mosaic: undefined,
+  editorial: EDITORIAL_THEME,
+  canvas: CANVAS_THEME,
+};
 const SKIN_SWIPE_STAGE: Record<HomeSkin, React.CSSProperties> = {
   // amber-300/10 fill, amber-300/55 border, amber-100 text.
   mosaic: tilingStyleVariables({
@@ -921,7 +928,7 @@ export function HomePage({
   const [heldLook, onHeldLookChange] = useHomeHeldLook(dragPreview);
   const isReadMode: boolean = isMobile && mobileMode === "read";
   // The library theme both views draw with (Tiles' renderer and Read's page).
-  const rendererTheme: TilingTheme | undefined = skin === "canvas" ? CANVAS_THEME : undefined;
+  const rendererTheme: TilingTheme | undefined = SKIN_RENDERER_THEME[skin];
   // Tiles (and the desktop) fit the screen and never scroll the page: pin it,
   // so a drag on the page can't bounce it or pull to refresh (index.html).
   // Read scrolls the page, so it stays free there, with its pinned bar's
@@ -1182,9 +1189,10 @@ export function HomePage({
                 // Canvas runs its full consumer-authored `TilingTheme` (the `theme`
                 // prop takes precedence over `themeId`), so the renderer-owned
                 // surfaces (root/viewport/divider/drag chrome) paint the Canvas desk
-                // vocabulary too. Mosaic and Editorial keep the built-in `mosaic`
-                // theme via `themeId` (Editorial's pane chrome is fully custom and
-                // its renderer-owned surfaces stay transparent under `mosaic`).
+                // vocabulary too. Mosaic keeps the built-in `mosaic` theme via
+                // `themeId`, and Editorial that theme with its own folded strips
+                // (its pane chrome is fully custom and the other renderer-owned
+                // surfaces stay transparent under `mosaic`).
                 theme={rendererTheme}
                 themeId={RENDERER_THEME_ID}
                 focusedLeafId={focusedLeafId}
