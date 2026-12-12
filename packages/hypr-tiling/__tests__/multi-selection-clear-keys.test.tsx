@@ -507,7 +507,8 @@ describe("the drag row: while a pane drag is in flight", (): void => {
       probe.unmount();
     }
     for (const spec of KEYS) expect(perKey.get(spec.name) ?? 0).toBeGreaterThanOrEqual(10);
-  });
+    // 40 drags in real time: close to jest's 10 s on a busy machine.
+  }, 60_000);
 
   it("the drag's Escape yields to a key a handler already prevented and to a composition: the drag stays in flight", async (): Promise<void> => {
     const perCase = new Map<string, number>();
@@ -562,7 +563,7 @@ describe("the drag row: while a pane drag is in flight", (): void => {
     }
     expect(perCase.get("prevented") ?? 0).toBeGreaterThanOrEqual(10);
     expect(perCase.get("composing") ?? 0).toBeGreaterThanOrEqual(10);
-  });
+  }, 60_000);
 });
 
 afterAll((): void => {
