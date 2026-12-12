@@ -283,6 +283,18 @@ describe("folds.wheelSwipe", () => {
     expect(scene.at().switched).toEqual(["two"]);
   });
 
+  it("under `swipe.wrap`, with a pane folded on each side, a swipe opens the one on its own side", async () => {
+    const scene = await renderSet({ wheelSwipe: true }, { wrap: true });
+    const visited: Array<string | null> = [];
+    for (const deltaX of [40, -40, 40, 40, -40]) {
+      scene.run(12, deltaX);
+      scene.rest();
+      visited.push(scene.at().focus);
+    }
+    // From `b`, `a` is folded on the left and `c`, `d` on the right.
+    expect({ visited, switched: scene.at().switched }).toEqual({ visited: ["b", "a", "b", "c", "b"], switched: [] });
+  });
+
   it("needs the swipe's modifier held, as the workspace's wheel swipe does", async () => {
     const scene = await renderSet({ wheelSwipe: true }, { modifier: "meta" });
     scene.run(12, 40);
