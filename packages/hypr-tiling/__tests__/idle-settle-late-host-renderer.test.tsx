@@ -124,7 +124,8 @@ const UNRECONCILED: TilingLayoutNode = {
 };
 const SWAP: TilingCommand = { kind: "swap-panes", sourceLeafId: "A", targetLeafId: "B" };
 const sleep = (ms: number): Promise<void> => new Promise((resolve): void => void setTimeout(resolve, ms));
-const SETTLE_TIMEOUT_MS: number = 20_000;
+/** Under jest's own limit (`jest.setup.js`), so a settle that never comes says what it waited for. */
+const SETTLE_TIMEOUT_MS: number = 8_000;
 
 /**
  * Waits until a settle has run, none is waiting, and the host holds what it last took (`answered`), for a few turns of
