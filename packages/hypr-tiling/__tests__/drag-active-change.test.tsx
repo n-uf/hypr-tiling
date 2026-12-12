@@ -97,9 +97,13 @@ async function step(run: () => unknown, ms: number = 30): Promise<void> {
   });
 }
 
-/** Press A's title bar and move past the threshold (a touch holds still first). */
+/** Press A's title bar and move past the threshold (a touch holds still first, until it has picked the pane up). */
 async function lift(probe: Probe, pointerType: string): Promise<void> {
-  await step((): void => pointer(probe.header("A"), "pointerdown", 100, 10, { pointerType }), pointerType === "touch" ? 50 : 10);
+  await step((): void => pointer(probe.header("A"), "pointerdown", 100, 10, { pointerType }), 10);
+  // The hold is timed from when the press is drawn, which takes as long as the machine is busy: waited for, not timed.
+  for (let waited = 0; pointerType === "touch" && drags(probe).length === 0 && waited < 5000; waited += 10) {
+    await step((): void => undefined, 10);
+  }
   await step((): void => pointer(window, "pointermove", 120, 40, { pointerType }));
   await step((): void => pointer(window, "pointermove", 150, 80, { pointerType }));
 }
