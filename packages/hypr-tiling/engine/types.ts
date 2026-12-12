@@ -845,7 +845,7 @@ export interface TilingMaximizeCapability {
   /**
    * A double-click or a double tap on a pane's title bar maximizes the pane, and another restores it: it dispatches the
    * same `toggle-maximize` command as the title bar's button and `Alt+Enter`, and nothing where `enable` is `false`. A
-   * single click or tap is not delayed: it does what it did, at once. Default `false`.
+   * single click or tap is not delayed: it does what it did, at once. Default `false`. (From the next release.)
    */
   titleBarDoubleClick?: boolean;
   /**
@@ -1483,8 +1483,8 @@ export interface TilingGroupingCapability {
    */
   groupOnDrop?: boolean;
   /**
-   * A finger swiping along a group's built-in tab strip switches its tabs: to the left for the next one, as with
-   * workspaces. Past the first or last tab the swipe is the fold's or the workspace's, as anywhere else. The numbers
+   * A finger swiping along a group's built-in tab strip switches its tabs: moving left goes to the next one, moving
+   * right to the one before. (From the next release.) Past the first or last tab the swipe is the fold's or the workspace's, as anywhere else. The numbers
    * are `swipe`'s. A finger then drags a tab or the group only once it is held for `touchDrag.longPressMs`, where
    * nothing folds too. The same command as a tap on a tab (`group-tab-jump`) runs. Default `false`.
    */
