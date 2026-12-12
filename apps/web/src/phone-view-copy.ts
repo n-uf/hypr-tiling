@@ -105,7 +105,7 @@ export const PHONE_GESTURES: ReadonlyArray<PhoneGesture> = [
 export const PHONE_GESTURES_COPY = {
   heading: "Touch gestures in the phone layout",
   /** Shown beside the Phone view only: it is about the mouse on this page, not about a phone. */
-  pageNote: "Try it here: drag sideways with the mouse.",
+  pageNote: "Try it here: drag sideways with the mouse, or swipe with two fingers on a trackpad.",
 } as const;
 
 /** The home copy a line of words is checked in: the desktop home, or the phone's. */
