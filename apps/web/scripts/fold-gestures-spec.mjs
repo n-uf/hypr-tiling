@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The callbacks handed to the page run in the browser:
-/* global window, document, getComputedStyle, getSelection, performance */
+/* global window, document, getComputedStyle, getSelection */
 // Browser spec: the gestures of a folded layout, with real wheel, mouse and touch input (Chromium's input pipeline, so
 // the page's own scrolling, hit-testing and touch-action take part, which jsdom has none of).
 //
@@ -102,7 +102,7 @@ async function sceneOnce(name, { query = "", viewport = PHONE, touch = false }, 
   await page.waitForFunction(() => window.__gestureSpec?.ready === true && document.querySelector("[data-hpt-leaf]") != null);
   await page.waitForTimeout(300);
   const cdp = await context.newCDPSession(page);
-  /** The run's end and the turn, then, on a busy laptop, until nothing swipes or moves any more. A swipe that hangs doesn't get there, and the check after this fails. */
+  /** The run's end and the turn, then, on a busy laptop, until nothing swipes or moves any more. A swipe that hangs doesn't get there, and fails. */
   const settle = async (ms = SETTLED_MS) => {
     await page.waitForTimeout(ms);
     await page
@@ -114,7 +114,7 @@ async function sceneOnce(name, { query = "", viewport = PHONE, touch = false }, 
         undefined,
         { timeout: 20_000 },
       )
-      .catch(() => console.log(`note ${name}: still moving 20 s after a swipe`));
+      .catch(() => check(`${name}: comes to rest within 20 s`, false));
   };
   const state = () => page.evaluate(() => ({ pane: window.__gestureSpec.focused, workspace: window.__gestureSpec.workspace }));
   /** The middle of what matches `selector` in the open pane. */
