@@ -76,8 +76,9 @@ export function releaseSpeedPxPerS(frames: ReadonlyArray<TrackedFrame>, liftedAt
  * With `wheel` a trackpad's sideways run swipes the same way. Two things keep a swipe's momentum from doing a second
  * one: while any fold turns the layout takes the trackpad and does nothing with it, and for `lockoutMs` after a
  * trackpad turned a fold or changed workspace (`workspaceWheeledAt`) it takes the trackpad and a finger. Momentum still
- * running then stays taken until the trackpad rests `wheelIdleMs`; what comes after that is a new swipe. A turn hands the open side to another element, whose new pager never saw the run, so every
- * pager that starts (or stops being blocked) mid-run is told the run is taken.
+ * running then stays taken until the trackpad rests `wheelIdleMs`; what comes after that is a new swipe. A turn hands
+ * the open side to another element, whose new pager never saw the run, so every pager that starts (or stops being
+ * blocked) mid-run is told the run is taken.
  */
 export function useFoldSwipe(params: {
   rootRef: ElementRef<HTMLElement | null>;
@@ -224,7 +225,8 @@ export function useFoldSwipe(params: {
     const direction: 1 | -1 = token === "x+" ? 1 : -1;
     const on: PagedSwipeOn = pagedSwipeOn(element as unknown as SwipeElement, {
       clock: scheduler,
-      config: pagedSwipeConfigOf(config, { band: false }),
+      // `wrap` is the workspaces': a fold has one page, so nothing lies the other way round.
+      config: { ...pagedSwipeConfigOf(config, { band: false }), wrap: false },
       touch: true,
       wheel,
       edgeZone: config.edgeZonePx,

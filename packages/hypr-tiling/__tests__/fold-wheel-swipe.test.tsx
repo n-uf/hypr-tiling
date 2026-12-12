@@ -11,12 +11,14 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
+import { WORKSPACE_KEY_BINDINGS } from "../engine/keybindings";
 import type { TilingSwipeConfig } from "../engine/swipe-config";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { TilingRenderer } from "../react/tiling-renderer";
+import { TilingWorkspaceTabs } from "../react/workspace-tabs";
 
 const VIEWPORT = { width: 390, height: 844 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];
@@ -114,19 +116,40 @@ async function renderSet(
     });
     const [focus, setFocus] = React.useState<string | null>("a");
     focused = focus;
+    const change = (next: TilingWorkspaceSet): void => {
+      if (next.activeId !== set.activeId) switched.push(next.activeId);
+      setSet(next);
+    };
     return (
-      <TilingRenderer
-        tiles={TILES}
-        config={CONFIG}
-        focusedLeafId={focus}
-        onFocusedLeafChange={setFocus}
-        workspaces={set}
-        onWorkspacesChange={(next: TilingWorkspaceSet): void => {
-          if (next.activeId !== set.activeId) switched.push(next.activeId);
-          setSet(next);
-        }}
-        interaction={{ dragRecovery: { enable: false }, customCursor: false, swipe, folds, workspaces: { switch: { wheelSwipe: true } } }}
-      />
+      <>
+        <TilingWorkspaceTabs workspaces={set} onWorkspacesChange={change}>
+          {({ tabs, tablistProps }) => (
+            <div {...tablistProps}>
+              {tabs.map((tab) => (
+                <button key={tab.workspace.id} {...tab.tabProps}>
+                  {tab.workspace.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </TilingWorkspaceTabs>
+        <TilingRenderer
+          tiles={TILES}
+          config={CONFIG}
+          focusedLeafId={focus}
+          onFocusedLeafChange={setFocus}
+          workspaces={set}
+          onWorkspacesChange={change}
+          interaction={{
+            dragRecovery: { enable: false },
+            customCursor: false,
+            swipe,
+            folds,
+            keyBindings: { bindings: WORKSPACE_KEY_BINDINGS },
+            workspaces: { switch: { wheelSwipe: true, touchSwipe: true } },
+          }}
+        />
+      </>
     );
   }
   const { container } = render(<Host />);
@@ -212,6 +235,52 @@ describe("folds.wheelSwipe", () => {
     scene.run(12, 40);
     scene.rest();
     expect(scene.at()).toEqual({ focus: "f", switched: ["two"] });
+  });
+
+  describe("a workspace changed by anything but the trackpad leaves its folds free at once", () => {
+    /** One finger moving right from the middle of `a`: past the first workspace's start, which wraps round to the other. */
+    const swipeByFinger = (container: HTMLElement): void => {
+      const pane = container.querySelector('[data-hpt-leaf="a"]') as Element;
+      for (const [type, clientX] of [["touchstart", 120], ["touchmove", 160], ["touchmove", 240], ["touchmove", 330], ["touchend", 330]] as const) {
+        const finger = { identifier: 1, clientX, clientY: 300 };
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "changedTouches", { value: [finger] });
+        Object.defineProperty(event, "touches", { value: type === "touchend" ? [] : [finger] });
+        act((): void => {
+          pane.dispatchEvent(event);
+          jest.advanceTimersByTime(STEP_MS);
+        });
+      }
+    };
+    /** Alt+2, with the focus in the layout (elsewhere its keys are the page's). */
+    const pressKey = (container: HTMLElement): void => {
+      const root = container.querySelector(".hpt-root") as HTMLElement;
+      act((): void => root.focus());
+      fireEvent.keyDown(root, { altKey: true, code: "Digit2", key: "2" });
+    };
+    it.each([
+      ["a key", pressKey],
+      ["its tab", (container: HTMLElement): void => void fireEvent.click(container.querySelectorAll('[role="tab"]')[1] as Element)],
+      ["a finger's swipe", swipeByFinger],
+    ])("by %s", async (_how: string, change: (container: HTMLElement) => void) => {
+      const scene = await renderSet({ wheelSwipe: true }, { wrap: true }, FOLDED_PAIR);
+      change(scene.container);
+      // A finger's swipe commits a moment after the lift. Still well inside the lockout a trackpad's change starts.
+      scene.rest(100);
+      expect(scene.at()).toEqual({ focus: "e", switched: ["two"] });
+      expect(scene.container.querySelector("[data-hpt-viewport]")?.hasAttribute(SWIPE_PAGES_ATTRIBUTE)).toBe(false);
+      scene.run(12, 40);
+      scene.rest();
+      expect(scene.at()).toEqual({ focus: "f", switched: ["two"] });
+    });
+  });
+
+  it("`swipe.wrap` wraps the workspaces only: a swipe away from the folded pane doesn't open it", async () => {
+    const scene = await renderSet({ wheelSwipe: true }, { wrap: true });
+    expect(pagesOf(scene.container.querySelector("[data-hpt-fold-flip]"))).toEqual(["x+", "wx+"]);
+    scene.run(12, -40);
+    scene.rest();
+    expect(scene.at().switched).toEqual(["two"]);
   });
 
   it("needs the swipe's modifier held, as the workspace's wheel swipe does", async () => {
