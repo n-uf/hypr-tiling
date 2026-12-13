@@ -13,10 +13,12 @@ export const PHONE_FRAME: string =
   "relative my-auto max-h-[844px] w-[390px] max-w-full gap-0.5 self-center overflow-hidden rounded-[40px] border px-0.5 pb-0.5 pt-[62px]";
 
 /**
- * How wide the island is (px): about 100 pt of a screen 402 pt wide, as reported for the newest phones (there is no
- * published number). It is 36 px high and 13 below the top: 37 and 14 pt on the same screen.
+ * The island, in the proportions the 14 to 17 Pro phones have: 126 × 37.33 pt, 11.33 pt below the top, on a screen 402
+ * pt wide. The frame's screen is 388 px wide inside its 1 px border, so a point is 388 / 402 of a px: the island is
+ * 122 × 36 px, 11 below the top, and its radius is half its height. The frame is 390 px wide at every window size (the bar is not scaled
+ * when the window is short), so these numbers hold at all of them.
  */
-const ISLAND_WIDTH_PX: number = 97;
+const ISLAND: { readonly widthPx: number; readonly heightPx: number; readonly topPx: number } = { widthPx: 122, heightPx: 36, topPx: 11 };
 
 interface BarTokens {
   /** The time and the icons. The bar has no colour of its own: like a phone's, it lies on the page's. */
@@ -37,14 +39,14 @@ export function PhoneStatusBar({ skin }: { skin: HomeSkin }): React.ReactElement
     <div
       aria-hidden
       data-phone-status-bar=""
-      // The 2 px above put the time and the icons on the island's middle line.
-      className={`absolute inset-x-0 top-0 flex h-[60px] cursor-default select-none items-center justify-between pt-0.5 ${tokens.ink}`}
+      // The 2 px below put the time and the icons on the island's middle line (11 + 36 / 2 = 29 px from the top).
+      className={`absolute inset-x-0 top-0 flex h-[60px] cursor-default select-none items-center justify-between pb-0.5 ${tokens.ink}`}
     >
       <span className="w-[119px] pl-2 text-center text-[15px] font-semibold tabular-nums leading-none">9:41</span>
       <span
         data-phone-island=""
-        style={{ width: ISLAND_WIDTH_PX }}
-        className={`absolute left-1/2 top-[13px] h-9 -translate-x-1/2 rounded-full bg-[#050506] ${tokens.islandEdge}`}
+        style={{ width: ISLAND.widthPx, height: ISLAND.heightPx, top: ISLAND.topPx, borderRadius: ISLAND.heightPx / 2 }}
+        className={`absolute left-1/2 -translate-x-1/2 bg-[#050506] ${tokens.islandEdge}`}
       />
       <span className="flex w-[119px] items-center justify-center gap-[5px] pr-2">
         <svg width="17" height="11" viewBox="0 0 17 11" focusable="false" className="fill-current">
