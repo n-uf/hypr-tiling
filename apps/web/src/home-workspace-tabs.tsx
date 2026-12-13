@@ -60,8 +60,8 @@ const WORKSPACE_TAB_CHROME: Record<HomeSkin, WorkspaceTabChrome> = {
   },
 };
 
-// The phone bar (Tiles mode): the rail takes what the bar leaves beside the
-// Read and skin buttons, and the three tabs share it at the bar's height with
+// The phone bar (Tiles mode): the rail takes what the bar leaves beside its
+// buttons, and the three tabs share it at the bar's height with
 // 11px text and no index digit, so the panes below get the height. Only the
 // layout differs from the desktop rail; the colours are the skin's own.
 const PHONE_RAIL: string = "relative flex min-w-0 flex-1 items-stretch gap-0.5";
