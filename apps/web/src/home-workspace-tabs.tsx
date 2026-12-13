@@ -6,6 +6,7 @@ import {
   type TilingWorkspaceSwipeSnapshot,
 } from "@n-uf/hypr-tiling";
 import { LIBRARY_VERSION } from "./changelog";
+import { SKIN_FOCUS_RING_ONLY } from "./focus-ring";
 import { HOME_WORKSPACE_ID_CHANGELOG } from "./home-workspaces";
 import type { HomeSkin } from "./page";
 
@@ -155,6 +156,7 @@ export function HomeWorkspaceTabStrip({
   tablistProps,
   phone = false,
   dots = false,
+  label = "workspaces",
 }: {
   skin: HomeSkin;
   tabs: ReadonlyArray<TilingWorkspaceTab>;
@@ -163,17 +165,19 @@ export function HomeWorkspaceTabStrip({
   phone?: boolean;
   /** The position dots (the site's setting, off by default). */
   dots?: boolean;
+  /** The tablist's name, where a page shows two. */
+  label?: string;
 }): React.ReactElement {
   const tokens: WorkspaceTabChrome = WORKSPACE_TAB_CHROME[skin];
   const swipe: TilingWorkspaceSwipeSnapshot = useWorkspaceSwipe();
   const tickStyle: React.CSSProperties | null = swipeTickStyle(tabs, swipe);
-  const tabBase: string = phone ? PHONE_TAB_BASE[skin] : tokens.tabBase;
+  const tabBase: string = phone ? `${PHONE_TAB_BASE[skin]} focus-visible:z-10 ${SKIN_FOCUS_RING_ONLY[skin]}` : tokens.tabBase;
   const activeIndex: number = tabs.findIndex((tab: TilingWorkspaceTab): boolean => tab.isActive);
 
   return (
     <div
       {...tablistProps}
-      aria-label="workspaces"
+      aria-label={label}
       className={composeClassName(tablistProps.className, phone ? PHONE_RAIL : tokens.rail)}
     >
       {tabs.map((tab: TilingWorkspaceTab, index: number): React.ReactElement => {

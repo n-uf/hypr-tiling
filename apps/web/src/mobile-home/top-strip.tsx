@@ -1,4 +1,5 @@
 import * as React from "react";
+import { SKIN_FOCUS_RING_ONLY } from "../focus-ring";
 import type { HomeSkin } from "../page";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 import { BETWEEN_OPTIONS, ENDS_OPTIONS, type SwipeCueSettings } from "./swipe-cue-settings";
@@ -39,8 +40,10 @@ function MobileSkinMenu({
   compact?: boolean;
 }): React.ReactElement {
   const tokens: MobileHomeSkinTokens = MOBILE_HOME_SKIN_TOKENS[skin];
+  const ring: string = SKIN_FOCUS_RING_ONLY[skin];
   const [open, setOpen] = React.useState<boolean>(false);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const buttonRef = React.useRef<HTMLButtonElement | null>(null);
 
   React.useEffect((): void | (() => void) => {
     if (!open) {
@@ -53,14 +56,17 @@ function MobileSkinMenu({
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
+        // The menu's Escape, not a maximized pane's: the layout leaves a key that is taken.
+        event.preventDefault();
         setOpen(false);
+        buttonRef.current?.focus();
       }
     };
     document.addEventListener("pointerdown", onDocPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
     return (): void => {
       document.removeEventListener("pointerdown", onDocPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
 
@@ -70,12 +76,13 @@ function MobileSkinMenu({
   return (
     <div ref={rootRef} className={compact ? "relative flex shrink-0" : "relative shrink-0"}>
       <button
+        ref={buttonRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`skin: ${activeLabel}`}
         onClick={(): void => setOpen((prev: boolean): boolean => !prev)}
-        className={compact ? barButtonClass(tokens) : tokens.menuButton}
+        className={`${compact ? barButtonClass(tokens) : tokens.menuButton} ${ring}`}
       >
         {compact ? (
           <span aria-hidden>{"\u25d0"}</span>
@@ -101,8 +108,9 @@ function MobileSkinMenu({
                 onClick={(): void => {
                   onSkinChange(option.id);
                   setOpen(false);
+                  buttonRef.current?.focus();
                 }}
-                className={active ? tokens.menuItemActive : tokens.menuItem}
+                className={`${active ? tokens.menuItemActive : tokens.menuItem} ${ring}`}
               >
                 <span>{option.label}</span>
                 {active ? <span aria-hidden>{"\u2713"}</span> : null}
@@ -111,6 +119,7 @@ function MobileSkinMenu({
           })}
           <SwipeCueRow
             tokens={tokens}
+            ring={ring}
             label="Between"
             options={BETWEEN_OPTIONS}
             value={swipeCues.between}
@@ -118,6 +127,7 @@ function MobileSkinMenu({
           />
           <SwipeCueRow
             tokens={tokens}
+            ring={ring}
             label="Ends"
             options={ENDS_OPTIONS}
             value={swipeCues.ends}
@@ -128,7 +138,7 @@ function MobileSkinMenu({
             role="menuitemcheckbox"
             aria-checked={swipeCues.dots}
             onClick={(): void => onSwipeCuesChange({ ...swipeCues, dots: !swipeCues.dots })}
-            className={swipeCues.dots ? tokens.menuItemActive : tokens.menuItem}
+            className={`${swipeCues.dots ? tokens.menuItemActive : tokens.menuItem} ${ring}`}
           >
             <span>Dots</span>
             {swipeCues.dots ? <span aria-hidden>{"\u2713"}</span> : null}
@@ -142,12 +152,14 @@ function MobileSkinMenu({
 /** One swipe setting as a row of choices: a small state difference, so one row, not a panel of its own. */
 function SwipeCueRow<T extends string>({
   tokens,
+  ring,
   label,
   options,
   value,
   onChange,
 }: {
   tokens: MobileHomeSkinTokens;
+  ring: string;
   label: string;
   options: ReadonlyArray<{ readonly id: T; readonly label: string }>;
   value: T;
@@ -165,7 +177,7 @@ function SwipeCueRow<T extends string>({
             role="menuitemradio"
             aria-checked={active}
             onClick={(): void => onChange(option.id)}
-            className={`${active ? tokens.menuItemActive : tokens.menuItem} !w-auto !px-2`}
+            className={`${active ? tokens.menuItemActive : tokens.menuItem} !w-auto !px-2 ${ring}`}
           >
             {option.label}
           </button>
@@ -186,7 +198,8 @@ interface MobileBarProps {
   onSkinChange: (next: HomeSkin) => void;
   swipeCues: SwipeCueSettings;
   onSwipeCuesChange: (next: SwipeCueSettings) => void;
-  onModeChange: (mode: MobileHomeMode) => void;
+  /** Absent in the desktop's Phone view: Read scrolls the document, so it has no place in the frame, nor its button. */
+  onModeChange?: (mode: MobileHomeMode) => void;
   /** What fills the bar: the workspace tabs. */
   children: React.ReactNode;
 }
@@ -232,15 +245,17 @@ export function MobileBar({
         </svg>
       </span>
       {children}
-      <button
-        type="button"
-        title={otherMode.title}
-        onClick={(): void => onModeChange(otherMode.mode)}
-        // One width for "Read" and "Tiles", so the tabs don't shift between modes.
-        className={`${barButtonClass(tokens)} !w-[3.25rem] justify-center`}
-      >
-        {otherMode.label}
-      </button>
+      {onModeChange == null ? null : (
+        <button
+          type="button"
+          title={otherMode.title}
+          onClick={(): void => onModeChange(otherMode.mode)}
+          // One width for "Read" and "Tiles", so the tabs don't shift between modes.
+          className={`${barButtonClass(tokens)} !w-[3.25rem] justify-center ${SKIN_FOCUS_RING_ONLY[skin]}`}
+        >
+          {otherMode.label}
+        </button>
+      )}
       <MobileSkinMenu
         skin={skin}
         onSkinChange={onSkinChange}
