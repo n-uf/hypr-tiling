@@ -317,7 +317,8 @@ export function useFoldSwipe(params: {
       }
       const splitId: string | null = element.getAttribute(FOLD_SPLIT_ATTRIBUTE);
       if (strip != null) {
-        const speed: number = releaseSpeedPxPerS(frames, next.ended, config.flickRestMs);        const active: FoldStrip = strip;
+        const speed: number = releaseSpeedPxPerS(frames, next.ended, config.flickRestMs);
+        const active: FoldStrip = strip;
         if (next.outcome === "commit" && splitId != null) {
           active.release("commit", speed);
           // Whether the fold turns is known now: a commit that turns nothing settles back at once.
