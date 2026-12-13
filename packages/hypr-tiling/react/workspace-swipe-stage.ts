@@ -9,7 +9,7 @@ import * as React from "react";
 import type { PagedSwipeState } from "@n-uf/motion/gestures";
 
 import type { TilingWorkspaceSwipeSnapshot } from "../engine/swipe-config";
-import { swipePastEnd, swipePosition, type ResolvedTilingSwipeCues } from "../engine/swipe-cues";
+import { swipeBetweenFrame, swipePastEnd, swipePosition, type ResolvedTilingSwipeCues } from "../engine/swipe-cues";
 import type { ResolvedTilingInteractionCapabilities, TilingTile } from "../engine/types";
 import { queryWorkspaceSet, type TilingWorkspace, type TilingWorkspaceSet } from "../engine/workspace-set";
 import { tileOrderByLeafId } from "../engine/state";
@@ -254,6 +254,11 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
     emittedSwitchToRef.current = null;
   }, [activeId, workspaces]);
 
+  // The swipe's progress is over one page, the stage's over the page and the gap the cue leaves: how much longer the
+  // stage's way is. Divided by it, a px of the finger is a px of the page.
+  const gapPxRef = useLatestRef<number>(cues == null ? 0 : swipeBetweenFrame(0, cues.between, mode).gapPx);
+  const strideRef = React.useRef<number>(1);
+
   // Through the commit and the settle the position follows the stage's own settle: the index the swipe started at
   // plus how far the stage has gone.
   const settleFrameRef = React.useRef<{ readonly start: number; readonly sign: number } | null>(null);
@@ -268,7 +273,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
       const frame = settleFrameRef.current ?? { start: snapshot.position - snapshot.progress, sign };
       settleFrameRef.current = frame;
       const position: number = swipePosition(
-        frame.start + frame.sign * unitProgress,
+        frame.start + frame.sign * Math.min(1, unitProgress * strideRef.current),
         0,
         workspacesRef.current.workspaces.length,
         wrapRef.current,
@@ -329,6 +334,8 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
   const pullingRef = React.useRef<boolean>(false);
   const onFrame = React.useCallback((state: PagedSwipeState, sizePx: number): void => {
     const stage: UseWorkspaceTransitionResult | null = stageRef.current;
+    // An element with no layout measures as 1 px: nothing to keep under the finger.
+    if (state.phase === "tracking") strideRef.current = sizePx > 1 ? 1 + gapPxRef.current / sizePx : 1;
     const pastEnd: "first" | "last" | null = swipePastEnd(state, wrapRef.current);
     if (pastEnd != null && stage?.pull != null) {
       pullingRef.current = true;
@@ -339,7 +346,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
       pullingRef.current = false;
       stage?.releasePull?.();
     }
-  }, [wrapRef]);
+  }, [wrapRef, gapPxRef]);
 
   // While a swipe tracks, the stage follows the finger: `begin` at the first tracking sample (the outgoing view is
   // still live; idempotent per target), `scrub` on every sample. An imperative subscription: a 60 Hz wheel stream must
@@ -373,7 +380,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
           return;
         }
         begin(to, snapshot.target, true);
-        stageRef.current?.scrub(snapshot.progress);
+        stageRef.current?.scrub(snapshot.progress / strideRef.current);
         return;
       }
       if (snapshot.phase === "settling") {
