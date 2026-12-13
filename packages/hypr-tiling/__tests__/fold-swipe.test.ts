@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
 import { foldFlipToken, foldStripEndPx, foldStripOffsets, foldSwipeFollowPx } from "../engine/fold-swipe";
-import { TILING_SWIPE_DEFAULTS } from "../engine/swipe-config";
 import { seeded } from "./golden/cases";
 
 // Swipe to open a folded pane: the marks and the drawing (the rules are the paged swipe's).
@@ -15,80 +14,33 @@ describe("fold flip tokens", () => {
 });
 
 describe("foldSwipeFollowPx", () => {
-  const commit: number = TILING_SWIPE_DEFAULTS.commitFraction;
-
   // The paged swipe's travel: positive towards `next`, a finger moving left.
-  it("stays under the finger up to the commit point", () => {
-    expect(foldSwipeFollowPx(24, 400, 1, commit)).toBeCloseTo(-24, 9);
-    expect(foldSwipeFollowPx(140, 400, 1, commit)).toBeCloseTo(-140, 9);
-    expect(foldSwipeFollowPx(-100, 400, -1, commit)).toBeCloseTo(100, 9);
-  });
-
-  it("past the commit point it gives ever more slowly and stays inside the side", () => {
-    const at = (travel: number): number => -foldSwipeFollowPx(travel, 400, 1, commit);
-    expect(at(141)).toBeGreaterThan(140);
-    expect(at(141) - at(140)).toBeLessThan(1);
-    expect(at(240) - at(140)).toBeLessThan(100);
-    expect(at(240) - at(140)).toBeGreaterThan(at(340) - at(240));
-    expect(at(100_000)).toBeLessThan(400);
+  it("stays under the finger all the way, also past the commit point, and stops at the turn's end", () => {
+    expect(foldSwipeFollowPx(24, 1, 400)).toBe(-24);
+    expect(foldSwipeFollowPx(-100, -1, 400)).toBe(100);
+    expect(foldSwipeFollowPx(240, 1, 400)).toBe(-240);
+    expect(foldSwipeFollowPx(399, 1, 400)).toBe(-399);
+    expect(foldSwipeFollowPx(10_000, 1, 400)).toBe(-400);
   });
 
   it("not away from it: a finger back past its start leaves the side in place", () => {
-    expect(foldSwipeFollowPx(-80, 400, 1, commit)).toBe(0);
-    expect(foldSwipeFollowPx(80, 400, -1, commit)).toBe(0);
+    expect(foldSwipeFollowPx(-80, 1, 400)).toBe(0);
+    expect(foldSwipeFollowPx(80, -1, 400)).toBe(0);
   });
 
-  it("edges: a commit share of 0 or 1, a side with no extent, numbers that are not finite", () => {
-    expect(-foldSwipeFollowPx(100, 400, 1, 0)).toBeGreaterThan(0);
-    expect(-foldSwipeFollowPx(100, 400, 1, 0)).toBeLessThan(100);
-    expect(foldSwipeFollowPx(399, 400, 1, 1)).toBeCloseTo(-399, 9);
-    expect(-foldSwipeFollowPx(10_000, 400, 1, 1)).toBeLessThanOrEqual(400);
-    expect(foldSwipeFollowPx(100, 0, 1, commit)).toBe(0);
-    expect(foldSwipeFollowPx(100, 400, 1, Number.NaN)).not.toBeNaN();
-    expect(foldSwipeFollowPx(Number.NaN, 400, 1, commit)).toBe(0);
+  it("edges: a turn with no length, numbers that are not finite", () => {
+    expect(foldSwipeFollowPx(100, 1, 0)).toBe(0);
+    expect(foldSwipeFollowPx(100, 1, Number.NaN)).toBe(0);
+    expect(foldSwipeFollowPx(Number.NaN, 1, 400)).toBe(0);
   });
 
-  it("property: towards the rail, before the commit point, the follow equals the travel", () => {
+  it("property: the follow equals the travel, held between 0 and the turn's end, either way", () => {
     const r = seeded(58_100);
     for (let i = 0; i < 500; i += 1) {
-      const extent: number = 120 + r() * 1200;
-      const fraction: number = 0.05 + r() * 0.9;
+      const end: number = 120 + r() * 1200;
       const direction: 1 | -1 = r() < 0.5 ? 1 : -1;
-      const travel: number = r() * extent * fraction;
-      expect(foldSwipeFollowPx(direction * travel, extent, direction, fraction)).toBeCloseTo(-direction * travel, 9);
-    }
-  });
-
-  it("property: the follow never turns back and never leaves the side", () => {
-    const r = seeded(58_200);
-    for (let i = 0; i < 200; i += 1) {
-      const extent: number = 120 + r() * 1200;
-      const fraction: number = r();
-      let last: number = 0;
-      for (let travel = 0; travel <= extent * 3; travel += 7) {
-        const drawn: number = -foldSwipeFollowPx(travel, extent, 1, fraction);
-        expect(drawn).toBeGreaterThanOrEqual(last);
-        expect(drawn).toBeLessThanOrEqual(extent);
-        last = drawn;
-      }
-    }
-  });
-
-  it("property: with a cap (the turn's end), the follow never passes it and never turns back", () => {
-    const r = seeded(58_300);
-    for (let i = 0; i < 200; i += 1) {
-      const extent: number = 120 + r() * 1200;
-      const cap: number = extent * (0.6 + r() * 0.4);
-      const fraction: number = 0.05 + r() * 0.9;
-      const direction: 1 | -1 = r() < 0.5 ? 1 : -1;
-      let last: number = 0;
-      for (let travel = 0; travel <= extent * 3; travel += 9) {
-        const drawn: number = -direction * foldSwipeFollowPx(direction * travel, extent, direction, fraction, cap);
-        expect(drawn).toBeGreaterThanOrEqual(last);
-        expect(drawn).toBeLessThanOrEqual(cap + 1e-9);
-        if (travel <= Math.min(cap, extent * fraction)) expect(drawn).toBeCloseTo(travel, 9);
-        last = drawn;
-      }
+      const travel: number = (r() * 4 - 1) * end;
+      expect(-direction * foldSwipeFollowPx(direction * travel, direction, end)).toBeCloseTo(Math.max(0, Math.min(end, travel)), 9);
     }
   });
 });
