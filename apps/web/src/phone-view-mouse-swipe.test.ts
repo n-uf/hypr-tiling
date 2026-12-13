@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import { DECIDE_PX, HOLD_TO_SELECT_MS, decidePress } from "./phone-view-mouse-swipe";
 
-describe("what a mouse press in the phone frame becomes", (): void => {
+describe("what a mouse press on the Phone view's panes becomes", (): void => {
   it("waits until the mouse has gone far enough to tell", (): void => {
     expect(decidePress({ dx: DECIDE_PX - 1, dy: 0, heldMs: 50 })).toBe("wait");
     expect(decidePress({ dx: 0, dy: 0, heldMs: HOLD_TO_SELECT_MS * 2 })).toBe("wait");
