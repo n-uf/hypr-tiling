@@ -278,6 +278,11 @@ describe("the words reach the built HTML", (): void => {
     );
   });
 
+  it("fails when a copy has the phone frame's status bar, which only the Phone view draws", (): void => {
+    const framed: string = stage("mosaic", true, false) + features("mosaic", true);
+    expect(phoneCopyProblems(homes(framed, mobileBody))).toEqual(["the desktop home copy has the phone frame's status bar"]);
+  });
+
   it("fails when a home copy is absent", (): void => {
     expect(phoneCopyProblems(desktopBody)).toEqual(
       expect.arrayContaining([expect.stringContaining("desktop home copy is missing")]),
