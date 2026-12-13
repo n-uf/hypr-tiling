@@ -245,7 +245,7 @@ await scene("not a swipe", async ({ page, settled, body, text, places, swiping, 
 });
 
 // The pane under the pointer: how far it is drawn from its place against how far the pointer went from its press, in
-// every frame painted. 1 px of tolerance, in the same frame. A swipe starts 8 px from the press.
+// every frame painted. 1 px of tolerance, in the same frame. A swipe starts 24 px from the press, as a finger's does.
 await scene("under the pointer", async ({ page, state, settled, body, places, is }) => {
   const FOLD = "[data-hpt-fold-flip]";
   const WORKSPACE = "[data-hpt-workspace-transition-layer]";
@@ -293,7 +293,7 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
   };
   /** The worst px between the two in a frame, and whether the drag was seen all the way out. */
   const worst = (seen, far) => [
-    Math.max(...seen.filter(([pointer]) => Math.abs(pointer) >= 8).map(([pointer, pane]) => Math.abs(pointer - pane))) <= 1,
+    Math.max(...seen.filter(([pointer]) => Math.abs(pointer) >= 24).map(([pointer, pane]) => Math.abs(pointer - pane))) <= 1,
     Math.max(...seen.map(([pointer]) => Math.abs(pointer))) >= far,
   ];
   await settled();
