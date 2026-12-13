@@ -51,6 +51,7 @@ import {
   type ContentIndexEntry,
   type ContentSection,
 } from "./content/constants";
+import { PHONE_PATH } from "./phone-route";
 import { EXAMPLE_SOURCES, type ExampleId } from "./docs-examples/sources";
 import { STYLING_VARIABLE_ROWS, type StylingVariableRow } from "./styling-contract-rows";
 import { Quickstart } from "./docs-examples/quickstart";
@@ -2208,6 +2209,8 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                 <>
                   Keep one layout at every width: on a narrow screen the panes
                   that don&apos;t fit fold to thin spines instead of shrinking.
+                  On a desktop, you can try this layout in the{" "}
+                  <Link href={PHONE_PATH}>Phone view</Link>.
                 </>
               }
               exampleId="phone-fold"
