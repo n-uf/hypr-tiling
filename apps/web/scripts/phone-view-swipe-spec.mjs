@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The callbacks handed to the page run in the browser:
-/* global window, document, getSelection, getComputedStyle, innerWidth */
+/* global window, document, getSelection, getComputedStyle, innerWidth, requestAnimationFrame, DOMMatrix, location */
 // Browser spec: the Phone view's mouse (src/phone-view-mouse-swipe.ts) and trackpad, on the home page itself, with real
 // mouse and wheel input.
 //
@@ -521,8 +521,20 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720
           const drawn = [...frame.querySelectorAll("[data-leaf-id], [data-hpt-fold-spine], [role='tab']")].filter((element) => element.checkVisibility({ visibilityProperty: true }));
           return {
             fills: [box.top - inner.top, box.left - inner.left, box.width - inner.width, box.height],
-            island: [island.top - inner.top, island.height, Math.abs(island.left + island.width / 2 - (inner.left + inner.width / 2)) < 1],
+            // The 14 to 17 Pro's proportions (126 × 37.33 pt, 11.33 pt from the top, on a screen 402 pt wide) at the frame's
+            // inner width, to the pixel.
+            island: [
+              Math.round(island.top - inner.top),
+              Math.round(island.width),
+              Math.round(island.height),
+              Math.abs(island.left + island.width / 2 - (inner.left + inner.width / 2)) < 1,
+            ],
             roundEnds: parseFloat(getComputedStyle(pill).borderRadius) >= island.height / 2,
+            proportions: [
+              Math.abs(island.width / inner.width - 126 / 402) < 0.005,
+              Math.abs(island.height / inner.width - 37.33 / 402) < 0.005,
+              Math.abs((island.top - inner.top) / inner.width - 11.33 / 402) < 0.005,
+            ],
             sameLine: [...bar.children].every((part) => Math.abs(line(part) - line(pill)) <= 1),
             clear: drawn.length > 0 && drawn.every((element) => element.getBoundingClientRect().top >= box.bottom),
             frame: [frame.offsetWidth, frame.offsetHeight <= 844],
@@ -531,8 +543,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720
         });
         is(`${skin}: across the frame's top, with the demo below it`, seen, {
           fills: [0, 0, 0, 60],
-          island: [13, 36, true],
+          island: [11, 122, 36, true],
           roundEnds: true,
+          proportions: [true, true, true],
           sameLine: true,
           clear: true,
           frame: [390, true],
