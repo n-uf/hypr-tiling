@@ -447,7 +447,7 @@ import { useLatestRef } from "./use-latest-ref";
 import { useMirroredState } from "./use-mirrored-state";
 import { createWindowSchedulerPort } from "./window-scheduler-port";
 import {
-  WorkspaceTransitionStage,
+  WorkspaceTransitionStageView,
   type TilingWorkspaceTransitionCard,
 } from "./workspace-transition";
 import {
@@ -5047,7 +5047,8 @@ function TransitionStageOf({
   readonly children: React.ReactNode;
 }): React.ReactElement {
   return (
-    <WorkspaceTransitionStage
+    <WorkspaceTransitionStageView
+      geometry="box"
       ref={stageRef}
       viewportRef={viewportRef}
       mode={mode}
@@ -5057,7 +5058,7 @@ function TransitionStageOf({
       onProgress={onProgress}
     >
       {children}
-    </WorkspaceTransitionStage>
+    </WorkspaceTransitionStageView>
   );
 }
 

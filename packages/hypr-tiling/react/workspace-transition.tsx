@@ -684,6 +684,11 @@ export interface WorkspaceTransitionStageViewProps extends Omit<WorkspaceTransit
   readonly rootRef?: React.Ref<HTMLDivElement>;
 }
 
+/** The handle of a {@link WorkspaceTransitionStageView} (internal). */
+export interface WorkspaceTransitionStageHandle extends UseWorkspaceTransitionResult {
+  /** The width its pages slide by, the gap left out (px). 0 with no layout. */
+  readonly widthPx: () => number;
+}
 
 /**
  * Visual workspace-switch stage: an absolutely positioned overlay (the
@@ -697,7 +702,8 @@ export const WorkspaceTransitionStage = React.forwardRef<
   props: WorkspaceTransitionStageProps,
   ref: React.ForwardedRef<UseWorkspaceTransitionResult>,
 ): React.ReactElement {
-  return <WorkspaceTransitionStageView {...props} geometry="box" ref={ref} />;
+  // The view's handle has all of this one's parts and the width the swipe needs: the ref only takes less of it.
+  return <WorkspaceTransitionStageView {...props} geometry="box" ref={ref as React.Ref<WorkspaceTransitionStageHandle>} />;
 });
 
 /**
@@ -706,11 +712,11 @@ export const WorkspaceTransitionStage = React.forwardRef<
  * band and the end cue are drawn in a fixed frame over the part of the page on screen, measured on every drawn frame.
  */
 export const WorkspaceTransitionStageView = React.forwardRef<
-  UseWorkspaceTransitionResult,
+  WorkspaceTransitionStageHandle,
   WorkspaceTransitionStageViewProps
 >(function WorkspaceTransitionStageView(
   props: WorkspaceTransitionStageViewProps,
-  ref: React.ForwardedRef<UseWorkspaceTransitionResult>,
+  ref: React.ForwardedRef<WorkspaceTransitionStageHandle>,
 ): React.ReactElement {
   const page: boolean = props.geometry === "page";
   const incomingRef = React.useRef<HTMLDivElement | null>(null);
@@ -747,10 +753,11 @@ export const WorkspaceTransitionStageView = React.forwardRef<
     },
     [transitionBegin],
   );
+  const widthPx = React.useCallback((): number => incomingRef.current?.clientWidth ?? 0, []);
   React.useImperativeHandle(
     ref,
-    (): UseWorkspaceTransitionResult => (page ? { ...transition, begin: pageBegin } : transition),
-    [page, transition, pageBegin],
+    (): WorkspaceTransitionStageHandle => ({ ...transition, widthPx, ...(page ? { begin: pageBegin } : null) }),
+    [page, transition, pageBegin, widthPx],
   );
   const theme = useTilingTheme();
 

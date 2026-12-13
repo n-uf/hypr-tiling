@@ -24,9 +24,9 @@ A swipe stays exactly under the finger. A trackpad swipe can open folded panes, 
 ### Swipes
 
 - **Changed: a swipe to a folded pane stays under the finger to the end.** Past
-  35 % of the pane it used to slow down, so half way the pane was up to a third
-  behind. It now moves 1 px for every px, there and back, and stops where the
-  turn ends. What commits a swipe is unchanged.
+  35 % of the pane it used to slow down: half way the pane was about 15 %
+  behind, at the end about 40 %. It now moves 1 px for every px, there and back,
+  and stops where the turn ends. What commits a swipe is unchanged.
 - **Fixed: a swipe between workspaces ran ahead of the finger.** With a gap
   between the two (`cues.between` `"label"`, the default, `"gap"` or
   `"cards"`) the page moved by the page's width and the gap for a page's width
