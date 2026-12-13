@@ -19,7 +19,7 @@ function renderHome(layout: HomeLayout): string {
   return renderToString(
     <React.StrictMode>
       <PrerenderedHomeLayoutContext.Provider value={layout}>
-        <HomePage />
+        <HomePage phoneViewOn={layout === "phone"} />
       </PrerenderedHomeLayoutContext.Provider>
     </React.StrictMode>,
   );
@@ -35,6 +35,16 @@ export function render(): string {
   return joinPrerenderedHomeCopies(renderHome("desktop"), renderHome("mobile"));
 }
 
+// `/phone`, the home with the Phone view on: the same two copies, after one
+// with the phone frame drawn for windows wide enough for the view.
+export function renderPhone(): string {
+  return joinPrerenderedHomeCopies(renderHome("desktop"), renderHome("mobile"), renderHome("phone"));
+}
+
+// What is wrong with the built `/phone` (title, canonical, sitemap…):
+// `prerender.mjs` fails the build on any.
+export { PHONE_PATH, phonePageProblems } from "./phone-route";
+
 // The phone layout's words (the columns beside the Phone view and, in the
 // desktop copy, the Features pane's "On a phone" section; in the mobile copy
 // the section ends the Intro pane): `prerender.mjs` fails the build when either
@@ -43,8 +53,8 @@ export { phoneCopyProblems } from "./phone-view-copy";
 
 // Inline <style> for the home <head>: shows only the home copy that fits the
 // viewport, before any script runs.
-export function renderHomeFirstPaintStyle(): string {
-  return `<style>${homeFirstPaintCss()}</style>`;
+export function renderHomeFirstPaintStyle(options?: { readonly phone?: boolean }): string {
+  return `<style>${homeFirstPaintCss(options)}</style>`;
 }
 
 // Prerender entry for the docs pages. `prerender.mjs` writes each page of
@@ -67,7 +77,7 @@ export function docsPagePaths(): ReadonlyArray<string> {
 // SEO <head> content of the home page and of each docs page (meta tags +
 // JSON-LD), built from the single content source so meta copy never drifts from
 // the page. Injected at the `<!--app-head-->` marker.
-export { renderHead } from "./home-head";
+export { renderHead, renderPhoneHead } from "./home-head";
 export { renderDocsHead } from "./docs-head";
 
 export function llmsTxt(site: ContentSite): string {

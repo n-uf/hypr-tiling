@@ -16,6 +16,7 @@ import {
 } from "./docs";
 import { N_UF_ORG, N_UF_REF, SOFTWARE_NODE_ID, WEBSITE_NODE } from "./content-head";
 import { SITE_NAME } from "./content/constants";
+import { PHONE_DESCRIPTION, PHONE_TITLE, PHONE_URL } from "./phone-route";
 
 // The <head> of the home page: meta tags and the JSON-LD graph. Pure string
 // building (no React), so a unit test can read it; entry-server.tsx re-exports
@@ -125,8 +126,31 @@ function structuredData(): StructuredDataGraph {
 // SEO <head> content built from the single content source so meta copy never
 // drifts from the page. Injected at the `<!--app-head-->` marker.
 export function renderHead(): string {
-  const title: string = escapeHtml(PAGE_TITLE);
-  const description: string = escapeHtml(META_DESCRIPTION);
+  return homeHead({ pageTitle: PAGE_TITLE, pageDescription: META_DESCRIPTION, url: SITE_URL, withGraph: true });
+}
+
+/**
+ * The head of `/phone`, the home with the Phone view on: its own title and link
+ * preview, and the home's canonical (phone-route.ts). The home's JSON-LD graph
+ * stays on the home.
+ */
+export function renderPhoneHead(): string {
+  return homeHead({ pageTitle: PHONE_TITLE, pageDescription: PHONE_DESCRIPTION, url: PHONE_URL, withGraph: false });
+}
+
+function homeHead({
+  pageTitle,
+  pageDescription,
+  url,
+  withGraph,
+}: {
+  pageTitle: string;
+  pageDescription: string;
+  url: string;
+  withGraph: boolean;
+}): string {
+  const title: string = escapeHtml(pageTitle);
+  const description: string = escapeHtml(pageDescription);
   const keywords: string = escapeHtml(
     [
       "react tiling",
@@ -142,7 +166,6 @@ export function renderHead(): string {
       PACKAGE_NAME,
     ].join(", "),
   );
-  const jsonLd: string = JSON.stringify(structuredData());
   return [
     `<title>${title}</title>`,
     `<meta name="description" content="${description}" />`,
@@ -154,7 +177,7 @@ export function renderHead(): string {
     `<meta property="og:type" content="website" />`,
     `<meta property="og:title" content="${title}" />`,
     `<meta property="og:description" content="${description}" />`,
-    `<meta property="og:url" content="${SITE_URL}" />`,
+    `<meta property="og:url" content="${url}" />`,
     `<meta property="og:image" content="${escapeHtml(SOCIAL_IMAGE_URL)}" />`,
     `<meta property="og:image:alt" content="hypr-tiling social preview" />`,
     `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
@@ -166,6 +189,6 @@ export function renderHead(): string {
     `<meta name="twitter:creator" content="${escapeHtml(TWITTER_CREATOR_HANDLE)}" />`,
     `<link rel="alternate" type="application/json" href="${escapeHtml(API_REFERENCE_URL)}" />`,
     `<link rel="alternate" type="text/markdown" href="/llms.txt" />`,
-    `<script type="application/ld+json">${jsonLd}</script>`,
+    ...(withGraph ? [`<script type="application/ld+json">${JSON.stringify(structuredData())}</script>`] : []),
   ].join("\n    ");
 }

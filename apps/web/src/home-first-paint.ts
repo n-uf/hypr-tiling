@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   MOBILE_HOME_QUERY,
+  PHONE_VIEW_QUERY,
   PrerenderedHomeLayoutContext,
   type HomeLayout,
 } from "./mobile-home/use-viewport";
@@ -28,6 +29,11 @@ import {
 //      render the same layout as the HTML.
 //
 // Desktop keeps the copy it always had, first in the HTML.
+//
+// `/phone` (phone-route.ts) is the home with the Phone view on. Its HTML has a
+// third copy before the other two, the desktop home with the frame drawn, for
+// windows wide enough for the view; the `<h1>` is that copy's, and the desktop
+// copy's headline ships as a placeholder too.
 
 const COPY_ATTRIBUTE: string = "data-home-first-paint";
 const KEPT_ATTRIBUTE: string = "data-home-layout";
@@ -54,9 +60,9 @@ function splitHomeCopy(
   };
 }
 
-function demoteTitle(main: string): string {
+function demoteTitle(main: string, layout: HomeLayout): string {
   if ((main.match(/<h1\b/g) ?? []).length !== 1 || (main.match(/<\/h1>/g) ?? []).length !== 1) {
-    throw new Error("prerender: the mobile home copy must carry exactly one <h1>");
+    throw new Error(`prerender: the ${layout} home copy must carry exactly one <h1>`);
   }
   return main
     .replace(/<h1\b/, `<div role="heading" aria-level="1" ${TITLE_ATTRIBUTE}=""`)
@@ -76,9 +82,10 @@ function keepPrerenderedHomeCopy(
   keptAttribute: string,
   titleAttribute: string,
   mobileQuery: string,
+  phoneViewQuery: string,
 ): HomeLayout | null {
   const recorded: string | null = container.getAttribute(keptAttribute);
-  if (recorded === "desktop" || recorded === "mobile") {
+  if (recorded === "desktop" || recorded === "mobile" || recorded === "phone") {
     return recorded;
   }
   const copies: Array<Element> = Array.from(container.children).filter(
@@ -87,16 +94,18 @@ function keepPrerenderedHomeCopy(
   if (copies.length === 0) {
     return null;
   }
-  const wanted: string = window.matchMedia(mobileQuery).matches ? "mobile" : "desktop";
+  const copyOf = (layout: string): Element | undefined =>
+    copies.find((element: Element): boolean => element.getAttribute(copyAttribute) === layout);
+  const phone: Element | undefined = window.matchMedia(phoneViewQuery).matches ? copyOf("phone") : undefined;
   const kept: Element =
-    copies.find((element: Element): boolean => element.getAttribute(copyAttribute) === wanted) ??
-    copies[0];
+    phone ?? copyOf(window.matchMedia(mobileQuery).matches ? "mobile" : "desktop") ?? copies[0];
   for (const element of copies) {
     if (element !== kept) {
       element.remove();
     }
   }
-  const layout: HomeLayout = kept.getAttribute(copyAttribute) === "mobile" ? "mobile" : "desktop";
+  const mark: string | null = kept.getAttribute(copyAttribute);
+  const layout: HomeLayout = mark === "mobile" || mark === "phone" ? mark : "desktop";
   kept.removeAttribute(copyAttribute);
   const placeholder: Element | null = kept.querySelector(`[${titleAttribute}]`);
   if (placeholder != null) {
@@ -120,28 +129,37 @@ function keepPrerenderedHomeCopy(
  * the hoisted styles once, each copy's `<main>` marked with its layout (the
  * mobile copy's `<h1>` as a placeholder), then the inline script that keeps
  * the right copy before the first paint (it removes itself first, so
- * hydration never sees it).
+ * hydration never sees it). With `phoneHtml` (the desktop home with the Phone
+ * view on, for `/phone`) that copy comes first and has the `<h1>`.
  */
-export function joinPrerenderedHomeCopies(desktopHtml: string, mobileHtml: string): string {
+export function joinPrerenderedHomeCopies(desktopHtml: string, mobileHtml: string, phoneHtml?: string): string {
   const desktop = splitHomeCopy(desktopHtml, "desktop");
   const mobile = splitHomeCopy(mobileHtml, "mobile");
+  const phone = phoneHtml == null ? null : splitHomeCopy(phoneHtml, "phone");
   const hoisted: ReadonlyArray<string> = [
-    ...new Set<string>([...desktop.hoisted, ...mobile.hoisted]),
+    ...new Set<string>([...desktop.hoisted, ...mobile.hoisted, ...(phone?.hoisted ?? [])]),
   ];
-  const args: string = [COPY_ATTRIBUTE, KEPT_ATTRIBUTE, TITLE_ATTRIBUTE, MOBILE_HOME_QUERY]
+  const wide: string = phone == null ? desktop.main : phone.main + demoteTitle(desktop.main, "desktop");
+  const args: string = [COPY_ATTRIBUTE, KEPT_ATTRIBUTE, TITLE_ATTRIBUTE, MOBILE_HOME_QUERY, PHONE_VIEW_QUERY]
     .map((value: string): string => JSON.stringify(value))
     .join(",");
   const script: string =
     `<script>(function(s){var r=s.parentNode;s.remove();` +
     `(${keepPrerenderedHomeCopy.toString()})(r,${args})})(document.currentScript)</script>`;
-  return hoisted.join("") + desktop.main + demoteTitle(mobile.main) + script;
+  return hoisted.join("") + wide + demoteTitle(mobile.main, "mobile") + script;
 }
 
-/** Server: CSS that shows only the copy that fits the viewport (no-op once a copy is kept). */
-export function homeFirstPaintCss(): string {
+/** Server: CSS that shows only the copy that fits the viewport (no-op once a copy is kept); `phone`: for `/phone`. */
+export function homeFirstPaintCss({ phone = false }: { phone?: boolean } = {}): string {
   return [
     `@media ${MOBILE_HOME_QUERY}{[${COPY_ATTRIBUTE}="desktop"]{display:none!important}}`,
     `@media not all and ${MOBILE_HOME_QUERY}{[${COPY_ATTRIBUTE}="mobile"]{display:none!important}}`,
+    ...(phone
+      ? [
+          `@media ${PHONE_VIEW_QUERY}{[${COPY_ATTRIBUTE}="desktop"]{display:none!important}}`,
+          `@media not all and ${PHONE_VIEW_QUERY}{[${COPY_ATTRIBUTE}="phone"]{display:none!important}}`,
+        ]
+      : []),
   ].join("");
 }
 
@@ -153,6 +171,7 @@ export function keepPrerenderedHomeLayout(container: HTMLElement): HomeLayout | 
     KEPT_ATTRIBUTE,
     TITLE_ATTRIBUTE,
     MOBILE_HOME_QUERY,
+    PHONE_VIEW_QUERY,
   );
 }
 

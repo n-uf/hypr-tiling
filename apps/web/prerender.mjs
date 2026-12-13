@@ -16,9 +16,13 @@ const templatePath = resolve(distDir, "index.html");
 
 const {
   render,
+  renderPhone,
   renderHead,
+  renderPhoneHead,
   renderHomeFirstPaintStyle,
   phoneCopyProblems,
+  phonePageProblems,
+  PHONE_PATH,
   renderDocs,
   renderDocsHead,
   docsPagePaths,
@@ -85,6 +89,18 @@ const finalHtml = template
   .replace("<!--app-head-->", () => headHtml)
   .replace("<!--app-html-->", () => appHtml);
 
+// /phone is the home with the Phone view on (src/phone-route.ts): the same page under its own title, with the home's
+// canonical. It is the one built page the sitemap and llms.txt leave out, so its own check says so here.
+const phoneHtml = template
+  .replace("<!--app-head-->", () => `${renderPhoneHead()}\n    ${renderHomeFirstPaintStyle({ phone: true })}`)
+  .replace("<!--app-html-->", () => renderPhone());
+const sitemap = sitemapXml(site);
+const llms = llmsTxt(site);
+const phoneIssues = phonePageProblems({ html: phoneHtml, sitemap, llms });
+if (phoneIssues.length > 0) {
+  throw new Error(`prerender: ${PHONE_PATH}: ${phoneIssues.join(" | ")}`);
+}
+
 // The docs pages reuse the same built client template (hashed asset paths are
 // absolute, so they resolve from /docs/<page> too) with each page's head + body.
 const docsFinalHtmlByPath = new Map(
@@ -130,14 +146,14 @@ for (const icon of ["favicon.svg", "icon-192.png", "apple-touch-icon.png", "favi
 }
 
 writeFileSync(templatePath, finalHtml, "utf8");
-for (const [path, html] of docsFinalHtmlByPath) {
+for (const [path, html] of [[PHONE_PATH, phoneHtml], ...docsFinalHtmlByPath]) {
   const dir = resolve(distDir, ...path.split("/").filter(Boolean));
   mkdirSync(dir, { recursive: true });
   writeFileSync(resolve(dir, "index.html"), html, "utf8");
 }
-writeFileSync(resolve(distDir, "llms.txt"), llmsTxt(site), "utf8");
+writeFileSync(resolve(distDir, "llms.txt"), llms, "utf8");
 writeFileSync(resolve(distDir, "robots.txt"), robotsTxt, "utf8");
-writeFileSync(resolve(distDir, "sitemap.xml"), sitemapXml(site), "utf8");
+writeFileSync(resolve(distDir, "sitemap.xml"), sitemap, "utf8");
 
 // Use-case and blog pages ship no tiling app JavaScript: the template's module
 // script and its modulepreload links are dropped (the stylesheet and fonts
@@ -202,5 +218,5 @@ writeFileSync(
 );
 
 console.log(
-  `prerender: wrote dist/index.html (${finalHtml.length} bytes), ${docsFinalHtmlByPath.size} docs page(s) (largest ${Math.max(...[...docsFinalHtmlByPath.values()].map((html) => html.length))} bytes), ${site.pages.length} content page(s) (${site.hidden.length} draft(s) left out) and ${sections.length} section index(es), llms.txt, robots.txt, sitemap.xml, social image, and the site icons`,
+  `prerender: wrote dist/index.html (${finalHtml.length} bytes), dist${PHONE_PATH}/index.html (${phoneHtml.length} bytes), ${docsFinalHtmlByPath.size} docs page(s) (largest ${Math.max(...[...docsFinalHtmlByPath.values()].map((html) => html.length))} bytes), ${site.pages.length} content page(s) (${site.hidden.length} draft(s) left out) and ${sections.length} section index(es), llms.txt, robots.txt, sitemap.xml, social image, and the site icons`,
 );

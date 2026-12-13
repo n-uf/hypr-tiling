@@ -17,9 +17,11 @@ import {
   type DocsPageEntry,
 } from "./docs-pages";
 import { HomePage } from "./page";
+import { PHONE_DESCRIPTION, PHONE_PATH, PHONE_TITLE, PHONE_URL } from "./phone-route";
 
 // Tiny client-side router. `/` renders the docs homepage (the SEO / prerender
-// surface); `/docs` and every `/docs/<page>` render the prerendered docs pages
+// surface) and `/phone` the same page with the Phone view on (one element, so
+// moving between the two keeps the arranged panes); `/docs` and every `/docs/<page>` render the prerendered docs pages
 // (docs-pages.ts lists them).
 // The docs chunk is code-split so the homepage bundle stays light. Navigation
 // is pushState-based (no full reload) with a popstate listener. `to` may carry
@@ -124,10 +126,14 @@ function AppRoutes(): React.ReactElement {
     // (docs-head.ts), so a client-side move never shows another page's title.
     const isDocs: boolean = isDocsPath(path);
     const docsPage: DocsPageEntry | undefined = isDocs ? docsPageByPath(path) : undefined;
+    // `/phone` is a view of the home: its own words and address, the home's canonical.
+    const isPhone: boolean = path === PHONE_PATH;
     const pageTitle: string = isDocs
       ? (docsPage?.title ?? DOCS_NOT_FOUND_TITLE)
-      : PAGE_TITLE;
-    const pageDescription: string = docsPage?.description ?? META_DESCRIPTION;
+      : isPhone
+        ? PHONE_TITLE
+        : PAGE_TITLE;
+    const pageDescription: string = isPhone ? PHONE_DESCRIPTION : (docsPage?.description ?? META_DESCRIPTION);
     const canonicalHref: string = isDocs
       ? docsPage != null
         ? docsPageUrl(docsPage)
@@ -141,7 +147,7 @@ function AppRoutes(): React.ReactElement {
       // An unknown /docs/<x> is a soft 404 (DOCS_NOT_FOUND_TITLE): not indexed.
       content: isDocs && docsPage == null ? "noindex" : "index,follow,max-image-preview:large",
     });
-    upsertMetaTag({ property: "og:url", content: canonicalHref });
+    upsertMetaTag({ property: "og:url", content: isPhone ? PHONE_URL : canonicalHref });
     upsertMetaTag({ property: "og:image", content: SOCIAL_IMAGE_URL });
     upsertMetaTag({ name: "twitter:image", content: SOCIAL_IMAGE_URL });
     upsertMetaTag({ name: "description", content: pageDescription });
@@ -163,5 +169,5 @@ function AppRoutes(): React.ReactElement {
       </React.Suspense>
     );
   }
-  return <HomePage navigate={navigate} />;
+  return <HomePage navigate={navigate} phoneViewOn={path === PHONE_PATH} />;
 }

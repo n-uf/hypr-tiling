@@ -11,7 +11,8 @@ import * as React from "react";
 // markup (the dev server, client-side navigation) they read the media query
 // on the first render.
 
-export type HomeLayout = "desktop" | "mobile";
+/** "phone": the desktop home with the Phone view on, which only `/phone` prerenders. */
+export type HomeLayout = "desktop" | "mobile" | "phone";
 
 /** Which prerendered home copy is being rendered (server) or hydrated (client); null when there is none. */
 export const PrerenderedHomeLayoutContext: React.Context<HomeLayout | null> =
@@ -68,7 +69,11 @@ export function useIsCoarsePointer(): boolean {
  */
 export const PHONE_VIEW_MIN_WIDTH_PX: number = 1280;
 
-/** Whether the window is wide enough for the "Phone view" switch (false until hydrated). */
+/** The media query for it (also used by the prerender's CSS and `main.tsx`). */
+export const PHONE_VIEW_QUERY: string = `(min-width: ${PHONE_VIEW_MIN_WIDTH_PX}px)`;
+
+/** Whether the window is wide enough for the "Phone view" switch (while hydrating: whether the copy has the view on). */
 export function useIsPhoneViewAvailable(): boolean {
-  return useMediaQuery(`(min-width: ${PHONE_VIEW_MIN_WIDTH_PX}px)`, false);
+  const prerendered: HomeLayout | null = React.useContext(PrerenderedHomeLayoutContext);
+  return useMediaQuery(PHONE_VIEW_QUERY, prerendered === "phone");
 }

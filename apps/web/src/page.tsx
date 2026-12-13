@@ -65,6 +65,7 @@ import {
   HOME_WORKSPACE_SEED,
   nextHomeWorkspaceName,
 } from "./home-workspaces";
+import { PHONE_PATH } from "./phone-route";
 import { DECIDE_PX, useMouseSwipe } from "./phone-view-mouse-swipe";
 import { usePhoneViewTabs } from "./phone-view-tabs";
 import { FeaturesWithPhoneText, IntroPhoneText, PhoneStage } from "./phone-view-text";
@@ -446,12 +447,12 @@ function HomeTopBar({
   heldLook,
   onHeldLookChange,
   phoneView,
-  onPhoneViewChange,
+  navigate,
 }: {
   skin: HomeSkin;
   onSkinChange: (next: HomeSkin) => void;
   phoneView: boolean;
-  onPhoneViewChange: (next: boolean) => void;
+  navigate?: (to: string) => void;
   dragPreview: TilingDragPreview;
   onDragPreviewChange: (next: TilingDragPreview) => void;
   heldLook: TilingHeldLook;
@@ -578,18 +579,26 @@ function HomeTopBar({
       </div>
       {/* The demo in a phone-sized frame, so the fold shows on a wide screen: from xl up
           (`PHONE_VIEW_MIN_WIDTH_PX`; at lg the bar has no room for it); narrower, the demo
-          folds a side by itself. */}
+          folds a side by itself. A link between `/` and `/phone`, so the view can be copied or
+          opened in a new tab; a plain click stays on the page. */}
       <div className={`${tokens.switchGroup} max-xl:hidden`}>
-        <button
-          type="button"
+        <a
+          href={phoneView ? "/" : PHONE_PATH}
           aria-label="Phone view"
-          aria-pressed={phoneView}
+          aria-current={phoneView ? "true" : undefined}
           title="Phone view: see the folded layout"
-          onClick={(): void => onPhoneViewChange(!phoneView)}
-          className={phoneView ? tokens.switchActive : tokens.switchInactive}
+          onClick={(event: React.MouseEvent<HTMLAnchorElement>): void => {
+            if (navigate == null || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+              return;
+            }
+            event.preventDefault();
+            navigate(phoneView ? "/" : PHONE_PATH);
+          }}
+          // The bar's buttons drop its capitals by themselves; a link doesn't.
+          className={`normal-case ${phoneView ? tokens.switchActive : tokens.switchInactive}`}
         >
           Phone
-        </button>
+        </a>
       </div>
     </div>
   );
@@ -717,8 +726,11 @@ function HomeBottomBar({
 
 export function HomePage({
   navigate,
+  phoneViewOn = false,
 }: {
   navigate?: (to: string) => void;
+  /** The address asks for the Phone view (`/phone`). */
+  phoneViewOn?: boolean;
 }): React.ReactElement {
   // Seed on first paint (SSR + hydration). Storage is applied after mount so
   // the prerendered tree stays deterministic: workspace 1 (Home) is active.
@@ -883,12 +895,11 @@ export function HomePage({
   // Desktop only: "Phone view" draws the demo in a phone-sized frame, so a
   // reader on a laptop sees the fold (spines, open a pane, swipe) without
   // narrowing the window. The renderer measures its own box, so the real fold
-  // engages by size, with the phone's layout config. Off by default and not
-  // stored; a window under `xl` never shows the switch (CSS, so the prerender
-  // matches) and drops out of phone view while that narrow, and turning it off
-  // restores the desktop as it was (the workspaces, focus and skin are the
-  // page's state).
-  const [phoneViewOn, setPhoneViewOn] = React.useState<boolean>(false);
+  // engages by size, with the phone's layout config. The address holds it
+  // (`/phone`, see phone-route.ts) and nothing is stored; a window under `xl`
+  // never shows the switch (CSS, so the prerender matches) and drops out of
+  // phone view while that narrow, and turning it off restores the desktop as it
+  // was (the workspaces, focus and skin are the page's state).
   const phoneViewAvailable: boolean = useIsPhoneViewAvailable();
   const phoneView: boolean = phoneViewOn && phoneViewAvailable && !isMobile;
   // Phones don't group or ungroup panes (no drag-into-group, no group
@@ -992,12 +1003,13 @@ export function HomePage({
     }
   }, [isReadMode, workspaceController.set.activeId]);
   // A server render can't measure the screen, so it can't fold: the phone copy
-  // would paint the desktop columns squeezed to the phone's width until the
-  // script loads. Instead it ships with the focused pane maximized (a whole,
-  // readable pane), and the page folds as soon as it hydrates.
+  // (and the frame in the prerendered `/phone`) would paint the desktop columns
+  // squeezed to the phone's width until the script loads. Instead it ships with
+  // the focused pane maximized (a whole, readable pane), and the page folds as
+  // soon as it hydrates.
   const hydrating: boolean = useIsHydrating();
   const shownMaximizedLeafId: string | null =
-    isMobile && hydrating ? (focusedLeafId ?? INITIAL_FOCUSED_LEAF_ID) : maximizedLeafId;
+    (isMobile || phoneView) && hydrating ? (focusedLeafId ?? INITIAL_FOCUSED_LEAF_ID) : maximizedLeafId;
   const isCoarsePointer: boolean = useIsCoarsePointer();
 
   const docTiles: ReadonlyArray<TilingTile> = DOC_PANES.map(
@@ -1163,7 +1175,7 @@ export function HomePage({
           heldLook={heldLook}
           onHeldLookChange={onHeldLookChange}
           phoneView={phoneView}
-          onPhoneViewChange={setPhoneViewOn}
+          navigate={navigate}
         />
         <PhoneStage
           // The stage: the phone frame (or, in every other layout, the
