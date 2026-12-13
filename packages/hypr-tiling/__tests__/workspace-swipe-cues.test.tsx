@@ -34,6 +34,8 @@ import type {
 } from "../engine/types";
 
 const WIDTH = 800;
+/** The page the stage slides: narrower than the root when a theme pads it. */
+let pageWidth: number = WIDTH;
 const RECT: DOMRect = { x: 0, y: 0, left: 0, top: 0, right: WIDTH, bottom: 600, width: WIDTH, height: 600, toJSON: () => ({}) };
 
 beforeAll((): void => {
@@ -46,7 +48,12 @@ beforeAll((): void => {
     };
   }
   HTMLElement.prototype.getBoundingClientRect = (): DOMRect => RECT;
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: (): number => WIDTH });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get(this: HTMLElement): number {
+      return this.hasAttribute("data-hpt-workspace-transition-incoming") ? pageWidth : WIDTH;
+    },
+  });
 });
 
 beforeEach((): void => {
@@ -57,6 +64,7 @@ afterEach((): void => {
   cleanup();
   jest.useRealTimers();
   mounts.clear();
+  pageWidth = WIDTH;
 });
 
 const leaf = (id: string): TilingLeafNode => ({ kind: "leaf", id: `leaf:${id}`, tileId: id });
@@ -155,6 +163,13 @@ const band = (r: RenderResult): HTMLElement | null => r.container.querySelector<
 const chip = (r: RenderResult): HTMLElement | null => band(r)?.querySelector<HTMLElement>("span") ?? null;
 const endArea = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>("[data-hpt-workspace-end]");
 const cloneOf = (r: RenderResult): HTMLElement | null => r.container.querySelector<HTMLElement>(`[${WORKSPACE_TRANSITION_CLONE_ATTR}]`);
+
+/** How far from its place a `translateX` (a share of the page and the gap's px) puts the page ahead. */
+function leftPx(transform: string): number {
+  const [, share, px] = /^translateX\(calc\((-?[\d.]+)% \+ (-?[\d.]+)px\)\)/.exec(transform) ?? [];
+  return (pageWidth * Number(share)) / 100 + Number(px);
+}
+const pageLeft = (r: RenderResult): number => leftPx(incoming(r).style.transform);
 
 function wheel(target: EventTarget, deltaX: number, steps: number, gapMs: number = 8): void {
   for (let i = 0; i < steps; i += 1) {
@@ -339,10 +354,6 @@ describe("between", () => {
     expect(card(flush)?.style.outline ?? "").toBe("");
     cleanup();
     // The page ahead waits a page and the gap away, and has come as far as the finger went (160 px).
-    const leftPx = (transform: string): number => {
-      const [, share, px] = /^translateX\(calc\(([\d.]+)% \+ ([\d.]+)px\)\)/.exec(transform) ?? [];
-      return (WIDTH * Number(share)) / 100 + Number(px);
-    };
     expect(leftPx(transformAt("gap"))).toBeCloseTo(WIDTH + 32 - 160, 2);
     expect(leftPx(transformAt("label"))).toBeCloseTo(WIDTH + 44 - 160, 2);
     const cards: string = transformAt("cards");
@@ -358,12 +369,20 @@ describe("between", () => {
       for (const step of [40, 30, 50, 60, 70, 80, -60, -110]) {
         wheel(root(r), step, 1, 60);
         travel += step;
-        const [, share, px] = /calc\(([\d.]+)% \+ ([\d.]+)px\)/.exec(incoming(r).style.transform) ?? [];
-        const left: number = (WIDTH * Number(share)) / 100 + Number(px);
+        const left: number = pageLeft(r);
         first ??= left + travel;
         expect(left + travel).toBeCloseTo(first, 2);
       }
       cleanup();
+    }
+  });
+
+  it("and whatever the theme's padding round the page", () => {
+    pageWidth = WIDTH - 48;
+    const r = render(React.createElement(Host));
+    for (let step = 1; step <= 6; step += 1) {
+      wheel(root(r), 40, 1, 60);
+      expect(pageLeft(r)).toBeCloseTo(pageWidth + 44 - 40 * step, 2);
     }
   });
 
@@ -417,6 +436,26 @@ describe("the position", () => {
     }
     expect(positions[positions.length - 1]).toBeCloseTo(1, 2);
     void r;
+  });
+
+  it("a commit goes on from where the finger left it and arrives with the page, whatever the gap", () => {
+    for (const between of ["none", "label"] as const) {
+      seen.length = 0;
+      const r = render(React.createElement(Host, { cues: { between } }));
+      const at = (): number => seen[seen.length - 1]?.position ?? Number.NaN;
+      wheel(root(r), 40, 12);
+      const held = { position: at(), left: pageLeft(r) };
+      expect(held.position).toBeCloseTo((40 * 12) / WIDTH, 5);
+      let settling: number = 0;
+      for (let i = 0; i < 40; i += 1) {
+        idle(16);
+        if (seen[seen.length - 1]?.phase !== "settling" || cloneOf(r) == null) continue;
+        settling += 1;
+        expect(at()).toBeCloseTo(1 - (1 - held.position) * (pageLeft(r) / held.left), 4);
+      }
+      expect(settling).toBeGreaterThan(3);
+      cleanup();
+    }
   });
 });
 

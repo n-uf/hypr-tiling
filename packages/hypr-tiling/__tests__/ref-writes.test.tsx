@@ -28,7 +28,7 @@ import {
 import { resolveSwipeConfig, type TilingSwipeConfig } from "../engine/swipe-config";
 import type { SchedulerPort } from "../engine/scheduler-port";
 import { useWorkspaceSwipeStage, workspaceCardOf, WorkspaceSwitchSentinel } from "../react/workspace-swipe-stage";
-import type { UseWorkspaceTransitionResult } from "../react/workspace-transition";
+import type { WorkspaceTransitionStageHandle } from "../react/workspace-transition";
 import type { TilingWorkspaceTransitionDirection } from "../engine/workspace-transition";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { TilingRenderer } from "../react/tiling-renderer";
@@ -127,11 +127,11 @@ describe("a read in render takes the render's own values", (): void => {
 
   it("a switch the host makes takes its direction from the set it switches in", (): void => {
     const directions: TilingWorkspaceTransitionDirection[] = [];
-    const fakeStage: UseWorkspaceTransitionResult = {
+    const fakeStage: WorkspaceTransitionStageHandle = {
       begin: (input: { readonly direction: TilingWorkspaceTransitionDirection }): void => void directions.push(input.direction),
       scrub: (): void => undefined,
       finish: (): void => undefined,
-    } as unknown as UseWorkspaceTransitionResult;
+    } as unknown as WorkspaceTransitionStageHandle;
     function Stage({ set }: { readonly set: TilingWorkspaceSet }): React.ReactElement {
       const store = useWorkspaceSwipeStore();
       const stage = useWorkspaceSwipeStage({

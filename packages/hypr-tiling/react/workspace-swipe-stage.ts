@@ -25,8 +25,8 @@ import {
 } from "./use-workspace-swipe";
 import type {
   TilingWorkspaceTransitionCard,
-  UseWorkspaceTransitionResult,
   WorkspaceTransitionSettleKind,
+  WorkspaceTransitionStageHandle,
 } from "./workspace-transition";
 
 /** How long a swipe's commit waits for the host to switch before it settles back (ms): a last resort. */
@@ -109,7 +109,7 @@ export interface TilingWorkspaceTransitionBridge {
    * Imperative stage handle `begin` / `scrub` / `finish` are called on. Swipe progress is scrubbed imperatively (not
    * through a prop) so a 60 Hz wheel stream never re-renders the tree.
    */
-  readonly stageRef: React.RefObject<UseWorkspaceTransitionResult | null>;
+  readonly stageRef: React.RefObject<WorkspaceTransitionStageHandle | null>;
   /** Fired by the stage after every `finish` once the clone is gone: a held swipe settle is released on it. */
   readonly onSettled: (kind: WorkspaceTransitionSettleKind) => void;
   /** The swipe cues the stage draws (`interaction.workspaces.switch.cues`). */
@@ -164,7 +164,7 @@ export interface WorkspaceSwipeStage {
  */
 export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): WorkspaceSwipeStage {
   const { mode, cues, endLabels, store, workspaces, swipeEnabled } = params;
-  const stageRef = React.useRef<UseWorkspaceTransitionResult | null>(null);
+  const stageRef = React.useRef<WorkspaceTransitionStageHandle | null>(null);
   // `begin` is idempotent per target: a swipe that captured the outgoing view at its first tracking sample is not
   // re-captured (and its scrub progress not reset) when it commits.
   const armedForRef = React.useRef<string | null>(null);
@@ -190,7 +190,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
 
   const begin = React.useCallback(
     (to: string, direction: TilingWorkspaceTransitionDirection, swipe: boolean): void => {
-      const stage: UseWorkspaceTransitionResult | null = stageRef.current;
+      const stage: WorkspaceTransitionStageHandle | null = stageRef.current;
       if (stage == null || armedForRef.current === to) {
         return;
       }
@@ -231,7 +231,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
       return;
     }
     armedForRef.current = null;
-    const stage: UseWorkspaceTransitionResult | null = stageRef.current;
+    const stage: WorkspaceTransitionStageHandle | null = stageRef.current;
     if (stage == null) {
       // Switched into a view with no stage mounted (an empty workspace in the renderer): nothing would report
       // settled, so a held swipe settle is released here.
@@ -254,26 +254,36 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
     emittedSwitchToRef.current = null;
   }, [activeId, workspaces]);
 
-  // The swipe's progress is over one page, the stage's over the page and the gap the cue leaves: how much longer the
-  // stage's way is. Divided by it, a px of the finger is a px of the page.
+  // The swipe's progress is over the width of the element it runs on, the stage's over its own page (narrower when the
+  // theme pads the root) and the gap the cue leaves. The stage's way, in the swipe's: divided by it, a px of the
+  // finger is a px of the page.
   const gapPxRef = useLatestRef<number>(cues == null ? 0 : swipeBetweenFrame(0, cues.between, mode).gapPx);
   const strideRef = React.useRef<number>(1);
 
   // Through the commit and the settle the position follows the stage's own settle: the index the swipe started at
-  // plus how far the stage has gone.
+  // plus how far the stage has gone. It goes on from where the finger left it and arrives when the stage does.
   const settleFrameRef = React.useRef<{ readonly start: number; readonly sign: number } | null>(null);
+  // The stage's progress at the finger's last sample.
+  const heldUnitRef = React.useRef<number>(0);
   const onProgress = React.useCallback(
     (unitProgress: number): void => {
       const snapshot: TilingWorkspaceSwipeSnapshot = store.getSnapshot();
       if (snapshot.phase !== "settling" || snapshot.target == null || snapshot.position == null) {
         settleFrameRef.current = null;
+        heldUnitRef.current = unitProgress;
         return;
       }
       const sign: number = snapshot.target === "next" ? 1 : -1;
       const frame = settleFrameRef.current ?? { start: snapshot.position - snapshot.progress, sign };
       settleFrameRef.current = frame;
+      const held: number = heldUnitRef.current;
+      const heldAt: number = Math.min(1, held * strideRef.current);
+      const gone: number =
+        unitProgress > held && held < 1
+          ? heldAt + (1 - heldAt) * ((unitProgress - held) / (1 - held))
+          : Math.min(1, unitProgress * strideRef.current);
       const position: number = swipePosition(
-        frame.start + frame.sign * Math.min(1, unitProgress * strideRef.current),
+        frame.start + frame.sign * gone,
         0,
         workspacesRef.current.workspaces.length,
         wrapRef.current,
@@ -299,7 +309,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
    */
   const settleGate = React.useCallback(
     (outcome: TilingSwipeOutcome, done: () => void): void => {
-      const stage: UseWorkspaceTransitionResult | null = stageRef.current;
+      const stage: WorkspaceTransitionStageHandle | null = stageRef.current;
       if (modeRef.current === "none" || stage == null || armedForRef.current == null) {
         done();
         return;
@@ -333,9 +343,12 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
   // host gets) and the end cue, and springs it back when the finger leaves that state. Per sample, without a snapshot.
   const pullingRef = React.useRef<boolean>(false);
   const onFrame = React.useCallback((state: PagedSwipeState, sizePx: number): void => {
-    const stage: UseWorkspaceTransitionResult | null = stageRef.current;
-    // An element with no layout measures as 1 px: nothing to keep under the finger.
-    if (state.phase === "tracking") strideRef.current = sizePx > 1 ? 1 + gapPxRef.current / sizePx : 1;
+    const stage: WorkspaceTransitionStageHandle | null = stageRef.current;
+    if (state.phase === "tracking") {
+      // An element with no layout measures as 1 px: nothing to keep under the finger.
+      const pagePx: number = stage?.widthPx() || sizePx;
+      strideRef.current = sizePx > 1 ? (pagePx + gapPxRef.current) / sizePx : 1;
+    }
     const pastEnd: "first" | "last" | null = swipePastEnd(state, wrapRef.current);
     if (pastEnd != null && stage?.pull != null) {
       pullingRef.current = true;
