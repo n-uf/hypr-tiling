@@ -1,4 +1,3 @@
-import { rubberBand } from "@n-uf/motion/gestures";
 import type { TilingFoldEdge } from "./fold-plan";
 
 /**
@@ -33,24 +32,14 @@ export function foldFlipToken(edge: TilingFoldEdge): string {
 
 /**
  * Where the open side is drawn (px along the axis) while a swipe towards its rail has travelled `travelPx` (the paged
- * swipe's travel: positive towards `next`, a finger moving left). It follows towards the rail only. Up to the commit
- * point (`commitFraction` of `extentPx`, the open side's width, where the swipe's end turns the fold) it stays under
- * the finger, as the workspace swipe does. Past it, it gives ever more slowly (motion's rubber band) and stays under
- * `capPx` (default `extentPx`): the offset at which the turn ends ({@link foldStripEndPx}), never past it.
+ * swipe's travel: positive towards `next`, a finger moving left). It follows towards the rail only, and stays under the
+ * finger all the way, there and back, as the workspace swipe does: 1 px per px up to `endPx`, where the turn ends
+ * ({@link foldStripEndPx}), and never past it.
  */
-export function foldSwipeFollowPx(
-  travelPx: number,
-  extentPx: number,
-  direction: 1 | -1,
-  commitFraction: number,
-  capPx: number = extentPx,
-): number {
-  const extent: number = Number.isFinite(extentPx) ? Math.max(0, extentPx) : 0;
-  const cap: number = Number.isFinite(capPx) ? Math.max(0, Math.min(extent, capPx)) : extent;
-  const commitPx: number = Number.isFinite(commitFraction) ? Math.min(cap, extent * Math.min(1, Math.max(0, commitFraction))) : 0;
+export function foldSwipeFollowPx(travelPx: number, direction: 1 | -1, endPx: number): number {
+  const end: number = Number.isFinite(endPx) ? Math.max(0, endPx) : 0;
   const travel: number = Number.isFinite(travelPx) ? Math.max(0, direction * travelPx) : 0;
-  const toward: number =
-    travel <= commitPx ? travel : Math.min(cap, commitPx + rubberBand(travel - commitPx, cap - commitPx));
+  const toward: number = Math.min(end, travel);
   return toward === 0 ? 0 : -direction * toward;
 }
 

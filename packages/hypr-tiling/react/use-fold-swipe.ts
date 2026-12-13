@@ -291,11 +291,12 @@ export function useFoldSwipe(params: {
 
     const unsubscribe: () => void = on.swipe.subscribe((next: PagedSwipeState, previous: PagedSwipeState): void => {
       if (next.phase === "tracking") {
-        const width: number = element.clientWidth;
-        // The follow never passes the offset at which the turn ends: the incoming pane at its place.
-        const incomingWidth: number | undefined =
-          strip == null ? readFoldIncoming(foldedSideOf(element)?.getAttribute(FOLD_INCOMING_ATTRIBUTE) ?? null)?.width : Math.abs(strip.endPx);
-        const d: number = foldSwipeFollowPx(next.travel, width, direction, config.commitFraction, Math.min(width, incomingWidth ?? width));
+        // The offset at which the turn ends: the incoming pane at its place.
+        const endPx: number =
+          strip != null
+            ? Math.abs(strip.endPx)
+            : (readFoldIncoming(foldedSideOf(element)?.getAttribute(FOLD_INCOMING_ATTRIBUTE) ?? null)?.width ?? element.clientWidth);
+        const d: number = foldSwipeFollowPx(next.travel, direction, endPx);
         if (previous.phase !== "tracking" && strip == null) {
           strip = startStrip(d);
         }
