@@ -662,6 +662,7 @@ function HomeBottomBar({
   skin,
   commandHandleRef,
   interaction,
+  groupingEnabled,
   layout,
   workspaceSet,
   focusedLeafId,
@@ -671,6 +672,8 @@ function HomeBottomBar({
   skin: HomeSkin;
   commandHandleRef: WatchedRef<TilingCommandHandle | null>;
   interaction: TilingInteractionCapabilities;
+  /** Whether panes group now: without it the bar doesn't say how. */
+  groupingEnabled: boolean;
   layout: TilingLayoutNode | null;
   workspaceSet: TilingWorkspaceSet;
   focusedLeafId: string | null;
@@ -700,10 +703,12 @@ function HomeBottomBar({
             <span className={tokens.hintKbd}>drag pane to tab</span>
             <span className={tokens.hintText}>to move</span>
           </span>
-          <span className="flex items-center gap-2">
-            <span className={tokens.hintKbd}>drag header onto a title bar</span>
-            <span className={tokens.hintText}>to group</span>
-          </span>
+          {groupingEnabled ? (
+            <span className="flex items-center gap-2">
+              <span className={tokens.hintKbd}>drag header onto a title bar</span>
+              <span className={tokens.hintText}>to group</span>
+            </span>
+          ) : null}
         </span>
       )}
     </div>
@@ -886,13 +891,16 @@ export function HomePage({
   const [phoneViewOn, setPhoneViewOn] = React.useState<boolean>(false);
   const phoneViewAvailable: boolean = useIsPhoneViewAvailable();
   const phoneView: boolean = phoneViewOn && phoneViewAvailable && !isMobile;
+  // Phones don't group or ungroup panes (no drag-into-group, no group
+  // commands, no ungroup / eject controls), nor does the Phone view; an
+  // existing group still shows its tabs, so its panes stay reachable.
+  const groupingEnabled: boolean = !isMobile && !phoneView;
   // In the phone frame a sideways mouse drag over the panes swipes, as a finger does on a phone.
   const panesRef = React.useRef<HTMLDivElement>(null);
   useMouseSwipe(panesRef, phoneView);
   const scenarioHost: ScenarioHost = {
     atDefaults: workspaceController.atDefaults,
-    // Phones don't group (see `interaction.grouping`).
-    groupingEnabled: !isMobile,
+    groupingEnabled,
     dispatch: (command: TilingCommand): void => {
       commandHandleRef.current?.dispatch(command);
     },
@@ -962,7 +970,7 @@ export function HomePage({
       document.documentElement.classList.remove("home-read");
     };
   }, [isReadMode]);
-  // A plain two-finger swipe over the Phone view's frame is the layout's, never the browser's back gesture
+  // With the Phone view on, a plain two-finger swipe is the layout's, never the browser's back gesture
   // (index.html, `home-phone-view`).
   React.useEffect((): (() => void) => {
     document.documentElement.classList.toggle("home-phone-view", phoneView);
@@ -1072,10 +1080,7 @@ export function HomePage({
       },
       maximize: { keepGroupTabStrip: true },
       grouping: {
-        // Phones don't group or ungroup panes (no drag-into-group, no group
-        // commands, no ungroup / eject controls); an existing group still
-        // shows its tabs, so its panes stay reachable.
-        enable: !isMobile,
+        enable: groupingEnabled,
         showGroupTabStrip: true,
         groupTabStrip: {
           placement: "top",
@@ -1103,7 +1108,7 @@ export function HomePage({
         springLoad: { dwellMs: 450 },
       },
     }),
-    [isMobile, phoneView, skin, swipeCues.between, swipeCues.ends],
+    [groupingEnabled, phoneView, skin, swipeCues.between, swipeCues.ends],
   );
 
   const background: React.CSSProperties = SKIN_PAGE_BACKGROUND[skin];
@@ -1257,6 +1262,7 @@ export function HomePage({
             skin={skin}
             commandHandleRef={commandHandleRef}
             interaction={interaction}
+            groupingEnabled={groupingEnabled}
             layout={activeLayout}
             workspaceSet={workspaceController.set}
             focusedLeafId={stripFocusedLeafId}
