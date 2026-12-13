@@ -5,29 +5,33 @@ import type { HomeSkin } from "./page";
 // phone and the demo starts below its rounded corners. Decoration only: the page draws it while the Phone view is on,
 // so neither the prerendered HTML nor a real phone has it.
 
-/** The frame's room for the bar (44 px); the bar lies in it. */
-export const PHONE_STATUS_BAR_ROOM: string = "relative pt-11";
+/**
+ * The Phone view's frame: 390 px wide and 844 at most, shorter where the window is. The status bar lies in the top
+ * 44 px; below it and at the sides the phone home's own 2 px of padding, and 2 px between its menu bar and the panes.
+ */
+export const PHONE_FRAME: string =
+  "relative my-auto max-h-[844px] w-[390px] max-w-full gap-0.5 self-center overflow-hidden rounded-[28px] border px-0.5 pb-0.5 pt-[46px]";
 
 interface BarTokens {
-  readonly bar: string;
-  /** The notch's edge: it parts the notch from a bar nearly as dark. */
+  /** The time and the icons. The bar has no colour of its own: like a phone's, it lies on the page's. */
+  readonly ink: string;
+  /** The notch's edge: it parts the notch from a page nearly as dark. */
   readonly notchEdge: string;
 }
 
 const TOKENS: Record<HomeSkin, BarTokens> = {
-  mosaic: { bar: "bg-[#121316] text-stone-100", notchEdge: "stroke-white/25" },
-  editorial: { bar: "bg-[#f3eede] text-[#241f17]", notchEdge: "stroke-transparent" },
-  canvas: { bar: "bg-slate-50 text-slate-800", notchEdge: "stroke-transparent" },
+  mosaic: { ink: "text-stone-100", notchEdge: "stroke-white/25" },
+  editorial: { ink: "text-[#241f17]", notchEdge: "stroke-transparent" },
+  canvas: { ink: "text-slate-800", notchEdge: "stroke-transparent" },
 };
 
-/** `data-phone-status-bar`: a mouse drag from here swipes nothing (`phone-view-mouse-swipe.ts`). */
 export function PhoneStatusBar({ skin }: { skin: HomeSkin }): React.ReactElement {
   const tokens: BarTokens = TOKENS[skin];
   return (
     <div
       aria-hidden
       data-phone-status-bar=""
-      className={`absolute inset-x-0 top-0 flex h-11 cursor-default select-none items-center justify-between ${tokens.bar}`}
+      className={`absolute inset-x-0 top-0 flex h-11 cursor-default select-none items-center justify-between ${tokens.ink}`}
     >
       <span className="w-[119px] pl-2 text-center text-[15px] font-semibold tabular-nums leading-none">9:41</span>
       {/* 150 px wide, and 6 px more a side where it curves into the frame's edge. */}

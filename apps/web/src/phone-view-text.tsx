@@ -2,6 +2,7 @@ import * as React from "react";
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { PaneExtraTextContext } from "./pane-metrics";
 import type { HomeSkin } from "./page";
+import { PHONE_FRAME, PhoneStatusBar } from "./phone-status-bar";
 import {
   PHONE_GESTURES,
   PHONE_GESTURES_COPY,
@@ -263,19 +264,24 @@ export function PhoneViewColumn({
  * The stage the home draws its demo in: the demo's box (`children`) fills it,
  * and, on the desktop home, the Phone view's two columns sit against it, left
  * before the demo and right after it in the tree (so the tab order follows
- * the page). A phone has no columns. The wrapper is the same in every layout,
- * so the demo is never remounted when the layout changes.
+ * the page). A phone has no columns. With the Phone view on, the element
+ * around the demo is a centred phone frame, from the top its status bar, the
+ * phone home's `menuBar` and the demo. The elements around the demo are the
+ * same in every layout, so it is never remounted when the layout changes.
  */
 export function PhoneStage({
   skin,
   phoneView,
   isMobile,
+  menuBar,
   children,
 }: {
   skin: HomeSkin;
-  /** The Phone view is on: the columns paint. */
+  /** The Phone view is on: the columns and the frame paint. */
   phoneView: boolean;
   isMobile: boolean;
+  /** The phone home's menu bar, for the frame. */
+  menuBar?: React.ReactNode;
   children: React.ReactNode;
 }): React.ReactElement {
   return (
@@ -283,7 +289,16 @@ export function PhoneStage({
     <PaneExtraTextContext.Provider value={phoneSectionExtraText({ isMobile, phoneView })}>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {isMobile ? null : <PhoneViewColumn skin={skin} side="left" shown={phoneView} />}
-        {children}
+        <div
+          data-phone-frame={phoneView ? "" : undefined}
+          className={`flex min-h-0 min-w-0 flex-1 flex-col ${
+            phoneView ? `${PHONE_FRAME} ${skin === "mosaic" ? "border-white/20" : "border-black/20"}` : ""
+          }`}
+        >
+          {phoneView ? <PhoneStatusBar skin={skin} /> : null}
+          {phoneView ? menuBar : null}
+          {children}
+        </div>
         {isMobile ? null : <PhoneViewColumn skin={skin} side="right" shown={phoneView} />}
       </div>
     </PaneExtraTextContext.Provider>
