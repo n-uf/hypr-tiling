@@ -1,28 +1,34 @@
 import * as React from "react";
 import type { HomeSkin } from "./page";
 
-// The Phone view's status bar: the time, a notch and three icons at the top of the frame, so the frame reads as a
-// phone and the demo starts below its rounded corners. Decoration only: the page draws it while the Phone view is on,
-// so neither the prerendered HTML nor a real phone has it.
+// The Phone view's status bar: the time, the Dynamic Island and three icons at the top of the frame, so the frame reads
+// as a phone and the demo starts below its rounded corners. Decoration only: the page draws it while the Phone view is
+// on, so neither the prerendered HTML nor a real phone has it.
 
 /**
  * The Phone view's frame: 390 px wide and 844 at most, shorter where the window is. The status bar lies in the top
- * 44 px; below it and at the sides the phone home's own 2 px of padding, and 2 px between its menu bar and the panes.
+ * 56 px; below it and at the sides the phone home's own 2 px of padding, and 2 px between its menu bar and the panes.
  */
 export const PHONE_FRAME: string =
-  "relative my-auto max-h-[844px] w-[390px] max-w-full gap-0.5 self-center overflow-hidden rounded-[28px] border px-0.5 pb-0.5 pt-[46px]";
+  "relative my-auto max-h-[844px] w-[390px] max-w-full gap-0.5 self-center overflow-hidden rounded-[40px] border px-0.5 pb-0.5 pt-[58px]";
+
+/**
+ * How wide the island is (px). Its height (36) and its place (14 below the top) are the iPhone 17 Pro's 37 and 14 pt on
+ * a screen 402 pt wide, scaled to this frame; the iPhone 18 Pro's is narrower.
+ */
+const ISLAND_WIDTH_PX: number = 80;
 
 interface BarTokens {
   /** The time and the icons. The bar has no colour of its own: like a phone's, it lies on the page's. */
   readonly ink: string;
-  /** The notch's edge: it parts the notch from a page nearly as dark. */
-  readonly notchEdge: string;
+  /** The island's edge: it parts the island from a page nearly as dark. */
+  readonly islandEdge: string;
 }
 
 const TOKENS: Record<HomeSkin, BarTokens> = {
-  mosaic: { ink: "text-stone-100", notchEdge: "stroke-white/25" },
-  editorial: { ink: "text-[#241f17]", notchEdge: "stroke-transparent" },
-  canvas: { ink: "text-slate-800", notchEdge: "stroke-transparent" },
+  mosaic: { ink: "text-stone-100", islandEdge: "ring-1 ring-inset ring-white/20" },
+  editorial: { ink: "text-[#241f17]", islandEdge: "" },
+  canvas: { ink: "text-slate-800", islandEdge: "" },
 };
 
 export function PhoneStatusBar({ skin }: { skin: HomeSkin }): React.ReactElement {
@@ -31,20 +37,15 @@ export function PhoneStatusBar({ skin }: { skin: HomeSkin }): React.ReactElement
     <div
       aria-hidden
       data-phone-status-bar=""
-      className={`absolute inset-x-0 top-0 flex h-11 cursor-default select-none items-center justify-between ${tokens.ink}`}
+      // The 8 px above put the time and the icons on the island's middle line.
+      className={`absolute inset-x-0 top-0 flex h-14 cursor-default select-none items-center justify-between pt-2 ${tokens.ink}`}
     >
       <span className="w-[119px] pl-2 text-center text-[15px] font-semibold tabular-nums leading-none">9:41</span>
-      {/* 150 px wide, and 6 px more a side where it curves into the frame's edge. */}
-      <svg
-        data-phone-notch=""
-        width="162"
-        height="29"
-        viewBox="0 0 162 29"
-        focusable="false"
-        className={`absolute left-1/2 top-0 -translate-x-1/2 fill-[#050506] ${tokens.notchEdge}`}
-      >
-        <path d="M0 0C4 0 6 2 6 6V12C6 21 13 28 22 28H140C149 28 156 21 156 12V6C156 2 158 0 162 0" />
-      </svg>
+      <span
+        data-phone-island=""
+        style={{ width: ISLAND_WIDTH_PX }}
+        className={`absolute left-1/2 top-3.5 h-9 -translate-x-1/2 rounded-full bg-[#050506] ${tokens.islandEdge}`}
+      />
       <span className="flex w-[119px] items-center justify-center gap-[5px] pr-2">
         <svg width="17" height="11" viewBox="0 0 17 11" focusable="false" className="fill-current">
           <rect x="0" y="7" width="3" height="4" rx="0.8" />
