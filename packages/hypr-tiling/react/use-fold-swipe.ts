@@ -301,6 +301,9 @@ export function useFoldSwipe(params: {
           strip = startStrip(d);
         }
         if (strip != null) {
+          // Back at the start (d = 0) the earlier frames are history: the mouse adapter's synthetic out-and-back of 24 px
+          // would otherwise stay for the speed window and make a release just after it look like a backwards flick.
+          if (d === 0) frames = [];
           frames.push({ t: next.last, d });
           if (frames.length > 1 && next.last - (frames[1]?.t ?? next.last) > RELEASE_SPEED_WINDOW_MS) frames.shift();
           strip.track(d);
@@ -314,8 +317,7 @@ export function useFoldSwipe(params: {
       }
       const splitId: string | null = element.getAttribute(FOLD_SPLIT_ATTRIBUTE);
       if (strip != null) {
-        const speed: number = releaseSpeedPxPerS(frames, next.ended, config.flickRestMs);
-        const active: FoldStrip = strip;
+        const speed: number = releaseSpeedPxPerS(frames, next.ended, config.flickRestMs);        const active: FoldStrip = strip;
         if (next.outcome === "commit" && splitId != null) {
           active.release("commit", speed);
           // Whether the fold turns is known now: a commit that turns nothing settles back at once.

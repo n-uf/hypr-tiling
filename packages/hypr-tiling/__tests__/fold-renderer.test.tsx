@@ -664,6 +664,45 @@ describe("folds on touch and keys", () => {
     expect(spine(container, "home-root")?.getAttribute("data-hpt-spine-edge")).toBe("left");
   });
 
+  it("a release just after the finger crossed back through its start carries no speed from before", async () => {
+    const { container } = renderHome(SITE_FOLD);
+    await act(async (): Promise<void> => undefined);
+    const pane = leafElement(container, "intro");
+    const speeds: number[] = [];
+    const step = async (x: number): Promise<void> => {
+      // Each move in its own task and a few ms apart, so the frames have times inside the speed's 50 ms window.
+      await act(async (): Promise<void> => {
+        await new Promise((resolve) => setTimeout(resolve, 3));
+        touch(pane, "touchmove", finger(x, 400));
+      });
+    };
+    await act(async (): Promise<void> => {
+      touch(pane, "touchstart", finger(200, 400));
+    });
+    // Out to the left (the fold's way), then back through the start to its other side.
+    await step(170);
+    await step(140);
+    const strip = foldStripsWithin(container)[0];
+    expect(strip).toBeDefined();
+    const release = strip?.release.bind(strip);
+    if (strip != null && release != null) {
+      strip.release = (outcome: "commit" | "cancel", velocityPxPerS: number): void => {
+        speeds.push(velocityPxPerS);
+        release(outcome, velocityPxPerS);
+      };
+    }
+    await step(180);
+    await step(210);
+    await act(async (): Promise<void> => {
+      touch(pane, "touchend", finger(210, 400));
+    });
+    await liftJudged();
+    await turnsDone(container);
+    // The way back to the start is not the finger's speed at the lift: without the reset, this reads the whole way back
+    // (over +1000 px/s, against the way out).
+    expect(speeds).toEqual([0]);
+  });
+
   it("a second finger (a pinch) ends the swipe", async () => {
     const { container } = renderHome(SITE_FOLD);
     await act(async (): Promise<void> => undefined);
