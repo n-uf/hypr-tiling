@@ -11,7 +11,8 @@
 // touching the mouse swipe, the Phone view's frame or the library's touch and trackpad swipes.
 //
 // What it checks, by mouse and by trackpad: a swipe either way turns a fold, the last fold then the next workspace. Then
-// a drag too short to count, Escape and leaving the window, a click on a strip, a link and a button, text selection, a
+// that the pane stays under the pointer in every frame, slow and fast, towards a fold and towards a workspace; a drag
+// too short to count, a short flick, Escape and leaving the window, a click on a strip, a link and a button, text selection, a
 // code block, a divider drag, a title-bar drag, the cursors, the status bar in every skin at both sizes, the
 // phone's menu bar (tabs, skin menu, a pane dropped on it), the words beside the frame in every skin at 1280 × 720,
 // and the desktop with the Phone view off.
@@ -214,6 +215,8 @@ await scene("not a swipe", async ({ page, settled, body, text, places, swiping, 
   await page.waitForTimeout(300);
   await page.mouse.up();
   is("let go at rest, it goes back", await back(), start);
+  await drag(await body(), -20, 0, { steps: 2 });
+  is("a flick shorter than a phone's swipe goes back too", await back(), start);
   await drag(await text(), -200, 0, { release: false });
   is("the hand closes", await page.evaluate(() => getComputedStyle(document.querySelector("[data-mouse-swipe] p")).cursor), "grabbing");
   await page.keyboard.press("Escape");
@@ -235,6 +238,113 @@ await scene("not a swipe", async ({ page, settled, body, text, places, swiping, 
   await drag(from, at.x - from.x, 0, { steps: 20, release: false });
   is("a swipe that ends on the words beside the frame selects none", [await swiping(), await selected()], [1, 0]);
   await page.mouse.up();
+});
+
+// The pane under the pointer: how far it is drawn from its place against how far the pointer went from its press, in
+// every frame painted. 1 px of tolerance, in the same frame. A swipe starts 8 px from the press.
+await scene("under the pointer", async ({ page, state, settled, body, places, is }) => {
+  const FOLD = "[data-hpt-fold-flip]";
+  const WORKSPACE = "[data-hpt-workspace-transition-layer]";
+  const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  /** Presses at `from`, goes through `stops` (px from there) and gives every frame as [pointer, pane] px. */
+  const record = async (selector, from, stops, steps, waitMs) => {
+    await page.mouse.move(from.x, from.y);
+    await page.evaluate((what) => {
+      const seen = { pointer: 0, from: null, frames: [], on: true };
+      window.__seen = seen;
+      const listen = (event) => {
+        seen.from ??= event.clientX;
+        seen.pointer = event.clientX - seen.from;
+      };
+      window.addEventListener("pointerdown", listen);
+      window.addEventListener("pointermove", (event) => seen.from != null && listen(event));
+      const frame = () => {
+        if (!seen.on) return;
+        const pane = document.querySelector(`[data-mouse-swipe] ${what}`);
+        const at = pane == null ? 0 : new DOMMatrix(getComputedStyle(pane).transform).m41;
+        if (seen.from != null) seen.frames.push([seen.pointer, at]);
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }, selector);
+    await page.mouse.down();
+    let last = 0;
+    for (const stop of stops) {
+      for (let i = 1; i <= steps; i += 1) {
+        await page.mouse.move(from.x + last + ((stop - last) * i) / steps, from.y);
+        if (waitMs > 0) await page.waitForTimeout(waitMs);
+      }
+      last = stop;
+    }
+    await frames();
+    return page.evaluate(() => {
+      window.__seen.on = false;
+      return window.__seen.frames;
+    });
+  };
+  const letGo = async () => {
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await settled();
+  };
+  /** The worst px between the two in a frame, and whether the drag was seen all the way out. */
+  const worst = (seen, far) => [
+    Math.max(...seen.filter(([pointer]) => Math.abs(pointer) >= 8).map(([pointer, pane]) => Math.abs(pointer - pane))) <= 1,
+    Math.max(...seen.map(([pointer]) => Math.abs(pointer))) >= far,
+  ];
+  await settled();
+  const start = await places();
+  const spot = await body();
+  const box = await page.locator("[data-mouse-swipe]").boundingBox();
+  const right = { x: box.x + box.width - 40, y: spot.y };
+  const left = { x: box.x + 20, y: spot.y };
+  for (const [speed, steps, waitMs] of [["slow", 60, 16], ["fast", 12, 0]]) {
+    is(`a ${speed} drag towards a fold, to the end and back`, worst(await record(FOLD, right, [-340, -12], steps, waitMs), 339), [true, true]);
+    await letGo();
+  }
+  const past = await record(FOLD, right, [-360, -600], 12, 0);
+  const end = past.at(-1)[1];
+  is("past the turn's end the pane stays there", [-end <= box.width, -end > 340, past.filter(([pointer]) => pointer <= end).every(([, pane]) => pane === end)], [true, true, true]);
+  await letGo();
+  // Before the first workspace there is nothing: it gives a little.
+  const nothing = await record("[data-hpt-workspace-transition-incoming]", left, [200], 12, 0);
+  is("a drag towards nothing gives less than the pointer goes", [nothing.at(-1)[1] > 20, nothing.at(-1)[1] < 120], [true, true]);
+  await letGo();
+  is("and all of them go back", await places(), start);
+  const first = (await state()).workspace;
+  await page.locator('[data-phone-frame] [role="tab"]').nth(1).click();
+  await settled();
+  for (const [speed, steps, waitMs] of [["slow", 60, 16], ["fast", 12, 0]]) {
+    is(`a ${speed} drag towards a workspace and back`, worst(await record(WORKSPACE, left, [340, 12], steps, waitMs), 339), [true, true]);
+    await letGo();
+  }
+  is("and it stays in its workspace", (await state()).workspace !== first, true);
+  // Let go near the end: it goes on from where it is, never back.
+  await page.locator('[data-phone-frame] [role="tab"]').first().click();
+  await settled();
+  await record(FOLD, right, [-340], 30, 12);
+  await page.evaluate(() => {
+    const left = [];
+    window.__left = left;
+    const frame = () => {
+      const pane = document.querySelector("[data-mouse-swipe] [data-hpt-fold-flip]");
+      if (pane != null) {
+        // The pane leaving goes to minus its width; the one that then takes its place comes to 0.
+        const at = new DOMMatrix(getComputedStyle(pane).transform).m41;
+        left.push(at < 0 ? pane.offsetWidth + at : at);
+      }
+      if (left.length < 60) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__left.length === 60);
+  const left60 = await page.evaluate(() => window.__left);
+  is(
+    "let go near the end, it goes on from there to the end and never back",
+    [left60[0] <= 30, left60.every((px, i) => i === 0 || px <= left60[i - 1] + 1), left60.at(-1)],
+    [true, true, 0],
+  );
 });
 
 await scene("text selection", async ({ page, state, settled, text, drag, selected, is }) => {
@@ -336,19 +446,25 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720
           const inner = { top: frame.getBoundingClientRect().top + frame.clientTop, left: frame.getBoundingClientRect().left + frame.clientLeft, width: frame.clientWidth };
           const bar = frame.querySelector("[data-phone-status-bar]");
           const box = bar.getBoundingClientRect();
-          const notch = bar.querySelector("[data-phone-notch]").getBoundingClientRect();
+          const pill = bar.querySelector("[data-phone-island]");
+          const island = pill.getBoundingClientRect();
+          const line = (element) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
           const drawn = [...frame.querySelectorAll("[data-leaf-id], [data-hpt-fold-spine], [role='tab']")].filter((element) => element.checkVisibility({ visibilityProperty: true }));
           return {
             fills: [box.top - inner.top, box.left - inner.left, box.width - inner.width, box.height],
-            notch: [notch.top - inner.top, Math.abs(notch.left + notch.width / 2 - (inner.left + inner.width / 2)) < 1],
+            island: [island.top - inner.top, island.height, Math.abs(island.left + island.width / 2 - (inner.left + inner.width / 2)) < 1],
+            roundEnds: parseFloat(getComputedStyle(pill).borderRadius) >= island.height / 2,
+            sameLine: [...bar.children].every((part) => Math.abs(line(part) - line(pill)) <= 1),
             clear: drawn.length > 0 && drawn.every((element) => element.getBoundingClientRect().top >= box.bottom),
             frame: [frame.offsetWidth, frame.offsetHeight <= 844],
             decoration: [bar.getAttribute("aria-hidden"), bar.querySelectorAll("a, button, [tabindex]").length, getComputedStyle(bar).cursor],
           };
         });
         is(`${skin}: across the frame's top, with the demo below it`, seen, {
-          fills: [0, 0, 0, 44],
-          notch: [0, true],
+          fills: [0, 0, 0, 56],
+          island: [14, 36, true],
+          roundEnds: true,
+          sameLine: true,
           clear: true,
           frame: [390, true],
           decoration: ["true", 0, "default"],
@@ -362,7 +478,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720
         const during = [await swiping(), await page.evaluate(() => getComputedStyle(document.querySelector("[data-phone-status-bar]")).cursor)];
         await page.mouse.up();
         await settled();
-        is(`a drag along it does nothing, from ${part === 0.5 ? "the notch" : "the time"}`, [during, await selected(), await places()], [[0, "default"], 0, start]);
+        is(`a drag along it does nothing, from ${part === 0.5 ? "the island" : "the time"}`, [during, await selected(), await places()], [[0, "default"], 0, start]);
         await drag(from, 30, 200);
         is("nor does one down into the pane", [await selected(), await settled().then(places)], [0, start]);
       }
