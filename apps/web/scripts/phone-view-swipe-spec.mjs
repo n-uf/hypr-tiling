@@ -391,6 +391,53 @@ await scene("the demo through the switch", async ({ page, settled, is }) => {
   is("on again: the same renderer, with the bars", [await mark(), await bars()], [2, 2]);
 });
 
+await scene("grouping", async ({ page, settled, drag, middle, is }) => {
+  /** Every control, command and hint that groups, by its words, and the open group's tabs. */
+  const offered = () =>
+    page.evaluate(() => {
+      const seen = (element) => element.checkVisibility({ visibilityProperty: true });
+      const words = (selector, what) => [...document.querySelectorAll(selector)].filter((element) => seen(element) && what.test(element.getAttribute("aria-label") ?? element.textContent)).length;
+      return {
+        controls: words('[role="tabpanel"] button', /group|eject|remove/i),
+        hint: words("main span", /^to group$/),
+        command: [...document.querySelectorAll("main button")].some((button) => /^(Ung|G)roup pane/.test(button.getAttribute("aria-label") ?? "") && !button.disabled),
+        tabs: [...document.querySelectorAll('.hpt-group-tab-strip [role="tab"]')].filter(seen).map((tab) => tab.textContent),
+      };
+    });
+  const stored = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const toggle = page.getByRole("button", { name: "Phone view" });
+  const on = await offered();
+  is("the Phone view offers none of it, as a phone", [on.controls, on.hint, on.command], [0, 0, false]);
+  is("and its group keeps its tabs", on.tabs.length > 1, true);
+  // The scenario about grouping, in the group's last tab.
+  const scenarios = page.locator('.hpt-group-tab-strip [role="tab"]:visible', { hasText: "Scenarios" });
+  await scenarios.click();
+  await settled();
+  const offer = () => page.locator('[role="tabpanel"]').getByText("Split and group", { exact: true }).count();
+  is("the scenarios leave the grouping one out", await offer(), 0);
+  const before = await stored();
+  await toggle.click();
+  await settled();
+  const off = await offered();
+  is("with the view off it is all back, the same groups", [off.controls > 0, off.hint, off.command, off.tabs, await offer(), await stored()], [true, 1, true, on.tabs, 1, before]);
+  // A pane dropped on another's title bar groups with it, but not in the Phone view (there the two change places).
+  const join = async () => {
+    const bars = page.locator('[role="tabpanel"] .cursor-grab:visible');
+    const [onto, from] = [await middle(bars.first()), await middle(bars.last())];
+    await drag(from, onto.x - from.x, onto.y - from.y, { release: false });
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await settled();
+    return (await offered()).tabs.length;
+  };
+  await toggle.click();
+  await settled();
+  is("a pane dropped on a title bar groups nothing", await join(), on.tabs.length);
+  await toggle.click();
+  await settled();
+  is("and groups with the view off", (await join()) > on.tabs.length, true);
+});
+
 await scene(
   "the phone's menu bar",
   async ({ page, settled, body, places, swiping, drag, selected, middle, is }) => {
