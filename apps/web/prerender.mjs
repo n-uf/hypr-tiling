@@ -96,7 +96,7 @@ const phoneHtml = template
   .replace("<!--app-html-->", () => renderPhone());
 const sitemap = sitemapXml(site);
 const llms = llmsTxt(site);
-const phoneIssues = phonePageProblems({ html: phoneHtml, sitemap, llms });
+const phoneIssues = [...phoneCopyProblems(phoneHtml), ...phonePageProblems({ html: phoneHtml, sitemap, llms })];
 if (phoneIssues.length > 0) {
   throw new Error(`prerender: ${PHONE_PATH}: ${phoneIssues.join(" | ")}`);
 }

@@ -8,7 +8,9 @@ import { pagesOf, type ContentSite } from "./types";
  * `/` and the docs pages carry no lastmod (there is no real per-page date for them);
  * a content page's lastmod is its `updated`, a section index's is the latest
  * `updated` among its pages. `/llms.txt` is a text file, not a page, so it is
- * not listed.
+ * not listed. `/phone` is left out on purpose: it is the home with the Phone
+ * view on and has the home's canonical (`phone-route.ts`; the prerender checks
+ * that it stays out).
  */
 export function buildSitemap(site: ContentSite): string {
   const entries: Array<{ readonly loc: string; readonly lastmod?: string }> = [
