@@ -66,7 +66,7 @@ import {
   nextHomeWorkspaceName,
 } from "./home-workspaces";
 import { PHONE_PATH } from "./phone-route";
-import { DECIDE_PX, useMouseSwipe } from "./phone-view-mouse-swipe";
+import { useMouseSwipe } from "./phone-view-mouse-swipe";
 import { usePhoneViewTabs } from "./phone-view-tabs";
 import { FeaturesWithPhoneText, IntroPhoneText, PhoneStage } from "./phone-view-text";
 import { ProofPane } from "./proof-pane";
@@ -1104,9 +1104,8 @@ export function HomePage({
       resizeHandlesVisible: skin === "mosaic",
       keyBindings: { bindings: [...WORKSPACE_KEY_BINDINGS] },
       // A trackpad swipes workspaces with Cmd held, so a plain sideways scroll stays the panes'. In the Phone view it
-      // needs no key and opens folded panes too, as a finger does on a phone; the panes follow from the first pixels
-      // that say it's a swipe (a finger on a phone needs the library's 24).
-      swipe: phoneView ? { modifier: null, thresholdPx: DECIDE_PX } : { modifier: "meta" },
+      // needs no key and opens folded panes too, as a finger does on a phone.
+      swipe: { modifier: phoneView ? null : "meta" },
       folds: { wheelSwipe: phoneView },
       workspaces: {
         enable: true,
