@@ -4,7 +4,7 @@ description: "What is a tiling window manager? Windows fill the screen without o
 h1: "What is a tiling window manager?"
 mainKeyword: "what is a tiling window manager"
 kind: what-is
-draft: true
+draft: false
 published: 2026-12-13
 updated: 2026-12-13
 author: n-uf
