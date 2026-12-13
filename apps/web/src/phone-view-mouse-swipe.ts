@@ -2,7 +2,8 @@
 //
 // The library takes a swipe from touch events and a mouse sends none, so while the Phone view is on this sends
 // touchstart, touchmove and touchend to what was pressed, as a browser's device mode does. The library does the
-// rest: the same folds, workspaces, thresholds and flicks as under a finger.
+// rest: the same folds, workspaces and flicks as under a finger. Only the start differs: a finger's swipe starts 24 px
+// out, a mouse's as soon as it is told from a text selection (`startSwipe`).
 //
 // A drag in text can also mean "select this", so its first few pixels decide (`decidePress`):
 // - mostly sideways: a swipe. Nothing is selected and nothing is clicked at its end.
@@ -15,6 +16,12 @@ import * as React from "react";
 export const DECIDE_PX = 8;
 /** A press this old before it has gone {@link DECIDE_PX} selects text, whichever way it goes. */
 export const HOLD_TO_SELECT_MS = 500;
+/** How far a finger goes before its swipe starts: the library's. A drag let go nearer its start goes back, as a finger's. */
+const FINGER_START_PX = 24;
+/** The pane makes up the px the mouse went before the swipe over this long (ms), then is exactly under the pointer. */
+const CATCH_UP_MS = 80;
+/** A mouse that stops during the catch-up: the rest of it follows this long after (ms), slower than any flick. */
+const CATCH_UP_REST_MS = 40;
 
 export type PressDecision = "wait" | "swipe" | "browser";
 
@@ -59,6 +66,39 @@ interface Press {
   readonly path: ReadonlyArray<EventTarget>;
   /** "spent": its swipe was cancelled and the button is still down, so it still selects and clicks nothing. */
   phase: "undecided" | "swiping" | "spent";
+  /** The px the mouse had gone when the swipe started, and when that was: what the pane still has to make up. */
+  late?: { readonly px: number; readonly since: number };
+  catchUp?: number;
+}
+
+const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Starts the swipe at the mouse's few px instead of a finger's 24, and only this one: the library has one start
+ * distance for a finger and a trackpad, and at 8 px a scroll that begins slightly sideways would turn a pane. The
+ * finger goes out its 24 px and back within the same instant: nothing is drawn, the swipe has started, and back at its
+ * start it has no speed yet, so a slow drag is no flick. From there the pane catches up with the pointer. To go when
+ * `@n-uf/motion` has a start distance per input.
+ */
+function startSwipe(press: Press, x: number): void {
+  sendTouch("touchstart", press, press.x, press.y);
+  const gone: number = x - press.x;
+  // Already as far as a finger goes, or no motion wanted: the plain start.
+  if (Math.abs(gone) >= FINGER_START_PX || reducedMotion()) return;
+  const way: number = Math.sign(gone);
+  sendTouch("touchmove", press, press.x + way * FINGER_START_PX, press.y);
+  sendTouch("touchmove", press, press.x, press.y);
+  // A hair back on its way, so the swipe has its side again and nothing that was drawn for it stays.
+  sendTouch("touchmove", press, press.x + way * 0.001, press.y);
+  press.late = { px: gone, since: performance.now() };
+}
+
+/** The finger follows the mouse, still behind by what is left of the catch-up. */
+function follow(press: Press, x: number, y: number): void {
+  window.clearTimeout(press.catchUp);
+  const left: number = press.late == null ? 0 : Math.max(0, 1 - (performance.now() - press.late.since) / CATCH_UP_MS);
+  if (left > 0) press.catchUp = window.setTimeout(() => press.phase === "swiping" && follow(press, x, y), CATCH_UP_REST_MS);
+  sendTouch("touchmove", press, x - left * (press.late?.px ?? 0), y);
 }
 
 /**
@@ -96,7 +136,8 @@ export function startMouseSwipe(panes: HTMLElement): () => void {
   /** The button is up: where, or `null` when that was out of the page's sight. */
   const release = (at: { readonly x: number; readonly y: number } | null): void => {
     const released: Press | null = press;
-    if (released?.phase === "swiping" && at == null) cancel();
+    window.clearTimeout(released?.catchUp);
+    if (released?.phase === "swiping" && (at == null || Math.abs(at.x - released.x) < FINGER_START_PX)) cancel();
     press = null;
     delete marks.mouseSwiping;
     swallowClick = released != null && released.phase !== "undecided";
@@ -131,12 +172,12 @@ export function startMouseSwipe(panes: HTMLElement): () => void {
       }
       press.phase = "swiping";
       marks.mouseSwiping = "";
-      sendTouch("touchstart", press, press.x, press.y);
+      startSwipe(press, x);
     }
     if (press == null) return;
     // The browser began to select at the press.
     window.getSelection()?.removeAllRanges();
-    if (press.phase === "swiping") sendTouch("touchmove", press, x, y);
+    if (press.phase === "swiping") follow(press, x, y);
   });
   on("pointerup", (event) => {
     if (press != null && event.pointerType === "mouse" && event.button === 0) release({ x: event.clientX, y: event.clientY });
