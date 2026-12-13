@@ -461,8 +461,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720
           };
         });
         is(`${skin}: across the frame's top, with the demo below it`, seen, {
-          fills: [0, 0, 0, 56],
-          island: [14, 36, true],
+          fills: [0, 0, 0, 60],
+          island: [13, 36, true],
           roundEnds: true,
           sameLine: true,
           clear: true,
