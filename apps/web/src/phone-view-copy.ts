@@ -165,8 +165,9 @@ const COPY_MARK: string = 'data-home-first-paint="';
  * copy and the mobile copy, each `<main>` marked `data-home-first-paint`): the
  * desktop copy carries every line, the Phone view's two columns and the
  * section once (in Features); the mobile copy carries every line but the
- * columns' `pageNote`, no column and the section once (in Intro). The
- * prerender fails the build on any.
+ * columns' `pageNote`, no column and the section once (in Intro); neither
+ * carries the frame's status bar, which is decoration. The prerender fails the
+ * build on any.
  */
 export function phoneCopyProblems(html: string): ReadonlyArray<string> {
   const copies: ReadonlyArray<string> = html.split(COPY_MARK).slice(1);
@@ -192,6 +193,9 @@ export function phoneCopyProblems(html: string): ReadonlyArray<string> {
     const sections: number = copy.split("data-phone-section=").length - 1;
     if (sections !== 1) {
       problems.push(`the ${home} home copy has ${sections} "On a phone" section(s), not 1`);
+    }
+    if (copy.includes("data-phone-status-bar")) {
+      problems.push(`the ${home} home copy has the phone frame's status bar`);
     }
   }
   return problems;
