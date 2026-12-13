@@ -83,7 +83,7 @@ export function ScenariosPane({
   const [finalLine, setFinalLine] = React.useState<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const hostRef = useLatestRef<ScenarioHost>(host);
-  // Only what this host can really do (no grouping scenario or steps on phones).
+  // Only what this host can really do (no grouping scenario or steps on phones and in the Phone view).
   const scenarios: ReadonlyArray<HomeScenario> = homeScenariosFor(host.groupingEnabled);
 
   React.useEffect((): (() => void) => {
@@ -111,6 +111,7 @@ export function ScenariosPane({
     void runHomeScenario(scenario, hostRef.current, {
       stepMs: scenarioStepDelayMs(),
       signal: controller.signal,
+      canGroup: (): boolean => hostRef.current.groupingEnabled,
       onStep: (line: string): void => {
         setLines((current: ReadonlyArray<string>): ReadonlyArray<string> => [
           ...current,
