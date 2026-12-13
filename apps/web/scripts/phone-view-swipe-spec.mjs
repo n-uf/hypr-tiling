@@ -245,7 +245,8 @@ await scene("not a swipe", async ({ page, settled, body, text, places, swiping, 
 });
 
 // The pane under the pointer: how far it is drawn from its place against how far the pointer went from its press, in
-// every frame painted. 1 px of tolerance, in the same frame. A swipe starts 24 px from the press, as a finger's does.
+// every frame painted. 1 px of tolerance, in the same frame. A swipe starts 8 px from the press and makes those up
+// within 80 ms: until then the pane is behind by no more than that, and never ahead.
 await scene("under the pointer", async ({ page, state, settled, body, places, is }) => {
   const FOLD = "[data-hpt-fold-flip]";
   const WORKSPACE = "[data-hpt-workspace-transition-layer]";
@@ -266,7 +267,9 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
         if (!seen.on) return;
         const pane = document.querySelector(`[data-mouse-swipe] ${what}`);
         const at = pane == null ? 0 : new DOMMatrix(getComputedStyle(pane).transform).m41;
-        if (seen.from != null) seen.frames.push([seen.pointer, at]);
+        // Already a finger's 24 px out in its first step: nothing to make up.
+        if (Math.abs(seen.pointer) >= 8) seen.started ??= Math.abs(seen.pointer) >= 24 ? -Infinity : performance.now();
+        if (seen.from != null) seen.frames.push([seen.pointer, at, seen.started == null ? 0 : Math.min(1e6, performance.now() - seen.started)]);
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
@@ -291,9 +294,9 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
     await page.mouse.up();
     await settled();
   };
-  /** The worst px between the two in a frame, and whether the drag was seen all the way out. */
+  /** The worst px between the two in a frame, the start's catch-up apart, and whether the drag was seen all the way out. */
   const worst = (seen, far) => [
-    Math.max(...seen.filter(([pointer]) => Math.abs(pointer) >= 24).map(([pointer, pane]) => Math.abs(pointer - pane))) <= 1,
+    Math.max(...seen.filter(([, , ms]) => ms > 130).map(([pointer, pane]) => Math.abs(pointer - pane))) <= 1,
     Math.max(...seen.map(([pointer]) => Math.abs(pointer))) >= far,
   ];
   await settled();
@@ -302,6 +305,16 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
   const box = await page.locator("[data-mouse-swipe]").boundingBox();
   const right = { x: box.x + box.width - 40, y: spot.y };
   const left = { x: box.x + 20, y: spot.y };
+  const slowly = await record(FOLD, right, [-60], 60, 20);
+  const steps = slowly.map(([, pane], i) => Math.abs(pane - (slowly[i - 1]?.[1] ?? 0)));
+  is(
+    "a slow drag moves the pane before 24 px, without a jump, never ahead of the pointer, and exactly under it soon",
+    [slowly.some(([pointer, pane]) => pointer > -24 && pane < -5), Math.max(...steps) < 8, slowly.every(([pointer, pane]) => pane >= pointer - 1), worst(slowly, 59)],
+    [true, true, true, [true, true]],
+  );
+  await page.mouse.up();
+  await settled();
+  is("let go there it goes back: it was no flick", await places(), start);
   for (const [speed, steps, waitMs] of [["slow", 60, 16], ["fast", 12, 0]]) {
     is(`a ${speed} drag towards a fold, to the end and back`, worst(await record(FOLD, right, [-340, -12], steps, waitMs), 339), [true, true]);
     await letGo();
@@ -349,6 +362,58 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
     [left60[0] <= 30, left60.every((px, i) => i === 0 || px <= left60[i - 1] + 1), left60.at(-1)],
     [true, true, 0],
   );
+});
+
+// The mouse's early start is the mouse's alone: a trackpad still needs its 24 px, whatever the mouse does or just did.
+await scene("the trackpad beside the mouse", async ({ page, state, settled, body, places, drag, wheel, is }) => {
+  const start = await settled();
+  const drawn = await places();
+  const at = await body();
+  const moved = () => page.evaluate(() => [...document.querySelectorAll("[data-mouse-swipe] [data-hpt-fold-flip]")].some((pane) => new DOMMatrix(getComputedStyle(pane).transform).m41 !== 0));
+  // A scroll down that begins slightly sideways, the same with a steadier start, and a nudge.
+  const runs = { "a slanted scroll": [[3, 1], [6, 2], [3, 14], [0, 30]], "another": [[9, 3], [2, 20], [0, 40]], "a nudge": [[5, 0], [5, 0], [4, 0]] };
+  const trackpad = async (samples) => {
+    for (const [dx, dy] of samples) await page.mouse.wheel(dx, dy);
+  };
+  for (const [name, samples] of Object.entries(runs)) {
+    await page.mouse.move(at.x, at.y);
+    await trackpad(samples);
+    const swiped = await moved();
+    is(`${name} turns nothing`, [swiped, await settled()], [false, start]);
+    // Right after a mouse's swipe that goes back: while it settles, then at rest.
+    for (const restMs of [60, 450]) {
+      await drag(at, -60, 0, { steps: 20, release: false });
+      await page.waitForTimeout(200);
+      await page.mouse.up();
+      await page.waitForTimeout(restMs);
+      await trackpad(samples);
+      is(`${name}, ${restMs} ms after the mouse let go, turns nothing`, await settled(), start);
+    }
+    // While the mouse holds a pane: the swipe stays the mouse's.
+    await drag(at, -60, 0, { steps: 20, release: false });
+    await trackpad(samples);
+    await page.waitForTimeout(250);
+    await page.mouse.up();
+    is(`${name} during the mouse's swipe turns nothing`, await settled(), start);
+  }
+  is("and all is drawn where it was", await places(), drawn);
+  // A swipe of the trackpad's right after the mouse's still counts.
+  await drag(at, -60, 0, { steps: 20, release: false });
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  await page.waitForTimeout(450);
+  await wheel(at, 300);
+  is("a trackpad's swipe right after the mouse's turns its fold", JSON.stringify((await settled()).folded) !== JSON.stringify(start.folded), true);
+  await wheel(at, -300);
+  is("and one back turns it back", await settled(), start);
+  // A press while a turn settles leaves it alone.
+  await drag(at, -200);
+  await page.waitForTimeout(60);
+  await page.mouse.down();
+  await page.waitForTimeout(40);
+  await page.mouse.up();
+  is("a press during the settle doesn't cut it off", JSON.stringify((await settled()).folded) !== JSON.stringify(start.folded), true);
+  is("in the same workspace", (await state()).workspace, start.workspace);
 });
 
 await scene("text selection", async ({ page, state, settled, text, drag, selected, is }) => {
