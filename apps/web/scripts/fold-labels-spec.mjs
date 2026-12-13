@@ -186,7 +186,7 @@ try {
     desktop.setDefaultTimeout(TIMEOUT_MS);
     await desktop.goto(url, { timeout: TIMEOUT_MS });
     await desktop.getByRole("group", { name: "Site skin" }).getByRole("button", { name: skin }).click();
-    await desktop.getByRole("button", { name: "Phone view" }).click();
+    await desktop.getByRole("link", { name: "Phone view" }).click();
     await checkStates(desktop, `${skin}, Phone view`, { drag: true });
     await desktop.close();
   }

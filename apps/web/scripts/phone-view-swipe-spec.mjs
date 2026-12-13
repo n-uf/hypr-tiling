@@ -15,7 +15,9 @@
 // too short to count, a short flick, Escape and leaving the window, a click on a strip, a link and a button, text selection, a
 // code block, a divider drag, a title-bar drag, the cursors, the status bar in every skin at both sizes, the
 // phone's menu bar (tabs, skin menu, a pane dropped on it), the words beside the frame in every skin at 1280 × 720,
-// and the desktop with the Phone view off.
+// and the desktop with the Phone view off. Last, the view's address, /phone: the switch, Back and Forward, a new tab, a
+// direct visit and a narrow window. Against a production build (`--url` of a server that gives a folder's index.html
+// without a slash too, as Vercel does; `vite preview` doesn't) the direct visit also checks the prerendered first paint.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -66,14 +68,16 @@ const base = givenUrl ?? own.url;
 const browser = await chromium.launch({ executablePath: findChromium(), headless: true });
 
 /** A fresh visit, with the Phone view on unless asked not to. */
-async function scene(name, run, { phone = true, viewport = { width: 1440, height: 900 } } = {}) {
+async function scene(name, run, { phone = true, viewport = { width: 1440, height: 900 }, path = "/", before } = {}) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await page.goto(base, { waitUntil: "load", timeout: 120_000 });
-  const toggle = page.getByRole("button", { name: "Phone view" });
-  await toggle.waitFor({ timeout: 60_000 });
+  page.on("console", (message) => message.type() === "error" && /hydrat/i.test(message.text()) && errors.push(message.text()));
+  if (before != null) await page.addInitScript(before);
+  await page.goto(new URL(path, base).href, { waitUntil: "load", timeout: 120_000 });
+  const toggle = page.getByRole("link", { name: "Phone view" });
+  await toggle.waitFor({ timeout: 60_000, state: viewport.width < 1280 ? "detached" : "visible" });
   if (phone) {
     await toggle.click();
     await page.waitForSelector("[data-mouse-swipe] [data-hpt-fold-spine]", { timeout: 60_000 });
@@ -498,7 +502,7 @@ await scene("the demo through the switch", async ({ page, settled, is }) => {
     for (const element of [pane, document.querySelector("[data-mouse-swipe]").lastElementChild]) element.dataset.hptKept = "";
   });
   const bars = () => page.locator("[data-phone-status-bar], [role=tablist][aria-label='workspaces, in the phone']").count();
-  const toggle = page.getByRole("button", { name: "Phone view" });
+  const toggle = page.getByRole("link", { name: "Phone view" });
   await toggle.click();
   await settled();
   is("off: the same renderer, no bars", [await mark(), await bars()], [2, 0]);
@@ -522,7 +526,7 @@ await scene("grouping", async ({ page, settled, drag, middle, is }) => {
       };
     });
   const stored = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
-  const toggle = page.getByRole("button", { name: "Phone view" });
+  const toggle = page.getByRole("link", { name: "Phone view" });
   const on = await offered();
   is("the Phone view offers none of it, as a phone", [on.controls, on.strip, on.hint, on.command], [0, 0, 0, false]);
   is("and its group keeps its tabs", on.tabs.length > 1, true);
@@ -692,7 +696,7 @@ await scene(
     is("a plain sideways trackpad swipe changes nothing", await settled(), start);
     is("the page's back swipe is the browser's", await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX), "auto");
     is("the frame isn't marked", await page.locator("[data-mouse-swipe]").count(), 0);
-    const toggle = page.getByRole("button", { name: "Phone view" });
+    const toggle = page.getByRole("link", { name: "Phone view" });
     await toggle.click();
     await settled();
     await toggle.click();
@@ -700,6 +704,124 @@ await scene(
   },
   { phone: false },
 );
+
+/** Where the visitor is and what they see: the address, the frame, the page's head. */
+const view = (page) =>
+  page.evaluate(() => {
+    const attribute = (selector, name) => document.head.querySelector(selector)?.getAttribute(name) ?? null;
+    return {
+      path: location.pathname,
+      framed: document.querySelectorAll("[data-phone-frame]").length,
+      title: document.title,
+      canonical: attribute('link[rel="canonical"]', "href"),
+      shares: attribute('meta[property="og:url"]', "content"),
+      headings: document.querySelectorAll("h1").length,
+    };
+  });
+const SITE = "https://hypr-tiling.n-uf.com/";
+const PHONE = { path: "/phone", framed: 1, title: "Phone view: a React tiling layout on a phone | hypr-tiling", canonical: SITE, shares: `${SITE}phone`, headings: 1 };
+const HOME = { path: "/", framed: 0, title: "React tiling window manager — hypr-tiling", canonical: SITE, shares: SITE, headings: 1 };
+
+await scene(
+  "the address",
+  async ({ page, state, settled, places, drag, middle, is }) => {
+    const toggle = page.getByRole("link", { name: "Phone view" });
+    const link = async () => [await toggle.getAttribute("href"), await toggle.getAttribute("aria-current")];
+    is("the home", [await view(page), await link()], [HOME, ["/phone", null]]);
+    // An arranged layout, a workspace, a skin, a pane scrolled half way and the renderer itself stay through it all.
+    await page.getByRole("group", { name: "Site skin" }).getByRole("button", { name: /canvas/i }).click();
+    const divider = page.locator('[role="separator"]:visible').first();
+    const upright = (await divider.getAttribute("aria-orientation")) === "vertical";
+    await drag(await middle(divider), upright ? 90 : 0, upright ? 0 : 90);
+    await settled();
+    const kept = () =>
+      page.evaluate(() => [
+        window.__panes?.isConnected ?? null,
+        window.__scrolled?.scrollTop ?? null,
+        window.scrollY,
+        [...document.querySelectorAll('[role="separator"]')].map((each) => each.getAttribute("aria-valuenow")).join(" "),
+        document.querySelector('[aria-label="Site skin"] [aria-pressed="true"]').textContent,
+      ]);
+    await page.evaluate(() => {
+      window.__scrolled = [...document.querySelectorAll("[data-leaf-id] *")].find(
+        (each) => each.checkVisibility({ visibilityProperty: true }) && each.scrollHeight > each.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(each).overflowY),
+      );
+      window.__scrolled.scrollTop = 30;
+      window.__panes = window.__scrolled.closest("[data-leaf-id]");
+    });
+    const [start, arranged, shown] = [await kept(), await places(), await state()];
+    is("the pane is there to keep, scrolled", [start[0], start[1], start[4]], [true, 30, "Canvas"]);
+    await toggle.click();
+    await settled();
+    is("the switch goes to the view", [await view(page), await link()], [PHONE, ["/", "true"]]);
+    is("with the same panes", [(await kept())[0], (await kept())[2], (await kept())[4]], [true, 0, "Canvas"]);
+    await page.goBack();
+    await settled();
+    is("Back turns it off, and all is as it was", [await view(page), await kept(), await places(), await state()], [HOME, start, arranged, shown]);
+    await page.goForward();
+    await settled();
+    is("Forward turns it on", [await view(page), (await kept())[0]], [PHONE, true]);
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await settled();
+    is("the switch, by key, turns it off", [await view(page), await kept()], [HOME, start]);
+    const opened = page.context().waitForEvent("page");
+    await toggle.click({ modifiers: ["ControlOrMeta"] });
+    const tab = await opened;
+    await tab.waitForSelector("[data-phone-frame]", { timeout: 60_000 });
+    is("a click with Cmd or Ctrl opens the view in a new tab", [await view(tab), (await view(page)).path], [PHONE, "/"]);
+  },
+  { phone: false },
+);
+
+/** In the page: how many frames showed the home without the frame. */
+const watchWide = () => {
+  window.__wide = 0;
+  const frame = () => {
+    const main = [...document.querySelectorAll("main")].find((each) => each.checkVisibility());
+    if (main != null && main.querySelector("[data-phone-frame]") == null) window.__wide += 1;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+};
+for (const path of ["/phone", "/phone/"]) {
+  await scene(
+    `a direct visit to ${path}`,
+    async ({ page, settled, is }) => {
+      await page.waitForSelector("[data-mouse-swipe] [data-hpt-fold-spine]", { timeout: 60_000 });
+      is("the view is on", { ...(await view(page)), path: "/phone" }, PHONE);
+      is("and the wide layout never showed", await page.evaluate(() => window.__wide), 0);
+      await page.reload();
+      await page.waitForSelector("[data-mouse-swipe] [data-hpt-fold-spine]", { timeout: 60_000 });
+      is("nor after a reload", [(await view(page)).framed, await page.evaluate(() => window.__wide)], [1, 0]);
+      await page.getByRole("link", { name: "Phone view" }).click();
+      await settled();
+      is("the switch turns it off", await view(page), HOME);
+    },
+    { phone: false, path, before: watchWide },
+  );
+}
+for (const width of [375, 1024]) {
+  await scene(
+    `the view's address at ${width} px wide`,
+    async ({ page, settled, is }) => {
+      await settled();
+      const seen = () =>
+        page.evaluate(() => [...document.querySelectorAll("main [data-leaf-id], main [data-hpt-fold-spine-leaf]")].filter((each) => each.checkVisibility({ visibilityProperty: true })).map((each) => Math.round(each.getBoundingClientRect().width)).join(" "));
+      is("the ordinary home, with the address kept", await view(page), { ...PHONE, framed: 0 });
+      const here = await seen();
+      await page.goto(new URL("/", base).href, { waitUntil: "load" });
+      await settled();
+      is("the same panes as the home's", [here.length > 0, await seen()], [true, here]);
+      await page.goBack();
+      await settled();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForSelector("[data-mouse-swipe] [data-hpt-fold-spine]", { timeout: 20_000 });
+      is("a wider window turns the view on", await view(page), PHONE);
+    },
+    { phone: false, path: "/phone", viewport: { width, height: 800 } },
+  );
+}
 
 console.log(`Phone view swipes: ${failed === 0 ? "green" : "red"} (${failed} of ${passed + failed} checks failed)`);
 await browser.close();
