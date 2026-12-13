@@ -11,8 +11,10 @@
 // a press on a title bar, a divider, a field, code or anything else that scrolls sideways itself.
 import * as React from "react";
 
-/** How far the mouse goes before the drag is a swipe or the browser's. */
+/** How far the mouse goes before the drag is a swipe or the browser's; the Phone view's panes follow from there too. */
 export const DECIDE_PX = 8;
+/** A swipe let go nearer its start than this goes back, however fast: where a phone's swipe starts. */
+const LEAST_SWIPE_PX = 24;
 /** A press this old before it has gone {@link DECIDE_PX} selects text, whichever way it goes. */
 export const HOLD_TO_SELECT_MS = 500;
 
@@ -96,7 +98,7 @@ export function startMouseSwipe(panes: HTMLElement): () => void {
   /** The button is up: where, or `null` when that was out of the page's sight. */
   const release = (at: { readonly x: number; readonly y: number } | null): void => {
     const released: Press | null = press;
-    if (released?.phase === "swiping" && at == null) cancel();
+    if (released?.phase === "swiping" && (at == null || Math.abs(at.x - released.x) < LEAST_SWIPE_PX)) cancel();
     press = null;
     delete marks.mouseSwiping;
     swallowClick = released != null && released.phase !== "undecided";
