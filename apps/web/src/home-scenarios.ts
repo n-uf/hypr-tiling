@@ -32,7 +32,7 @@ export interface ScenarioHost {
   writeBrokenLayout: () => void;
   loadAndHeal: () => ReadonlyArray<string>;
   atDefaults: boolean;
-  /** Whether the renderer groups panes (off on phones): scenarios and steps that group are left out without it. */
+  /** Whether the renderer groups panes (off on phones and in the Phone view): scenarios and steps that group are left out without it. */
   groupingEnabled: boolean;
 }
 
@@ -58,6 +58,8 @@ export interface HomeScenario {
 export interface HomeScenarioRunOptions {
   readonly stepMs: number;
   readonly signal: AbortSignal;
+  /** Whether panes group right now: turning the Phone view on mid-run ends a scenario about grouping. */
+  readonly canGroup: () => boolean;
   readonly onStep: (line: string) => void;
   readonly onDetail: (line: string) => void;
   readonly onFinal: (line: string) => void;
@@ -315,7 +317,7 @@ export const HOME_SCENARIOS: ReadonlyArray<HomeScenario> = [
 ];
 
 /**
- * The scenarios a host can run: where grouping is off (phones) the grouping
+ * The scenarios a host can run: where grouping is off (phones, the Phone view) the grouping
  * scenario isn't offered, and grouping steps are left out of the others (so a
  * run never reports a group it couldn't make).
  */
@@ -388,6 +390,9 @@ export function scenarioStepDelayMs(): number {
   return reduce ? 0 : SCENARIO_STEP_MS;
 }
 
+/** The last line of a grouping scenario that the Phone view stopped. */
+export const GROUPING_STOPPED_LINE: string = "Stopped: panes don't group in the phone layout.";
+
 export async function runHomeScenario(
   scenario: HomeScenario,
   host: ScenarioHost,
@@ -396,6 +401,10 @@ export async function runHomeScenario(
   const count: number = scenario.steps.length;
   for (let index: number = 0; index < count; index += 1) {
     if (options.signal.aborted) {
+      return;
+    }
+    if (scenario.needsGrouping === true && !options.canGroup()) {
+      options.onFinal(GROUPING_STOPPED_LINE);
       return;
     }
     const step: HomeScenarioStep = scenario.steps[index];
