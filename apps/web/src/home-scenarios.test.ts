@@ -11,6 +11,7 @@ import {
   BROKEN_ACTIVE_WORKSPACE_ID,
   corruptHomeWorkspaceSet,
   describeHomeWorkspaceLoad,
+  GROUPING_STOPPED_LINE,
   HOME_SCENARIOS,
   homeScenariosFor,
   homeScenarioById,
@@ -93,12 +94,13 @@ function recordingHost(
   };
 }
 
-async function runId(id: HomeScenarioId, host: ScenarioHost): Promise<Array<string>> {
+async function runId(id: HomeScenarioId, host: ScenarioHost, canGroup: () => boolean = (): boolean => true): Promise<Array<string>> {
   const lines: Array<string> = [];
   const scenario: HomeScenario = homeScenarioById(id);
   await runHomeScenario(scenario, host, {
     stepMs: 0,
     signal: new AbortController().signal,
+    canGroup,
     onStep: (line: string): void => {
       lines.push(line);
     },
@@ -199,6 +201,16 @@ describe("home scenarios", () => {
     const tour: HomeScenario | undefined = phone.find((scenario: HomeScenario): boolean => scenario.id === "keyboard-tour");
     expect(tour?.steps.map((step) => step.label)).not.toContain("Alt+G");
     expect(tour?.description).not.toContain("Alt+G");
+  });
+
+  it("ends the grouping scenario, and says so, when grouping goes off during it", async () => {
+    const commands: Array<TilingCommand> = [];
+    const host: ScenarioHost = recordingHost(commands, []);
+    // The Phone view comes on after the second pane is ejected.
+    const lines: Array<string> = await runId("split-group", host, (): boolean => commands.length < 3);
+    expect(lines).toEqual(["1/5 eject proof", "2/5 eject scenarios", GROUPING_STOPPED_LINE]);
+    // The others don't need it.
+    expect(await runId("keyboard-tour", host, (): boolean => false)).toContain(homeScenarioById("keyboard-tour").finalLine);
   });
 
   it("disables reset all only when the set is already the seed", () => {
