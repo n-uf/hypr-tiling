@@ -12,8 +12,9 @@
 //
 // What it checks, by mouse and by trackpad: a swipe either way turns a fold, the last fold then the next workspace. Then
 // a drag too short to count, Escape and leaving the window, a click on a strip, a link and a button, text selection, a
-// code block, a divider drag, a title-bar drag, the cursors, the status bar in every skin at both sizes, the words
-// beside the frame in every skin at 1280 × 720, and the desktop with the Phone view off.
+// code block, a divider drag, a title-bar drag, the cursors, the status bar in every skin at both sizes, the
+// phone's menu bar (tabs, skin menu, a pane dropped on it), the words beside the frame in every skin at 1280 × 720,
+// and the desktop with the Phone view off.
 
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -331,7 +332,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720
         await page.getByRole("group", { name: "Site skin" }).getByRole("button", { name: new RegExp(skin, "i") }).click();
         await settled();
         const seen = await page.evaluate(() => {
-          const frame = document.querySelector("[data-mouse-swipe]");
+          const frame = document.querySelector("[data-phone-frame]");
           const inner = { top: frame.getBoundingClientRect().top + frame.clientTop, left: frame.getBoundingClientRect().left + frame.clientLeft, width: frame.clientWidth };
           const bar = frame.querySelector("[data-phone-status-bar]");
           const box = bar.getBoundingClientRect();
@@ -380,14 +381,107 @@ await scene("the demo through the switch", async ({ page, settled, is }) => {
     const pane = document.querySelector("[data-mouse-swipe] [data-leaf-id]");
     for (const element of [pane, document.querySelector("[data-mouse-swipe]").lastElementChild]) element.dataset.hptKept = "";
   });
+  const bars = () => page.locator("[data-phone-status-bar], [role=tablist][aria-label='workspaces, in the phone']").count();
   const toggle = page.getByRole("button", { name: "Phone view" });
   await toggle.click();
   await settled();
-  is("off: the same renderer, no bar", [await mark(), await page.locator("[data-phone-status-bar]").count()], [2, 0]);
+  is("off: the same renderer, no bars", [await mark(), await bars()], [2, 0]);
   await toggle.click();
   await settled();
-  is("on again: the same renderer, with the bar", [await mark(), await page.locator("[data-phone-status-bar]").count()], [2, 1]);
+  is("on again: the same renderer, with the bars", [await mark(), await bars()], [2, 2]);
 });
+
+await scene(
+  "the phone's menu bar",
+  async ({ page, settled, body, places, swiping, drag, selected, middle, is }) => {
+    const bar = page.getByRole("tablist", { name: "workspaces, in the phone" });
+    const menuButton = page.locator("[data-phone-frame]").getByRole("button", { name: /^skin: / });
+    const menu = page.locator("[data-phone-frame]").getByRole("menu");
+    /** The active workspace as each set of tabs has it, and whether the phone's active tab names the panel shown. */
+    const active = () =>
+      page.evaluate(() => {
+        const tabs = [...document.querySelectorAll('[role="tab"][data-workspace-id][aria-selected="true"]')];
+        const panel = document.getElementById(tabs.at(-1).getAttribute("aria-controls"));
+        return [...tabs.map((tab) => tab.dataset.workspaceId), panel?.matches('[data-mouse-swipe][role="tabpanel"]') === true];
+      });
+    const same = async (what) => {
+      await settled();
+      const [desktop, phone, panel] = await active();
+      is(`${what}: both sets of tabs show the same workspace`, [desktop === phone, panel], [true, true]);
+      return phone;
+    };
+    const placed = await page.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const [status, tabs, panes] = [box("[data-phone-status-bar]"), box('[data-phone-frame] [role="tablist"]'), box("[data-mouse-swipe]")];
+      const ids = [...document.querySelectorAll("[id]")].map((element) => element.id);
+      return { gaps: [tabs.top - status.bottom, tabs.height, panes.top - tabs.bottom], twice: ids.filter((id, index) => ids.indexOf(id) !== index) };
+    });
+    is("between the status bar and the panes, spaced as on a phone, with ids of its own", placed, { gaps: [2, 30, 2], twice: [] });
+    is("without Read, which scrolls the document", await page.locator("[data-phone-frame]").getByRole("button", { name: "Read" }).count(), 0);
+
+    const first = await same("at first");
+    await bar.getByRole("tab", { name: "Workspaces" }).click();
+    const second = await same("after a click");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    const third = await same("after a key");
+    is("a click and the keyboard each switch", new Set([first, second, third]).size, 3);
+    await page.getByRole("tablist", { name: "workspaces", exact: true }).getByRole("tab", { name: /Home/ }).click();
+    is("the desktop's tabs still switch", await same("after a click above"), first);
+    const start = await places();
+    await drag(await middle(bar.getByRole("tab", { name: "Workspaces" })), -150, 0, { release: false });
+    is("a drag along it swipes nothing", [await swiping(), await selected()], [0, 0]);
+    await page.mouse.up();
+    await settled();
+    is("and leaves the panes", await places(), start);
+
+    for (const skin of ["Editorial", "Canvas", "Mosaic"]) {
+      await menuButton.click();
+      const whole = await page.evaluate(() => {
+        const open = document.querySelector('[data-phone-frame] [role="menu"]');
+        const [box, frame] = [open, document.querySelector("[data-phone-frame]")].map((element) => element.getBoundingClientRect());
+        const inset = 8;
+        const corners = [box.left + inset, box.right - inset].flatMap((x) => [box.top + inset, box.bottom - inset].map((y) => open.contains(document.elementFromPoint(x, y))));
+        return [box.left >= frame.left && box.right <= frame.right && box.bottom <= frame.bottom, ...corners];
+      });
+      is(`the skin menu opens whole inside the frame, for ${skin}`, whole, [true, true, true, true, true]);
+      await menu.getByRole("menuitemradio", { name: skin }).click();
+      is(`${skin}: picked in the frame, marked above it`, await page.getByRole("group", { name: "Site skin" }).getByRole("button", { name: skin }).getAttribute("aria-pressed"), "true");
+    }
+
+    // By keyboard, with a maximized pane: Escape is the menu's first.
+    await page.locator('[data-mouse-swipe] button[aria-label="maximize pane"]:visible').first().click();
+    await settled();
+    const restore = page.locator('[data-mouse-swipe] button[aria-label="restore pane"]:visible');
+    await menuButton.focus();
+    await page.keyboard.press("Enter");
+    is("Enter opens the skin menu", await menu.count(), 1);
+    await page.keyboard.press("Tab");
+    is("Tab goes into it", await page.evaluate(() => document.activeElement.closest('[role="menu"]') != null && getComputedStyle(document.activeElement).boxShadow !== "none"), true);
+    await page.keyboard.press("Escape");
+    is("Escape closes it, back to its button", [await menu.count(), await menuButton.evaluate((button) => button === document.activeElement)], [0, true]);
+    is("and the pane stays maximized", await restore.count(), 1);
+    await restore.click();
+    await settled();
+
+    // A pane dropped on the phone's tab goes to that workspace.
+    const pane = page.locator("[data-mouse-swipe] .cursor-grab:visible").last();
+    const leaf = await pane.evaluate((title) => title.closest("[data-leaf-id]").dataset.leafId);
+    const from = await middle(pane);
+    const onto = await middle(bar.getByRole("tab", { name: "Workspaces" }));
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 10, from.y - 20, { steps: 4 });
+    await page.mouse.move(onto.x, onto.y, { steps: 12 });
+    await page.waitForTimeout(150);
+    is("a pane held over its tab marks both sets", await page.locator('[role="tab"][data-drop-target]').evaluateAll((tabs) => tabs.map((tab) => tab.dataset.workspaceId)), [second, second]);
+    await page.mouse.up();
+    is("and dropped there, it goes to that workspace", [await same("after the drop"), await page.locator(`[data-mouse-swipe] [data-leaf-id="${leaf}"]:visible, [data-mouse-swipe] [data-hpt-fold-spine-leaf="${leaf}"]:visible`).count()], [second, 1]);
+    await drag(await body(), 200);
+    is("a swipe back", (await same("after a swipe")) !== undefined, true);
+  },
+  { viewport: { width: 1280, height: 720 } },
+);
 
 await scene(
   "the words beside the frame",

@@ -65,8 +65,8 @@ import {
   HOME_WORKSPACE_SEED,
   nextHomeWorkspaceName,
 } from "./home-workspaces";
-import { PHONE_STATUS_BAR_ROOM, PhoneStatusBar } from "./phone-status-bar";
 import { useMouseSwipe } from "./phone-view-mouse-swipe";
+import { usePhoneViewTabs } from "./phone-view-tabs";
 import { FeaturesWithPhoneText, IntroPhoneText, PhoneStage } from "./phone-view-text";
 import { ProofPane } from "./proof-pane";
 import { ScenariosPane } from "./scenarios-pane";
@@ -397,6 +397,31 @@ function RepoLink({ skin }: { skin: HomeSkin }): React.ReactElement {
   );
 }
 
+// The phone home's one bar (`MobileBar`): the logo, the workspace tabs, a button to the other mode and the skin glyph.
+// On a phone it tops the page; in the desktop's Phone view it tops the panes in the frame, without the mode button.
+function PhoneMenuBar({
+  workspaceTabs,
+  tabsLabel,
+  ...bar
+}: Omit<React.ComponentProps<typeof MobileBar>, "children"> & {
+  workspaceTabs: Pick<UseTilingWorkspaceTabsResult, "tabs" | "tablistProps">;
+  /** The tabs' name, where the page shows two sets. */
+  tabsLabel?: string;
+}): React.ReactElement {
+  return (
+    <MobileBar {...bar}>
+      <HomeWorkspaceTabStrip
+        skin={bar.skin}
+        tabs={workspaceTabs.tabs}
+        tablistProps={workspaceTabs.tablistProps}
+        label={tabsLabel}
+        phone
+        dots={bar.swipeCues.dots}
+      />
+    </MobileBar>
+  );
+}
+
 // The top chrome bar — site chrome, not floating over content. Left: the
 // wordmark. Middle: the workspace tab strip (`useTilingWorkspaceTabs` — native
 // drop targets, spring-load, swipe-progress tick). Right: the skin switch. A
@@ -447,27 +472,19 @@ function HomeTopBar({
   const tokens: SkinChromeTokens = SKIN_CHROME[skin];
 
   // Phone (the reset and drag switches stay desktop-only): one thin bar, the
-  // same in both modes, so the content gets the height: the logo, the
-  // workspace tabs, a button to the other mode and the skin glyph
-  // (`MobileBar`; pinned in Read, where the page scrolls).
+  // same in both modes, so the content gets the height (pinned in Read, where
+  // the page scrolls).
   if (isMobile) {
     return (
-      <MobileBar
+      <PhoneMenuBar
         mode={mobileMode}
         skin={skin}
         onSkinChange={onSkinChange}
         swipeCues={swipeCues}
         onSwipeCuesChange={onSwipeCuesChange}
         onModeChange={onMobileModeChange}
-      >
-        <HomeWorkspaceTabStrip
-          skin={skin}
-          tabs={workspaceTabs.tabs}
-          tablistProps={workspaceTabs.tablistProps}
-          phone
-          dots={swipeCues.dots}
-        />
-      </MobileBar>
+        workspaceTabs={workspaceTabs}
+      />
     );
   }
 
@@ -777,10 +794,17 @@ export function HomePage({
       defaults: HOME_WORKSPACE_SEED,
     });
 
+  const workspaceTabsTheme: TilingTheme | undefined = skin === "canvas" ? CANVAS_THEME : undefined;
   const workspaceTabs: UseTilingWorkspaceTabsResult = useTilingWorkspaceTabs({
     workspaces: workspaceController.set,
     onWorkspacesChange: workspaceController.onWorkspacesChange,
-    theme: skin === "canvas" ? CANVAS_THEME : undefined,
+    theme: workspaceTabsTheme,
+  });
+  const phoneViewTabs = usePhoneViewTabs({
+    workspaces: workspaceController.set,
+    onWorkspacesChange: workspaceController.onWorkspacesChange,
+    theme: workspaceTabsTheme,
+    desktop: workspaceTabs,
   });
 
   const resetWorkspaceDisabled: boolean =
@@ -862,9 +886,9 @@ export function HomePage({
   const [phoneViewOn, setPhoneViewOn] = React.useState<boolean>(false);
   const phoneViewAvailable: boolean = useIsPhoneViewAvailable();
   const phoneView: boolean = phoneViewOn && phoneViewAvailable && !isMobile;
-  // In the phone frame a sideways mouse drag swipes, as a finger does on a phone.
-  const phoneFrameRef = React.useRef<HTMLDivElement>(null);
-  useMouseSwipe(phoneFrameRef, phoneView);
+  // In the phone frame a sideways mouse drag over the panes swipes, as a finger does on a phone.
+  const panesRef = React.useRef<HTMLDivElement>(null);
+  useMouseSwipe(panesRef, phoneView);
   const scenarioHost: ScenarioHost = {
     atDefaults: workspaceController.atDefaults,
     // Phones don't group (see `interaction.grouping`).
@@ -1145,25 +1169,26 @@ export function HomePage({
           skin={skin}
           phoneView={phoneView}
           isMobile={isMobile}
+          menuBar={
+            <PhoneMenuBar
+              mode="tiles"
+              skin={skin}
+              onSkinChange={setSkin}
+              swipeCues={swipeCues}
+              onSwipeCuesChange={onSwipeCuesChange}
+              workspaceTabs={phoneViewTabs}
+              tabsLabel="workspaces, in the phone"
+            />
+          }
         >
           <div
-            ref={phoneFrameRef}
-            // Read: a column, so the page fills the rest of the screen (its box
-            // is the swipe area and the bounds of the swipe's cues). Phone view:
-            // the same element (the renderer isn't remounted) as a centred phone
-            // frame, about 390×844, shorter where the window is, with its
-            // status bar above the demo.
-            className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""} ${
-              phoneView
-                ? `my-auto max-h-[844px] w-[390px] max-w-full self-center overflow-hidden rounded-[28px] border ${PHONE_STATUS_BAR_ROOM} ${
-                    skin === "mosaic" ? "border-white/20" : "border-black/20"
-                  }`
-                : ""
-            }`}
+            ref={panesRef}
+            // The panes: the swipe area and the bounds of the swipe's cues.
+            // Read: a column, so the page fills the rest of the screen.
+            className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""}`}
             style={SKIN_SWIPE_STAGE[skin]}
             {...workspaceTabs.panelProps(workspaceController.set.activeId)}
           >
-            {phoneView ? <PhoneStatusBar skin={skin} /> : null}
             {isReadMode ? (
               // Phone, Read: the active workspace's panes as one stacked page;
               // the bar's tabs switch workspaces as in Tiles, and a swipe is
@@ -1205,7 +1230,7 @@ export function HomePage({
                 onFocusedLeafChange={setFocusedLeafId}
                 maximizedLeafId={shownMaximizedLeafId}
                 onMaximizedLeafChange={setMaximizedLeafId}
-                {...workspaceTabs.rendererProps}
+                {...phoneViewTabs.rendererProps}
                 onWorkspaceSwitch={onWorkspaceSwitch}
                 // The top bar's drop-preview switch: snap to slot (default) or indicator.
                 dragPreview={dragPreview}

@@ -35,7 +35,6 @@ const OWN_DRAG: string = [
   "select",
   "pre",
   "[contenteditable]",
-  "[data-phone-status-bar]", // above the layout, which would hear none of it
 ].join(", ");
 
 function scrollsSideways(element: Element): boolean {
