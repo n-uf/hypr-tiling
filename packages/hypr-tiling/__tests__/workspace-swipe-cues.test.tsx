@@ -377,6 +377,17 @@ describe("between", () => {
     }
   });
 
+  it("also past a page's width, until the page ahead is in, and back from there", () => {
+    const r = render(React.createElement(Host));
+    let travel: number = 0;
+    for (const step of [...Array<number>(22).fill(40), 100, -100, ...Array<number>(10).fill(-20)]) {
+      wheel(root(r), step, 1, 60);
+      travel += step;
+      expect(pageLeft(r)).toBeCloseTo(Math.max(0, WIDTH + 44 - travel), 2);
+    }
+    expect(travel).toBeLessThan(WIDTH);
+  });
+
   it("and whatever the theme's padding round the page", () => {
     pageWidth = WIDTH - 48;
     const r = render(React.createElement(Host));

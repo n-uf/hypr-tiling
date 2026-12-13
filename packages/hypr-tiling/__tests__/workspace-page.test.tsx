@@ -558,6 +558,30 @@ describe("a host's own switch", () => {
 });
 
 describe("the frame is measured where it is drawn", () => {
+  it("moves 1 px for every px of the finger when the host pads the root: the frame is as wide as the root", () => {
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth") as PropertyDescriptor;
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get(this: HTMLElement): number {
+        return this.hasAttribute("data-hpt-workspace-transition-incoming") ? WIDTH - 48 : WIDTH;
+      },
+    });
+    try {
+      const r = render(<PageHost initial={threeWorkspaces("main")} interaction={interactionOf({ between: "label" })} theme={SLOW} />);
+      const root = pageRoot(r);
+      touch(root, "touchstart", 700);
+      for (const x of [660, 600, 500, 400, 550]) {
+        idle(16);
+        touch(root, "touchmove", x);
+        const layer = r.container.querySelector<HTMLElement>("[data-hpt-workspace-transition-layer]") as HTMLElement;
+        const [, share, px] = /calc\((-?[\d.]+)% \+ (-?[\d.]+)px\)/.exec(layer.style.transform) ?? [];
+        expect((WIDTH * Number(share)) / 100 + Number(px)).toBeCloseTo(x - 700, 2);
+      }
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", own);
+    }
+  });
+
   it("follows the page on screen through a scroll, with what was on screen at begin kept in the clone", () => {
     const random = rng(4242);
     for (let i = 0; i < 40; i += 1) {
