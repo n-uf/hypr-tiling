@@ -255,10 +255,12 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
   }, [activeId, workspaces]);
 
   // The swipe's progress is over the width of the element it runs on, the stage's over its own page (narrower when the
-  // theme pads the root) and the gap the cue leaves. The stage's way, in the swipe's: divided by it, a px of the
-  // finger is a px of the page.
+  // theme pads the root) and the gap the cue leaves. `stride` is the stage's way in the swipe's.
   const gapPxRef = useLatestRef<number>(cues == null ? 0 : swipeBetweenFrame(0, cues.between, mode).gapPx);
   const strideRef = React.useRef<number>(1);
+  // How far along its way the finger has the stage (signed like the travel): a px of the finger is a px of the page.
+  // From the travel, not the swipe's progress, which ends at the width with the gap still to go.
+  const pulledToRef = React.useRef<number>(0);
 
   // Through the commit and the settle the position follows the stage's own settle: the index the swipe started at
   // plus how far the stage has gone. It goes on from where the finger left it and arrives when the stage does.
@@ -347,7 +349,11 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
     if (state.phase === "tracking") {
       // An element with no layout measures as 1 px: nothing to keep under the finger.
       const pagePx: number = stage?.widthPx() || sizePx;
-      strideRef.current = sizePx > 1 ? (pagePx + gapPxRef.current) / sizePx : 1;
+      const wayPx: number = pagePx + gapPxRef.current;
+      strideRef.current = sizePx > 1 ? wayPx / sizePx : 1;
+      pulledToRef.current = sizePx > 1 ? state.travel / wayPx : state.progress;
+      // Past the width the swipe's progress stands still and the store tells nobody: the rest of the way is drawn here.
+      if (Math.abs(state.progress) >= 1 && armedForRef.current != null) stage?.scrub(pulledToRef.current);
     }
     const pastEnd: "first" | "last" | null = swipePastEnd(state, wrapRef.current);
     if (pastEnd != null && stage?.pull != null) {
@@ -393,7 +399,7 @@ export function useWorkspaceSwipeStage(params: WorkspaceSwipeStageParams): Works
           return;
         }
         begin(to, snapshot.target, true);
-        stageRef.current?.scrub(snapshot.progress / strideRef.current);
+        stageRef.current?.scrub(pulledToRef.current);
         return;
       }
       if (snapshot.phase === "settling") {

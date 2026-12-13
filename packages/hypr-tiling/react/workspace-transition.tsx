@@ -753,7 +753,11 @@ export const WorkspaceTransitionStageView = React.forwardRef<
     },
     [transitionBegin],
   );
-  const widthPx = React.useCallback((): number => incomingRef.current?.clientWidth ?? 0, []);
+  // A page's frame is as wide as its root, whatever the root's padding; a box's pages are its own content's width.
+  const widthPx = React.useCallback(
+    (): number => (page ? pageRootRef : incomingRef).current?.clientWidth ?? 0,
+    [page],
+  );
   React.useImperativeHandle(
     ref,
     (): WorkspaceTransitionStageHandle => ({ ...transition, widthPx, ...(page ? { begin: pageBegin } : null) }),
