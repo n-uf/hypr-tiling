@@ -1,4 +1,4 @@
-// The Phone view's mouse: a sideways drag in the phone frame swipes as a finger does on a phone.
+// The Phone view's mouse: a sideways drag over the frame's panes swipes as a finger does on a phone.
 //
 // The library takes a swipe from touch events and a mouse sends none, so while the Phone view is on this sends
 // touchstart, touchmove and touchend to what was pressed, as a browser's device mode does. The library does the
@@ -42,8 +42,8 @@ function scrollsSideways(element: Element): boolean {
 }
 
 /** Whether a drag that starts on `target` is already something else's. */
-function dragIsTaken(target: Element, frame: Element): boolean {
-  for (let node: Element | null = target; node != null && node !== frame; node = node.parentElement) {
+function dragIsTaken(target: Element, panes: Element): boolean {
+  for (let node: Element | null = target; node != null && node !== panes; node = node.parentElement) {
     if (node.matches(OWN_DRAG) || scrollsSideways(node)) return true;
   }
   return false;
@@ -74,13 +74,13 @@ function sendTouch(type: TouchType, press: Press, x: number, y: number): void {
   target.dispatchEvent(Object.assign(event, { touches: down, targetTouches: down, changedTouches: [point] }));
 }
 
-/** Turns sideways mouse drags in `frame` into a finger's swipes, until the returned function is called. */
-export function startMouseSwipe(frame: HTMLElement): () => void {
+/** Turns sideways mouse drags over `panes` into a finger's swipes, until the returned function is called. */
+export function startMouseSwipe(panes: HTMLElement): () => void {
   const listeners: AbortController = new AbortController();
   const on = <K extends keyof WindowEventMap>(type: K, listener: (event: WindowEventMap[K]) => void): void =>
     window.addEventListener(type, listener, { capture: true, signal: listeners.signal });
 
-  // On the root, not the frame: a long swipe leaves the frame, and must not select the words beside it.
+  // On the root, not the panes: a long swipe leaves them, and must not select the words beside the frame.
   const marks: DOMStringMap = document.documentElement.dataset;
   let press: Press | null = null;
   // The click the browser makes of a swipe's press and release.
@@ -108,7 +108,7 @@ export function startMouseSwipe(frame: HTMLElement): () => void {
     swallowClick = false;
     if (event.pointerType !== "mouse" || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const target: EventTarget | null = event.target;
-    if (!(target instanceof Element) || !frame.contains(target) || dragIsTaken(target, frame)) return;
+    if (!(target instanceof Element) || !panes.contains(target) || dragIsTaken(target, panes)) return;
     press = { x: event.clientX, y: event.clientY, at: event.timeStamp, path: event.composedPath(), phase: "undecided" };
   });
   on("mousedown", (event) => {
@@ -167,18 +167,18 @@ export function startMouseSwipe(frame: HTMLElement): () => void {
     if (press != null && press.phase !== "undecided") event.preventDefault();
   });
 
-  frame.dataset.mouseSwipe = "";
+  panes.dataset.mouseSwipe = "";
   return (): void => {
     release(null);
     listeners.abort();
-    delete frame.dataset.mouseSwipe;
+    delete panes.dataset.mouseSwipe;
   };
 }
 
-/** {@link startMouseSwipe} on the frame while `enabled`. */
-export function useMouseSwipe(frameRef: React.RefObject<HTMLElement | null>, enabled: boolean): void {
+/** {@link startMouseSwipe} on the panes while `enabled`. */
+export function useMouseSwipe(panesRef: React.RefObject<HTMLElement | null>, enabled: boolean): void {
   React.useEffect((): (() => void) | undefined => {
-    const frame: HTMLElement | null = frameRef.current;
-    return enabled && frame != null ? startMouseSwipe(frame) : undefined;
-  }, [frameRef, enabled]);
+    const panes: HTMLElement | null = panesRef.current;
+    return enabled && panes != null ? startMouseSwipe(panes) : undefined;
+  }, [panesRef, enabled]);
 }

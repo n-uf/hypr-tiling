@@ -8,6 +8,7 @@ import type { MobileHomeMode } from "./types";
 // The phone home's top chrome, replacing the desktop's stacked wordmark /
 // tab-rail / skin card: one thin bar (30px) in both modes — the logo, the
 // workspace tabs, a button to the other mode, and the skin menu as a glyph.
+// The desktop's Phone view has the same bar in its frame, without the mode button.
 
 interface MobileSkinOption {
   readonly id: HomeSkin;
@@ -212,7 +213,7 @@ const OTHER_MODE: Record<MobileHomeMode, { mode: MobileHomeMode; label: string; 
 /**
  * The phone's one thin bar (30px), the same component and the same box in both
  * modes, so the content gets the height: the logo, the workspace tabs
- * (`children`), a button to the other mode and the skin menu as a glyph. Read
+ * (`children`), a button to the other mode (with `onModeChange`) and the skin menu as a glyph. Read
  * scrolls the page, so there it is pinned on the skin's backdrop; neither
  * changes its size.
  */
