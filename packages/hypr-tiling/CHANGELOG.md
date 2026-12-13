@@ -9,7 +9,7 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
+A swipe stays exactly under the finger. A trackpad swipe can open folded panes, as an opt-in, and one between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
 
 ### Layout after a move
 
@@ -20,6 +20,17 @@ A trackpad swipe can open folded panes, as an opt-in, and a trackpad swipe betwe
   layout is drawn, so on a busy page `onLayoutChange` can report a correction
   later than 150 ms after the move. A host that ignores the move is still sent
   nothing more.
+
+### Swipes
+
+- **Changed: a swipe to a folded pane stays under the finger to the end.** Past
+  35 % of the pane it used to slow down, so half way the pane was up to a third
+  behind. It now moves 1 px for every px, there and back, and stops where the
+  turn ends. What commits a swipe is unchanged.
+- **Fixed: a swipe between workspaces ran ahead of the finger.** With a gap
+  between the two (`cues.between` `"label"`, the default, `"gap"` or
+  `"cards"`) the page moved by the page's width and the gap for a page's width
+  of travel: 11 % too far on a 390 px phone. It now moves 1 px for every px.
 
 ### Gestures while the layout folds
 

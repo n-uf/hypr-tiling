@@ -338,9 +338,33 @@ describe("between", () => {
     expect(card(flush)).not.toBeNull();
     expect(card(flush)?.style.outline ?? "").toBe("");
     cleanup();
-    expect(transformAt("gap")).toBe("translateX(calc(80% + 25.6px))");
-    expect(transformAt("label")).toBe("translateX(calc(80% + 35.2px))");
-    expect(transformAt("cards")).toMatch(/^translateX\(calc\(80% \+ 22\.4px\)\) scale\(0\.9[0-9]*\)$/);
+    // The page ahead waits a page and the gap away, and has come as far as the finger went (160 px).
+    const leftPx = (transform: string): number => {
+      const [, share, px] = /^translateX\(calc\(([\d.]+)% \+ ([\d.]+)px\)\)/.exec(transform) ?? [];
+      return (WIDTH * Number(share)) / 100 + Number(px);
+    };
+    expect(leftPx(transformAt("gap"))).toBeCloseTo(WIDTH + 32 - 160, 2);
+    expect(leftPx(transformAt("label"))).toBeCloseTo(WIDTH + 44 - 160, 2);
+    const cards: string = transformAt("cards");
+    expect(leftPx(cards)).toBeCloseTo(WIDTH + 28 - 160, 2);
+    expect(cards).toMatch(/ scale\(0\.9[0-9]*\)$/);
+  });
+
+  it("property: the page moves 1 px for every px of the swipe, whatever the gap", () => {
+    for (const between of ["none", "gap", "label", "cards"] as const) {
+      const r = render(React.createElement(Host, { cues: { between } }));
+      let travel: number = 0;
+      let first: number | null = null;
+      for (const step of [40, 30, 50, 60, 70, 80, -60, -110]) {
+        wheel(root(r), step, 1, 60);
+        travel += step;
+        const [, share, px] = /calc\(([\d.]+)% \+ ([\d.]+)px\)/.exec(incoming(r).style.transform) ?? [];
+        const left: number = (WIDTH * Number(share)) / 100 + Number(px);
+        first ??= left + travel;
+        expect(left + travel).toBeCloseTo(first, 2);
+      }
+      cleanup();
+    }
   });
 
   it("under fade there is no between cue, but the card still stands in for the workspace ahead", () => {
