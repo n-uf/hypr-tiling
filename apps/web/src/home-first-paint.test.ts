@@ -11,17 +11,20 @@ const HOISTED: string = '<style data-precedence="default" data-href="chrome">.x{
 const copy = (layout: string): string =>
   `${HOISTED}<main class="${layout}-main"><h1 class="title">React tiling window manager</h1><p class="sub">Rearrange <em>at runtime.</em></p><p>${layout}</p></main>`;
 
-function mountHome(mobile: boolean): HTMLElement {
+function mountHome(
+  mobile: boolean,
+  { phone = false, matches = (): boolean => mobile }: { phone?: boolean; matches?: (query: string) => boolean } = {},
+): HTMLElement {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
-    value: (query: string): { matches: boolean; media: string } => ({ matches: mobile, media: query }),
+    value: (query: string): { matches: boolean; media: string } => ({ matches: matches(query), media: query }),
   });
   const root: HTMLElement = document.createElement("div");
   root.id = "root";
   document.body.appendChild(root);
   // innerHTML leaves scripts inert; re-insert the inline one so it runs the
   // way the parser runs it (document.currentScript = that element).
-  root.innerHTML = joinPrerenderedHomeCopies(copy("desktop"), copy("mobile"));
+  root.innerHTML = joinPrerenderedHomeCopies(copy("desktop"), copy("mobile"), phone ? copy("phone") : undefined);
   const inert: HTMLScriptElement | null = root.querySelector("script");
   if (inert == null) {
     throw new Error("no inline script");
@@ -85,6 +88,28 @@ describe("the inline keep script", (): void => {
     expect(root.querySelectorAll("h1")).toHaveLength(1);
     expect(root.querySelector("[data-page-title], script")).toBeNull();
     expect(root.getAttribute("data-home-layout")).toBe("desktop");
+  });
+
+  it("on /phone keeps the framed copy on a wide window, and the ordinary one that fits on a narrower one", (): void => {
+    for (const [width, kept] of [
+      [1440, "phone"],
+      [1280, "phone"],
+      [1279, "desktop"],
+      [760, "mobile"],
+    ] as const) {
+      const root: HTMLElement = mountHome(false, {
+        phone: true,
+        matches: (query: string): boolean => {
+          const limit = Number(/\d+/.exec(query)?.[0]);
+          return query.includes("min-width") ? width >= limit : width <= limit;
+        },
+      });
+      expect(Array.from(root.querySelectorAll("main")).map((main: Element): string => main.className)).toEqual([`${kept}-main`]);
+      expect(root.querySelectorAll("h1")).toHaveLength(1);
+      expect(root.querySelector("[data-page-title], script")).toBeNull();
+      expect(keepPrerenderedHomeLayout(root)).toBe(kept);
+      root.remove();
+    }
   });
 
   it("main.tsx then reads the kept layout without touching the DOM again", (): void => {
