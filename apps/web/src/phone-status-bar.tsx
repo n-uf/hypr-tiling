@@ -3,7 +3,7 @@ import type { HomeSkin } from "./page";
 
 // The Phone view's status bar: the time, the Dynamic Island and three icons at the top of the frame, so the frame reads
 // as a phone and the demo starts below its rounded corners. Decoration only: the page draws it while the Phone view is
-// on, so neither the prerendered HTML nor a real phone has it.
+// on, so neither the prerendered `/` nor a real phone has it.
 
 /**
  * The Phone view's frame: 390 px wide and 844 at most, shorter where the window is. The status bar lies in the top
