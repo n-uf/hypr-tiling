@@ -7,16 +7,16 @@ import type { HomeSkin } from "./page";
 
 /**
  * The Phone view's frame: 390 px wide and 844 at most, shorter where the window is. The status bar lies in the top
- * 56 px; below it and at the sides the phone home's own 2 px of padding, and 2 px between its menu bar and the panes.
+ * 60 px; below it and at the sides the phone home's own 2 px of padding, and 2 px between its menu bar and the panes.
  */
 export const PHONE_FRAME: string =
-  "relative my-auto max-h-[844px] w-[390px] max-w-full gap-0.5 self-center overflow-hidden rounded-[40px] border px-0.5 pb-0.5 pt-[58px]";
+  "relative my-auto max-h-[844px] w-[390px] max-w-full gap-0.5 self-center overflow-hidden rounded-[40px] border px-0.5 pb-0.5 pt-[62px]";
 
 /**
- * How wide the island is (px). Its height (36) and its place (14 below the top) are the iPhone 17 Pro's 37 and 14 pt on
- * a screen 402 pt wide, scaled to this frame; the iPhone 18 Pro's is narrower.
+ * How wide the island is (px): about 100 pt of a screen 402 pt wide, as reported for the newest phones (there is no
+ * published number). It is 36 px high and 13 below the top: 37 and 14 pt on the same screen.
  */
-const ISLAND_WIDTH_PX: number = 80;
+const ISLAND_WIDTH_PX: number = 97;
 
 interface BarTokens {
   /** The time and the icons. The bar has no colour of its own: like a phone's, it lies on the page's. */
@@ -37,14 +37,14 @@ export function PhoneStatusBar({ skin }: { skin: HomeSkin }): React.ReactElement
     <div
       aria-hidden
       data-phone-status-bar=""
-      // The 8 px above put the time and the icons on the island's middle line.
-      className={`absolute inset-x-0 top-0 flex h-14 cursor-default select-none items-center justify-between pt-2 ${tokens.ink}`}
+      // The 2 px above put the time and the icons on the island's middle line.
+      className={`absolute inset-x-0 top-0 flex h-[60px] cursor-default select-none items-center justify-between pt-0.5 ${tokens.ink}`}
     >
       <span className="w-[119px] pl-2 text-center text-[15px] font-semibold tabular-nums leading-none">9:41</span>
       <span
         data-phone-island=""
         style={{ width: ISLAND_WIDTH_PX }}
-        className={`absolute left-1/2 top-3.5 h-9 -translate-x-1/2 rounded-full bg-[#050506] ${tokens.islandEdge}`}
+        className={`absolute left-1/2 top-[13px] h-9 -translate-x-1/2 rounded-full bg-[#050506] ${tokens.islandEdge}`}
       />
       <span className="flex w-[119px] items-center justify-center gap-[5px] pr-2">
         <svg width="17" height="11" viewBox="0 0 17 11" focusable="false" className="fill-current">
