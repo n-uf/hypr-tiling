@@ -75,7 +75,6 @@ import { ReadStackMobile } from "./mobile-home/read-stack";
 import { MobileBar } from "./mobile-home/top-strip";
 import { useMobileHomeMode } from "./mobile-home/mode-storage";
 import { SWIPE_END_LABELS, useSwipeCueSettings, type SwipeCueSettings } from "./mobile-home/swipe-cue-settings";
-import { useIsHydrating } from "./home-first-paint";
 import { useLatestRef } from "./use-latest-ref";
 import { useHomeDragPreview } from "./drag-preview-storage";
 import { DragPreviewSwitch } from "./drag-preview-switch";
@@ -162,6 +161,14 @@ const PHONE_LAYOUT_CONFIG: TilingLayoutConfig = {
   handleSizePx: 2,
   fold: { minPanePx: { width: 240, height: MIN_PANE_PX }, spineSizePx: 14 },
 };
+
+// The panes' area before the renderer measures it (the prerendered copies and
+// hydration), so the phone copy and the Phone view's frame paint folded, as they
+// will be after hydration. A 390 × 844 phone gives 386 × 808; 360 to 430 wide
+// fold the same panes, so other phones only see the open pane's width change.
+const PHONE_ASSUMED_SIZE = { width: 386, height: 808 } as const;
+// The Phone view's frame is always this size.
+const PHONE_VIEW_ASSUMED_SIZE = { width: 384, height: 686 } as const;
 
 // The saved set: loaded after hydration, written on every commit.
 const HOME_WORKSPACE_STORE = createHomeWorkspaceStore(
@@ -1002,14 +1009,6 @@ export function HomePage({
       window.scrollTo(0, 0);
     }
   }, [isReadMode, workspaceController.set.activeId]);
-  // A server render can't measure the screen, so it can't fold: the phone copy
-  // (and the frame in the prerendered `/phone`) would paint the desktop columns
-  // squeezed to the phone's width until the script loads. Instead it ships with
-  // the focused pane maximized (a whole, readable pane), and the page folds as
-  // soon as it hydrates.
-  const hydrating: boolean = useIsHydrating();
-  const shownMaximizedLeafId: string | null =
-    (isMobile || phoneView) && hydrating ? (focusedLeafId ?? INITIAL_FOCUSED_LEAF_ID) : maximizedLeafId;
   const isCoarsePointer: boolean = useIsCoarsePointer();
 
   const docTiles: ReadonlyArray<TilingTile> = DOC_PANES.map(
@@ -1235,6 +1234,7 @@ export function HomePage({
                 workspaceDefaults={HOME_WORKSPACE_SEED}
                 tiles={tiles}
                 config={isMobile || phoneView ? PHONE_LAYOUT_CONFIG : LAYOUT_CONFIG}
+                assumedSize={phoneView ? PHONE_VIEW_ASSUMED_SIZE : isMobile ? PHONE_ASSUMED_SIZE : undefined}
                 interaction={interaction}
                 orphanTiles="report"
                 inactiveWorkspaces="keep-mounted"
@@ -1249,7 +1249,7 @@ export function HomePage({
                 themeId={RENDERER_THEME_ID}
                 focusedLeafId={focusedLeafId}
                 onFocusedLeafChange={setFocusedLeafId}
-                maximizedLeafId={shownMaximizedLeafId}
+                maximizedLeafId={maximizedLeafId}
                 onMaximizedLeafChange={setMaximizedLeafId}
                 {...phoneViewTabs.rendererProps}
                 onWorkspaceSwitch={onWorkspaceSwitch}
