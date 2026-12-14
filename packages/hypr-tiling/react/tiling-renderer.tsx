@@ -5167,6 +5167,7 @@ const TilingRendererComponent = React.forwardRef<
     layout,
     tiles,
     config,
+    assumedSize,
     onLayoutChange,
     className,
     interaction,
@@ -5612,15 +5613,19 @@ const TilingRendererComponent = React.forwardRef<
   // extent, the flexible sibling fills), and `rearrangeGatedLeafIds` marks the
   // leaves that are NOT drag participants: the statically sized panes alone.
   // Every other pane stays fully rearrangeable.
+  // Until the container is measured (server render, hydration) the size is the
+  // host's `assumedSize`, so a prerendered page can paint folded; the server
+  // and the hydrating client start from the same one.
   const [viewportSize, setViewportSize] = React.useState<{
     width: number;
     height: number;
-  }>({
-    width: 0,
-    height: 0,
-  });
-  // Whether the container has a size yet: before it does (server render,
-  // hydration) every split is drawn by its stored ratio alone.
+  }>((): { width: number; height: number } =>
+    assumedSize != null && assumedSize.width > 1 && assumedSize.height > 1
+      ? { width: assumedSize.width, height: assumedSize.height }
+      : { width: 0, height: 0 },
+  );
+  // Whether the container has a size yet (measured, or the host's assumed
+  // one): before it does every split is drawn by its stored ratio alone.
   const isViewportMeasured: boolean =
     viewportSize.width > 1 && viewportSize.height > 1;
   // Canonical active-layout fingerprint and value-stabilized normalized map
