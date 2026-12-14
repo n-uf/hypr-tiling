@@ -596,6 +596,41 @@ describe("pickup while folded", (): void => {
   });
 });
 
+describe("the default title bar and the touch flag", (): void => {
+  it.each([true, false])("takes no scroll while a touch can pick the pane up, and scrolls while folded without touch drags (touchDrag.enable: %s)", (enable: boolean): void => {
+    const tiles: TilingTile[] = ["p", "q", "r", "s"].map((id) => ({ id, title: id }));
+    const touchAction = (): string | undefined =>
+      document.querySelector<HTMLElement>('[data-hpt-leaf="p"] [data-hpt-tile-header]')?.style.touchAction;
+    CONTAINER.width = 1440;
+    CONTAINER.height = 900;
+    try {
+      render(
+        <TilingRenderer
+          layout={ROW}
+          tiles={tiles}
+          config={PHONE}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false, touchDrag: { enable } }}
+          onLayoutChange={(): void => undefined}
+        />,
+      );
+      advance(40);
+      // Nothing folds: the title bar keeps a touch from the browser either way.
+      expect(touchAction()).toBe("pinch-zoom");
+      CONTAINER.width = 844;
+      CONTAINER.height = 390;
+      act((): void => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      advance(400);
+      expect(spines().length).toBeGreaterThan(0);
+      expect(touchAction()).toBe(enable ? "pinch-zoom" : "");
+    } finally {
+      CONTAINER.width = 844;
+      CONTAINER.height = 390;
+    }
+  });
+});
+
 describe("TilingDragHandle and the touch flag", (): void => {
   /** The handle's style (the handle is a plain function of its props: no hooks). */
   function handleStyle(isTouchRearrangeEnabled: boolean | undefined): React.CSSProperties | undefined {
