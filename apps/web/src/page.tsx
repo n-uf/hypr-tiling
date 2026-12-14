@@ -1091,7 +1091,8 @@ export function HomePage({
         },
       },
       // The phone layout's gestures, on a phone and in the Phone view: a double tap (there, a double-click too) on a
-      // title bar maximizes the pane, and a swipe along a group's tabs switches them.
+      // title bar maximizes the pane, and a finger's swipe along a group's tabs switches them (the Phone view's mouse
+      // drags a tab strip's group instead: its adapter leaves tab strips alone).
       maximize: { keepGroupTabStrip: true, titleBarDoubleClick: isMobile || phoneView },
       grouping: {
         swipeTabs: isMobile || phoneView,
@@ -1123,7 +1124,7 @@ export function HomePage({
         springLoad: { dwellMs: 450 },
       },
     }),
-    [groupingEnabled, phoneView, skin, swipeCues.between, swipeCues.ends],
+    [groupingEnabled, isMobile, phoneView, skin, swipeCues.between, swipeCues.ends],
   );
 
   const background: React.CSSProperties = SKIN_PAGE_BACKGROUND[skin];
