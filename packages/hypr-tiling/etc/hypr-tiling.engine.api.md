@@ -199,6 +199,7 @@ export type DragMachineState = {
     pointerId: number;
     pointerType: DragPointerType;
     touchDrag: boolean;
+    holdOnly?: boolean;
     sourceLeafId: string;
     subject?: DragSubject;
     anchorFootprint: TilingPaneFootprint;
