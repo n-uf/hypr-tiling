@@ -104,9 +104,11 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
   was drawn by its stored ratio until the page hydrated, and nothing folded.
   With `assumedSize={{ width: 390, height: 800 }}`, say, a page prerendered for
   a phone paints already folded, as it will be once its script runs. The
-  largest text is then in the first paint, and nothing moves when the page
-  hydrates, as long as the measured size folds the same panes. The measured
-  size replaces it at once. Off by default.
+  largest text is then in the first paint. When the page hydrates, as long as
+  the measured size folds the same panes, only the open pane's width and the
+  spines' lengths change. The measured size replaces it at once. A
+  `layoutMode: "master"` layout, drawn without a size until measured, is drawn
+  at the assumed size instead. Off by default.
 
 ## 26.12.11 — 2026-12-10
 

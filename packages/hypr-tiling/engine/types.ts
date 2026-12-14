@@ -3659,7 +3659,9 @@ export interface TilingRendererCommonProps {
    * page hydrates. Without it, each split is drawn by its stored ratio until then, and nothing folds, because
    * `config.fold` needs a size. With it, a page prerendered for a phone paints already folded, as it will be once
    * its script runs. Give the size the area most likely has, such as a phone screen's: where the measured size folds
-   * the same panes, nothing moves when the page hydrates. The measured size replaces it at once. Default: none.
+   * the same panes, only the open pane's width and the spines' lengths change when the page hydrates. The measured
+   * size replaces it at once. It is read when the renderer mounts; a side of 1 px or less counts as none. A
+   * `layoutMode: "master"` layout, drawn without a size until measured, is drawn at this size instead. Default: none.
    * (From the next release.)
    */
   assumedSize?: { readonly width: number; readonly height: number };

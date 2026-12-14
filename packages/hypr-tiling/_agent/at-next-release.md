@@ -32,6 +32,8 @@ git grep -n -i -E "next release|from the next$" -- packages/hypr-tiling/README.m
     drop its "Before that release" sentence too.
   - `packages/hypr-tiling/engine/types.ts`: `TilingRendererCommonProps.assumedSize`,
     then `api:docs` as above.
+  - `apps/web/src/docs-page.tsx` (Render on the server: drop its "Until then"
+    sentence) and `apps/web/src/docs-pages.ts` (the same guide's summary).
 
 ## Change what stops being true
 
