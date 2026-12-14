@@ -164,10 +164,13 @@ const PHONE_LAYOUT_CONFIG: TilingLayoutConfig = {
 
 // The panes' area before the renderer measures it (the prerendered copies and
 // hydration), so the phone copy and the Phone view's frame paint folded, as they
-// will be after hydration. A 390 × 844 phone gives 386 × 808; 360 to 430 wide
-// fold the same panes, so other phones only see the open pane's width change.
+// will be after hydration. A 390 × 844 phone gives 386 × 808; 360 to 430 wide,
+// at any height, fold the same panes, so other phones only see the open pane's
+// width and the spines' lengths change (wider, up to 760 px, folds differently,
+// as before).
 const PHONE_ASSUMED_SIZE = { width: 386, height: 808 } as const;
-// The Phone view's frame is always this size.
+// The Phone view's frame at its tallest: its width is fixed, and shorter
+// windows (down to 400 px of panes) fold the same panes.
 const PHONE_VIEW_ASSUMED_SIZE = { width: 384, height: 686 } as const;
 
 // The saved set: loaded after hydration, written on every commit.

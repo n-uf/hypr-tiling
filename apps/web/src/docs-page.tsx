@@ -2321,16 +2321,16 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>useSyncExternalStore</Code>).{" "}
                   <Code>&quot;slot&quot;</Code> keeps panes in place for the
                   life of the page. A server can&apos;t measure the screen, so
-                  a folding layout renders unfolded and folds once the page
-                  hydrates; until then a phone shows the columns squeezed to
-                  its width. To paint something readable first, render a first
-                  layout that needs no measure, the same on the server and in
-                  the hydration render, and release it after hydration: the
-                  fold applies after the first measure. One such layout is the
-                  focused pane maximized (<Code>maximizedLeafId</Code> set to
-                  it while a &quot;hydrating&quot; flag is on), which is what
-                  this site does on a phone. For the fold itself and sizing to
-                  the screen, see{" "}
+                  without help a folding layout renders unfolded and folds once
+                  the page hydrates; until then a phone shows the columns
+                  squeezed to its width. From the next release, pass{" "}
+                  <Code>assumedSize</Code>, the size the panes&apos; area most
+                  likely has: the server and the hydration render lay the panes
+                  out at it, so the first paint is already folded, which is
+                  what this site does on a phone. Until then, set{" "}
+                  <Code>maximizedLeafId</Code> to the focused pane while a
+                  &quot;hydrating&quot; flag is on: a maximized pane needs no
+                  measure. For the fold itself and sizing to the screen, see{" "}
                   <Link href="/docs/phone-screens">Fit a phone screen</Link>.
                 </>
               }
