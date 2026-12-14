@@ -176,7 +176,10 @@ export type TilingDragMode = "preview" | "live";
  *   it is the fold swipe's. Default `220`.
  */
 export interface TilingTouchDragCapability {
-  /** Allow touch pointers to start a drag. Default `true`. */
+  /**
+   * Allow touch pointers to start a drag. Default `true`. With `false` no touch picks a pane up; while the layout folds
+   * the title bar is then free for swipes and scrolling, and where nothing folds it still takes no scroll.
+   */
   enable?: boolean;
   /** Long-press delay (ms) before a held touch becomes a drag. Default `220`. */
   longPressMs?: number;
@@ -2417,9 +2420,11 @@ export interface TilingRenderTileProps {
    */
   isRearrangeEnabled: boolean;
   /**
-   * Whether a touch on this pane's drag handle can pick it up. While the layout folds only a touch held for
+   * Whether this pane's drag handle keeps a touch from the browser, so that a touch can pick the pane up (with
+   * `touchDrag.enable` on; with it off no touch picks a pane up). While the layout folds only a touch held for
    * `touchDrag.longPressMs` does; a swipe before that turns the fold. It is `false` where the pane can't be moved, and
-   * while the layout folds with `touchDrag.enable: false`. A custom handle should set `touch-action: pinch-zoom` (or
+   * while the layout folds with `touchDrag.enable: false`, so a touch there scrolls or swipes. Where nothing folds it
+   * stays `true` whatever `touchDrag.enable` says, so the handle takes no scroll there. A custom handle should set `touch-action: pinch-zoom` (or
    * `none`, which also stops two fingers from zooming the page there) only while this is `true`, or the browser takes
    * the held finger for a scroll. Always set by the renderer; absent (a props object built by hand) counts as
    * `isRearrangeEnabled`.

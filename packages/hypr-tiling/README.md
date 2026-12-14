@@ -1975,7 +1975,9 @@ pane drawn open. A finger does when it holds the title bar still for
 `interaction.touchDrag.longPressMs` (220 ms); a sideways swipe there before
 that still turns the fold. A pane held over a spine opens that spine's pane
 (`fold.springLoad`), which is how a pane moves to a place that isn't on screen.
-`touchDrag: { enable: false }` keeps touch for swipes and scrolling. Keyboard
+`touchDrag: { enable: false }` stops a finger from picking panes up; while the
+layout folds the title bar is then free for swipes and scrolling, and where
+nothing folds it still takes no scroll. Keyboard
 moves stay off while the layout folds. A
 pane carried in on a spring-loaded tab can be dropped on any pane drawn open,
 and while it is held the workspace keeps the sides it showed before; at the
