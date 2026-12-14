@@ -1973,8 +1973,14 @@ to its width. (From the next release.) Pass `assumedSize`, the size the
 panes' area most likely has, such as `{ width: 390, height: 800 }` on a page
 served to phones: the server and the hydration render lay the panes out at it,
 so the first paint is already folded, and the measured size replaces it at
-once. Phones a little wider or narrower usually fold the same panes, and then
-only the open pane's width changes. Before that release, pass
+once. Phones a little wider, narrower or shorter usually fold the same panes,
+and then only the open pane's width and the spines' lengths change, which
+moves nothing else on the page. It is read when the renderer mounts, and
+a side of 1 px or less counts as no size. A `layoutMode: "master"` layout,
+which is drawn without a size until measured, is drawn at the assumed size
+instead, so it moves where the measured size differs. A layout that doesn't
+place every host tile is completed at the assumed size first, then at the
+measured one. Before that release, pass
 `maximizedLeafId` the focused pane while a "hydrating" flag is set (true on
 the server and in the hydration render), then your own value: the focused pane
 maximized needs no measure.
