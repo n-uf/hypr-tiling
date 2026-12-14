@@ -42,7 +42,8 @@ describe("assumedSize on the server", (): void => {
     expect(spines(html())).toBe(0);
   });
 
-  it("at a phone's size the layout is drawn folded, the focused pane open, every pane's body in the HTML", (): void => {
+  // Which pane is open there, and hydration over this HTML: `assumed-size-hydration.test.tsx`.
+  it("at a phone's size the layout is drawn folded, every pane's body in the HTML", (): void => {
     for (const width of [360, 386, 430]) {
       const markup: string = html({ width, height: 800 });
       expect(spines(markup)).toBeGreaterThan(0);
@@ -54,8 +55,8 @@ describe("assumedSize on the server", (): void => {
     expect(spines(html({ width: 1440, height: 900 }))).toBe(0);
   });
 
-  it("a size with no area counts as none", (): void => {
-    expect(html({ width: 0, height: 0 })).toBe(html());
+  it("a size with a side of 1 px or less counts as none", (): void => {
     expect(html({ width: 390, height: 0 })).toBe(html());
+    expect(html({ width: 1, height: 800 })).toBe(html());
   });
 });
