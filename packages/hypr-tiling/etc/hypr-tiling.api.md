@@ -1341,6 +1341,10 @@ export const TilingRenderer: React_2.ForwardRefExoticComponent<TilingRendererMod
 
 // @public
 export interface TilingRendererCommonProps {
+    assumedSize?: {
+        readonly width: number;
+        readonly height: number;
+    };
     chromeFocusOutline?: TilingChromeFocusOutline;
     className?: string;
     config: TilingLayoutConfig;
