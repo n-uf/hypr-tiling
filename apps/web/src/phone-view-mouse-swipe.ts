@@ -69,7 +69,15 @@ interface Press {
   /** The px the mouse had gone when the swipe started, and when that was: what the pane still has to make up. */
   late?: { readonly px: number; readonly since: number };
   catchUp?: number;
+  /** When `follow` last sent a touchmove (ms). */
+  sentAt?: number;
 }
+
+/**
+ * Two touchmoves go at least this far apart (ms). The library reads a swipe's speed from their times, so a mouse's
+ * 1 px step 1 ms after the catch-up's timer moved the pane would read as a flick, and a slow drag let go would turn.
+ */
+const MIN_MOVE_GAP_MS = 8;
 
 const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -96,6 +104,12 @@ function startSwipe(press: Press, x: number): void {
 /** The finger follows the mouse, still behind by what is left of the catch-up. */
 function follow(press: Press, x: number, y: number): void {
   window.clearTimeout(press.catchUp);
+  const wait: number = press.sentAt == null ? 0 : press.sentAt + MIN_MOVE_GAP_MS - performance.now();
+  if (wait > 0) {
+    press.catchUp = window.setTimeout(() => press.phase === "swiping" && follow(press, x, y), wait);
+    return;
+  }
+  press.sentAt = performance.now();
   const left: number = press.late == null ? 0 : Math.max(0, 1 - (performance.now() - press.late.since) / CATCH_UP_MS);
   if (left > 0) press.catchUp = window.setTimeout(() => press.phase === "swiping" && follow(press, x, y), CATCH_UP_REST_MS);
   sendTouch("touchmove", press, x - left * (press.late?.px ?? 0), y);
