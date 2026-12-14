@@ -9,7 +9,7 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-A swipe stays exactly under the finger. On a phone, a finger held on a title bar now picks the pane up while the layout folds; this is on by default. Folded panes' labels can be read with every built-in theme, whatever the page's text colour; this changes the default look. Three more gestures are opt-ins: a trackpad swipe opens folded panes, a double-click or double tap on a title bar maximizes its pane, and a finger's swipe along a tab strip switches its tabs. A trackpad swipe between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour.
+A swipe stays exactly under the finger. On a phone, a finger held on a title bar now picks the pane up while the layout folds; this is on by default. Folded panes' labels can be read with every built-in theme, whatever the page's text colour; this changes the default look. Three more gestures are opt-ins: a trackpad swipe opens folded panes, a double-click or double tap on a title bar maximizes its pane, and a finger's swipe along a tab strip switches its tabs. A trackpad swipe between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour. A server render can lay the panes out at an assumed size, so a page prerendered for a phone paints already folded.
 
 ### Layout after a move
 
@@ -96,6 +96,17 @@ A swipe stays exactly under the finger. On a phone, a finger held on a title bar
   first or last tab the swipe turns the fold or changes workspace, as before.
   Off by default. With it on, a finger drags a tab or the group only once it is
   held for `touchDrag.longPressMs`, where nothing folds too.
+
+### Server rendering
+
+- **New: `assumedSize`, a size to lay the panes out at before the renderer has
+  measured its area.** A server render can't measure, so until now each split
+  was drawn by its stored ratio until the page hydrated, and nothing folded.
+  With `assumedSize={{ width: 390, height: 800 }}`, say, a page prerendered for
+  a phone paints already folded, as it will be once its script runs. The
+  largest text is then in the first paint, and nothing moves when the page
+  hydrates, as long as the measured size folds the same panes. The measured
+  size replaces it at once. Off by default.
 
 ## 26.12.11 — 2026-12-10
 

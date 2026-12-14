@@ -1967,14 +1967,17 @@ On a phone `100vh` is the height with the browser's toolbars hidden, so the
 bottom of the layout sits under them and the page scrolls.
 
 **The first paint of a server render.** A server can't measure the screen,
-so a folding layout (`config.fold`) renders unfolded and folds once the page
-hydrates; until then a phone shows the desktop columns squeezed to its width.
-To paint something readable first, render a first layout that needs no
-measure, the same on the server and in the hydration render, and release it
-after hydration; the fold applies after the first measure. One such layout
-is the focused pane maximized: pass `maximizedLeafId` the focused pane while
-a "hydrating" flag is set (true on the server and in the hydration render),
-then your own value.
+so without help a folding layout (`config.fold`) renders unfolded and folds
+once the page hydrates; until then a phone shows the desktop columns squeezed
+to its width. (From the next release.) Pass `assumedSize`, the size the
+panes' area most likely has, such as `{ width: 390, height: 800 }` on a page
+served to phones: the server and the hydration render lay the panes out at it,
+so the first paint is already folded, and the measured size replaces it at
+once. Phones a little wider or narrower usually fold the same panes, and then
+only the open pane's width changes. Before that release, pass
+`maximizedLeafId` the focused pane while a "hydrating" flag is set (true on
+the server and in the hydration render), then your own value: the focused pane
+maximized needs no measure.
 
 **Dragging in a folded layout.** The drag hit-tests the layout as it is
 drawn, folds included, so a pane drops where the pointer is over it on screen

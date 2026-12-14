@@ -27,6 +27,11 @@ git grep -n -i -E "next release|from the next$" -- packages/hypr-tiling/README.m
   - `packages/hypr-tiling/README.md`: the table of `grouping` options.
   - `packages/hypr-tiling/engine/types.ts`: its own comment, then `api:docs` as
     above.
+- `assumedSize`
+  - `packages/hypr-tiling/README.md`: "The first paint of a server render";
+    drop its "Before that release" sentence too.
+  - `packages/hypr-tiling/engine/types.ts`: `TilingRendererCommonProps.assumedSize`,
+    then `api:docs` as above.
 
 ## Change what stops being true
 

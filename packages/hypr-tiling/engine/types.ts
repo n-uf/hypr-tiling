@@ -3654,6 +3654,15 @@ export interface TilingRendererCommonProps {
   tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>;
   /** Global geometry configuration (gap, min pane size, handle size). */
   config: TilingLayoutConfig;
+  /**
+   * The size to lay the panes out at until the renderer has measured its area: in a server render, and while the
+   * page hydrates. Without it, each split is drawn by its stored ratio until then, and nothing folds, because
+   * `config.fold` needs a size. With it, a page prerendered for a phone paints already folded, as it will be once
+   * its script runs. Give the size the area most likely has, such as a phone screen's: where the measured size folds
+   * the same panes, nothing moves when the page hydrates. The measured size replaces it at once. Default: none.
+   * (From the next release.)
+   */
+  assumedSize?: { readonly width: number; readonly height: number };
   /** Optional class name applied to the tiling root element. */
   className?: string;
   /**
