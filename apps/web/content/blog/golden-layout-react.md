@@ -4,7 +4,7 @@ description: "Golden Layout React guide: what version 2 does, why its docs no lo
 h1: "Golden Layout React guide: how it fits and what else to try"
 mainKeyword: "golden layout react"
 kind: how-to
-draft: true
+draft: false
 published: 2026-12-15
 updated: 2026-12-15
 author: n-uf
