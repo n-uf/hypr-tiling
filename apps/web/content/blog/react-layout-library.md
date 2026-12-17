@@ -4,7 +4,7 @@ description: "How to choose a react layout library for panels, dashboards and wo
 h1: "React layout library: how to choose between grid, split, dock and tile"
 mainKeyword: "react layout library"
 kind: comparison
-draft: true
+draft: false
 published: 2026-12-17
 updated: 2026-12-17
 author: n-uf
