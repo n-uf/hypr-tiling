@@ -1,11 +1,11 @@
 ---
-title: "React dockable panels: drag, tab, undock and save"
-description: "React dockable panels with code: drop a pane beside another or into tabs, undock it, save the layout as JSON. Tiled only, no floating windows."
-h1: "Dockable panels in React with a tiled layout"
+title: "React Dockable Panels: Tabs, Splits, Undock and Save"
+description: "React dockable panels in code: drop a pane beside another or into tabs, undock it and save the layout as JSON. Tiled only, no floating windows."
+h1: "React dockable panels with a tiled layout"
 mainKeyword: "react dockable panels"
 kind: use-case
 published: 2026-11-04
-updated: 2026-12-11
+updated: 2026-12-19
 author: n-uf
 takeaways:
   - "Docking needs a layout tree that records where each panel sits, drop targets while a panel is dragged, and a way to save the result; hypr-tiling gives you the tree and the drag behaviour, and your app owns the state."
@@ -16,14 +16,14 @@ takeaways:
 faq:
   - q: "Can users drag a panel out into a floating window?"
     a: "No. hypr-tiling has no floating, free-positioned or pop-out windows: every pane sits in the tiled tree. For floats or pop-outs in their own browser window, dockview, FlexLayout and rc-dock each describe that on their own pages (read on 6 December 2026). To build in-page floating panels yourself, n-uf's @n-uf/docking holds the state but draws nothing."
-  - q: "Can I dock panels into tabs?"
-    a: "Yes. Dropping a pane on another pane's tab strip merges it into that group, at the hovered tab or at the end if you drop past the last tab. A loose pane has no strip yet, so users start a group with Alt/Opt+click on pane headers, the Group control or Alt+G; your code can use group-leaves."
+  - q: "What is the difference between react-dockable and hypr-tiling?"
+    a: "react-dockable (DanFessler) and @hlorenzi/react-dockable are separate packages by other authors, described on GitHub as a library for dockable tabbed interfaces and a dockable window manager for React. hypr-tiling is not affiliated with either. It docks panels inside one tiled tree, with tab groups, and has no floating or pop-out windows."
+  - q: "Which React library docks panels to the edge of the screen?"
+    a: "hypr-tiling does not dock to the screen's edges: moveLeafToRoot is the nearest thing, from code only. FlexLayout's README describes docking to the edges of the frame. dockview's licensing page lists dock-to-edge groups and auto-hide edge groups as enterprise-only. For floating or edge-docked panels, check those pages first."
   - q: "How do I save where users docked their panels?"
     a: "Docked groups live in the layout tree, so saving the tree saves them. Write it to storage inside onLayoutChange and read it back on load. It is plain JSON and keeps each group's members and active tab. createPersistedTilingLayout does the localStorage version and repairs a damaged tree on load."
   - q: "What does a pane keep when a user moves it?"
     a: "It keeps its React instance, state, scroll offsets and keyboard focus: hypr-tiling moves the pane's DOM node instead of remounting it. An iframe in the pane keeps its page in browsers with Element.moveBefore (Chrome and Edge 133+, Firefox 144+). In Safari, on iOS and in older Android Chrome and WebViews, the pane is removed and reinserted, so an iframe reloads."
-  - q: "Does docking work with the keyboard or touch?"
-    a: "Partly. Alt+M starts keyboard move mode: arrow keys pick a destination, Enter moves the pane beside it and Escape cancels. A touch drag starts with a long press (interaction.touchDrag, on by default, 220 ms). When config.fold has folded the layout, only a mouse or pen can dock an open pane; touch drags and keyboard moves are off while it folds."
 sources:
   - title: "hypr-tiling README (repository root, origin/main)"
     url: "https://github.com/n-uf/hypr-tiling/blob/main/README.md"
@@ -85,9 +85,21 @@ sources:
   - title: "FlexLayout docs: popout windows"
     url: "https://github.com/caplin/FlexLayout/blob/master/docs/popout-windows.md"
     checked: 2026-12-06
+  - title: "FlexLayout package.json (licence)"
+    url: "https://raw.githubusercontent.com/caplin/FlexLayout/master/package.json"
+    checked: 2026-12-06
   - title: "rc-dock README (GitHub)"
     url: "https://github.com/ticlo/rc-dock"
     checked: 2026-12-06
+  - title: "rc-dock package.json (licence)"
+    url: "https://raw.githubusercontent.com/ticlo/rc-dock/master/package.json"
+    checked: 2026-12-06
+  - title: "react-dockable by DanFessler: README and repository page (GitHub; last commit 1 August 2026)"
+    url: "https://github.com/DanFessler/react-dockable"
+    checked: 2026-12-18
+  - title: "react-dockable by hlorenzi: README and repository page (GitHub; last commit November 2021)"
+    url: "https://github.com/hlorenzi/react-dockable"
+    checked: 2026-12-18
   - title: "rc-dock documentation"
     url: "https://ticlo.org/rc-dock/"
     checked: 2026-12-06
@@ -97,7 +109,7 @@ related:
   - /
 ---
 
-React dockable panels, the kind users drag beside one another, stack into tabs and pull back out again, need a layout model that records where each panel sits (a tree of splits and tab groups), drop targets while a panel is being dragged, and a way to save the result. hypr-tiling gives you the tree and the drag behaviour; your app owns the state. Everything docks inside one tiled tree, so a panel never floats or opens in a window of its own. If your users need that, the last section names docking managers that do it.
+React dockable panels are the kind users drag beside one another, stack into tabs and pull back out again. hypr-tiling does this inside one tiled layout: it gives you the layout tree, the drop targets while a panel is dragged and a layout you save as plain JSON, and your app owns the state. Panels never float or open in a window of their own; if your users need that, the [last section](#when-do-you-need-floating-or-pop-out-windows) names libraries that do. This page is about docking panels in a layout, not a macOS-style icon dock or a slide-out drawer.
 
 hypr-tiling is a [react tiling window manager](/) made by n-uf. Its interaction model is inspired by [Hyprland](https://hypr.land/), the tiling Wayland compositor; Hyprland's authors aren't involved. hypr-tiling is built on n-uf's [@n-uf/placement](https://motion.n-uf.com/docs/placement/), whose tiling drag gives the tree for every move a user makes, and [@n-uf/motion](https://motion.n-uf.com/docs/motion/), which the touch swipe uses.
 
@@ -118,6 +130,21 @@ A loose pane has no strip to drop on. Users start a group by Alt/Opt+clicking tw
 Other gestures work on the same tree. Alt+Enter maximizes the focused pane without rewriting the layout, and Escape restores it; a maximized group member keeps its tab strip unless you set `maximize.keepGroupTabStrip` to `false`. Alt+M starts keyboard move mode: arrow keys pick a destination pane, Enter commits and Escape cancels. Move mode follows the drag's rules, so it never picks a destination a drag would refuse. On a touch screen a pane drag starts with a long press (`interaction.touchDrag`, on by default). A split that doesn't fit a small screen folds when you set `config.fold` (26.11.13). While it folds, a mouse or a pen can move a pane drawn open and a touch turns the fold instead; keyboard move mode is off.
 
 A free grid of widgets with empty cells is a different model; the [alternatives to react-grid-layout](/blog/react-grid-layout-alternatives) article covers those libraries.
+
+## React dockable libraries at a glance
+
+Each row comes from the project's own page, read on the date in the sources. "Not stated" means that page does not say.
+
+| Library | What its own page says | Floating panels or pop-outs | Licence |
+|---|---|---|---|
+| dockview | Tabs, groups, drag and drop, floating panels and popout windows; React, Vue, Angular and JavaScript | Floating panels and popout windows | MIT; `dockview-enterprise` has a commercial licence |
+| FlexLayout | Tabsets, docking to tabsets or the edges of the frame; React | Floating panels and new browser windows | MIT |
+| rc-dock | A `dockbox` for docked panels and a `floatbox` for floating ones | Floating panels and a new browser window | Apache-2.0 |
+| react-dockable by DanFessler | "Dockable tabbed interfaces for tools, dashboards, and more"; nested panels hold tab windows; a controlled layout and a `useDockableLocalStorage` hook save it; pre-release, "API may change" | Not stated | Free for non-commercial use; a commercial licence through GitHub Sponsors |
+| @hlorenzi/react-dockable | "An easy-to-use dockable window manager for React"; your content's state carries over when users rearrange panels; tabs, splits and saving not stated | Not stated | Not stated in the README |
+| hypr-tiling | One tiled tree of splits and tab groups; swap, edge insert and tab-group merge; saved as plain JSON; React 19 | No floating, no pop-out, no docking to the screen's edges | PolyForm Perimeter 1.0.1 (source-available) |
+
+If you searched for react-dockable, those two packages are separate projects by other authors; hypr-tiling is not affiliated with either. On GitHub the last commit to DanFessler's repository is dated 1 August 2026 and the last commit to hlorenzi's is from November 2021.
 
 ## Build dockable panels in React with a tiling tree
 
@@ -191,6 +218,11 @@ export function DockablePanels(): ReactElement {
 
 Every interaction is on by default, so the `interaction` prop only narrows. In `grouping`, `groupTabStrip.placement` is `"top"` or `"bottom"`, `showEject` and `showUngroup` default to `true`, and `height` defaults to 28 pixels. `grouping: false` turns tab groups off and leaves swap and edge insert. `rearrange: false` makes panes undraggable, so no drop zones appear at all. If you hide the built-in strip with `showGroupTabStrip: false`, a custom `renderTile` can mark its own header as a drop target with `groupDropTargetRef`.
 
+## Try it
+
+- Run the layout above in the [quickstart](/docs/quickstart).
+- Open the runnable [docs examples](/docs/examples), from the initial layout to a dashboard app.
+
 ## How do you dock panels from your own buttons?
 
 Take a ref to the renderer and dispatch typed commands, the same set the drag and keyboard layers use. This trims the docs' commands example:
@@ -256,4 +288,4 @@ If you would rather build floating panels and edge docks yourself, n-uf's [@n-uf
 
 hypr-tiling fits when every pane should stay inside one tiled screen and fill it: dashboards, IDE-like tools, operator consoles. The [hypr-tiling home page](/) is laid out in its own panes. Know the limits before you start. It needs React 19 and the browser DOM. It is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling, so it isn't open source. It is in active development and releases may break compatibility.
 
-hypr-tiling is made by n-uf and is independent of dockview (Dockview Ltd), FlexLayout (Caplin), rc-dock (ticlo) and Hyprland; none of them is affiliated with it or endorses it.
+hypr-tiling is made by n-uf and is independent of dockview (Dockview Ltd), FlexLayout (Caplin), rc-dock (ticlo), react-dockable (DanFessler), @hlorenzi/react-dockable (hlorenzi) and Hyprland; none of them is affiliated with it or endorses it.
