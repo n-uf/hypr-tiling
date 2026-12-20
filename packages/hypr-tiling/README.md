@@ -1376,8 +1376,8 @@ never changes.
   for `lockoutMs`. `modifier` requires a key on a wheel run (touch ignores
   it); without it the wheel scrolls normally.
 - Folded panes open by a finger's swipe whenever the layout folds. A
-  trackpad's swipe opens them too with `interaction.folds.wheelSwipe` (from the
-  next release; off by default), under the same `modifier`: turn it on beside
+  trackpad's swipe opens them too with `interaction.folds.wheelSwipe` (off by
+  default), under the same `modifier`: turn it on beside
   `workspaces.switch.wheelSwipe` and one swipe opens the fold, the next goes
   on to the workspace. One swipe does one thing: its momentum opens no other
   pane, nor one in the workspace it switched to.
@@ -1589,6 +1589,7 @@ set for a fixed dashboard (vertical resize only; no drag, focus, maximize,
 pane switching or title-bar controls). `resolveInteractionCapabilities`
 returns the shape with every default filled in. Opt-in, off by default:
 `paneTitleBarControls.collapse`, `paneSwitching.showContentToggle`,
+`folds.wheelSwipe`, `maximize.titleBarDoubleClick`, `grouping.swipeTabs`,
 `workspaces.switch.wheelSwipe`, `.touchSwipe` and `.transition`, and
 `workspaces.springLoad`.
 
@@ -1659,7 +1660,7 @@ while `paneSwitching` is on.
 | `enable` | `true` | Groups form and break: merge, eject, ungroup, a tab dragged out |
 | `showGroupTabStrip` | `true` | The built-in tab strip over a group of two or more |
 | `groupOnDrop` | `true` | A drop can form or join a group. With `false` no join place is offered: a pointer over another group's strip or a host drop element reads as over that pane, a tab still reorders inside its own strip, and a tab dragged out still leaves its group. No drop puts a pane in a group it was not in: a loose pane's swap over a group's member trades places with the whole group. A tab dragged out of its group cannot trade places with a pane outside it; over that pane's centre the swap is refused (rest layout in `snap` preview with the tab still detached, invalid custom cursor when enabled, no drop indicator or swap wash, no `onPaneShort`), and a release puts the tab back. Keyboard move mode and the `swap-panes` command are not drops and swap as before. Commands and the multi-selection still group. Ignored when `enable` is `false` |
-| `swipeTabs` | `false` | (From the next release.) A finger swiping along the built-in strip switches tabs: moving left goes to the next one. Past the first or last tab the swipe goes to the fold or the workspace. A finger then drags a tab or the group only once it is held (`touchDrag.longPressMs`) |
+| `swipeTabs` | `false` | A finger swiping along the built-in strip switches tabs: moving left goes to the next one. Past the first or last tab the swipe goes to the fold or the workspace. A finger then drags a tab or the group only once it is held (`touchDrag.longPressMs`) |
 
 The built-in strip is the canonical chrome: with `grouping.showGroupTabStrip`
 left at its default `true`, a group of two or more members paints a tab row
@@ -1937,7 +1938,7 @@ the nested tier (see Tab groups). `grouping.showGroupTabStrip: false` still
 hides the strip. Set `keepGroupTabStrip: false` to fill the viewport with
 the leaf alone (the previous grouped-maximize look).
 
-`maximize.titleBarDoubleClick` (from the next release; default `false`): a double-click or a double tap
+`maximize.titleBarDoubleClick` (default `false`): a double-click or a double tap
 on a title bar maximizes the pane, and another restores it, as the title bar's
 button and `Alt+Enter` do. Single clicks and taps aren't delayed. A custom tile
 needs nothing but `onHandlePointerDown`; where no touch picks the pane up, set
@@ -1958,7 +1959,7 @@ most panes it can give `fold.minPanePx` (a number, or `{ width, height }`). A
 split that must fold keeps the side you focused open, and the other side
 becomes a spine `fold.spineSizePx` thick (30 by default) on its edge, which a
 tap, the arrow keys or a swipe opens (a trackpad's swipe needs
-`interaction.folds.wheelSwipe`, from the next release). Folds are never written
+`interaction.folds.wheelSwipe`). Folds are never written
 into the layout you store.
 
 **Size to the visible screen.** Give the renderer's box `height: 100dvh`,
@@ -1969,7 +1970,7 @@ bottom of the layout sits under them and the page scrolls.
 **The first paint of a server render.** A server can't measure the screen,
 so without help a folding layout (`config.fold`) renders unfolded and folds
 once the page hydrates; until then a phone shows the desktop columns squeezed
-to its width. (From the next release.) Pass `assumedSize`, the size the
+to its width. Pass `assumedSize`, the size the
 panes' area most likely has, such as `{ width: 390, height: 800 }` on a page
 served to phones: the server and the hydration render lay the panes out at it,
 so the first paint is already folded, and the measured size replaces it at
@@ -1980,10 +1981,7 @@ a side of 1 px or less counts as no size. A `layoutMode: "master"` layout,
 which is drawn without a size until measured, is drawn at the assumed size
 instead, so it moves where the measured size differs. A layout that doesn't
 place every host tile is completed at the assumed size first, then at the
-measured one. Before that release, pass
-`maximizedLeafId` the focused pane while a "hydrating" flag is set (true on
-the server and in the hydration render), then your own value: the focused pane
-maximized needs no measure.
+measured one.
 
 **Dragging in a folded layout.** The drag hit-tests the layout as it is
 drawn, folds included, so a pane drops where the pointer is over it on screen

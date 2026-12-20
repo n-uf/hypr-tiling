@@ -1860,7 +1860,10 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>resolveInteractionCapabilities</Code> returns the
                   fully-defaulted shape when you need to read effective values.
                   Every interaction is on by default except{" "}
-                  <Code>paneTitleBarControls.collapse</Code>, the workspace
+                  <Code>paneTitleBarControls.collapse</Code>,{" "}
+                  <Code>folds.wheelSwipe</Code>,{" "}
+                  <Code>maximize.titleBarDoubleClick</Code>,{" "}
+                  <Code>grouping.swipeTabs</Code>, the workspace
                   swipes and transition (<Code>workspaces.switch</Code>),{" "}
                   <Code>workspaces.springLoad</Code> and the tab strip&rsquo;s
                   dev-only content toggle
@@ -2007,8 +2010,7 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   <Code>switch.touchSwipe</Code> (a swipe goes to the nearest
                   thing that way: content that can still scroll, then a folded
                   pane, then the workspace; a trackpad opens folded panes only
-                  with <Code>interaction.folds.wheelSwipe</Code> (from the next
-                  release); its numbers and an optional{" "}
+                  with <Code>interaction.folds.wheelSwipe</Code>; its numbers and an optional{" "}
                   <Code>modifier: &quot;meta&quot;</Code> are in{" "}
                   <Code>interaction.swipe</Code>),{" "}
                   <Code>switch.transition</Code> (default{" "}
@@ -2222,8 +2224,7 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   becomes a spine <Code>spineSizePx</Code> thick on its edge. A
                   tap on the spine, or a finger&rsquo;s swipe towards it, opens that
                   pane (a trackpad&rsquo;s swipe too, with{" "}
-                  <Code>interaction.folds.wheelSwipe</Code>, from the next
-                  release).
+                  <Code>interaction.folds.wheelSwipe</Code>).
                   Folds come from the container&apos;s size and the panes
                   focused most recently, in order: the renderer keeps that
                   order itself, and a drop sets it to the order its preview
@@ -2231,9 +2232,11 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   rail share its length (<Code>spineSegments: &quot;shrink&quot;</Code>,
                   the default); with <Code>&quot;scroll&quot;</Code> no segment
                   is shorter than <Code>spineSegmentMinPx</Code> (44 by
-                  default) and a rail too long for its box scrolls. A mouse or
-                  a pen can move a pane drawn open while the layout folds; a
-                  touch there is left to the fold swipe. The phone recipe is
+                  default) and a rail too long for its box scrolls. A mouse, a
+                  pen, or a finger held on a title bar (
+                  <Code>interaction.touchDrag.longPressMs</Code>) can move a
+                  pane drawn open while the layout folds; a sideways swipe still
+                  turns the fold. The phone recipe is
                   yours to tune: a breakpoint (a media query), thin gutters, a
                   wider floor side by side so an open pane stays readable, and
                   grouping off. On a coarse pointer (a finger), a divider
@@ -2323,14 +2326,11 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   life of the page. A server can&apos;t measure the screen, so
                   without help a folding layout renders unfolded and folds once
                   the page hydrates; until then a phone shows the columns
-                  squeezed to its width. From the next release, pass{" "}
+                  squeezed to its width. Pass{" "}
                   <Code>assumedSize</Code>, the size the panes&apos; area most
                   likely has: the server and the hydration render lay the panes
                   out at it, so the first paint is already folded, which is
-                  what this site does on a phone. Until then, set{" "}
-                  <Code>maximizedLeafId</Code> to the focused pane while a
-                  &quot;hydrating&quot; flag is on: a maximized pane needs no
-                  measure. For the fold itself and sizing to the screen, see{" "}
+                  what this site does on a phone. For the fold itself and sizing to the screen, see{" "}
                   <Link href="/docs/phone-screens">Fit a phone screen</Link>.
                 </>
               }
@@ -2415,7 +2415,10 @@ function ConceptsBody(): React.ReactElement {
                 <Code>TilingInteractionCapabilities</Code>) subtracts or reshapes
                 behavior; presets are just pre-filled partials. You configure by
                 turning things off, not wiring things on — the few opt-ins
-                (<Code>paneTitleBarControls.collapse</Code>, the workspace
+                (<Code>paneTitleBarControls.collapse</Code>,{" "}
+                <Code>folds.wheelSwipe</Code>,{" "}
+                <Code>maximize.titleBarDoubleClick</Code>,{" "}
+                <Code>grouping.swipeTabs</Code>, the workspace
                 swipes and transition, <Code>workspaces.springLoad</Code>, the
                 dev-only pane-content toggle) are off by default.
               </ConceptCard>

@@ -845,7 +845,7 @@ export interface TilingMaximizeCapability {
   /**
    * A double-click or a double tap on a pane's title bar maximizes the pane, and another restores it: it dispatches the
    * same `toggle-maximize` command as the title bar's button and `Alt+Enter`, and nothing where `enable` is `false`. A
-   * single click or tap is not delayed: it does what it did, at once. Default `false`. (From the next release.)
+   * single click or tap is not delayed: it does what it did, at once. Default `false`.
    */
   titleBarDoubleClick?: boolean;
   /**
@@ -1304,7 +1304,7 @@ export interface TilingInteractionCapabilities {
   workspaces?: boolean | TilingWorkspacesCapability;
   /**
    * The swipe's numbers, for every swipe the renderer runs: a sideways swipe on a folded split's open side towards
-   * its rail opens the folded pane (a finger's; from the next release, a trackpad's with `folds.wheelSwipe`), and
+   * its rail opens the folded pane (a finger's, or a trackpad's with `folds.wheelSwipe`), and
    * (with `workspaces.switch`'s `wheelSwipe` / `touchSwipe`) a swipe past the last fold that way changes workspace.
    * The nearest thing that way takes a swipe: content that can still scroll that way, then the fold, then the
    * workspace. Fields not given keep `TILING_SWIPE_DEFAULTS`.
@@ -1320,7 +1320,7 @@ export interface TilingFoldsCapability {
    * A sideways trackpad / horizontal-wheel swipe opens a folded pane, as a finger's does: the nearest thing that way
    * takes it, so with `workspaces.switch.wheelSwipe` the same swipe past the last fold changes workspace. It follows
    * `interaction.swipe`, the `modifier` included. While it is on and the layout folds, the renderer root carries
-   * `overscroll-behavior-x: contain`. Default `false`. (From the next release.)
+   * `overscroll-behavior-x: contain`. Default `false`.
    */
   wheelSwipe?: boolean;
 }
@@ -1487,7 +1487,6 @@ export interface TilingGroupingCapability {
    * right to the one before. Past the first or last tab the swipe is the fold's or the workspace's, as anywhere else. The numbers
    * are `swipe`'s. A finger then drags a tab or the group only once it is held for `touchDrag.longPressMs`, where
    * nothing folds too. The same command as a tap on a tab (`group-tab-jump`) runs. Default `false`.
-   * (From the next release.)
    */
   swipeTabs?: boolean;
   /**
@@ -3662,7 +3661,6 @@ export interface TilingRendererCommonProps {
    * the same panes, only the open pane's width and the spines' lengths change when the page hydrates. The measured
    * size replaces it at once. It is read when the renderer mounts; a side of 1 px or less counts as none. A
    * `layoutMode: "master"` layout, drawn without a size until measured, is drawn at this size instead. Default: none.
-   * (From the next release.)
    */
   assumedSize?: { readonly width: number; readonly height: number };
   /** Optional class name applied to the tiling root element. */

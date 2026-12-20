@@ -19,7 +19,7 @@ faq:
   - q: "Can users add and remove widgets?"
     a: "Yes, through buttons you write. Add a tile to your tiles array and seat a leaf for it with insertLeafInto, or take a pane out with removeLeafTile. Both come from @n-uf/hypr-tiling/engine, which the package README marks beta, so pin the version."
   - q: "Does a hypr-tiling dashboard work on phones?"
-    a: "Yes, with config.fold, since 26.11.13. If a split can't fit both sides at minimum size, the focused side stays open and the other becomes a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. While folded, a mouse or pen can move an open pane, a touch turns the fold and resizing still works."
+    a: "Yes, with config.fold, since 26.11.13. If a split can't fit both sides at minimum size, the focused side stays open and the other becomes a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. While folded, a finger held on a title bar moves an open pane and resizing still works."
   - q: "Do I need Tailwind?"
     a: "No, not for layout: the structural CSS ships with the package. The default theme, like every built-in one, is built from Tailwind utility classes, so your Tailwind build has to scan the package's dist folder (a content glob in v3, an @source line in v4). Otherwise pass your own theme without Tailwind classes, or the pane chrome stays unstyled."
   - q: "Can I use hypr-tiling in a commercial dashboard?"
@@ -252,7 +252,7 @@ On a grid, each widget has a position and a size in cells, and cells between wid
 | Breakpoint layouts | No | Yes, with separate layouts per breakpoint | Yes: `columnOpts` takes breakpoint and column pairs |
 | Tabs | Built-in tab groups | Not stated in the README | Not stated in the README |
 | Keyboard | Directional focus, pane switcher, move mode, remappable keymap | Not stated in the README | Not stated in the README |
-| Touch | Long press starts a pane drag; `config.fold` folds a split that doesn't fit a small screen (while it folds, a mouse or a pen can move a pane drawn open and a touch turns the fold; resizing still works) | Not stated in the README | Native touch events for drag and resize (v6+) |
+| Touch | Long press starts a pane drag; `config.fold` folds a split that doesn't fit a small screen (while it folds, a sideways swipe turns the fold, a finger held on a title bar moves an open pane, and resizing still works) | Not stated in the README | Native touch events for drag and resize (v6+) |
 | Frameworks | React 19 only | React only (v2 lists React 18+) | Framework-agnostic; Angular, React and Vue wrappers included |
 | Licence | PolyForm Perimeter 1.0.1 (source-available) | MIT | MIT |
 
