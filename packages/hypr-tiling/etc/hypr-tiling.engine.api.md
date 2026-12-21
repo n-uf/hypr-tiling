@@ -278,6 +278,15 @@ export function findLeafById(node: TilingLayoutNode, leafId: string): TilingLeaf
 export function findWorkspaceById(set: TilingWorkspaceSet, id: TilingWorkspaceId): TilingWorkspace | null;
 
 // @public
+export function fitLayoutToContent<T extends TilingLayoutNode>(layout: T, container: {
+    readonly width: number;
+    readonly height: number;
+}, config: TilingLayoutConfig, fit: TilingFitToContent, options?: TilingFitLayoutOptions): {
+    readonly layout: T;
+    readonly short: TilingPaneFit | null;
+};
+
+// @public
 export const FOCUS_HISTORY_DEFAULT_LIMIT: number;
 
 // @public
@@ -394,6 +403,9 @@ export function matchKeymapAction(event: TilingKeyboardEventLike, keymap: Resolv
 
 // @public
 export function measureLayoutFillSlackPx(node: TilingLayoutNode, options: NormalizeLayoutOptions): number;
+
+// @public
+export function measureLayoutLeastExtent(layout: TilingLayoutNode, axis: TilingSplitAxis, config: Pick<TilingLayoutConfig, "gapPx" | "minPaneSizePx" | "handleSizePx" | "collapsedExtentPx" | "fold">, options?: TilingFitLayoutOptions): number;
 
 // @public
 export function mergeGroupIntoTarget(layout: TilingLayoutNode, groupId: string, targetLeafId: string, insertIndex?: number): TilingLayoutNode;
@@ -778,6 +790,20 @@ export interface TilingDropIntentState {
 export type TilingEdgeZone = Exclude<TilingLeafDropZone, "center">;
 
 // @public
+export interface TilingFitLayoutOptions {
+    readonly tiles?: TilingTileSizingSource;
+}
+
+// @public
+export interface TilingFitToContent {
+    readonly grows?: (tileId: string, dimension: TilingDimension) => boolean;
+    readonly natural: (tileId: string) => {
+        readonly width: number;
+        readonly height: number;
+    };
+}
+
+// @public
 export type TilingFocusDirection = "left" | "right" | "up" | "down";
 
 // @public
@@ -993,6 +1019,15 @@ export interface TilingMoveModeState {
 
 // @public
 export type TilingOrphanTilePolicy = "seat-in-active" | "ignore" | "report";
+
+// @public
+export interface TilingPaneFit {
+    readonly code: "fit";
+    readonly dimension: "width" | "height";
+    readonly gets: number;
+    readonly needs: number;
+    readonly pane: string;
+}
 
 // @public
 export interface TilingPaneSwitcherState {

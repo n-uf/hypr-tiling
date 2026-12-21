@@ -102,6 +102,12 @@ export {
   type MultiSelectModifierState,
 } from "./engine/multi-selection";
 export { queryTilingLayout, type TilingLayoutQuery } from "./engine/state";
+export {
+  fitLayoutToContent,
+  measureLayoutLeastExtent,
+  type TilingFitLayoutOptions,
+  type TilingFitToContent,
+} from "./engine/fit-layout";
 
 // ── Workspace set ────────────────────────────────────────────────────────────
 // Several layout trees over one tile pool, one active (`TilingWorkspaceSet`).

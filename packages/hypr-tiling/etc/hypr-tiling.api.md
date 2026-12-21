@@ -129,6 +129,15 @@ export const DRAG_ANIMATION_SPEED_MIN_PERCENT: number;
 export function findWorkspaceById(set: TilingWorkspaceSet, id: TilingWorkspaceId): TilingWorkspace | null;
 
 // @public
+export function fitLayoutToContent<T extends TilingLayoutNode>(layout: T, container: {
+    readonly width: number;
+    readonly height: number;
+}, config: TilingLayoutConfig, fit: TilingFitToContent, options?: TilingFitLayoutOptions): {
+    readonly layout: T;
+    readonly short: TilingPaneFit | null;
+};
+
+// @public
 export function foldPendingTrees(set: TilingWorkspaceSet, pending: TilingWorkspaceTreeMap): TilingWorkspaceSet;
 
 // @public
@@ -156,6 +165,9 @@ export function isWorkspaceNavigationCommand(command: TilingCommand): command is
 
 // @public
 export function layoutsEquivalent(a: TilingLayoutNode, b: TilingLayoutNode, options?: TilingLayoutEquivalenceOptions): boolean;
+
+// @public
+export function measureLayoutLeastExtent(layout: TilingLayoutNode, axis: TilingSplitAxis, config: Pick<TilingLayoutConfig, "gapPx" | "minPaneSizePx" | "handleSizePx" | "collapsedExtentPx" | "fold">, options?: TilingFitLayoutOptions): number;
 
 // @public
 export function moveGroupToWorkspace(set: TilingWorkspaceSet, groupId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement): TilingWorkspaceSet;
@@ -892,6 +904,20 @@ export type TilingExternalDropSubject = {
     readonly members: ReadonlyArray<TilingLeafNode>;
     readonly activeLeafId: string;
 };
+
+// @public
+export interface TilingFitLayoutOptions {
+    readonly tiles?: TilingTileSizingSource;
+}
+
+// @public
+export interface TilingFitToContent {
+    readonly grows?: (tileId: string, dimension: TilingDimension) => boolean;
+    readonly natural: (tileId: string) => {
+        readonly width: number;
+        readonly height: number;
+    };
+}
 
 // @public
 export type TilingFocusDirection = "left" | "right" | "up" | "down";
