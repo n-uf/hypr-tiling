@@ -92,13 +92,20 @@ describe("the crossing and the between drawing", () => {
   });
 });
 
-const tracking = (travel: number, target: "prev" | "next" | null, input: "touch" | "wheel" = "touch"): PagedSwipeState =>
+const tracking = (travel: number, target: "prev" | "next" | null, input: "touch" | "mouse" | "wheel" = "touch"): PagedSwipeState =>
   ({ phase: "tracking", input, travel, target, progress: target == null ? 0 : travel / 400 }) as unknown as PagedSwipeState;
 
 describe("past an end", () => {
   it("a finger towards a side with no workspace: past the last going next, past the first going back", () => {
     expect(swipePastEnd(tracking(60, null))).toBe("last");
     expect(swipePastEnd(tracking(-60, null))).toBe("first");
+  });
+
+  it("a mouse drag is held past an end just as a finger is", () => {
+    expect(swipePastEnd(tracking(60, null, "mouse"))).toBe("last");
+    expect(swipePastEnd(tracking(-60, null, "mouse"))).toBe("first");
+    expect(swipePastEnd(tracking(60, "next", "mouse"))).toBeNull();
+    expect(swipePastEnd(tracking(60, null, "mouse"), true)).toBeNull();
   });
 
   it("never with a workspace that way, at rest, settling, for a wheel, or under wrap", () => {

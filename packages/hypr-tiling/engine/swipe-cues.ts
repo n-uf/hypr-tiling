@@ -71,7 +71,7 @@ export interface TilingSwipeEndLabels {
 export type TilingSwipePastEnd = "first" | "last";
 
 /**
- * Which end a workspace swipe is held past, from its state: a finger tracking towards a side with no workspace. `null`
+ * Which end a workspace swipe is held past, from its state: a finger or a mouse drag tracking towards a side with no workspace. `null`
  * for a swipe that has a workspace that way, at rest, settling, for a wheel (it never tracks towards nothing), and
  * always under `wrap` (no end). With one workspace both sides are ends.
  */
@@ -81,7 +81,7 @@ export function swipePastEnd(state: {
   readonly travel?: number;
   readonly target?: string | null;
 }, wrap: boolean = false): TilingSwipePastEnd | null {
-  if (wrap || state.phase !== "tracking" || state.input !== "touch" || state.target != null) return null;
+  if (wrap || state.phase !== "tracking" || (state.input !== "touch" && state.input !== "mouse") || state.target != null) return null;
   const travel: number = state.travel ?? 0;
   if (travel === 0) return null;
   // Travel > 0 heads to the next page: past the last.
