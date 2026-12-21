@@ -245,8 +245,8 @@ await scene("not a swipe", async ({ page, settled, body, text, places, swiping, 
 });
 
 // The pane under the pointer: how far it is drawn from its place against how far the pointer went from its press, in
-// every frame painted. 1 px of tolerance, in the same frame. A swipe starts 8 px from the press and makes those up
-// within 80 ms: until then the pane is behind by no more than that, and never ahead.
+// every frame painted. 1 px of tolerance, in the same frame. A swipe starts at 8 px from the press (the library's start
+// distance for a mouse): from the frame it starts in, the pane is under the pointer, and never ahead of it.
 await scene("under the pointer", async ({ page, state, settled, body, places, is }) => {
   const FOLD = "[data-hpt-fold-flip]";
   const WORKSPACE = "[data-hpt-workspace-transition-layer]";
@@ -267,9 +267,7 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
         if (!seen.on) return;
         const pane = document.querySelector(`[data-mouse-swipe] ${what}`);
         const at = pane == null ? 0 : new DOMMatrix(getComputedStyle(pane).transform).m41;
-        // Already a finger's 24 px out in its first step: nothing to make up.
-        if (Math.abs(seen.pointer) >= 8) seen.started ??= Math.abs(seen.pointer) >= 24 ? -Infinity : performance.now();
-        if (seen.from != null) seen.frames.push([seen.pointer, at, seen.started == null ? 0 : Math.min(1e6, performance.now() - seen.started)]);
+        if (seen.from != null) seen.frames.push([seen.pointer, at]);
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
@@ -294,9 +292,9 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
     await page.mouse.up();
     await settled();
   };
-  /** The worst px between the two in a frame, the start's catch-up apart, and whether the drag was seen all the way out. */
+  /** Whether the pane was under the pointer in every frame once the swipe had started (8 px), and the drag was seen all the way out. */
   const worst = (seen, far) => [
-    Math.max(...seen.filter(([, , ms]) => ms > 130).map(([pointer, pane]) => Math.abs(pointer - pane))) <= 1,
+    Math.max(...seen.filter(([pointer]) => Math.abs(pointer) >= 8).map(([pointer, pane]) => Math.abs(pointer - pane))) <= 1,
     Math.max(...seen.map(([pointer]) => Math.abs(pointer))) >= far,
   ];
   await settled();
@@ -307,10 +305,12 @@ await scene("under the pointer", async ({ page, state, settled, body, places, is
   const left = { x: box.x + 20, y: spot.y };
   const slowly = await record(FOLD, right, [-60], 60, 20);
   const steps = slowly.map(([, pane], i) => Math.abs(pane - (slowly[i - 1]?.[1] ?? 0)));
+  // The pane's first move is the crossing frame's 8 px; after it every frame is a smooth step, with no jump to 24 px.
+  const entry = steps.findIndex((step) => step > 0);
   is(
-    "a slow drag moves the pane before 24 px, without a jump, never ahead of the pointer, and exactly under it soon",
-    [slowly.some(([pointer, pane]) => pointer > -24 && pane < -5), Math.max(...steps) < 8, slowly.every(([pointer, pane]) => pane >= pointer - 1), worst(slowly, 59)],
-    [true, true, true, [true, true]],
+    "a slow drag moves the pane from 8 px, without a jump, never ahead of the pointer, and exactly under it in every frame",
+    [slowly.some(([pointer, pane]) => pointer > -24 && pane < -5), steps[entry] <= 10, Math.max(...steps.slice(entry + 1)) < 4, slowly.every(([pointer, pane]) => pane >= pointer - 1), worst(slowly, 59)],
+    [true, true, true, true, [true, true]],
   );
   await page.mouse.up();
   await settled();
