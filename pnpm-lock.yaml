@@ -32,6 +32,9 @@ importers:
       '@n-uf/hypr-tiling':
         specifier: workspace:*
         version: link:../../packages/hypr-tiling
+      '@n-uf/motion':
+        specifier: 26.12.20
+        version: 26.12.20
       '@vercel/analytics':
         specifier: 2.0.1
         version: 2.0.1(react@19.2.7)

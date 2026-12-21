@@ -7,6 +7,16 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## Unreleased
+
+A mouse drag held past the first or last workspace now draws the end cues, as a finger does.
+
+### Swipe cues
+
+- **Fixed: `swipePastEnd` now recognizes a mouse drag.** It returned `null` for a
+  `"mouse"` swipe past the first or last workspace, so the end cues were not drawn
+  for a mouse; it now reports the end for `"mouse"` input as it does for `"touch"`.
+
 ## 26.12.12 — 2026-12-20
 
 Requires `@n-uf/motion` 26.12.20 and `@n-uf/placement` 26.12.20. A swipe stays exactly under the finger. On a phone, a finger held on a title bar now picks the pane up while the layout folds; this is on by default. Folded panes' labels can be read with every built-in theme, whatever the page's text colour; this changes the default look. Three more gestures are opt-ins: a trackpad swipe opens folded panes, a double-click or double tap on a title bar maximizes its pane, and a finger's swipe along a tab strip switches its tabs. A trackpad swipe between workspaces no longer hangs half way. After a move on a busy page, panes no longer keep sizes the window can't honour. A server render can lay the panes out at an assumed size, so a page prerendered for a phone paints already folded.
