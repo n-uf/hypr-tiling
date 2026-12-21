@@ -18,7 +18,7 @@
  */
 import * as React from "react";
 import { pagedSwipeOn, type PagedSwipeOn, type SWIPE_KEEP_ATTRIBUTE, type SwipeElement } from "@n-uf/motion/browser";
-import { PAGED_SWIPE_IDLE, rubberBand, type PagedSwipeState } from "@n-uf/motion/gestures";
+import { PAGED_SWIPE_IDLE, rubberBand, type PagedSwipeState, type SwipeInput } from "@n-uf/motion/gestures";
 import type { SchedulerPort } from "../engine/scheduler-port";
 import { swipePastEnd, swipePosition } from "../engine/swipe-cues";
 import {
@@ -188,7 +188,7 @@ interface UsePagedSwipeParams {
   /** Every change of the machine's state (after the commit callback, when one runs). */
   readonly onState: (state: PagedSwipeState, sizePx: number) => void;
   /** A committed swipe (by a trackpad or a finger): switch the page. */
-  readonly onCommit: (target: TilingWorkspaceSwipeTarget, input: "wheel" | "touch") => void;
+  readonly onCommit: (target: TilingWorkspaceSwipeTarget, input: SwipeInput) => void;
   /** Holds the settle until the host's transition is done; without one it ends at once. A stale `done` is inert. */
   readonly settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
   readonly scheduler?: SchedulerPort;
@@ -383,7 +383,7 @@ export function useWorkspaceSwipeDriver(params: UseWorkspaceSwipeDriverParams): 
     },
     [latest, store],
   );
-  const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget, input: "wheel" | "touch"): void => {
+  const onCommit = React.useCallback((target: TilingWorkspaceSwipeTarget, input: SwipeInput): void => {
     if (input === "wheel") latest.current.onWheelCommit?.();
     dispatchRef.current(swipeCommitCommand(target));
   }, [dispatchRef, latest]);

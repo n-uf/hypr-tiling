@@ -148,7 +148,7 @@ hypr-tiling is n-uf's own tiling layout engine, so its limits come first. One co
 - **React 19, and Tailwind for the built-in themes.** The peer range is `^19`. Layout works without Tailwind, but the default theme, like every built-in one, is built from Tailwind classes, so your Tailwind build must scan the package, or you pass your own theme; otherwise the panes lay out without colours, borders or a focus frame.
 - **No floating windows, no empty cells.** Every pane sits in the tiled tree and fills the space, with a small gutter. There's no pop-out, no free placement and no breakpoint layouts.
 - **Source-available.** PolyForm Perimeter 1.0.1 allows internal and commercial use but not a product that competes with hypr-tiling. It isn't open source.
-- **Phones.** A pane drag on touch starts with a long press. Since 26.11.13, `config.fold` (off by default) folds a split that doesn't fit into a spine you open by tap or swipe. While the layout folds, a mouse or a pen can move a pane drawn open; a touch there opens folds rather than moving panes.
+- **Phones.** A pane drag on touch starts with a long press. Since 26.11.13, `config.fold` (off by default) folds a split that doesn't fit into a spine you open by tap or swipe. While the layout folds, a sideways swipe opens folds and a finger held on a title bar moves a pane drawn open.
 
 The [quickstart](/docs/quickstart) is one component to paste in, and the [hypr-tiling home page](/) is itself a tiled screen.
 

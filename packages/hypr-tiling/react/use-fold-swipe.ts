@@ -1,6 +1,6 @@
 import * as React from "react";
 import { pagedSwipeOn, prefersReducedMotion, SWIPE_PAGES_ATTRIBUTE, type PagedSwipeOn, type SwipeElement } from "@n-uf/motion/browser";
-import type { PagedSwipeState } from "@n-uf/motion/gestures";
+import type { PagedSwipeState, SwipeInput } from "@n-uf/motion/gestures";
 import type { ElementRef } from "../engine/element-ref";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldSwipeFollowPx } from "../engine/fold-swipe";
 import type { SchedulerPort } from "../engine/scheduler-port";
@@ -215,7 +215,7 @@ export function useFoldSwipe(params: {
     sendBlocks();
   });
 
-  function flip(splitId: string, input: "wheel" | "touch"): boolean {
+  function flip(splitId: string, input: SwipeInput): boolean {
     const turns: boolean = latest.current.onFlip(splitId);
     if (turns && input === "wheel") startLockout(config.lockoutMs);
     return turns;

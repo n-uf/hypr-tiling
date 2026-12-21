@@ -1,6 +1,6 @@
 {
   "name": "@n-uf/hypr-tiling",
-  "version": "26.12.11",
+  "version": "26.12.12",
   "private": false,
   "description": "Dynamic tiling for React: a recursive split-tree renderer for drag/drop, resizable, keyboard-controlled panes — inspired by Hyprland.",
   "keywords": [
@@ -69,8 +69,8 @@
     "release:next-version": "node ./scripts/calendar-version-bump.mjs --dry-run"
   },
   "dependencies": {
-    "@n-uf/motion": "26.12.15",
-    "@n-uf/placement": "26.12.18",
+    "@n-uf/motion": "26.12.20",
+    "@n-uf/placement": "26.12.20",
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.6.0"
   },
