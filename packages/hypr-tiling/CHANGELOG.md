@@ -7,7 +7,7 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
-## Unreleased
+## 26.12.13 — 2026-12-21
 
 Requires `@n-uf/motion` 26.12.21 and `@n-uf/placement` 26.12.21. Adds pure start-ratio solving (`fitLayoutToContent`) and least-extent measurement (`measureLayoutLeastExtent`) on both `.` and `./engine`. Bare collapsed leaves without `sizing` now draw and fold at `collapsedExtentPx`. A mouse drag held past the first or last workspace now draws the end cues, as a finger does.
 
