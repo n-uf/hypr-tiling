@@ -36,6 +36,12 @@ export {
   type TilingRect,
   type TilingSplitGeometry,
 } from "./engine/leaf-geometry";
+export {
+  fitLayoutToContent,
+  measureLayoutLeastExtent,
+  type TilingFitLayoutOptions,
+  type TilingFitToContent,
+} from "./engine/fit-layout";
 // The tree and the geometry config those take
 export type {
   TilingGroupNode,
@@ -46,6 +52,7 @@ export type {
   TilingMinBBoxPx,
   TilingSplitAxis,
   TilingSplitNode,
+  TilingPaneFit,
   TilingTileMinBBoxSource,
   TilingTileSizingSource,
 } from "./engine/types";

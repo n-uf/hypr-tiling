@@ -314,7 +314,7 @@ interface Boundaries {
 }
 
 /** A pane's title bar extent: the config's `collapsedExtentPx`, else the default. */
-export function titleBarPx(config: TilingLayoutConfig): number {
+export function titleBarPx(config: Pick<TilingLayoutConfig, "collapsedExtentPx">): number {
   return positivePx(config.collapsedExtentPx) ?? TILING_DEFAULT_COLLAPSED_EXTENT_PX;
 }
 

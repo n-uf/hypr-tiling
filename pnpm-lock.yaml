@@ -33,8 +33,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/hypr-tiling
       '@n-uf/motion':
-        specifier: 26.12.20
-        version: 26.12.20
+        specifier: 26.12.21
+        version: 26.12.21
       '@vercel/analytics':
         specifier: 2.0.1
         version: 2.0.1(react@19.2.7)
@@ -94,11 +94,11 @@ importers:
   packages/hypr-tiling:
     dependencies:
       '@n-uf/motion':
-        specifier: 26.12.20
-        version: 26.12.20
+        specifier: 26.12.21
+        version: 26.12.21
       '@n-uf/placement':
-        specifier: 26.12.20
-        version: 26.12.20
+        specifier: 26.12.21
+        version: 26.12.21
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -758,11 +758,11 @@ packages:
   '@microsoft/tsdoc@0.16.0':
     resolution: {integrity: sha512-xgAyonlVVS+q7Vc7qLW0UrJU7rSFcETRWsqdXZtjzRU8dF+6CkozTK4V4y1LwOX7j8r/vHphjDeMeGI4tNGeGA==}
 
-  '@n-uf/motion@26.12.20':
-    resolution: {integrity: sha512-XucMkA1o6NxLlhRrtAmP1sEuFsuc7WgnOBZ9SJImyj3w2RhvhvujWqgpQYVyNrPIUuhKQ/peaaxqwH43FlnChg==}
+  '@n-uf/motion@26.12.21':
+    resolution: {integrity: sha512-QcTZvwBwZ4S2aLJavWJi+7WQUMf73D7WKtN0StTBreVIB67v7GVHxUfvvVQEuoWv3azKlteX+w915H0yqlOUgQ==}
 
-  '@n-uf/placement@26.12.20':
-    resolution: {integrity: sha512-8MwMKP+RB0Z/OyxT6eDtjsJSK68Jh31BvVrftoMy/3N7hsODYpoEA0y4LQCtzoTqgYTaESgwtnhi90U5nF4y6A==}
+  '@n-uf/placement@26.12.21':
+    resolution: {integrity: sha512-mgATgqYmOYPc6S6YrcWnKS+GJS6mf+ihRyOvxNpi9xYwL7B6XWVcTGiWG0UCQaH6F23bLyxrT8T8JEjFvvSBIw==}
 
   '@napi-rs/wasm-runtime@1.1.6':
     resolution: {integrity: sha512-ZLv/JdUfkvOy9eCnnBaGfiO+XimbjebAeO+MRQqD/B+FR1tnRN0tpKSJHRbE8sFfS6aqsXZ67TQjfwfsxULVbg==}
@@ -3846,11 +3846,11 @@ snapshots:
 
   '@microsoft/tsdoc@0.16.0': {}
 
-  '@n-uf/motion@26.12.20':
+  '@n-uf/motion@26.12.21':
     dependencies:
       alien-signals: 3.2.1
 
-  '@n-uf/placement@26.12.20': {}
+  '@n-uf/placement@26.12.21': {}
 
   '@napi-rs/wasm-runtime@1.1.6(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)':
     dependencies:

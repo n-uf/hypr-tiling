@@ -23,8 +23,17 @@ import {
   tileSizingEntryForLayout,
   type FrozenTileSizingMap,
 } from "./least-size";
-import { crossAxisDimension, pinPx, pinnedFloorPx, resolveAlongAxisFloor, splitAxisDimension } from "./pane-sizing";
+import {
+  bareCollapsedPinPx,
+  crossAxisDimension,
+  effectiveCrossPinPx,
+  pinPx,
+  pinnedFloorPx,
+  resolveAlongAxisFloor,
+  splitAxisDimension,
+} from "./pane-sizing";
 import type {
+  TilingDimension,
   TilingGroupNode,
   TilingLayoutConfig,
   TilingLayoutNode,
@@ -183,11 +192,11 @@ export function sizingSplitOptions<K>(
   const config: TilingLayoutConfig = geometryConfigOf(liveConfig);
   const fixed = (child: Split<K>, axis: "x" | "y"): FixedLength | undefined => {
     const node: TilingLayoutNode | undefined = nodeOf(child);
-    return node == null ? undefined : fixedAlong(node, engineAxis(axis));
+    return node == null ? undefined : fixedAlong(node, engineAxis(axis), config);
   };
   const fixedAcross = (child: Split<K>, axis: "x" | "y"): number | undefined => {
     const node: TilingLayoutNode | undefined = nodeOf(child);
-    return node == null ? undefined : (pinPx(node, crossAxisDimension(engineAxis(axis))) ?? undefined);
+    return node == null ? undefined : (effectiveCrossPinPx(node, crossAxisDimension(engineAxis(axis)), config) ?? undefined);
   };
   // Each node's own floor: placement adds a nested split's need itself, so a split (not master) reports none and
   // takes the net off, and a split a drop made (no node stands for it) is a split too.
@@ -238,16 +247,26 @@ function paneFloor(
 ): MinLength {
   const resolved = resolveAlongAxisFloor(node, axis, splitMinPaneSizePx, config, tiles);
   const floor: number = Math.max(resolved.floorPx, LEAST_PANE_PX);
-  return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor), net: !resolved.isChromeFloor };
+  return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor, config), net: !resolved.isChromeFloor };
 }
 
 /**
  * A node's fixed length along a split on `axis`: its pin along the axis ({@link pinPx}), kept where it is a collapsed
- * leaf (its title bar), else none.
+ * leaf (its title bar), or {@link bareCollapsedPinPx} (kept) for an authored bare collapsed leaf without `sizing`.
+ * @internal
  */
-function fixedAlong(node: TilingLayoutNode, axis: TilingSplitAxis): FixedLength | undefined {
-  const length: number | null = pinPx(node, splitAxisDimension(axis));
-  return length == null ? undefined : { length, keep: node.kind === "leaf" && node.collapsed === true };
+export function fixedAlong(
+  node: TilingLayoutNode,
+  axis: TilingSplitAxis,
+  config: Pick<TilingLayoutConfig, "collapsedExtentPx">,
+): FixedLength | undefined {
+  const dimension: TilingDimension = splitAxisDimension(axis);
+  const length: number | null = pinPx(node, dimension);
+  if (length != null) {
+    return { length, keep: node.kind === "leaf" && node.collapsed === true };
+  }
+  const bare: number | null = bareCollapsedPinPx(node, dimension, config);
+  return bare == null ? undefined : { length: bare, keep: true };
 }
 
 /**
@@ -267,7 +286,7 @@ export function splitSidesOf(
   caps?: readonly [number, number] | null,
 ): { a: SplitSide; b: SplitSide } {
   const sideOf = (child: TilingLayoutNode, index: 0 | 1): SplitSide => {
-    const fixed: FixedLength | undefined = fixedAlong(child, split.axis);
+    const fixed: FixedLength | undefined = fixedAlong(child, split.axis, config);
     const kept: boolean = fixed?.keep === true;
     const nested: boolean = child.kind === "split" && child.layoutMode !== "master";
     const net: boolean = kept || (!nested && paneFloor(child, split.axis, split.minPaneSizePx, config, tiles).net !== false);

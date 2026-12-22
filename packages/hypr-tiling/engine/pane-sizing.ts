@@ -1,4 +1,4 @@
-import { resolveLeafMinBBoxPx } from "./least-size";
+import { resolveLeafMinBBoxPx, titleBarPx } from "./least-size";
 import type {
   TilingLayoutConfig,
   TilingLayoutNode,
@@ -87,18 +87,73 @@ export function countedPinPx(node: TilingLayoutNode, dimension: TilingDimension)
 }
 
 /**
+ * The title bar length of an authored bare collapsed leaf that carries no usable explicit pin in `dimension`:
+ * - `collapsedDimension` set: returns {@link titleBarPx} only when `collapsedDimension === dimension`.
+ * - `collapsedDimension` unset: returns {@link titleBarPx} only when no usable explicit pin exists in the other
+ *   dimension either (so legacy collapsed leaves carrying an explicit static pin on one axis do not synthesize a pin
+ *   on the other axis).
+ * @internal
+ */
+export function bareCollapsedPinPx(
+  node: TilingLayoutNode,
+  dimension: TilingDimension,
+  config: Pick<TilingLayoutConfig, "collapsedExtentPx">,
+): number | null {
+  if (node.kind !== "leaf" || node.collapsed !== true) return null;
+  if (pinPx(node, dimension) != null) return null;
+  if (node.collapsedDimension != null) {
+    return node.collapsedDimension === dimension ? titleBarPx(config) : null;
+  }
+  const other: TilingDimension = dimension === "width" ? "height" : "width";
+  if (pinPx(node, other) != null) return null;
+  return titleBarPx(config);
+}
+
+/**
+ * A child's effective cross-axis pin: an explicit {@link pinPx}, or {@link titleBarPx} when the child is a collapsed
+ * leaf whose `collapsedDimension` explicitly names `dimension`. A bare `{ collapsed: true }` without
+ * `collapsedDimension` collapses along its immediate split axis and stretches across.
+ * @internal
+ */
+export function effectiveCrossPinPx(
+  node: TilingLayoutNode,
+  dimension: TilingDimension,
+  config: Pick<TilingLayoutConfig, "collapsedExtentPx">,
+): number | null {
+  const pinned: number | null = pinPx(node, dimension);
+  if (pinned != null) return pinned;
+  if (node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === dimension) {
+    return titleBarPx(config);
+  }
+  return null;
+}
+
+/**
  * A pane's floor along `dimension` with its pin there: the one pin rule the fold plan's floors and the geometry's
  * floors share. Placement holds a pin no shorter than its side's need, so a pane pinned in the floor's own dimension
  * (whatever its parent split's axis, {@link countedPinPx}) reports the smaller of its pin and `floorPx`: it gives way
  * down to that and no further. A collapsed leaf's pin in the dimension it collapsed in (`collapsedDimension`, or any
- * where none is recorded) is its title bar, kept exactly; its pin in the other dimension is an ordinary pin.
+ * where none is recorded) is its title bar, kept exactly; its pin in the other dimension is an ordinary pin. When
+ * `config` is provided and no explicit pin exists in `dimension`, an authored bare collapsed leaf uses
+ * {@link bareCollapsedPinPx} (at least 1 px).
  * @internal
  */
-export function pinnedFloorPx(node: TilingLayoutNode, dimension: TilingDimension, floorPx: number): number {
+export function pinnedFloorPx(
+  node: TilingLayoutNode,
+  dimension: TilingDimension,
+  floorPx: number,
+  config?: Pick<TilingLayoutConfig, "collapsedExtentPx">,
+): number {
   const pin: number | null = countedPinPx(node, dimension);
-  if (pin == null) return floorPx;
-  if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;
-  return Math.min(pin, floorPx);
+  if (pin != null) {
+    if (node.kind === "leaf" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) return pin;
+    return Math.min(pin, floorPx);
+  }
+  if (config != null) {
+    const bare: number | null = bareCollapsedPinPx(node, dimension, config);
+    if (bare != null && bare >= 1) return bare;
+  }
+  return floorPx;
 }
 
 /**

@@ -91,7 +91,7 @@ export function foldPaneFloorPx(
   fold: TilingFoldConfig,
   tiles?: TilingTileSizingSource,
 ): number {
-  return pinnedFloorPx(pane, dimension, paneFloorPx(pane, dimension, boundary, config, fold, tiles));
+  return pinnedFloorPx(pane, dimension, paneFloorPx(pane, dimension, boundary, config, fold, tiles), config);
 }
 
 /** A pane's one floor, its pin aside (see {@link foldPaneFloorPx}). */
