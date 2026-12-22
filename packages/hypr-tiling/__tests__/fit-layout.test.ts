@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 import * as rootEntry from "../index";
 import * as engineEntry from "../engine";
@@ -14,11 +16,11 @@ import {
   type TilingTile,
 } from "../index";
 import {
-  isStaticAlongSplitAxis,
   resolveLayoutGeometry,
   setLeafCollapsed,
 } from "../engine";
-import { resolveFoldLayout } from "../engine/fold-layout";
+import { foldLayoutKeptSplitsOf, resolveFoldLayout } from "../engine/fold-layout";
+import { layoutSplitDecisions } from "../engine/leaf-geometry";
 
 const leaf = (
   id: string,
@@ -226,6 +228,109 @@ describe("fit-collapsed-natural: collapsed leaves and default extent", () => {
     expect(defaultSplits.get("s-outer")!.ratio).not.toBeCloseTo(customSplits.get("s-outer")!.ratio, 3);
   });
 
+  it("solves, measures, folds, and draws bare collapsed leaves identically", () => {
+    // Bare collapsed leaf alongside ordinary pane (body floor, ratio 0.8).
+    const pair = split("s-root", "vertical", leaf("l-a", "a", { collapsed: true }), leaf("l-b", "b"), 0.8);
+    const bodyCfg: TilingLayoutConfig = { gapPx: 8, handleSizePx: 0, minPaneSizePx: 60, resizeFloor: "body" };
+    expect(measureLayoutLeastExtent(pair, "vertical", bodyCfg)).toBe(108);
+    const solvedPair = fitLayoutToContent(pair, { width: 400, height: 120 }, bodyCfg, {
+      natural: () => ({ width: 0, height: 90 }),
+    });
+    expect(solvedPair.short).toBeNull();
+    const pairGeom = resolveLayoutGeometry(solvedPair.layout, { x: 0, y: 0, width: 400, height: 120 }, bodyCfg);
+    near(pairGeom.leaves.get("l-a")!.height, 40, 1e-6);
+    near(pairGeom.leaves.get("l-a")!.width, 400, 1e-6);
+    near(pairGeom.leaves.get("l-b")!.height, 72, 1e-6);
+
+    // Same bare collapsed pair under folding at exact least height (40 + 8 + 100 = 148).
+    const foldCfg: TilingLayoutConfig = {
+      gapPx: 8,
+      handleSizePx: 0,
+      minPaneSizePx: 60,
+      resizeFloor: "body",
+      fold: { spineSizePx: 20, minPanePx: 100 },
+    };
+    expect(measureLayoutLeastExtent(pair, "vertical", foldCfg)).toBe(148);
+    const solvedFold = fitLayoutToContent(pair, { width: 400, height: 148 }, foldCfg, {
+      natural: () => ({ width: 0, height: 100 }),
+    });
+    expect(solvedFold.short).toBeNull();
+    const foldPlan = resolveFoldLayout(solvedFold.layout, { x: 0, y: 0, width: 400, height: 148 }, foldCfg, null);
+    expect(foldPlan.folds).toHaveLength(0);
+    near(foldPlan.leaves.get("l-a")!.height, 40, 1e-6);
+    near(foldPlan.leaves.get("l-b")!.height, 100, 1e-6);
+
+    // Nested pair of bare collapsed leaves receives 40 + 8 + 40 = 88 px under both geometry and folding.
+    const nested = split(
+      "s-outer",
+      "vertical",
+      split("s-inner", "vertical", leaf("l-a", "a", { collapsed: true }), leaf("l-b", "b", { collapsed: true }), 0.5),
+      leaf("l-c", "c"),
+      0.5,
+    );
+    const nestedCfg: TilingLayoutConfig = {
+      gapPx: 8,
+      handleSizePx: 0,
+      minPaneSizePx: 60,
+      resizeFloor: "body",
+      fold: { spineSizePx: 20, minPanePx: 100 },
+    };
+    const nestedFit = fitLayoutToContent(nested, { width: 400, height: 500 }, nestedCfg, {
+      natural: () => ({ width: 0, height: 120 }),
+    });
+    expect(nestedFit.short).toBeNull();
+    const nestedGeom = resolveLayoutGeometry(nestedFit.layout, { x: 0, y: 0, width: 400, height: 500 }, nestedCfg);
+    const nestedFold = resolveFoldLayout(nestedFit.layout, { x: 0, y: 0, width: 400, height: 500 }, nestedCfg, null);
+    expect(nestedFold.folds).toHaveLength(0);
+    near(nestedGeom.splits.get("s-inner")!.rect.height, 88, 1e-6);
+    near(nestedFold.splits.get("s-inner")!.rect.height, 88, 1e-6);
+    near(nestedFold.leaves.get("l-a")!.height, 40, 1e-6);
+    near(nestedFold.leaves.get("l-b")!.height, 40, 1e-6);
+    near(nestedFold.leaves.get("l-c")!.height, 404, 1e-6);
+
+    // Explicit cross-axis collapsedDimension constrains the cross axis to titleBarPx, matching explicit sizing.
+    const crossBare = split(
+      "s-h",
+      "horizontal",
+      leaf("l-a", "a", { collapsed: true, collapsedDimension: "height" }),
+      leaf("l-b", "b"),
+      0.5,
+    );
+    const crossPinned = split(
+      "s-h",
+      "horizontal",
+      leaf("l-a", "a", {
+        collapsed: true,
+        collapsedDimension: "height",
+        sizing: { height: "static", heightPx: 40 },
+      }),
+      leaf("l-b", "b"),
+      0.5,
+    );
+    const crossBareGeom = resolveLayoutGeometry(crossBare, { x: 0, y: 0, width: 400, height: 400 }, bodyCfg);
+    const crossPinnedGeom = resolveLayoutGeometry(crossPinned, { x: 0, y: 0, width: 400, height: 400 }, bodyCfg);
+    near(crossBareGeom.leaves.get("l-a")!.height, 40, 1e-6);
+    expect(crossBareGeom.leaves.get("l-a")).toEqual(crossPinnedGeom.leaves.get("l-a"));
+
+    // Legacy collapsed leaf with an explicit width pin and no collapsedDimension does not synthesize a height pin.
+    const legacy = split(
+      "s-v",
+      "vertical",
+      split(
+        "s-h",
+        "horizontal",
+        leaf("l-a", "a", { collapsed: true, sizing: { width: "static", widthPx: 300 } }),
+        leaf("l-b", "b"),
+        0.5,
+      ),
+      leaf("l-c", "c"),
+      0.5,
+    );
+    const legacyGeom = resolveLayoutGeometry(legacy, { x: 0, y: 0, width: 400, height: 400 }, bodyCfg);
+    near(legacyGeom.leaves.get("l-a")!.width, 300, 1e-6);
+    near(legacyGeom.leaves.get("l-a")!.height, 196, 1e-6);
+  });
+
   it("never calls natural or grows on collapsed leaves (pinned or bare, vertical or horizontal)", () => {
     for (const axis of ["vertical", "horizontal"] as const) {
       const base = split("s-inner", axis, leaf("l-a", "a"), leaf("l-b", "b"), 0.37);
@@ -287,6 +392,74 @@ describe("fit-collapsed-natural: collapsed leaves and default extent", () => {
   });
 });
 
+describe("fit-short-layout-change: layOutChange short reporting and floor rescue", () => {
+  it("gives panes their least sizes (20 / 40) with short: null under default chrome resize floor at height 68", () => {
+    const tree = split(
+      "s-root",
+      "vertical",
+      leaf("l-a", "a", { minBBoxPx: { heightPx: 20 } }),
+      leaf("l-b", "b", { minBBoxPx: { heightPx: 40 } }),
+      0.5,
+    );
+    const config: TilingLayoutConfig = { gapPx: 8, handleSizePx: 0, minPaneSizePx: 40 };
+    const fit: TilingFitToContent = { natural: () => ({ width: 0, height: 100 }) };
+
+    expect(measureLayoutLeastExtent(tree, "vertical", config)).toBe(68);
+    const first = fitLayoutToContent(tree, { width: 400, height: 68 }, config, fit);
+    expect(first.short).toBeNull();
+    const geom = resolveLayoutGeometry(first.layout, { x: 0, y: 0, width: 400, height: 68 }, config);
+    near(geom.leaves.get("l-a")!.height, 20, 1e-6);
+    near(geom.leaves.get("l-b")!.height, 40, 1e-6);
+
+    const second = fitLayoutToContent(first.layout, { width: 400, height: 68 }, config, fit);
+    expect(second.short).toBeNull();
+    expect(second.layout).toBe(first.layout);
+
+    // Same contract with folding enabled: under default "chrome" floor (40 px drawable), 40 + 8 + 40 = 88 > 68 folds l-b;
+    // under "body" floor, both panes stay open unfolded at 20 / 40 px.
+    const foldChromeCfg: TilingLayoutConfig = { ...config, fold: { spineSizePx: 16, minPanePx: 20 } };
+    const foldedChrome = fitLayoutToContent(tree, { width: 400, height: 68 }, foldChromeCfg, fit);
+    expect(foldedChrome.short).toBeNull();
+    const chromePlan = resolveFoldLayout(foldedChrome.layout, { x: 0, y: 0, width: 400, height: 68 }, foldChromeCfg, null);
+    expect(chromePlan.folds).toHaveLength(1);
+    expect(fitLayoutToContent(foldedChrome.layout, { width: 400, height: 68 }, foldChromeCfg, fit).layout).toBe(foldedChrome.layout);
+
+    const foldBodyCfg: TilingLayoutConfig = { ...config, resizeFloor: "body", fold: { spineSizePx: 16, minPanePx: 20 } };
+    const foldedBody = fitLayoutToContent(tree, { width: 400, height: 68 }, foldBodyCfg, fit);
+    expect(foldedBody.short).toBeNull();
+    const bodyPlan = resolveFoldLayout(foldedBody.layout, { x: 0, y: 0, width: 400, height: 68 }, foldBodyCfg, null);
+    expect(bodyPlan.folds).toHaveLength(0);
+    near(bodyPlan.leaves.get("l-a")!.height, 20, 1e-6);
+    near(bodyPlan.leaves.get("l-b")!.height, 40, 1e-6);
+    expect(fitLayoutToContent(foldedBody.layout, { width: 400, height: 68 }, foldBodyCfg, fit).layout).toBe(foldedBody.layout);
+  });
+
+  it("handles duplicate split IDs and duplicate tile keys safely through layOutChange", () => {
+    const dup = split(
+      "dup",
+      "vertical",
+      leaf("l-a", "same", { minBBoxPx: { heightPx: 30 } }),
+      split(
+        "dup",
+        "vertical",
+        leaf("l-b", "same", { minBBoxPx: { heightPx: 30 } }),
+        leaf("l-c", "same", { minBBoxPx: { heightPx: 50 } }),
+        0.5,
+      ),
+      0.5,
+    );
+    const config: TilingLayoutConfig = { gapPx: 8, handleSizePx: 0, minPaneSizePx: 30, resizeFloor: "body" };
+    const result = fitLayoutToContent(dup, { width: 400, height: 90 }, config, {
+      natural: () => ({ width: 0, height: 100 }),
+    });
+    expect(result.short).not.toBeNull();
+    expect(result.short!.code).toBe("fit");
+    expect(result.short!.pane).toBe("same");
+    expect(result.short!.dimension).toBe("height");
+    expect(result.short!.gets).toBeLessThan(result.short!.needs);
+  });
+});
+
 describe("fit-group-natural: tab-group aggregation", () => {
   it("aggregates Math.max for natural/min/max and some uncollapsed for grows across all members", () => {
     const config: TilingLayoutConfig = { gapPx: 8, handleSizePx: 0, minPaneSizePx: 40, resizeFloor: "body" };
@@ -324,6 +497,37 @@ describe("fit-group-natural: tab-group aggregation", () => {
     // m2 (natural 200, capped at 260, grows) absorbs spare up to 260; collapsed m3 is ignored.
     near(onlyRatio!, (260 + 4) / 600, 1e-6);
     expect([...heightsByActive][0]).toBe(110 + 8 + 50);
+  });
+
+  it("isolates group grows from natural size and ignores grows on collapsed members", () => {
+    const config: TilingLayoutConfig = { gapPx: 8, handleSizePx: 0, minPaneSizePx: 40, resizeFloor: "body" };
+    const members = [leaf("l1", "m1"), leaf("l2", "m2")];
+    const tree = split("s-root", "vertical", group("g", members, "l1"), leaf("l-other", "other"), 0.5);
+
+    const growing = fitLayoutToContent(tree, { width: 400, height: 508 }, config, {
+      natural: () => ({ width: 0, height: 100 }),
+      grows: (id, dim) => dim === "height" && id === "m2",
+    });
+    near(collectSplitsById(growing.layout).get("s-root")!.ratio, 404 / 508, 1e-6);
+    const growingGeom = resolveLayoutGeometry(growing.layout, { x: 0, y: 0, width: 400, height: 508 }, config);
+    near(growingGeom.leaves.get("l1")!.height, 400, 1e-6);
+    near(growingGeom.leaves.get("l-other")!.height, 100, 1e-6);
+
+    const collapsedMemberTree = split(
+      "s-root",
+      "vertical",
+      group("g", [leaf("l1", "m1"), leaf("l2", "m2", { collapsed: true })], "l1"),
+      leaf("l-other", "other"),
+      0.5,
+    );
+    const notGrowing = fitLayoutToContent(collapsedMemberTree, { width: 400, height: 508 }, config, {
+      natural: () => ({ width: 0, height: 100 }),
+      grows: (id, dim) => dim === "height" && id === "m2",
+    });
+    near(collectSplitsById(notGrowing.layout).get("s-root")!.ratio, 0.5, 1e-6);
+    const notGrowingGeom = resolveLayoutGeometry(notGrowing.layout, { x: 0, y: 0, width: 400, height: 508 }, config);
+    near(notGrowingGeom.leaves.get("l1")!.height, 250, 1e-6);
+    near(notGrowingGeom.leaves.get("l-other")!.height, 250, 1e-6);
   });
 
   it("stays invariant to activeMemberId across 35 seeded group layouts", () => {
@@ -404,15 +608,56 @@ describe("fit-live-tile-sizing: options.tiles and measureLayoutLeastExtent", () 
 });
 
 describe("fit-drawn-as-solved: solved ratios draw identically", () => {
-  it("matches resolveLayoutGeometry and resolveFoldLayout across 60 seeded trees", () => {
+  it("emits squeeze-by-needs ratio for directly pinned splits in a short room and keeps authored ratio when roomy", () => {
+    const tree = split(
+      "s-pin",
+      "vertical",
+      leaf("l-a", "a", { sizing: { height: "static", heightPx: 200 }, minBBoxPx: { heightPx: 60 } }),
+      leaf("l-b", "b", { minBBoxPx: { heightPx: 140 } }),
+      0.8,
+    );
+    const config: TilingLayoutConfig = { gapPx: 8, handleSizePx: 0, minPaneSizePx: 40, resizeFloor: "body" };
+    const fit: TilingFitToContent = { natural: () => ({ width: 0, height: 120 }) };
+
+    const short = fitLayoutToContent(tree, { width: 400, height: 158 }, config, fit);
+    const expectedRatio = ((150 * 60) / 200 + 4) / 158;
+    near(collectSplitsById(short.layout).get("s-pin")!.ratio, expectedRatio, 1e-6);
+    const shortGeom = resolveLayoutGeometry(short.layout, { x: 0, y: 0, width: 400, height: 158 }, config);
+    near(shortGeom.splits.get("s-pin")!.ratio, expectedRatio, 1e-6);
+    near(shortGeom.leaves.get("l-a")!.height, 45, 1e-6);
+    near(shortGeom.leaves.get("l-b")!.height, 105, 1e-6);
+
+    const roomy = fitLayoutToContent(tree, { width: 400, height: 400 }, config, fit);
+    expect(collectSplitsById(roomy.layout).get("s-pin")!.ratio).toBe(0.8);
+  });
+
+  it("matches resolveLayoutGeometry and resolveFoldLayout across 60 seeded trees with bare collapses and pins", () => {
     const rnd = seeded(909);
     const makeTree = (depth: number, counter: { n: number }): TilingLayoutNode => {
       if (depth <= 0 || (depth < 3 && rnd() < 0.35)) {
         const id = counter.n++;
-        return leaf(`l-${id}`, `t-${id}`, {
-          minBBoxPx: { widthPx: 30 + rnd() * 40, heightPx: 30 + rnd() * 40 },
-          ...(rnd() < 0.12 ? { collapsed: true } : {}),
-        });
+        const roll = rnd();
+        const minBBoxPx = { widthPx: 30 + rnd() * 40, heightPx: 30 + rnd() * 40 };
+        if (roll < 0.08) {
+          return leaf(`l-${id}`, `t-${id}`, { minBBoxPx, collapsed: true });
+        }
+        if (roll < 0.14) {
+          return leaf(`l-${id}`, `t-${id}`, {
+            minBBoxPx,
+            collapsed: true,
+            collapsedDimension: rnd() < 0.5 ? "width" : "height",
+          });
+        }
+        if (roll < 0.24) {
+          const pinWidth = rnd() < 0.5;
+          return leaf(`l-${id}`, `t-${id}`, {
+            minBBoxPx,
+            sizing: pinWidth
+              ? { width: "static", widthPx: 80 + rnd() * 140 }
+              : { height: "static", heightPx: 80 + rnd() * 140 },
+          });
+        }
+        return leaf(`l-${id}`, `t-${id}`, { minBBoxPx });
       }
       const axis = rnd() < 0.5 ? "horizontal" : "vertical";
       const id = `s-${counter.n++}`;
@@ -422,28 +667,34 @@ describe("fit-drawn-as-solved: solved ratios draw identically", () => {
     };
 
     let checked = 0;
+    let bareCollapsedChecked = 0;
+    let pinnedSqueezedChecked = 0;
     for (let i = 0; i < 60; i++) {
       const counter = { n: 0 };
       let tree = makeTree(3, counter);
       if (tree.kind !== "split") continue;
-      // Materialize collapsed leaves via setLeafCollapsed so fixedAlong and fixedAlongForFit match.
-      const collapsedIds: string[] = [];
-      const collectCollapsed = (node: TilingLayoutNode): void => {
-        if (node.kind === "leaf" && node.collapsed === true) collapsedIds.push(node.id);
-        else if (node.kind === "split") {
-          collectCollapsed(node.first);
-          collectCollapsed(node.second);
+      // Materialize only a subset of bare leaves via setLeafCollapsed so raw bare leaves are tested directly.
+      const materializeIds: string[] = [];
+      const collectBare = (node: TilingLayoutNode): void => {
+        if (node.kind === "leaf" && node.collapsed === true && node.collapsedDimension == null && rnd() < 0.25) {
+          materializeIds.push(node.id);
+        } else if (node.kind === "split") {
+          collectBare(node.first);
+          collectBare(node.second);
         }
       };
-      const stripCollapsed = (node: TilingLayoutNode): TilingLayoutNode => {
-        if (node.kind === "leaf" && node.collapsed === true) return { ...node, collapsed: false };
-        if (node.kind === "split") return { ...node, first: stripCollapsed(node.first), second: stripCollapsed(node.second) };
+      const resetLeaf = (node: TilingLayoutNode, targetId: string): TilingLayoutNode => {
+        if (node.kind === "leaf" && node.id === targetId) return { ...node, collapsed: false };
+        if (node.kind === "split") return { ...node, first: resetLeaf(node.first, targetId), second: resetLeaf(node.second, targetId) };
         return node;
       };
-      collectCollapsed(tree);
-      tree = stripCollapsed(tree);
-      for (const id of collapsedIds) tree = setLeafCollapsed(tree, id, true, 32);
+      collectBare(tree);
+      for (const id of materializeIds) {
+        tree = setLeafCollapsed(resetLeaf(tree, id), id, true, 32);
+      }
+
       const useFold = i % 3 === 0;
+      const cramped = i % 4 === 0;
       const config: TilingLayoutConfig = {
         gapPx: Math.floor(rnd() * 10),
         handleSizePx: rnd() < 0.5 ? 2 : 0,
@@ -457,36 +708,79 @@ describe("fit-drawn-as-solved: solved ratios draw identically", () => {
         title: `T${k}`,
         ...(rnd() < 0.3 ? { maxBBoxPx: { widthPx: 140 + rnd() * 200, heightPx: 140 + rnd() * 200 } } : {}),
       }));
+      const naturalByTile = new Map<string, { readonly width: number; readonly height: number }>();
+      const growsByTile = new Map<string, { readonly width: boolean; readonly height: boolean }>();
+      for (let k = 0; k < counter.n; k++) {
+        naturalByTile.set(`t-${k}`, {
+          width: rnd() < 0.2 ? 0 : 40 + rnd() * 180,
+          height: rnd() < 0.2 ? 0 : 40 + rnd() * 180,
+        });
+        growsByTile.set(`t-${k}`, { width: rnd() < 0.4, height: rnd() < 0.4 });
+      }
       const fit: TilingFitToContent = {
-        natural: () => ({ width: rnd() < 0.2 ? 0 : 40 + rnd() * 180, height: rnd() < 0.2 ? 0 : 40 + rnd() * 180 }),
-        grows: () => rnd() < 0.4,
+        natural: (id) => naturalByTile.get(id) ?? { width: 0, height: 0 },
+        grows: (id, dim) => growsByTile.get(id)?.[dim] ?? false,
       };
-      const container = { width: 500 + rnd() * 500, height: 400 + rnd() * 400 };
+      const container = cramped
+        ? { width: 120 + rnd() * 140, height: 100 + rnd() * 120 }
+        : { width: 500 + rnd() * 500, height: 400 + rnd() * 400 };
+      const origSplits = collectSplitsById(tree);
       const solved = fitLayoutToContent(tree, container, config, fit, { tiles });
+      const repeat = fitLayoutToContent(solved.layout, container, config, fit, { tiles });
       const rect = { x: 0, y: 0, ...container };
-      const canCheck = (sp: TilingSplitNode): boolean =>
-        !isStaticAlongSplitAxis(sp.first, sp.axis) && !isStaticAlongSplitAxis(sp.second, sp.axis);
+
+      const countBare = (node: TilingLayoutNode, leaves: ReadonlyMap<string, { width: number; height: number }>): void => {
+        if (node.kind === "leaf" && node.collapsed === true && node.sizing == null && leaves.has(node.id)) {
+          bareCollapsedChecked++;
+        } else if (node.kind === "split") {
+          countBare(node.first, leaves);
+          countBare(node.second, leaves);
+        }
+      };
+
       if (useFold) {
         const plan = resolveFoldLayout(solved.layout, rect, config, null, [], tiles);
+        const repeatPlan = resolveFoldLayout(repeat.layout, rect, config, null, [], tiles);
+        const kept = foldLayoutKeptSplitsOf(plan);
         for (const [id, sp] of collectSplitsById(solved.layout)) {
           const drawn = plan.splits.get(id);
-          if (drawn && !plan.folds.some((f) => f.splitId === id) && canCheck(sp)) {
+          const decision = kept?.get(id)?.decision;
+          const origRatio = origSplits.get(id)?.ratio;
+          if (drawn && decision && (decision.step === "ratio" || decision.step === "squeezed") && sp.ratio !== origRatio) {
             near(drawn.ratio, sp.ratio, 1e-6);
             checked++;
           }
         }
+        for (const [leafId, leafRect] of plan.leaves) {
+          expect(repeatPlan.leaves.get(leafId)).toEqual(leafRect);
+        }
+        countBare(solved.layout, plan.leaves);
       } else {
         const geom = resolveLayoutGeometry(solved.layout, rect, config, tiles);
+        const repeatGeom = resolveLayoutGeometry(repeat.layout, rect, config, tiles);
+        const decisions = layoutSplitDecisions(solved.layout, rect, config, tiles);
         for (const [id, sp] of collectSplitsById(solved.layout)) {
           const drawn = geom.splits.get(id);
-          if (drawn && canCheck(sp)) {
+          const decision = decisions.get(id);
+          const origRatio = origSplits.get(id)?.ratio;
+          if (drawn && decision && (decision.step === "ratio" || decision.step === "squeezed") && sp.ratio !== origRatio) {
             near(drawn.ratio, sp.ratio, 1e-6);
             checked++;
+            const hasPin = sp.first.sizing != null || sp.second.sizing != null;
+            if (decision.step === "squeezed" && hasPin) {
+              pinnedSqueezedChecked++;
+            }
           }
         }
+        for (const [leafId, leafRect] of geom.leaves) {
+          expect(repeatGeom.leaves.get(leafId)).toEqual(leafRect);
+        }
+        countBare(solved.layout, geom.leaves);
       }
     }
     expect(checked).toBeGreaterThan(100);
+    expect(bareCollapsedChecked).toBeGreaterThan(0);
+    expect(pinnedSqueezedChecked).toBeGreaterThan(0);
   });
 });
 
@@ -538,14 +832,40 @@ describe("fit-partial-and-idempotent: partial dimensions, identity, and entry bo
     expect(second.layout).toBe(first.layout);
   });
 
-  it("exports the unified surface on both . and ./engine with zero @n-uf/placement re-exports", () => {
+  it("exports the unified surface on both . and ./engine with zero @n-uf/placement re-exports (values or types)", () => {
     expect(rootEntry.fitLayoutToContent).toBe(fitLayoutToContent);
     expect(engineEntry.fitLayoutToContent).toBe(fitLayoutToContent);
     expect(rootEntry.measureLayoutLeastExtent).toBe(measureLayoutLeastExtent);
     expect(engineEntry.measureLayoutLeastExtent).toBe(measureLayoutLeastExtent);
-    for (const forbidden of ["solveStartRatios", "naturalRatios", "splitLeast", "layoutSplitTree", "TilingFit"]) {
+    const forbiddenNames = [
+      "solveStartRatios",
+      "naturalRatios",
+      "splitLeast",
+      "NaturalSize",
+      "NaturalRatiosOptions",
+      "layoutSplitTree",
+      "TilingFit",
+    ];
+    for (const forbidden of forbiddenNames) {
       expect(Object.prototype.hasOwnProperty.call(rootEntry, forbidden)).toBe(false);
       expect(Object.prototype.hasOwnProperty.call(engineEntry, forbidden)).toBe(false);
+    }
+
+    const pkgRoot = join(__dirname, "..");
+    for (const rel of ["index.ts", "engine.ts", "engine/fit-layout.ts"]) {
+      const source = readFileSync(join(pkgRoot, rel), "utf8");
+      expect(source).not.toMatch(/export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s+from\s+["']@n-uf\/placement/);
+      for (const block of source.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)) {
+        const names = block[1]!
+          .split(",")
+          .map((part) => part.replace(/\btype\b/g, "").trim().split(/\s+as\s+/).pop()?.trim() ?? "");
+        for (const forbidden of forbiddenNames) {
+          expect(names).not.toContain(forbidden);
+        }
+      }
+      for (const forbidden of forbiddenNames) {
+        expect(source).not.toMatch(new RegExp(`export\\s+(?:type|interface|function|const)\\s+${forbidden}\\b`));
+      }
     }
   });
 });

@@ -4,8 +4,10 @@
 //   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/fit-layout-mutants.mjs
 
 const PKG = "packages/hypr-tiling";
+const ENGINE = `${PKG}/engine.ts`;
 const FIT = `${PKG}/engine/fit-layout.ts`;
 const LEAST = `${PKG}/engine/least-size.ts`;
+const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
 const TEST = "__tests__/fit-layout.test.ts";
 
 export const MUTANTS = [
@@ -46,19 +48,37 @@ export const MUTANTS = [
     grep: "fit-group-natural",
   },
   {
+    name: "fit-group-natural: disable group growth entirely",
+    package: PKG,
+    file: FIT,
+    find: "    return slot.members.some((member: TilingLeafNode): boolean => member.collapsed !== true && askGrows(member.tileId, dimension));\n",
+    replace: "    return false;\n",
+    tests: [TEST],
+    grep: "fit-group-natural",
+  },
+  {
     name: "fit-live-tile-sizing: ignore options.tiles in fitLayoutToContent",
     package: PKG,
     file: FIT,
-    find: "  const mapped = mapUnfoldedForFit(layout, config, options?.tiles);\n",
-    replace: "  const mapped = mapUnfoldedForFit(layout, config, undefined);\n",
+    find: "  const ctx = createUnfoldedFitContext(layout, config, options?.tiles);\n",
+    replace: "  const ctx = createUnfoldedFitContext(layout, config, undefined);\n",
     tests: [TEST],
     grep: "fit-live-tile-sizing",
   },
   {
     name: "fit-collapsed-natural: ignore bare collapsed leaf without sizing",
     package: PKG,
-    file: FIT,
-    find: "  if (node.kind === \"leaf\" && node.collapsed === true && (node.collapsedDimension ?? dimension) === dimension) {\n    return { length: titleBarPx(config), keep: true };\n  }\n",
+    file: PANE_SIZING,
+    find: "  if (node.kind !== \"leaf\" || node.collapsed !== true) return null;\n",
+    replace: "  return null;\n",
+    tests: [TEST],
+    grep: "fit-collapsed-natural",
+  },
+  {
+    name: "fit-collapsed-natural: omit cross-axis collapsed pin",
+    package: PKG,
+    file: PANE_SIZING,
+    find: "  if (node.kind === \"leaf\" && node.collapsed === true && node.collapsedDimension === dimension) {\n    return titleBarPx(config);\n  }\n",
     replace: "",
     tests: [TEST],
     grep: "fit-collapsed-natural",
@@ -73,20 +93,62 @@ export const MUTANTS = [
     grep: "fit-collapsed-natural",
   },
   {
+    name: "fit-short-layout-change: bypass layOutChange on unfolded path",
+    package: PKG,
+    file: FIT,
+    find: [
+      "  const changed = layOutChange<T, number>(next, new Map(), {",
+      "    ...ctx.options,",
+      "    ops: ctx.ops,",
+      "    area,",
+      "    min: ctx.min,",
+      "  });",
+      "",
+    ].join("\n"),
+    replace: "  const changed = { tree: next, short: null };\n",
+    tests: [TEST],
+    grep: "fit-short-layout-change",
+  },
+  {
+    name: "fit-drawn-as-solved: discard emitted ratios for directly pinned splits",
+    package: PKG,
+    file: FIT,
+    find: "    if (splitNode != null) {\n      ratioBySplit.set(splitNode, ratio);\n    }\n",
+    replace: [
+      "    if (splitNode != null) {",
+      "      const dim = splitNode.axis === \"horizontal\" ? \"width\" : \"height\";",
+      "      const pinned = splitNode.first.sizing?.[dim] === \"static\" || splitNode.second.sizing?.[dim] === \"static\";",
+      "      if (!pinned) ratioBySplit.set(splitNode, ratio);",
+      "    }",
+      "",
+    ].join("\n"),
+    tests: [TEST],
+    grep: "fit-drawn-as-solved",
+  },
+  {
     name: "fit-partial-and-idempotent: return new split object even when ratio is unchanged",
     package: PKG,
     file: FIT,
-    find: "  if (first === node.first && second === node.second && ratio === node.ratio) {\n    return node;\n  }\n",
-    replace: "",
+    find: "    layout: reuseUnchangedTree(layout, synced),\n    short: toPaneFit(changed.short, (key: number): string => shownTileOf(ctx.rootSlots[key]!)),\n",
+    replace: "    layout: (synced.kind === \"split\" ? { ...synced } : synced),\n    short: toPaneFit(changed.short, (key: number): string => shownTileOf(ctx.rootSlots[key]!)),\n",
     tests: [TEST],
     grep: "fit-partial-and-idempotent",
   },
   {
-    name: "fit-partial-and-idempotent: compute short report even when one dimension is 0",
+    name: "fit-drawn-as-solved: skip syncSolvedRatios after layOutChange rescue",
     package: PKG,
     file: FIT,
-    find: "  if (!bothMeasured) {\n    return { layout: next, short: null };\n  }\n",
-    replace: "",
+    find: "      : syncSolvedRatios(changed.tree, solvedIds, changed.splits, ctx.splitsByIdOf(changed.tree));\n",
+    replace: "      : changed.tree;\n",
+    tests: [TEST],
+    grep: "fit-drawn-as-solved",
+  },
+  {
+    name: "fit-partial-and-idempotent: re-export a placement type from engine entry",
+    package: PKG,
+    file: ENGINE,
+    find: "export {\n  fitLayoutToContent,\n",
+    replace: "export type { TilingFit } from \"@n-uf/placement/tiling\";\nexport {\n  fitLayoutToContent,\n",
     tests: [TEST],
     grep: "fit-partial-and-idempotent",
   },

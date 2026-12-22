@@ -404,7 +404,7 @@ export const MUTANTS = [
     name: "pin rule: the geometry's floor ignores the pin",
     package: PKG,
     file: LEAF_GEOMETRY,
-    find: "return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor), net: !resolved.isChromeFloor };",
+    find: "return { min: pinnedFloorPx(node, splitAxisDimension(axis), floor, config), net: !resolved.isChromeFloor };",
     replace: "return { min: floor, net: !resolved.isChromeFloor };",
     tests: [REPAIR],
   },

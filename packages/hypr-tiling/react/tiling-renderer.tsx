@@ -231,7 +231,7 @@ import {
 } from "../engine/multi-selection";
 import {
   crossAxisDimension,
-  pinPx,
+  effectiveCrossPinPx,
   resolveSizingMode,
   splitBoundaryGutterPx,
   titleBarSizingModeId,
@@ -12265,7 +12265,7 @@ const TilingRendererComponent = React.forwardRef<
       // axis where it is shorter than the box, else the side spans the box
       // (placement's cut across). The pane inside fills its side box.
       const acrossPinPx = (child: TilingLayoutNode): number | null => {
-        const pin: number | null = pinPx(child, crossAxisDimension(node.axis));
+        const pin: number | null = effectiveCrossPinPx(child, crossAxisDimension(node.axis), config);
         return pin != null && pin < crossContainerSizePx ? pin : null;
       };
       const firstAcrossPx: number | null = acrossPinPx(node.first);
