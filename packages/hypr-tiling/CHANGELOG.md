@@ -9,13 +9,17 @@ the version number alone does not flag them.
 
 ## Unreleased
 
-Requires `@n-uf/motion` 26.12.21 and `@n-uf/placement` 26.12.21. Adds pure start-ratio solving (`fitLayoutToContent`) and least-extent measurement (`measureLayoutLeastExtent`) on both `.` and `./engine`. A mouse drag held past the first or last workspace now draws the end cues, as a finger does.
+Requires `@n-uf/motion` 26.12.21 and `@n-uf/placement` 26.12.21. Adds pure start-ratio solving (`fitLayoutToContent`) and least-extent measurement (`measureLayoutLeastExtent`) on both `.` and `./engine`. Bare collapsed leaves without `sizing` now draw and fold at `collapsedExtentPx`. A mouse drag held past the first or last workspace now draws the end cues, as a finger does.
 
 ### Start ratios
 
 - **Added: `fitLayoutToContent`, `measureLayoutLeastExtent`, `TilingFitToContent`, and `TilingFitLayoutOptions` on `.` and `./engine` (plus `TilingPaneFit` on `./engine`).**
   - `fitLayoutToContent(layout, container, config, fit, options?)` computes per-split start ratios from each tile's natural size and growth preference over `@n-uf/placement/tiling`'s `naturalRatios`, returning `{ layout, short }` without mutating `layout` (returning the original reference when no ratio changes). Collapsed leaves (including bare `{ collapsed: true }` leaves without `sizing`) stay kept at their title bar extent (defaulting to `TILING_DEFAULT_COLLAPSED_EXTENT_PX`) without reading `natural` or `grows`. Tab groups aggregate `Math.max` for natural size and `some` uncollapsed for growth across all members, invariant to `activeMemberId`. Passing `0` for one dimension skips splits on that axis and returns `short: null`; passing `0` for both returns `layout` unchanged without reading `fit`.
   - `measureLayoutLeastExtent(layout, axis, config, options?)` computes the least extent `layout` works at along `axis` over `@n-uf/placement/tiling`'s `splitLeast`, honoring live `options.tiles` (`minBBoxPx`), `split.minPaneSizePx`, `config.fold?.minPanePx`, collapsed title bars, and gutters.
+
+### Collapsed panes
+
+- **Changed: bare `{ collapsed: true }` leaves without `sizing` now draw and fold at `collapsedExtentPx` (default `40 px`) instead of by split ratio, and an explicit cross-axis `collapsedDimension` without `sizing` pins that cross dimension to `collapsedExtentPx`.** Legacy collapsed leaves that record an explicit static pin on one axis without `collapsedDimension` keep their existing behavior.
 
 ### Swipe cues
 

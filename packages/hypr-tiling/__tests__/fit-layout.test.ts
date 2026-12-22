@@ -458,6 +458,65 @@ describe("fit-short-layout-change: layOutChange short reporting and floor rescue
     expect(result.short!.dimension).toBe("height");
     expect(result.short!.gets).toBeLessThan(result.short!.needs);
   });
+
+  it("keeps left-alone splits at their stored ratios even when short under default chrome resize floor", () => {
+    const config: TilingLayoutConfig = { gapPx: 8, handleSizePx: 0, minPaneSizePx: 40 };
+
+    // Height-only fit: horizontal split s-mid is left alone at 0.3 while pane a needs width 120 (gets 116).
+    const repro1 = split(
+      "s-mid",
+      "horizontal",
+      split("s-v", "vertical", leaf("l-a", "a", { minBBoxPx: { widthPx: 120 } }), leaf("l-b", "b"), 0.5),
+      leaf("l-c", "c"),
+      0.3,
+    );
+    const heightOnlyFit: TilingFitToContent = { natural: () => ({ width: 0, height: 100 }) };
+    const r1 = fitLayoutToContent(repro1, { width: 400, height: 700 }, config, heightOnlyFit);
+    expect(collectSplitsById(r1.layout).get("s-mid")!.ratio).toBe(0.3);
+    expect(r1.short).toEqual({ code: "fit", pane: "a", dimension: "width", needs: 120, gets: 116 });
+    expect(fitLayoutToContent(r1.layout, { width: 400, height: 700 }, config, heightOnlyFit).layout).toBe(r1.layout);
+
+    // Nothing asks at all: returns the original tree reference unchanged and reports the shortfall.
+    const repro2 = split("s-root", "vertical", leaf("l-a", "a", { minBBoxPx: { heightPx: 150 } }), leaf("l-b", "b"), 0.2);
+    const zeroFit: TilingFitToContent = { natural: () => ({ width: 0, height: 0 }) };
+    const r2 = fitLayoutToContent(repro2, { width: 400, height: 400 }, config, zeroFit);
+    expect(r2.layout).toBe(repro2);
+    expect(r2.short).toEqual({ code: "fit", pane: "a", dimension: "height", needs: 150, gets: 76 });
+
+    // Mixed: left-alone horizontal s-mid stays at 0.3 while solved vertical s-v rescues to 20 / 40 px.
+    const mixed = split(
+      "s-mid",
+      "horizontal",
+      split(
+        "s-v",
+        "vertical",
+        leaf("l-a", "a", { minBBoxPx: { widthPx: 120, heightPx: 20 } }),
+        leaf("l-b", "b", { minBBoxPx: { heightPx: 40 } }),
+        0.5,
+      ),
+      leaf("l-c", "c"),
+      0.3,
+    );
+    const rm = fitLayoutToContent(mixed, { width: 400, height: 68 }, config, heightOnlyFit);
+    const rmSplits = collectSplitsById(rm.layout);
+    expect(rmSplits.get("s-mid")!.ratio).toBe(0.3);
+    near(rmSplits.get("s-v")!.ratio, 24 / 68, 1e-6);
+    expect(rm.short).toEqual({ code: "fit", pane: "a", dimension: "width", needs: 120, gets: 116 });
+    const rmGeom = resolveLayoutGeometry(rm.layout, { x: 0, y: 0, width: 400, height: 68 }, config);
+    near(rmGeom.leaves.get("l-a")!.height, 20, 1e-6);
+    near(rmGeom.leaves.get("l-b")!.height, 40, 1e-6);
+    expect(fitLayoutToContent(rm.layout, { width: 400, height: 68 }, config, heightOnlyFit).layout).toBe(rm.layout);
+
+    // Folded path: left-alone horizontal s-mid stays at 0.3; folding enforces a's 120 px floor at draw time so short is null.
+    const foldCfg: TilingLayoutConfig = { ...config, fold: { spineSizePx: 20, minPanePx: 40 } };
+    const rf = fitLayoutToContent(repro1, { width: 400, height: 700 }, foldCfg, heightOnlyFit);
+    expect(collectSplitsById(rf.layout).get("s-mid")!.ratio).toBe(0.3);
+    expect(rf.short).toBeNull();
+    const rfPlan = resolveFoldLayout(rf.layout, { x: 0, y: 0, width: 400, height: 700 }, foldCfg, null);
+    expect(rfPlan.folds).toHaveLength(0);
+    near(rfPlan.leaves.get("l-a")!.width, 120, 1e-6);
+    expect(fitLayoutToContent(rf.layout, { width: 400, height: 700 }, foldCfg, heightOnlyFit).layout).toBe(rf.layout);
+  });
 });
 
 describe("fit-group-natural: tab-group aggregation", () => {

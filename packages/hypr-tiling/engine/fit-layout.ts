@@ -6,12 +6,15 @@
  */
 import {
   layOutChange,
+  layoutSplitTree,
   naturalRatios,
+  panesOf,
   splitLeast,
   type FixedLength,
   type LeastSize,
   type MaxSize,
   type Split,
+  type SplitLayout,
   type SplitOptions,
   type TilingFit,
 } from "@n-uf/placement/tiling";
@@ -52,6 +55,9 @@ export interface TilingFitLayoutOptions {
   readonly tiles?: TilingTileSizingSource;
 }
 
+/** Short-room comparison tolerance matching `@n-uf/placement`'s `EPS` / `under`. */
+const FIT_SHORT_EPS: number = 1e-6;
+
 const sanitizePx = (value: number): number => (Number.isFinite(value) && value > 0 ? value : 0);
 const engineAxis = (axis: "x" | "y"): TilingSplitAxis => (axis === "x" ? "horizontal" : "vertical");
 
@@ -85,26 +91,6 @@ function applySolvedRatios<N extends TilingLayoutNode, K>(
   return ratioBySplit.size === 0 ? layout : applyRatios(layout, ratioBySplit);
 }
 
-/**
- * Reuses `original` (and any structurally identical subtrees) whenever
- * `updated` has the exact same split ratios, preserving reference identity even
- * if an intermediate pass adjusted and restored a ratio.
- */
-function reuseUnchangedTree<N extends TilingLayoutNode>(original: N, updated: N): N {
-  if (original === updated || original.kind !== "split" || updated.kind !== "split") {
-    return updated;
-  }
-  const first: TilingLayoutNode = reuseUnchangedTree(original.first, updated.first);
-  const second: TilingLayoutNode = reuseUnchangedTree(original.second, updated.second);
-  if (first === original.first && second === original.second && updated.ratio === original.ratio) {
-    return original;
-  }
-  if (first === updated.first && second === updated.second) {
-    return updated;
-  }
-  return { ...updated, first, second };
-}
-
 /** Converts placement's `TilingFit<K>` to hypr-tiling's `TilingPaneFit` without re-exporting placement types. */
 function toPaneFit<K>(fit: TilingFit<K> | null, tileIdOf: (pane: K) => string): TilingPaneFit | null {
   return fit == null
@@ -112,39 +98,75 @@ function toPaneFit<K>(fit: TilingFit<K> | null, tileIdOf: (pane: K) => string): 
     : { code: "fit", pane: tileIdOf(fit.pane), dimension: fit.dimension, needs: fit.needs, gets: fit.gets };
 }
 
-/** Collects `split.id -> TilingSplitNode` in reading order. */
-function collectSplitsByIdMap(node: TilingLayoutNode, out = new Map<string, TilingSplitNode>()): Map<string, TilingSplitNode> {
-  if (node.kind === "split") {
-    out.set(node.id, node);
-    collectSplitsByIdMap(node.first, out);
-    collectSplitsByIdMap(node.second, out);
+/** First open pane in tree order left under its least size, width before height, or `null`. */
+function firstShortOf<K>(
+  split: Split<K>,
+  laid: SplitLayout<K>,
+  leastOfKey: (key: K) => { readonly width: number; readonly height: number },
+  tileIdOfKey: (key: K) => string,
+): TilingPaneFit | null {
+  for (const key of panesOf(split)) {
+    const rect = laid.panes.get(key);
+    if (!rect) {
+      continue;
+    }
+    const least = leastOfKey(key);
+    if (rect.width < least.width - FIT_SHORT_EPS) {
+      return { code: "fit", pane: tileIdOfKey(key), dimension: "width", needs: least.width, gets: rect.width };
+    }
+    if (rect.height < least.height - FIT_SHORT_EPS) {
+      return { code: "fit", pane: tileIdOfKey(key), dimension: "height", needs: least.height, gets: rect.height };
+    }
   }
-  return out;
+  return null;
 }
 
 /**
- * Syncs ratios strictly for splits in `solvedIds` after `layOutChange` modifies
- * an ancestor, keeping left-alone, kept, fitting pinned, and folded splits
- * untouched.
+ * Reconciles `changed` (from `layOutChange`) against `original` and `solvedIds`:
+ * - Any split NOT in `solvedIds` (left-alone, kept, fitting pinned, master, or folded)
+ *   restores `original.ratio` (setting `restoredLeftAlone = true` if `layOutChange` had moved it).
+ * - Any split IN `solvedIds` syncs to its drawn ratio in `changedSplits` when `changed !== next`
+ *   and `geom.step` is `"ratio"` or `"squeezed"`.
+ * - Reuses `original` subtrees by exact reference whenever ratios and children match.
  */
-function syncSolvedRatios<N extends TilingLayoutNode>(
-  layout: N,
+function finalizeFitTree<N extends TilingLayoutNode>(
+  original: N,
+  next: N,
+  changed: N,
   solvedIds: ReadonlySet<string>,
-  splits: ReadonlyMap<string, { readonly ratio: number; readonly step: string }>,
-  splitById: ReadonlyMap<string, TilingSplitNode>,
-): N {
-  if (solvedIds.size === 0) {
-    return layout;
-  }
-  const synced = new Map<TilingSplitNode, number>();
-  for (const id of solvedIds) {
-    const geom = splits.get(id);
-    const splitNode = splitById.get(id);
-    if (splitNode != null && geom != null && (geom.step === "ratio" || geom.step === "squeezed")) {
-      synced.set(splitNode, geom.ratio);
+  changedSplits: ReadonlyMap<string, { readonly ratio: number; readonly step: string }>,
+  keyOf: (split: TilingSplitNode) => string,
+): { readonly layout: N; readonly restoredLeftAlone: boolean } {
+  const changedFromNext: boolean = changed !== next;
+  let restoredLeftAlone = false;
+  const walk = (orig: TilingLayoutNode, cur: TilingLayoutNode): TilingLayoutNode => {
+    if (orig.kind !== "split" || cur.kind !== "split") {
+      return orig === cur ? orig : cur;
     }
-  }
-  return synced.size === 0 ? layout : applyRatios(layout, synced);
+    const key: string = keyOf(orig);
+    const first: TilingLayoutNode = walk(orig.first, cur.first);
+    const second: TilingLayoutNode = walk(orig.second, cur.second);
+    let ratio: number;
+    if (!solvedIds.has(key)) {
+      if (cur.ratio !== orig.ratio) {
+        restoredLeftAlone = true;
+      }
+      ratio = orig.ratio;
+    } else if (changedFromNext) {
+      const geom = changedSplits.get(key);
+      ratio = geom != null && (geom.step === "ratio" || geom.step === "squeezed") ? geom.ratio : cur.ratio;
+    } else {
+      ratio = cur.ratio;
+    }
+    if (first === orig.first && second === orig.second && ratio === orig.ratio) {
+      return orig;
+    }
+    if (first === cur.first && second === cur.second && ratio === cur.ratio) {
+      return cur;
+    }
+    return { ...cur, first, second, ratio };
+  };
+  return { layout: walk(original, changed) as N, restoredLeftAlone };
 }
 
 /** Records the layout node corresponding to each mapped split/pane node from `foldSplitOf`. */
@@ -179,7 +201,6 @@ function createUnfoldedFitContext<T extends TilingLayoutNode>(
   const nodeOfMapped = new WeakMap<Split<number>, TilingLayoutNode>();
   const splitOfMapped = new WeakMap<Split<number>, TilingSplitNode>();
   const slotsOfRoot = new WeakMap<Split<number>, ReadonlyArray<TilingLeafNode | TilingGroupNode>>();
-  const splitByIdOfRoot = new WeakMap<Split<number>, ReadonlyMap<string, TilingSplitNode>>();
   const leastOfRoot = new WeakMap<Split<number>, (pane: string) => { readonly width: number; readonly height: number }>();
   const maxOfRoot = new WeakMap<Split<number>, MaxSize<string> | null>();
   const treeOfLayout = new WeakMap<TilingLayoutNode, Split<number>>();
@@ -190,7 +211,6 @@ function createUnfoldedFitContext<T extends TilingLayoutNode>(
       return existing;
     }
     const slots: Array<TilingLeafNode | TilingGroupNode> = [];
-    const splitById = new Map<string, TilingSplitNode>();
     let nextSplitId = 0;
     const tree: Split<number> = mapLayoutToSplit<number>(
       root,
@@ -199,11 +219,7 @@ function createUnfoldedFitContext<T extends TilingLayoutNode>(
         slots.push(slot);
         return key;
       },
-      (split: TilingSplitNode): string => {
-        const id = String(nextSplitId++);
-        splitById.set(id, split);
-        return id;
-      },
+      (): string => String(nextSplitId++),
       (mapped: Split<number>, node: TilingLayoutNode): void => {
         nodeOfMapped.set(mapped, node);
         if (node.kind === "split") {
@@ -212,7 +228,6 @@ function createUnfoldedFitContext<T extends TilingLayoutNode>(
       },
     );
     slotsOfRoot.set(tree, slots);
-    splitByIdOfRoot.set(tree, splitById);
     treeOfLayout.set(root, tree);
     return tree;
   };
@@ -267,9 +282,7 @@ function createUnfoldedFitContext<T extends TilingLayoutNode>(
       applySolvedRatios(node, ratios, (mapped: Split<number>): TilingSplitNode | undefined => splitOfMapped.get(mapped)),
   };
 
-  const splitsByIdOf = (node: T): ReadonlyMap<string, TilingSplitNode> => splitByIdOfRoot.get(mapTree(node)) ?? new Map();
-
-  return { rootSplit, rootSlots, splitOfMapped, splitsByIdOf, min, options, ops };
+  return { rootSplit, rootSlots, splitOfMapped, min, options, ops };
 }
 
 /**
@@ -327,7 +340,7 @@ export function measureLayoutLeastExtent(
  * one split ratio changes (otherwise returning `layout` by exact reference),
  * plus the first open pane left under its least size (`short`) or `null` (via
  * `@n-uf/placement/tiling`'s `layOutChange`, with every pane owed its least
- * size).
+ * size, while keeping left-alone splits at their stored ratio).
  *
  * Passing `0` for one dimension skips splits on that axis and returns
  * `short: null`. Passing `0` for both returns `layout` unchanged without
@@ -439,13 +452,29 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
         min: nextDrag.min,
       });
       const afterChange = (changed.tree.layout ?? next) as T;
-      const synced: T =
-        afterChange === next
-          ? afterChange
-          : syncSolvedRatios(afterChange, solvedIds, changed.splits, collectSplitsByIdMap(afterChange));
+      const finalized = finalizeFitTree(
+        layout,
+        next,
+        afterChange,
+        solvedIds,
+        changed.splits,
+        (splitNode: TilingSplitNode): string => splitNode.id,
+      );
+      if (!finalized.restoredLeftAlone) {
+        return {
+          layout: finalized.layout,
+          short: toPaneFit(changed.short, (pane: string): string => pane),
+        };
+      }
+      const finalDrag = foldDragLayoutOf(finalized.layout, config, [], options?.tiles);
+      const finalTree: Split<string> = foldSplitOf(finalized.layout);
+      const laid = layoutSplitTree(finalTree, area, {
+        ...finalDrag.options,
+        ...(finalDrag.fold != null ? { fold: finalDrag.fold } : {}),
+      });
       return {
-        layout: reuseUnchangedTree(layout, synced),
-        short: toPaneFit(changed.short, (pane: string): string => pane),
+        layout: finalized.layout,
+        short: firstShortOf(finalTree, laid, (key: string) => finalDrag.min(key, finalTree), (key: string): string => key),
       };
     }
   }
@@ -475,12 +504,30 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
     area,
     min: ctx.min,
   });
-  const synced: T =
-    changed.tree === next
-      ? changed.tree
-      : syncSolvedRatios(changed.tree, solvedIds, changed.splits, ctx.splitsByIdOf(changed.tree));
+  let seq = 0;
+  const finalized = finalizeFitTree(
+    layout,
+    next,
+    changed.tree,
+    solvedIds,
+    changed.splits,
+    (): string => String(seq++),
+  );
+  if (!finalized.restoredLeftAlone) {
+    return {
+      layout: finalized.layout,
+      short: toPaneFit(changed.short, (key: number): string => shownTileOf(ctx.rootSlots[key]!)),
+    };
+  }
+  const finalTree: Split<number> = ctx.ops.split(finalized.layout)!;
+  const laid = layoutSplitTree(finalTree, area, ctx.options);
   return {
-    layout: reuseUnchangedTree(layout, synced),
-    short: toPaneFit(changed.short, (key: number): string => shownTileOf(ctx.rootSlots[key]!)),
+    layout: finalized.layout,
+    short: firstShortOf(
+      finalTree,
+      laid,
+      (key: number) => ctx.min(key, finalTree),
+      (key: number): string => shownTileOf(ctx.rootSlots[key]!),
+    ),
   };
 }
