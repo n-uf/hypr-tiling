@@ -1,8 +1,9 @@
+import { motionSwipeSink } from "@n-uf/phone-sim/motion";
+import { PhoneSim, type MouseSwipeSink, type PhoneSimProps } from "@n-uf/phone-sim/react";
 import * as React from "react";
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { PaneExtraTextContext } from "./pane-metrics";
 import type { HomeSkin } from "./page";
-import { PHONE_FRAME, PhoneStatusBar } from "./phone-status-bar";
 import {
   PHONE_GESTURES,
   PHONE_GESTURES_COPY,
@@ -260,14 +261,41 @@ export function PhoneViewColumn({
   );
 }
 
+/** A sideways mouse drag over the frame's panes, handed to the library's swipe: it swipes as a finger does on a phone. */
+const SWIPE_SINK: MouseSwipeSink = motionSwipeSink();
+
+/** Drags that are something else's: a pane's title bar (in every skin) and the frame's own parts. */
+const SWIPE_EXCLUSIONS: PhoneSimProps["exclusions"] = {
+  selector: ".cursor-grab, [data-phone-sim-status-bar], [data-phone-sim-header], [data-phone-sim-home-indicator]",
+};
+
+interface FrameLook {
+  /** `"dark"` rings the island: it parts it from a page nearly as dark. */
+  readonly surface: PhoneSimProps["surface"];
+  readonly style: React.CSSProperties;
+}
+
+/** A skin's frame: `ink` is the time and the icons, on the page's own colour. The demo keeps the page's text colour. */
+function frameLook(surface: PhoneSimProps["surface"], ink: string, border: string): FrameLook {
+  const vars: Record<`--${string}`, string> = { "--phone-sim-ink": ink, "--phone-sim-border-color": border };
+  return { surface, style: { ...vars, color: "inherit" } };
+}
+
+const FRAME_LOOK: Record<HomeSkin, FrameLook> = {
+  mosaic: frameLook("dark", "rgb(245 245 244)", "rgb(255 255 255 / 0.2)"),
+  editorial: frameLook("light", "#241f17", "rgb(0 0 0 / 0.2)"),
+  canvas: frameLook("light", "rgb(30 41 59)", "rgb(0 0 0 / 0.2)"),
+};
+
 /**
  * The stage the home draws its demo in: the demo's box (`children`) fills it,
  * and, on the desktop home, the Phone view's two columns sit against it, left
  * before the demo and right after it in the tree (so the tab order follows
  * the page). A phone has no columns. With the Phone view on, the element
  * around the demo is a centred phone frame, from the top its status bar, the
- * phone home's `menuBar` and the demo. The elements around the demo are the
- * same in every layout, so it is never remounted when the layout changes.
+ * phone home's `menuBar` and the demo; it is 390 × 844 px, shorter where the
+ * stage is. The elements around the demo are the same in every layout, so it
+ * is never remounted when the layout changes.
  */
 export function PhoneStage({
   skin,
@@ -289,16 +317,22 @@ export function PhoneStage({
     <PaneExtraTextContext.Provider value={phoneSectionExtraText({ isMobile, phoneView })}>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {isMobile ? null : <PhoneViewColumn skin={skin} side="left" shown={phoneView} />}
-        <div
-          data-phone-frame={phoneView ? "" : undefined}
-          className={`flex min-h-0 min-w-0 flex-1 flex-col ${
-            phoneView ? `${PHONE_FRAME} ${skin === "mosaic" ? "border-white/20" : "border-black/20"}` : ""
-          }`}
+        <PhoneSim
+          active={phoneView}
+          preset="iphone"
+          orientation="portrait"
+          fit="contain"
+          surface={FRAME_LOOK[skin].surface}
+          header={phoneView ? menuBar : undefined}
+          sink={phoneView ? SWIPE_SINK : null}
+          exclusions={SWIPE_EXCLUSIONS}
+          overscroll="x"
+          // The frame has its own height: `flex-1` would stretch it past that on a tall window.
+          className={phoneView ? "my-auto self-center" : "flex min-h-0 min-w-0 flex-1 flex-col"}
+          style={phoneView ? FRAME_LOOK[skin].style : undefined}
         >
-          {phoneView ? <PhoneStatusBar skin={skin} /> : null}
-          {phoneView ? menuBar : null}
           {children}
-        </div>
+        </PhoneSim>
         {isMobile ? null : <PhoneViewColumn skin={skin} side="right" shown={phoneView} />}
       </div>
     </PaneExtraTextContext.Provider>

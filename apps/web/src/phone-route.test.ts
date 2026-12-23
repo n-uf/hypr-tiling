@@ -7,7 +7,7 @@ import { PHONE_DESCRIPTION, PHONE_TITLE, PHONE_URL, phonePageProblems } from "./
 // `/phone` is a view of the home: its own title and link preview, the home's canonical, in no list of pages.
 
 const copy = (body: string): string => `<main class="m"><h1>React tiling window manager</h1>${body}</main>`;
-const body: string = joinPrerenderedHomeCopies(copy(""), copy(""), copy('<div data-phone-frame=""></div>'));
+const body: string = joinPrerenderedHomeCopies(copy(""), copy(""), copy('<div data-phone-sim="active"></div>'));
 const page = (head: string, html: string = body): string => `<head>${head}</head><body>${html}</body>`;
 const sound = { html: page(renderPhoneHead()), sitemap: `<loc>${SITE_URL}</loc>`, llms: SITE_URL };
 
@@ -42,9 +42,11 @@ describe("the prerender's check of /phone", (): void => {
     expect(phonePageProblems({ ...sound, sitemap: `<loc>${PHONE_URL}</loc>` })).toEqual(["sitemap.xml lists it"]);
     expect(phonePageProblems({ ...sound, llms: `[Phone view](${PHONE_URL})` })).toEqual(["llms.txt lists it"]);
     expect(phonePageProblems({ ...sound, html: page(renderPhoneHead(), `${body}<h1>x</h1>`) })).toEqual(["it has not exactly one <h1>"]);
-    expect(phonePageProblems({ ...sound, html: page(renderPhoneHead(), joinPrerenderedHomeCopies(copy(""), copy(""), copy(""))) })).toEqual([
-      "its wide copy has no phone frame",
-    ]);
+    for (const unframed of ["", '<div data-phone-sim="inactive"></div>']) {
+      expect(phonePageProblems({ ...sound, html: page(renderPhoneHead(), joinPrerenderedHomeCopies(copy(""), copy(""), copy(unframed))) })).toEqual([
+        "its wide copy has no phone frame",
+      ]);
+    }
     expect(phonePageProblems({ ...sound, html: page(renderPhoneHead().replace("index,follow", "noindex")) })).toEqual(["it is noindex"]);
     expect(phonePageProblems({ ...sound, html: page(renderPhoneHead().replace(`canonical" href="${SITE_URL}`, `canonical" href="${PHONE_URL}`)) })).toEqual([
       "its canonical is not the home's",

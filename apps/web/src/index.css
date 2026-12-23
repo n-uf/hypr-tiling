@@ -1,20 +1,8 @@
 @import "./fonts.css";
+/* The Phone view's frame, its status bar and its cursors (phone-view-text.tsx): a hand wherever a drag can swipe, closed
+   during a swipe. An @import counts only above every other rule. The sheet has no cascade layer and its attribute selectors
+   beat the reset in `@tailwind base`, so coming first costs it nothing. */
+@import "@n-uf/phone-sim/styles.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-/* The panes in the Phone view (phone-view-mouse-swipe.ts): a hand wherever a drag can swipe. Links, buttons, strips, title
-   bars and dividers keep their own cursor; code and fields, where a drag selects, keep the text one. During a swipe the
-   hand is closed and nothing on the page selects, beside the frame too. */
-[data-mouse-swipe] {
-  cursor: grab;
-}
-[data-mouse-swipe] :is(pre, input, textarea) {
-  cursor: text;
-}
-[data-mouse-swiping],
-[data-mouse-swiping] * {
-  cursor: grabbing !important;
-  -webkit-user-select: none;
-  user-select: none;
-}

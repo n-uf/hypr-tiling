@@ -66,7 +66,6 @@ import {
   nextHomeWorkspaceName,
 } from "./home-workspaces";
 import { PHONE_PATH } from "./phone-route";
-import { useMouseSwipe } from "./phone-view-mouse-swipe";
 import { usePhoneViewTabs } from "./phone-view-tabs";
 import { FeaturesWithPhoneText, IntroPhoneText, PhoneStage } from "./phone-view-text";
 import { ProofPane } from "./proof-pane";
@@ -916,9 +915,6 @@ export function HomePage({
   // commands, no ungroup / eject controls), nor does the Phone view; an
   // existing group still shows its tabs, so its panes stay reachable.
   const groupingEnabled: boolean = !isMobile && !phoneView;
-  // In the phone frame a sideways mouse drag over the panes swipes, as a finger does on a phone.
-  const panesRef = React.useRef<HTMLDivElement>(null);
-  useMouseSwipe(panesRef, phoneView);
   const scenarioHost: ScenarioHost = {
     atDefaults: workspaceController.atDefaults,
     groupingEnabled,
@@ -1205,7 +1201,6 @@ export function HomePage({
           }
         >
           <div
-            ref={panesRef}
             // The panes: the swipe area and the bounds of the swipe's cues.
             // Read: a column, so the page fills the rest of the screen.
             className={`min-h-0 min-w-0 flex-1 ${isReadMode ? "flex flex-col" : ""}`}
