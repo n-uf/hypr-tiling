@@ -111,7 +111,7 @@ async function scene(name, run, { phone = true, viewport = { width: 1440, height
         for (let y = frame.top + 60; y < frame.bottom - 30; y += 5) {
           const x = frame.left + frame.width * part;
           const at = document.elementFromPoint(x, y);
-          if (at?.closest("[data-leaf-id]") == null || at.closest("a, button, label, input, select, pre, summary, [role], .cursor-grab") !== at.closest('[role="tabpanel"]')) continue;
+          if (at?.closest("[data-leaf-id]") == null || at.closest("a, button, label, input, select, pre, code, summary, [role], .cursor-grab") !== at.closest('[role="tabpanel"]')) continue;
           // Inside the paragraph's box: above it a letter may still be hit, with no line to select.
           if (!needsParagraph || at.closest("p")?.getBoundingClientRect().top < y - 4) return { x, y };
         }
@@ -416,7 +416,7 @@ await scene("the trackpad beside the mouse", async ({ page, state, settled, body
   is("in the same workspace", (await state()).workspace, start.workspace);
 });
 
-await scene("text selection", async ({ page, state, settled, text, drag, selected, is }) => {
+await scene("text selection", async ({ page, state, settled, text, swiping, drag, selected, is }) => {
   const start = await state();
   await drag(await text(), 6, 60);
   is("a drag down selects text", [(await selected()) > 5, await state()], [true, start]);
@@ -435,6 +435,19 @@ await scene("text selection", async ({ page, state, settled, text, drag, selecte
   const opened = await state();
   await drag({ x: box.x + 20, y: box.y + box.height / 2 }, 120);
   is("a sideways drag in code selects it", [(await selected()) > 5, await settled()], [true, opened]);
+  // Standalone inline code (SEO + LLM shows `/llms.txt`).
+  await page.locator('[data-hpt-fold-spine-leaf="discoverability"]:visible').click();
+  await settled();
+  const inlineCode = page.locator('[data-phone-sim-swipe] > [role=tabpanel] [data-leaf-id="discoverability"] code:not(pre code)').first();
+  await inlineCode.scrollIntoViewIfNeeded();
+  const inlineBox = await inlineCode.boundingBox();
+  const inlineOpened = await state();
+  const inlineCursor = await inlineCode.evaluate((element) => getComputedStyle(element).cursor);
+  await page.mouse.click(5, 450);
+  await drag({ x: inlineBox.x + 6, y: inlineBox.y + inlineBox.height / 2 }, 48, 0, { release: false });
+  const inlineSwiping = await swiping();
+  await page.mouse.up();
+  is("a sideways drag in inline code selects it", [inlineCursor, inlineSwiping, (await selected()) > 3, await settled()], ["text", 0, true, inlineOpened]);
 });
 
 await scene("clicks", async ({ page, state, settled, drag, middle, clicks, is }) => {

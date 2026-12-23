@@ -264,9 +264,9 @@ export function PhoneViewColumn({
 /** A sideways mouse drag over the frame's panes, handed to the library's swipe: it swipes as a finger does on a phone. */
 const SWIPE_SINK: MouseSwipeSink = motionSwipeSink();
 
-/** Drags that are something else's: a pane's title bar (in every skin) and the frame's own parts. */
+/** Drags that are something else's: a pane's title bar (in every skin), inline code and the frame's own parts. */
 const SWIPE_EXCLUSIONS: PhoneSimProps["exclusions"] = {
-  selector: ".cursor-grab, [data-phone-sim-status-bar], [data-phone-sim-header], [data-phone-sim-home-indicator]",
+  selector: ".cursor-grab, code, [data-phone-sim-status-bar], [data-phone-sim-header], [data-phone-sim-home-indicator]",
 };
 
 interface FrameLook {
