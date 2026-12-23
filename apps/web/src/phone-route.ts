@@ -31,7 +31,7 @@ export function phonePageProblems({
     ["it is noindex", !html.includes("noindex")],
     ["it repeats the home's structured data", !html.includes("application/ld+json")],
     ["it has not exactly one <h1>", count(/<h1\b/) === 1],
-    ["its wide copy has no phone frame", /<main data-home-first-paint="phone"(?:(?!<main )[^])*data-phone-frame=""/.test(html)],
+    ["its wide copy has no phone frame", /<main data-home-first-paint="phone"(?:(?!<main )[^])*data-phone-sim="active"/.test(html)],
     ["sitemap.xml lists it", !sitemap.includes(PHONE_URL)],
     ["llms.txt lists it", !llms.includes(PHONE_URL)],
   ];

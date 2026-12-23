@@ -209,7 +209,7 @@ export function phoneCopyProblems(html: string): ReadonlyArray<string> {
     if (sections !== 1) {
       problems.push(`the ${home} home copy has ${sections} "On a phone" section(s), not 1`);
     }
-    if (copy.includes("data-phone-status-bar")) {
+    if (copy.includes("data-phone-sim-status-bar")) {
       problems.push(`the ${home} home copy has the phone frame's status bar`);
     }
   }

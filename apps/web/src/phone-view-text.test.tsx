@@ -122,6 +122,47 @@ describe("the stage on the desktop home", (): void => {
   }
 });
 
+describe("the frame around the demo", (): void => {
+  const LOOKS: Record<HomeSkin, { surface: string; ink: string; border: string }> = {
+    mosaic: { surface: "dark", ink: "rgb(245 245 244)", border: "rgb(255 255 255 / 0.2)" },
+    editorial: { surface: "light", ink: "#241f17", border: "rgb(0 0 0 / 0.2)" },
+    canvas: { surface: "light", ink: "rgb(30 41 59)", border: "rgb(0 0 0 / 0.2)" },
+  };
+  const framed = (skin: HomeSkin, phoneView: boolean): string =>
+    renderToStaticMarkup(
+      <PhoneStage skin={skin} phoneView={phoneView} isMobile={false} menuBar={<nav>the menu bar</nav>}>
+        <div role="tabpanel">demo</div>
+      </PhoneStage>,
+    );
+
+  for (const skin of SKINS) {
+    it(`${skin}: with the view on, a phone in the skin's colours: status bar, menu bar, demo`, (): void => {
+      const html: string = framed(skin, true);
+      const tag: string = openingTag(html, 'data-phone-sim="active"');
+      expect(tag).toContain('data-phone-sim-preset="iphone"');
+      expect(tag).toContain(`data-phone-sim-surface="${LOOKS[skin].surface}"`);
+      expect(tag).toContain(`--phone-sim-ink:${LOOKS[skin].ink}`);
+      expect(tag).toContain(`--phone-sim-border-color:${LOOKS[skin].border}`);
+      // Its height is its own: growing would take it past 844 px.
+      expect(tag).toContain('class="my-auto self-center"');
+      const parts: number[] = ["data-phone-sim-status-bar", "the menu bar", 'role="tabpanel"'].map((part) => html.indexOf(part));
+      expect(parts[0]).toBeGreaterThan(-1);
+      expect(parts).toEqual([...parts].sort((a, b) => a - b));
+      expect(html).not.toContain("data-phone-sim-home-indicator");
+    });
+
+    it(`${skin}: with the view off, a plain box: no colours, no status bar, no menu bar`, (): void => {
+      const html: string = framed(skin, false);
+      const tag: string = openingTag(html, 'data-phone-sim="inactive"');
+      expect(tag).toContain('class="flex min-h-0 min-w-0 flex-1 flex-col"');
+      expect(tag).not.toContain("--phone-sim");
+      expect(html).not.toContain("data-phone-sim-status-bar");
+      expect(html).not.toContain("the menu bar");
+      expect(html).toContain("demo");
+    });
+  }
+});
+
 describe("the stage on a phone", (): void => {
   it("has no columns, only the frame", (): void => {
     const html: string = stage("mosaic", false, true);

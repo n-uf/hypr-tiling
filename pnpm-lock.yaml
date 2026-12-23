@@ -35,6 +35,9 @@ importers:
       '@n-uf/motion':
         specifier: 26.12.21
         version: 26.12.21
+      '@n-uf/phone-sim':
+        specifier: 26.12.1
+        version: 26.12.1(@n-uf/motion@26.12.21)(react@19.2.7)
       '@vercel/analytics':
         specifier: 2.0.1
         version: 2.0.1(react@19.2.7)
@@ -760,6 +763,26 @@ packages:
 
   '@n-uf/motion@26.12.21':
     resolution: {integrity: sha512-QcTZvwBwZ4S2aLJavWJi+7WQUMf73D7WKtN0StTBreVIB67v7GVHxUfvvVQEuoWv3azKlteX+w915H0yqlOUgQ==}
+
+  '@n-uf/phone-sim@26.12.1':
+    resolution: {integrity: sha512-FqjyiudgG8D8Frj/WJpiOBwNekrw8oli3aPDA50Aoe7dUAcOy6kJLEREKnv5cnsN8Hj9Ji+ClKipRszgZzifUg==}
+    peerDependencies:
+      '@n-uf/motion': '>=26.12.20'
+      astro: ^5.0.0 || ^6.0.0 || ^7.0.0
+      react: ^18.0.0 || ^19.0.0
+      svelte: ^5.0.0
+      vue: ^3.3.0
+    peerDependenciesMeta:
+      '@n-uf/motion':
+        optional: true
+      astro:
+        optional: true
+      react:
+        optional: true
+      svelte:
+        optional: true
+      vue:
+        optional: true
 
   '@n-uf/placement@26.12.21':
     resolution: {integrity: sha512-mgATgqYmOYPc6S6YrcWnKS+GJS6mf+ihRyOvxNpi9xYwL7B6XWVcTGiWG0UCQaH6F23bLyxrT8T8JEjFvvSBIw==}
@@ -3849,6 +3872,11 @@ snapshots:
   '@n-uf/motion@26.12.21':
     dependencies:
       alien-signals: 3.2.1
+
+  '@n-uf/phone-sim@26.12.1(@n-uf/motion@26.12.21)(react@19.2.7)':
+    optionalDependencies:
+      '@n-uf/motion': 26.12.21
+      react: 19.2.7
 
   '@n-uf/placement@26.12.21': {}
 
