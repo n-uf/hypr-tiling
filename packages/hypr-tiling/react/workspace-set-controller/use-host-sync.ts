@@ -14,12 +14,12 @@ import type { LatestControllerOptions } from "./use-latest-options";
 import type { WorkspaceSetCommits } from "./use-workspace-set-commits";
 import type { WorkspaceSetSession } from "./use-workspace-set-session";
 
-/** Runs the three effects; returns the controller's `flush`. */
+/** Runs the effects; returns the controller's `flush`. */
 export function useHostSync(
   value: TilingWorkspaceSet,
   session: WorkspaceSetSession,
   { onCommitRef }: LatestControllerOptions,
-  { clearTimer, withPendingFlushed, emitFlushedIfChanged }: WorkspaceSetCommits,
+  { clearTimer, releaseReset, withPendingFlushed, emitFlushedIfChanged }: WorkspaceSetCommits,
 ): () => void {
   const {
     localTreesRef,
@@ -32,14 +32,30 @@ export function useHostSync(
     lastCommittedSetRef,
     aheadRef,
     timerRef,
+    heldResetRef,
+    mountedRef,
   } = session;
 
   const flush = React.useCallback((): void => {
+    releaseReset();
     const original: TilingWorkspaceSet = baseSetRef.current;
     const next: TilingWorkspaceSet = withPendingFlushed();
     emitFlushedIfChanged(original, next);
-  }, [baseSetRef, emitFlushedIfChanged, withPendingFlushed]);
+  }, [baseSetRef, emitFlushedIfChanged, releaseReset, withPendingFlushed]);
   const flushRef = useLatestRef<() => void>(flush);
+
+  // A reset goes to the host in the commit that draws it. The renderer, a
+  // child, ran its layout effects first: a fit asked for with the reset is
+  // among the waiting trees by now, and goes with it.
+  React.useLayoutEffect((): (() => void) => {
+    mountedRef.current = true;
+    return (): void => {
+      mountedRef.current = false;
+    };
+  }, [mountedRef]);
+  React.useLayoutEffect((): void => {
+    releaseReset();
+  });
 
   // Leaving the page commits the edits still waiting for the debounce, so the
   // last one is never lost. `pagehide` covers a close, a reload and a page
@@ -125,7 +141,10 @@ export function useHostSync(
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
-      if (pendingRef.current.size === 0) {
+      // A reset whose commit never came (the same handler took the board off the page) goes with the waiting trees.
+      const resetHeld: boolean = heldResetRef.current != null;
+      heldResetRef.current = null;
+      if (pendingRef.current.size === 0 && !resetHeld) {
         return;
       }
       const next: TilingWorkspaceSet = foldPendingTrees(
@@ -134,12 +153,12 @@ export function useHostSync(
       );
       pendingRef.current = new Map<TilingWorkspaceId, TilingLayoutNode | null>();
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the newest base asked for, on purpose
-      if (next !== baseSetRef.current) {
+      if (resetHeld || next !== baseSetRef.current) {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the callback of the last commit, on purpose
-        onCommitRef.current(next, "tree");
+        onCommitRef.current(next, resetHeld ? "lifecycle" : "tree");
       }
     };
-  }, [baseSetRef, onCommitRef, pendingRef, timerRef]);
+  }, [baseSetRef, heldResetRef, onCommitRef, pendingRef, timerRef]);
 
   return flush;
 }

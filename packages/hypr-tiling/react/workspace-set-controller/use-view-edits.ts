@@ -14,10 +14,38 @@ import {
   type TilingWorkspaceId,
   type TilingWorkspaceSet,
 } from "../../engine/workspace-set";
+import { isDevelopment } from "../development";
 import type { TilingWorkspaceSetController } from "./types";
 import type { LatestControllerOptions } from "./use-latest-options";
 import type { WorkspaceSetCommits } from "./use-workspace-set-commits";
-import type { WorkspaceSetSession } from "./use-workspace-set-session";
+import type { HeldReset, WorkspaceSetSession } from "./use-workspace-set-session";
+
+/**
+ * Development: a tree edit in the handler that reset its workspace, made from the tree drawn before the reset (a stale
+ * closure). The edit wins, as every later edit does, so the reset is lost; the warning says so.
+ */
+function warnResetOverwritten(
+  held: HeldReset | null,
+  drawn: TilingWorkspaceSet,
+  diffs: ReadonlyArray<TilingWorkspaceTreeDiff>,
+): void {
+  if (held == null || !isDevelopment()) {
+    return;
+  }
+  const overwritten: TilingWorkspaceTreeDiff | undefined = diffs.find(({ workspaceId }): boolean => {
+    const before: TilingLayoutNode | null | undefined = held.replaced.get(workspaceId);
+    return (
+      before != null &&
+      drawn.workspaces.some((workspace): boolean => workspace.id === workspaceId && workspace.layout === before)
+    );
+  });
+  if (overwritten != null) {
+    // eslint-disable-next-line no-console -- a development warning: the edit undoes the reset made just before it
+    console.warn(
+      `[hypr-tiling] the reset of workspace "${overwritten.workspaceId}" was overwritten by a layout made from the one before it (a stale closure). Dispatch the edit through the renderer's handle, or make it after the reset is drawn.`,
+    );
+  }
+}
 
 /** `switch`, `onWorkspacesChange` and `reveal` of the controller: read-only applies them locally. */
 export function useViewEdits(
@@ -34,6 +62,7 @@ export function useViewEdits(
     setPending,
     pendingRef,
     timerRef,
+    heldResetRef,
     viewedRef,
   } = session;
 
@@ -80,6 +109,7 @@ export function useViewEdits(
         next,
       );
       if (diffs.length > 0) {
+        warnResetOverwritten(heldResetRef.current, current, diffs);
         const merged: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<
           TilingWorkspaceId,
           TilingLayoutNode | null
@@ -117,6 +147,7 @@ export function useViewEdits(
       baseSetRef,
       clearTimer,
       emit,
+      heldResetRef,
       localTreesRef,
       pendingRef,
       readOnlyRef,
