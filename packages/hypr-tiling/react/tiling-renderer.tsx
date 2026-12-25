@@ -9082,7 +9082,14 @@ const TilingRendererComponent = React.forwardRef<
     readonly answered: boolean;
   }>({ reported: null, at: 0, answered: true });
   const lastDrawnLayoutRef = React.useRef<TilingLayoutNode | null>(null);
+  const lastDrawnWorkspaceIdRef = React.useRef<string>(paneWorkspaceId);
   const fitAnswerTimerRef = React.useRef<number | null>(null);
+  const clearFitAnswerTimer = React.useCallback((): void => {
+    if (fitAnswerTimerRef.current != null) {
+      frameLoop.clearTimer(fitAnswerTimerRef.current);
+      fitAnswerTimerRef.current = null;
+    }
+  }, [frameLoop]);
   // Development: the last reset reported, to tell a host that puts the old layout back.
   const reportedResetRef = React.useRef<{
     readonly from: TilingLayoutNode;
@@ -9115,14 +9122,19 @@ const TilingRendererComponent = React.forwardRef<
   const flushFit = React.useCallback((): void => {
     const slot: FitSlotState = fitSlot.read();
     if (!slot.held && slot.pendingReset === null) {
+      clearFitAnswerTimer();
       return;
     }
     const fit: TilingFitToContent | undefined = fitToContentRef.current;
     const gate: FitGate = readFitGate();
     if (fitStep(slot.held, gate, fit != null).held) {
-      if (!isHostSettled() && fitAnswerTimerRef.current == null) {
-        // No commit comes from a host that refused the last report: ask again once its time is up.
-        const waited: number = frameLoop.now() - hostAnswerRef.current.at;
+      if (isHostSettled()) {
+        clearFitAnswerTimer(); // what still closes the gate opens it with a commit
+      } else if (fitAnswerTimerRef.current == null) {
+        // No commit comes from a host that refused the last report: ask again once its time is up. A layout reported in
+        // this very handler has waited for nothing yet: the commit after it notes when it was reported.
+        const answer = hostAnswerRef.current;
+        const waited: number = requested.lastReportedLayout() !== answer.reported ? 0 : frameLoop.now() - answer.at;
         fitAnswerTimerRef.current = frameLoop.setTimer((): void => {
           fitAnswerTimerRef.current = null;
           renderForFit();
@@ -9130,6 +9142,7 @@ const TilingRendererComponent = React.forwardRef<
       }
       return;
     }
+    clearFitAnswerTimer();
     const patch = heldResetPatchRef.current;
     heldResetPatchRef.current = null;
     if (slot.pendingReset !== null && patch != null && requested.patch() === patch.asked) {
@@ -9161,6 +9174,7 @@ const TilingRendererComponent = React.forwardRef<
       reportPaneShort([{ cause: "fit-to-content", leafId, applied: true, short: result.short }]);
     }
   }, [
+    clearFitAnswerTimer,
     commitLayoutChange,
     configRef,
     fitSlot,
@@ -9469,11 +9483,20 @@ const TilingRendererComponent = React.forwardRef<
     }
   });
 
+  // The timer goes with the workspace it was armed for, and with the renderer. A layout effect: React runs its cleanup
+  // before any layout effect of the commit, so a fit held for the workspace arrived at arms its own timer below.
+  React.useLayoutEffect((): (() => void) => clearFitAnswerTimer, [clearFitAnswerTimer, paneWorkspaceId]);
   // Every commit, before paint: note the host's answer to the last report,
   // then run the slot. After the measure effect above, so a first measure is
   // in the gate; after the notice, so its listeners read this commit.
   React.useLayoutEffect((): void => {
-    const hostChanged: boolean = lastDrawnLayoutRef.current !== layout;
+    const switched: boolean = lastDrawnWorkspaceIdRef.current !== paneWorkspaceId;
+    lastDrawnWorkspaceIdRef.current = paneWorkspaceId;
+    if (switched) {
+      reportedResetRef.current = null; // the layout of another workspace never overwrites the reset
+    }
+    // A switch answers what was reported before it, also where both workspaces hold the same layout.
+    const hostChanged: boolean = switched || lastDrawnLayoutRef.current !== layout;
     lastDrawnLayoutRef.current = layout;
     const reported: TilingLayoutNode | null = requested.lastReportedLayout();
     const answer = hostAnswerRef.current;
@@ -9500,15 +9523,6 @@ const TilingRendererComponent = React.forwardRef<
     }
     flushFit();
   });
-  React.useEffect(
-    (): (() => void) => (): void => {
-      if (fitAnswerTimerRef.current != null) {
-        frameLoop.clearTimer(fitAnswerTimerRef.current);
-        fitAnswerTimerRef.current = null;
-      }
-    },
-    [frameLoop],
-  );
 
   // Single keyboard dispatch shared by the document-level keydown listener.
   // Returns true when the event was handled (caller may have already called
@@ -14033,9 +14047,14 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   // A commit that draws another workspace empties the slot, before the inner
   // renderer's layout effects run it: a fit or a reset asked for the workspace
   // left never lands on the one arrived at. One asked for the workspace
-  // arrived at (after the switch, in the same handler) stays.
+  // arrived at (after the switch, in the same handler) stays. The workspace
+  // step of a reset goes with the reset.
   React.useInsertionEffect((): void => {
-    fitSlot.write(switchFitWorkspace(fitSlot.read(), activeId));
+    const slot: FitSlotState = switchFitWorkspace(fitSlot.read(), activeId);
+    fitSlot.write(slot);
+    if (slot.pendingReset === null) {
+      heldResetRef.current = null;
+    }
   }, [activeId, fitSlot]);
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
