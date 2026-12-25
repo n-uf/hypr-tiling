@@ -101,7 +101,7 @@ import type {
  * owns every footprint.
  */
 
-/** Tunables of the dwell FSM. Defaults in {@link TILING_SPRING_LOAD_DEFAULTS}. */
+/** Tunables of the dwell FSM. Defaults in `TILING_SPRING_LOAD_DEFAULTS`. */
 export interface TilingSpringLoadConfig {
   /**
    * How long (ms) the pointer must stay over the SAME non-active workspace tab,

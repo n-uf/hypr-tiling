@@ -77,9 +77,10 @@ exact version in your manifest and read the per-release notes in
 | `@n-uf/hypr-tiling/styles.css` | static built-in CSS stylesheet (for hosts using `injectStyles={false}`) | **no** |
 
 `./engine`, `./dom`, and `./themes` are React-free and built as standalone
-bundles (`dist/{engine,dom,themes}.{mjs,cjs}`) that share no chunk and no
+ESM bundles (`dist/{engine,dom,themes}.mjs`) that share no chunk and no
 `"use client"` directive with the React entries (`.`, `./devtools`,
-`./workspaces`). They never import `react` or `react-dom`, so `./engine` and
+`./workspaces`). The package is ESM-only (`"type": "module"`) and emits zero
+`.cjs` files. They never import `react` or `react-dom`, so `./engine` and
 `./themes` are safe to import from server code and react-server layers (Next.js
 route handlers, Server Components, Node scripts), and `./dom` runs in plain
 browser scripts without React. The invariant is guarded on every build by
@@ -96,6 +97,7 @@ unrounded, by the same pass the renderer lays panes out with
 
 ## Compatibility
 
+- Module format: ESM-only (`"type": "module"`, zero CommonJS output)
 - React and React DOM: 18.2 and later, or 19. Both are optional peers: `./engine`, `./dom`, and `./themes` need neither, so non-React or engine-only projects install without them
 - CSS: built in. The renderer puts its own style sheets on the page automatically; hosts that disable runtime injection with `injectStyles={false}` can import `@n-uf/hypr-tiling/styles.css` directly. Nothing for Tailwind to scan
 - Runtime: browser DOM (React renderer and `./dom` entries), or isomorphic Node/server (`./engine`, `./themes`)
@@ -394,8 +396,7 @@ mid-drag reflow never resets the hold and what is shown matches what lands;
 updated constraints apply once the drag ends (or on an external layout,
 viewport, or config rebuild). Pure `./engine` geometry, fold, normalize,
 equivalence, persistence, and integrity helpers accept an optional React-free
-`tiles?: TilingTileSizingSource` (`ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>`;
-`TilingTileMinBBoxSource` remains exported as a backwards-compatible alias).
+`tiles?: TilingTileSizingSource` (`ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>`).
 
 **Each pane's maximum cap (`TilingTile.maxBBoxPx`)** is a live upper bound
 (`widthPx` / `heightPx`, CSS px) read off `tiles` without writing into
@@ -528,8 +529,7 @@ helper. The storage key, expected tile ids, and fallback tree stay app-owned.
 import {
   createPersistedTilingLayout,
   layoutsEquivalent,
-} from "@n-uf/hypr-tiling";
-// also available from "@n-uf/hypr-tiling/engine"
+} from "@n-uf/hypr-tiling/engine";
 
 const persisted = createPersistedTilingLayout({
   storageKey: "workspace.layout",
@@ -967,11 +967,11 @@ semantics, keyboard model and drop-target wiring.
 ```tsx
 import {
   TilingRenderer,
-  useTilingWorkspaceTabs,
-  workspaceSetOfLayout,
-  createWorkspace,
+  DEFAULT_TILING_LAYOUT_CONFIG,
   type TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
+import { workspaceSetOfLayout } from "@n-uf/hypr-tiling/engine";
+import { useTilingWorkspaceTabs } from "@n-uf/hypr-tiling/workspaces";
 
 function Dashboard() {
   const [set, setSet] = useState<TilingWorkspaceSet>(() =>
@@ -1016,7 +1016,7 @@ function Dashboard() {
   `resetWorkspaceSet`, `workspaceSetEquals`, `queryWorkspaceSet`,
   `workspaceSetIssues`, `repairWorkspaceSet`. `TilingWorkspacePlacement` adds
   `{ kind: "region"; region: "start" | "end" }` for reading-order ends.
-  `TILING_WORKSPACES_MAX` (12) is the set controller's default `maxWorkspaces`,
+  `maxWorkspaces` on `useTilingWorkspaceSetController` defaults to 12,
   not a limit of the set: the ops add past it and a set with more is valid.
   A name has at most `TILING_WORKSPACE_NAME_MAX_CHARS` (40) characters.
   A leaf may sit in several trees (`showInWorkspace`); there is no pin table
@@ -1083,7 +1083,7 @@ Tree edits coalesce for `treeDebounceMs` (default 400) and commit as
 `"tree"`; `create` / `rename` / `remove` / `switch` commit immediately as
 `"lifecycle"`; `moveTile` as `"move"`; `reveal` as `"reveal"` when
 `changed !== "none"`. `readOnly` keeps switches local and commits nothing.
-`maxWorkspaces` caps `create()` (default `TILING_WORKSPACES_MAX`).
+`maxWorkspaces` caps `create()` (default `12`).
 `ctl.flush()` commits pending trees now; `ctl.pending` is `true` while a
 tree debounce is open. The controller flushes by itself when the page is
 closed, reloaded or hidden (`pagehide`, and `visibilitychange` to hidden,
@@ -1096,11 +1096,11 @@ secure context; on plain HTTP it falls back to the time and a random part).
 `ctl.onWorkspacesChange` to both the renderer and the tab strip.
 
 ```tsx
+import { TilingRenderer } from "@n-uf/hypr-tiling";
 import {
-  TilingRenderer,
   useTilingWorkspaceSetController,
   useTilingWorkspaceTabs,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 
 function Dashboard({ persisted, persist, readOnly, tiles }) {
   const ctl = useTilingWorkspaceSetController({
@@ -1181,10 +1181,8 @@ version, seed and tile list stay yours; reading, checking and repairing the
 saved set are the library's. It stores `JSON.stringify({ version, set })`.
 
 ```tsx
-import {
-  createPersistedTilingWorkspaceSet,
-  useTilingWorkspaceSetController,
-} from "@n-uf/hypr-tiling";
+import { createPersistedTilingWorkspaceSet } from "@n-uf/hypr-tiling/engine";
+import { useTilingWorkspaceSetController } from "@n-uf/hypr-tiling/workspaces";
 
 const saved = createPersistedTilingWorkspaceSet({
   storageKey: "my-app.workspaces",
@@ -1284,7 +1282,8 @@ const canMaximize = version >= 0 && (handle.current?.canRun({ kind: "maximize" }
 ```
 
 ```tsx
-import { TilingRenderer, WORKSPACE_KEY_BINDINGS } from "@n-uf/hypr-tiling";
+import { TilingRenderer } from "@n-uf/hypr-tiling";
+import { WORKSPACE_KEY_BINDINGS } from "@n-uf/hypr-tiling/engine";
 
 <TilingRenderer
   workspaces={set}
