@@ -10,8 +10,9 @@ import type { ElementRef } from "../engine/element-ref";
 import type { MeasurementPort } from "../engine/measurement-port";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
 import { createLeafMotion, type LeafMotionFrame } from "../engine/leaf-motion";
-import { createFakeClock, createFrameLoop, type ClockPort } from "@n-uf/motion";
+import { createFrameLoop, type ClockPort } from "@n-uf/motion";
 import { createBrowserClock } from "@n-uf/motion/browser";
+import { createFakeClock } from "@n-uf/motion/testing";
 import {
   type TilingController,
   type TilingControllerHost,

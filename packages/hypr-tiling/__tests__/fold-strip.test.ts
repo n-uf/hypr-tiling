@@ -6,8 +6,8 @@
  * frame at a time.
  */
 import { describe, expect, it } from "@jest/globals";
-import { createFakeClock, createFrameLoop, createSettle, SETTLE_TEMPO, type FakeClock, type FrameLoop } from "@n-uf/motion";
-import { checkMonotonic, checkNoOvershoot } from "@n-uf/motion/testing";
+import { createFrameLoop, createSettle, SETTLE_TEMPO, type FrameLoop } from "@n-uf/motion";
+import { checkMonotonic, checkNoOvershoot, createFakeClock, type FakeClock } from "@n-uf/motion/testing";
 import { foldStripOffsets } from "../engine/fold-swipe";
 import type { TilingFold } from "../engine/fold-plan";
 import { flipSlideFrames, stripTaking } from "../react/fold-flip-capture";
