@@ -191,14 +191,14 @@ const REPAIR_ARM = {
 };
 
 /** The repair's tail, and the geometry rebuild it once had (put back by two mutants). */
-const REPAIR_TAIL = "  return geometryNormalizeLayout(working, widthPx, heightPx, options.config);";
+const REPAIR_TAIL = "  return geometryNormalizeLayout(working, widthPx, heightPx, options.config, options.tiles);";
 const geometryRebuild = (onlyWhereTheRebuiltFits) =>
   [
-    "  const healed = geometryNormalizeLayout(working, widthPx, heightPx, options.config);",
+    "  const healed = geometryNormalizeLayout(working, widthPx, heightPx, options.config, options.tiles);",
     "  const sized = { expectedTileIds, containerWidthPx: widthPx, containerHeightPx: heightPx, config: options.config };",
     "  const post = assessIntegrityCore(healed, sized);",
     "  if (post.hasZeroAreaLeaf || post.hasOverlappingLeaves) {",
-    "    const rebuilt = geometryNormalizeLayout(rebuildForIntegrityFailure(node, options, expectedTileIds), widthPx, heightPx, options.config);",
+    "    const rebuilt = geometryNormalizeLayout(rebuildForIntegrityFailure(node, options, expectedTileIds), widthPx, heightPx, options.config, options.tiles);",
     onlyWhereTheRebuiltFits
       ? "    const again = assessIntegrityCore(rebuilt, sized);\n    if (!again.hasZeroAreaLeaf && !again.hasOverlappingLeaves) return rebuilt;"
       : "    return rebuilt;",
@@ -239,9 +239,9 @@ export const MUTANTS = [
     name: "renderer: the first side drawn without its need",
     package: PKG,
     file: RENDERER,
-    find: "const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config);",
+    find: "const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config, drawnTileSizing);",
     replace:
-      "const sides: { a: SplitSide; b: SplitSide } = { a: { ...(kept ?? splitDecisionSides(node, config)).a, need: undefined }, b: (kept ?? splitDecisionSides(node, config)).b };",
+      "const sides: { a: SplitSide; b: SplitSide } = { a: { ...(kept ?? splitDecisionSides(node, config, drawnTileSizing)).a, need: undefined }, b: (kept ?? splitDecisionSides(node, config, drawnTileSizing)).b };",
     tests: [DRAWN],
   },
   // A drawing path passes no least size: the split is decided again from its sides (`decideSplit`), which never read a
@@ -250,8 +250,8 @@ export const MUTANTS = [
     name: "renderer: a drawing path passes no least size (an unfolded split decided again from its sides)",
     package: PKG,
     file: RENDERER,
-    find: "? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get(node.id)",
-    replace: '? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config).get("")',
+    find: "? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config, drawnTileSizing).get(node.id)",
+    replace: '? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config, drawnTileSizing).get("")',
     tests: [DRAWN],
     grep: "drawn equals layout",
   },
@@ -272,8 +272,8 @@ export const MUTANTS = [
       "    extentPx,",
       "    gutterPx,",
       "    storedRatio(candidate),",
-      "    { need: first.need, net: first.net },",
-      "    { need: second.need, net: second.net },",
+      "    { need: first.need, net: first.net, ...(first.max != null ? { max: first.max } : {}) },",
+      "    { need: second.need, net: second.net, ...(second.max != null ? { max: second.max } : {}) },",
       "  ).ratio;",
     ].join("\n"),
     replace: [
@@ -912,8 +912,8 @@ export const MUTANTS = [
     name: "folded drag: the drag handle blocks the fold swipe while folded",
     package: PKG,
     file: `${PKG}/react/tiling-pane-primitives.tsx`,
-    find: "style={pane.isTouchRearrangeEnabled === false ? style : { touchAction: \"none\", ...style }}",
-    replace: "style={{ touchAction: \"none\", ...style }}",
+    find: "style={handleTouchAction(pane) == null ? style : { touchAction: handleTouchAction(pane), ...style }}",
+    replace: 'style={{ touchAction: "pinch-zoom", ...style }}',
     tests: [FOLD_DRAG],
   },
   {
@@ -928,8 +928,30 @@ export const MUTANTS = [
     name: "folded drag: a held drag over a fold resolves nothing",
     package: PKG,
     file: RENDERER,
-    find: "      if (!isRearrangeEnabled) {\n        markDragSpine(viewportRef.current, null);\n        stopSpineDwell();\n        return null;\n      }\n      const live: DragMachineState",
-    replace: "      if (!isRearrangeEnabled || isLayoutFolded) {\n        markDragSpine(viewportRef.current, null);\n        stopSpineDwell();\n        return null;\n      }\n      const live: DragMachineState",
+    find: [
+      "      if (!isRearrangeEnabled) {",
+      "        // No hit is read, so a refusal kept from an earlier sample no longer applies: the release must not report it.",
+      "        if (dragHitRef.current != null) {",
+      "          dragHitRef.current.session.refusedFit = null;",
+      "        }",
+      "        markDragSpine(viewportRef.current, null);",
+      "        stopSpineDwell();",
+      "        return null;",
+      "      }",
+      "      const live: DragMachineState",
+    ].join("\n"),
+    replace: [
+      "      if (!isRearrangeEnabled || isLayoutFolded) {",
+      "        // No hit is read, so a refusal kept from an earlier sample no longer applies: the release must not report it.",
+      "        if (dragHitRef.current != null) {",
+      "          dragHitRef.current.session.refusedFit = null;",
+      "        }",
+      "        markDragSpine(viewportRef.current, null);",
+      "        stopSpineDwell();",
+      "        return null;",
+      "      }",
+      "      const live: DragMachineState",
+    ].join("\n"),
     tests: [FOLD_DRAG],
   },
   {
@@ -944,8 +966,8 @@ export const MUTANTS = [
     name: "folded drag: touch pickup allowed while folded",
     package: PKG,
     file: RENDERER,
-    find: "const isTouchRearrangeEnabled: boolean = isRearrangeEnabled && !isLayoutFolded;",
-    replace: "const isTouchRearrangeEnabled: boolean = isRearrangeEnabled;",
+    find: "  const isTouchRearrangeEnabled: boolean =\n    isRearrangeEnabled && (!isLayoutFolded || interactionCapabilities.touchDrag.enable);",
+    replace: "  const isTouchRearrangeEnabled: boolean = isRearrangeEnabled;",
     tests: [FOLD_DRAG],
   },
   {
@@ -1027,8 +1049,8 @@ export const MUTANTS = [
     name: "adapter: a kept split's sides without the needs the fold chose",
     package: PKG,
     file: FOLD_PLAN,
-    find: "kept.set(node.id, { a: { ...sides.a, need: geometry.needs[0] }, b: { ...sides.b, need: geometry.needs[1] } });",
-    replace: "kept.set(node.id, { a: { ...sides.a, need: geometry.needs[1] }, b: { ...sides.b, need: geometry.needs[0] } });",
+    find: "const sides = splitSidesOf(node, config, geometry.needs, cacheSlot.tileSizing, geometry.caps);",
+    replace: "const sides = splitSidesOf(node, config, [geometry.needs[1], geometry.needs[0]], cacheSlot.tileSizing, geometry.caps);",
     tests: [FOLD_LAYOUT_TEST],
   },
   {
@@ -1273,8 +1295,8 @@ export const MUTANTS = [
     name: "renderer: a pane pops in before the arrival's first paint",
     package: PKG,
     file: RENDERER,
-    find: "anyKnownStays && !unpaintedArrival.isOpen()",
-    replace: "anyKnownStays",
+    find: "          anyKnownStays &&\n          !unpaintedArrival.isOpen() &&",
+    replace: "          anyKnownStays &&",
     tests: [ARRIVAL],
     grep: "pane moved in .move with follow",
   },
@@ -2324,10 +2346,10 @@ export const MUTANTS = [
     file: RENDERER,
     find:
       "      const state: TilingCommandState = requested.read(readCommandState());\n" +
-      "      const step: TilingCommandStep | null = routeTilingCommand(state, command);\n",
+      "      const verdict: TilingCommandVerdict = routeTilingCommandVerdict(state, command);\n",
     replace:
       "      const state: TilingCommandState = readCommandState();\n" +
-      "      const step: TilingCommandStep | null = routeTilingCommand(state, command);\n",
+      "      const verdict: TilingCommandVerdict = routeTilingCommandVerdict(state, command);\n",
     tests: [CHAIN_RENDERER],
   },
   {
@@ -2699,8 +2721,8 @@ export const MUTANTS = [
     name: "title bar: an arrow the router runs is drawn disabled",
     package: PKG,
     file: PANE_CONTROLS,
-    find: '  if ("step" in verdict) return "live";\n',
-    replace: '  if ("step" in verdict) return "disabled";\n',
+    find: '  if ("step" in verdict || verdict.refused === "fit") return "live";\n',
+    replace: '  if ("step" in verdict || verdict.refused === "fit") return "disabled";\n',
     tests: [TITLE_BAR, PANE_CONTROLS_TEST],
   },
   {
@@ -2739,8 +2761,8 @@ export const MUTANTS = [
     name: "title bar: the availability map is not keyed on the gates",
     package: PKG,
     file: RENDERER,
-    find: "      commandGates,\n      config.gapPx,\n      config.minPaneSizePx,\n",
-    replace: "      config.gapPx,\n      config.minPaneSizePx,\n",
+    find: "      activeTileSizing,\n      commandGates,\n      paneControlsConfig,\n",
+    replace: "      activeTileSizing,\n      paneControlsConfig,\n",
     tests: [TITLE_BAR],
   },
   {
@@ -3065,9 +3087,9 @@ export const MUTANTS = [
     name: "pane numbers: folded panes get no tab",
     package: PKG,
     file: RENDERER,
-    find: '          <div className="mb-1.5 shrink-0">\n            <PaneTabStrip\n              tabs={paneStripTabs}\n',
+    find: '          <div data-hpt-bar-slot="top" className="mb-1.5 shrink-0">\n            <PaneTabStrip\n              tabs={paneStripTabs}\n',
     replace: [
-      '          <div className="mb-1.5 shrink-0">',
+      '          <div data-hpt-bar-slot="top" className="mb-1.5 shrink-0">',
       "            <PaneTabStrip",
       "              tabs={paneStripTabs.filter((tab: TilingPaneTab): boolean => layoutFoldPlan == null || layoutFoldPlan.leaves.has(tab.leafId))}",
       "",
