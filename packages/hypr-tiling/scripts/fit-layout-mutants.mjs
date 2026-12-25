@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Red controls for start-ratio fitting (`fitLayoutToContent` and `measureLayoutLeastExtent`).
+// Red controls for start-ratio fitting (`fitLayoutToContent` and `measureLayoutLeastExtent`), its one-axis form, and the
+// gate and the reset a mounted renderer runs it with.
 // Run via the repo's runner from the repo root:
 //   node scripts/mutants.mjs --list-file packages/hypr-tiling/scripts/fit-layout-mutants.mjs
 
@@ -9,7 +10,12 @@ const FIT = `${PKG}/engine/fit-layout/solve.ts`;
 const FIT_HELPERS = `${PKG}/engine/fit-layout/helpers.ts`;
 const LEAST = `${PKG}/engine/least-size/bounds.ts`;
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
+const STEP = `${PKG}/engine/fit-step.ts`;
+const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 const TEST = "__tests__/fit-layout.test.ts";
+const STEP_TEST = "__tests__/fit-step.test.ts";
+const RENDERER_TEST = "__tests__/fit-to-content-phase0b.test.tsx";
+const DRAG_LIVE = "  return gate.paneDrag || gate.springLoadRearming || gate.dividerDrag;\n";
 
 export const MUTANTS = [
   {
@@ -161,5 +167,104 @@ export const MUTANTS = [
     replace: "export type { TilingFit } from \"@n-uf/placement/tiling\";\nexport {\n  fitLayoutToContent,\n",
     tests: [TEST],
     grep: "fit-partial-and-idempotent",
+  },
+  {
+    name: "fit-axes: filterSolvedForAxes lets every solved split through",
+    package: PKG,
+    file: FIT_HELPERS,
+    find: "  if (axes === \"both\") {\n    return solved;\n  }\n",
+    replace: "  if (axes === \"both\" || solved.size > 0) {\n    return solved;\n  }\n",
+    tests: [RENDERER_TEST],
+    grep: "keeps the solved ratios of the asked axis only",
+  },
+  {
+    name: "fit-axes: filterSolvedForAxes drops the asked axis as well",
+    package: PKG,
+    file: FIT_HELPERS,
+    find: "    if (!(\"pane\" in mapped) && mapped.axis !== undefined && axesIncludesSplitAxis(axes, engineAxis(mapped.axis))) {\n",
+    replace: "    if (!(\"pane\" in mapped) && mapped.axis !== undefined && !axesIncludesSplitAxis(axes, engineAxis(mapped.axis))) {\n",
+    tests: [STEP_TEST],
+    grep: "fit-short-480",
+  },
+  {
+    name: "fit-axes: a one-axis fit takes the two-axis short (unfolded)",
+    package: PKG,
+    file: FIT,
+    find: "can take `changed.short` as it is.\n  if (!finalized.restoredLeftAlone && axes === \"both\") {\n",
+    replace: "can take `changed.short` as it is.\n  if (!finalized.restoredLeftAlone) {\n",
+    tests: [STEP_TEST],
+    grep: "does not report a shortfall on the excluded axis",
+  },
+  {
+    name: "fit-axes: a one-axis fit takes the two-axis short (folded)",
+    package: PKG,
+    file: FIT,
+    find: "looks for its own shortfall below.\n      if (!finalized.restoredLeftAlone && axes === \"both\") {\n",
+    replace: "looks for its own shortfall below.\n      if (!finalized.restoredLeftAlone) {\n",
+    tests: [STEP_TEST],
+    grep: "does not report a shortfall on the excluded axis",
+  },
+  {
+    name: "fit-axes: firstShortOf checks widths in a heights-only fit",
+    package: PKG,
+    file: FIT_HELPERS,
+    find: "  const checksWidth: boolean = axesIncludesDimension(axes, \"width\");\n",
+    replace: "  const checksWidth: boolean = true;\n",
+    tests: [STEP_TEST],
+    grep: "does not report a shortfall on the excluded axis",
+  },
+  {
+    name: "fit-axes: firstShortOf checks heights in a widths-only fit",
+    package: PKG,
+    file: FIT_HELPERS,
+    find: "  const checksHeight: boolean = axesIncludesDimension(axes, \"height\");\n",
+    replace: "  const checksHeight: boolean = true;\n",
+    tests: [STEP_TEST],
+    grep: "does not report a shortfall on the excluded axis",
+  },
+  {
+    name: "fit-drag-isolated: isFitDragLive ignores a held pane",
+    package: PKG,
+    file: STEP,
+    find: DRAG_LIVE,
+    replace: "  return gate.springLoadRearming || gate.dividerDrag;\n",
+    tests: [RENDERER_TEST],
+    grep: "a held pane: no pane is asked",
+  },
+  {
+    name: "fit-drag-isolated: isFitDragLive ignores a spring-load rearm",
+    package: PKG,
+    file: STEP,
+    find: DRAG_LIVE,
+    replace: "  return gate.paneDrag || gate.dividerDrag;\n",
+    tests: [STEP_TEST],
+    grep: "every individual gate blocker",
+  },
+  {
+    name: "fit-drag-isolated: isFitDragLive ignores a held divider",
+    package: PKG,
+    file: STEP,
+    find: DRAG_LIVE,
+    replace: "  return gate.paneDrag || gate.springLoadRearming;\n",
+    tests: [RENDERER_TEST],
+    grep: "a held divider: no pane is asked",
+  },
+  {
+    name: "fit-held-first-paint: measure the container after the paint",
+    package: PKG,
+    file: RENDERER,
+    find: "  React.useLayoutEffect((): (() => void) | void => {\n    const viewportElement: HTMLDivElement | null = viewportRef.current;\n",
+    replace: "  React.useEffect((): (() => void) | void => {\n    const viewportElement: HTMLDivElement | null = viewportRef.current;\n",
+    tests: [RENDERER_TEST],
+    grep: "draws the container's measured size in the first paint",
+  },
+  {
+    name: "reset-and-fit-one-change: report a reset at once, before the fit",
+    package: PKG,
+    file: RENDERER,
+    find: "      if (holdReset(command, verdict.step, workspaceId)) {\n",
+    replace: "      if (false && holdReset(command, verdict.step, workspaceId)) {\n",
+    tests: [RENDERER_TEST],
+    grep: "in one handler are one report",
   },
 ];
