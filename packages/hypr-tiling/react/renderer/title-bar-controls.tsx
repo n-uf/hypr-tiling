@@ -6,6 +6,11 @@ import { themeJoin, type TilingTheme, useTilingTheme } from "../theme";
 import type { TilingFocusDirection, TilingTitleBarSizingMode } from "../types";
 import { disabledControlProps, refusedControlClasses } from "./header-control-classes";
 
+/** Stops title-bar button pointer-downs from bubbling into the pane drag handle. @internal */
+export function stopHeaderButtonPointerDown(event: React.PointerEvent<HTMLButtonElement>): void {
+  event.stopPropagation();
+}
+
 interface TitleBarSizingButton {
   mode: TilingTitleBarSizingMode;
   label: string;
@@ -177,11 +182,7 @@ export function PaneTitleBarControls({
                 title={button.title}
                 aria-label={`${button.title} (pane ${leafId})`}
                 {...disabledControlProps(acquireSpace[button.direction])}
-                onPointerDown={(
-                  event: React.PointerEvent<HTMLButtonElement>,
-                ): void => {
-                  event.stopPropagation();
-                }}
+                onPointerDown={stopHeaderButtonPointerDown}
                 onClick={(event: React.MouseEvent<HTMLButtonElement>): void => {
                   event.stopPropagation();
                   onAcquireSpace(button.direction);

@@ -196,6 +196,15 @@ export function createLeafMotion(options: LeafMotionOptions): LeafMotion {
     }
   };
 
+  const liveEntry = (id: string): { readonly state: LeafState; readonly item: LayoutItem } | null => {
+    if (disposed) {
+      return null;
+    }
+    const state: LeafState | undefined = leaves.get(id);
+    const item: LayoutItem | undefined = layout.get(id);
+    return state != null && item != null ? { state, item } : null;
+  };
+
   return {
     get omega(): number {
       return omega;
@@ -207,15 +216,14 @@ export function createLeafMotion(options: LeafMotionOptions): LeafMotion {
       return time;
     },
     target(id: string, rect: Rect, at?: Rect): void {
-      if (disposed) {
+      const entry = liveEntry(id);
+      if (entry == null) {
+        if (!disposed) {
+          place(id, rect, at, false);
+        }
         return;
       }
-      const state: LeafState | undefined = leaves.get(id);
-      const item: LayoutItem | undefined = layout.get(id);
-      if (state == null || item == null) {
-        place(id, rect, at, false);
-        return;
-      }
+      const { state, item } = entry;
       const nextLayout: Rect = at ?? rect;
       const layoutChanged: boolean = !sameRect(state.layout, nextLayout);
       if (sameRect(state.goal, rect)) {
@@ -250,10 +258,9 @@ export function createLeafMotion(options: LeafMotionOptions): LeafMotion {
       if (disposed) {
         return;
       }
-      const state: LeafState | undefined = leaves.get(id);
-      const item: LayoutItem | undefined = layout.get(id);
+      const entry = liveEntry(id);
       const nextLayout: Rect = at ?? rect;
-      if (state != null && item != null && item.settled && sameRect(state.goal, rect) && sameRect(state.layout, nextLayout)) {
+      if (entry != null && entry.item.settled && sameRect(entry.state.goal, rect) && sameRect(entry.state.layout, nextLayout)) {
         return;
       }
       place(id, rect, at, true);

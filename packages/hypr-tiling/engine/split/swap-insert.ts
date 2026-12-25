@@ -32,6 +32,51 @@ import { normalizeStaticAxisFill } from "./sizing";
  * the source and target are the same, the source cannot be extracted, or the
  * target is not a loose leaf or a group's active member once the source is out.
  */
+function extractLeafWithOptions(
+  layout: TilingLayoutNode,
+  sourceLeafId: string,
+  options?: Partial<TilingInsertionOptions>,
+): { readonly extractedLeaf: TilingLeafNode; readonly nextNode: TilingLayoutNode; readonly normalizedOptions: TilingInsertionOptions } | null {
+  const normalizedOptions: TilingInsertionOptions = normalizedInsertionOptions(options);
+  const extraction: ExtractedLeafResult = extractLeafNode(layout, sourceLeafId);
+  if (extraction.extractedLeaf == null || extraction.nextNode == null) {
+    return null;
+  }
+  return { extractedLeaf: extraction.extractedLeaf, nextNode: extraction.nextNode, normalizedOptions };
+}
+
+/** Insert an already-extracted node (`leaf` or `group`) beside `targetLeafId` in `remaining`. @internal */
+export function insertNodeAroundSeat(
+  layout: TilingLayoutNode,
+  remaining: TilingLayoutNode,
+  nodeToInsert: TilingLeafNode | TilingGroupNode,
+  targetLeafId: string,
+  splitId: string,
+  placement: TilingMovePlacement,
+  normalizedOptions: TilingInsertionOptions,
+): TilingLayoutNode {
+  if (!hasSeatBeside(remaining, targetLeafId)) {
+    return layout;
+  }
+  const axis: "horizontal" | "vertical" = resolveInsertionAxis(
+    remaining,
+    targetLeafId,
+    placement,
+    normalizedOptions,
+  );
+  return normalizeStaticAxisFill(
+    insertLeafAroundTarget(
+      remaining,
+      targetLeafId,
+      nodeToInsert,
+      splitId,
+      axis,
+      placement,
+      normalizedOptions.splitRatio,
+    ),
+  );
+}
+
 export function insertLeafAdjacent(
   layout: TilingLayoutNode,
   sourceLeafId: string,
@@ -42,34 +87,18 @@ export function insertLeafAdjacent(
   if (sourceLeafId === targetLeafId) {
     return layout;
   }
-
-  const normalizedOptions: TilingInsertionOptions = normalizedInsertionOptions(options);
-  const extraction: ExtractedLeafResult = extractLeafNode(layout, sourceLeafId);
-  if (extraction.extractedLeaf == null || extraction.nextNode == null) {
+  const extracted = extractLeafWithOptions(layout, sourceLeafId, options);
+  if (extracted == null) {
     return layout;
   }
-  if (!hasSeatBeside(extraction.nextNode, targetLeafId)) {
-    return layout;
-  }
-
-  const axis: "horizontal" | "vertical" = resolveInsertionAxis(
-    extraction.nextNode,
+  return insertNodeAroundSeat(
+    layout,
+    extracted.nextNode,
+    extracted.extractedLeaf,
     targetLeafId,
+    `split-${sourceLeafId}-${targetLeafId}-${placement}`,
     placement,
-    normalizedOptions,
-  );
-  const splitId: string = `split-${sourceLeafId}-${targetLeafId}-${placement}`;
-
-  return normalizeStaticAxisFill(
-    insertLeafAroundTarget(
-      extraction.nextNode,
-      targetLeafId,
-      extraction.extractedLeaf,
-      splitId,
-      axis,
-      placement,
-      normalizedOptions.splitRatio,
-    ),
+    extracted.normalizedOptions,
   );
 }
 
@@ -110,19 +139,18 @@ export function moveLeafToRoot(
   placement: "first" | "second",
   options?: Partial<TilingInsertionOptions>,
 ): TilingLayoutNode {
-  const normalizedOptions: TilingInsertionOptions = normalizedInsertionOptions(options);
-  const extraction: ExtractedLeafResult = extractLeafNode(layout, sourceLeafId);
-  if (extraction.extractedLeaf == null || extraction.nextNode == null) {
+  const extracted = extractLeafWithOptions(layout, sourceLeafId, options);
+  if (extracted == null) {
     return layout;
   }
 
   return normalizeStaticAxisFill({
     kind: "split",
     id: `root-move-${sourceLeafId}`,
-    axis: extraction.nextNode.kind === "split" ? extraction.nextNode.axis : "horizontal",
-    ratio: normalizedOptions.splitRatio,
-    first: placement === "first" ? extraction.extractedLeaf : extraction.nextNode,
-    second: placement === "first" ? extraction.nextNode : extraction.extractedLeaf,
+    axis: extracted.nextNode.kind === "split" ? extracted.nextNode.axis : "horizontal",
+    ratio: extracted.normalizedOptions.splitRatio,
+    first: placement === "first" ? extracted.extractedLeaf : extracted.nextNode,
+    second: placement === "first" ? extracted.nextNode : extracted.extractedLeaf,
   });
 }
 
@@ -137,23 +165,22 @@ export function moveLeafToSplitContainer(
   placement: "first" | "second",
   options?: Partial<TilingInsertionOptions>,
 ): TilingLayoutNode {
-  const normalizedOptions: TilingInsertionOptions = normalizedInsertionOptions(options);
-  const extraction: ExtractedLeafResult = extractLeafNode(layout, sourceLeafId);
-  if (extraction.extractedLeaf == null || extraction.nextNode == null) {
+  const extracted = extractLeafWithOptions(layout, sourceLeafId, options);
+  if (extracted == null) {
     return layout;
   }
   // The container may be unknown, or the split the extraction just collapsed.
-  if (!collectSplitNodes(extraction.nextNode).some((split: TilingSplitNode): boolean => split.id === targetSplitId)) {
+  if (!collectSplitNodes(extracted.nextNode).some((split: TilingSplitNode): boolean => split.id === targetSplitId)) {
     return layout;
   }
 
   return normalizeStaticAxisFill(
     insertLeafIntoSplitContainer(
-      extraction.nextNode,
+      extracted.nextNode,
       targetSplitId,
-      extraction.extractedLeaf,
+      extracted.extractedLeaf,
       placement,
-      normalizedOptions,
+      extracted.normalizedOptions,
     ),
   );
 }

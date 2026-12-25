@@ -124,7 +124,7 @@ export function heldFootprintAt(
  * The single edge zone a commit / candidate-edge-insert uses for a target —
  * matches the legacy `handleLeafDrop` precedence (`finalEdge ?? selectedSplitZone`).
  */
-export function resolveCommitEdgeZone(target: DragResolvedTarget): TilingEdgeZone | null {
+function resolveCommitEdgeZone(target: DragResolvedTarget): TilingEdgeZone | null {
   return target.finalEdge ?? target.selectedSplitZone;
 }
 
@@ -172,30 +172,33 @@ export function isCommittableTarget(
  * member, which stays active in every action — the landing slot is the
  * SOURCE leaf's for any committable target.
  */
-export function resolveDragLandingLeafId(
+function resolveDragCommitLeaf(
   sourceLeafId: string | null,
   resolvedTarget: DragResolvedTarget | null,
-  subject?: DragSubject,
+  subject: DragSubject | undefined,
+  onSwapOrMerge: (source: string, target: string) => string,
 ): string | null {
-  if (sourceLeafId == null) {
-    return null;
-  }
-  if (resolvedTarget == null || resolvedTarget.leafId === sourceLeafId) {
+  if (sourceLeafId == null || resolvedTarget == null || resolvedTarget.leafId === sourceLeafId) {
     return null;
   }
   if (subject === "group") {
     return isCommittableTarget(resolvedTarget, sourceLeafId) ? sourceLeafId : null;
   }
-  if (resolvedTarget.action === "swap") {
-    return resolvedTarget.leafId;
-  }
-  if (resolvedTarget.action === "group-merge") {
-    return resolvedTarget.leafId;
+  if (resolvedTarget.action === "swap" || resolvedTarget.action === "group-merge") {
+    return onSwapOrMerge(sourceLeafId, resolvedTarget.leafId);
   }
   if (resolvedTarget.action === "edge-insert") {
     return resolveCommitEdgeZone(resolvedTarget) == null ? null : sourceLeafId;
   }
   return null;
+}
+
+export function resolveDragLandingLeafId(
+  sourceLeafId: string | null,
+  resolvedTarget: DragResolvedTarget | null,
+  subject?: DragSubject,
+): string | null {
+  return resolveDragCommitLeaf(sourceLeafId, resolvedTarget, subject, (_source, target) => target);
 }
 
 /**
@@ -224,25 +227,7 @@ export function resolveDragCommitFocusLeafId(
   resolvedTarget: DragResolvedTarget | null,
   subject?: DragSubject,
 ): string | null {
-  if (sourceLeafId == null) {
-    return null;
-  }
-  if (resolvedTarget == null || resolvedTarget.leafId === sourceLeafId) {
-    return null;
-  }
-  if (subject === "group") {
-    return isCommittableTarget(resolvedTarget, sourceLeafId) ? sourceLeafId : null;
-  }
-  if (resolvedTarget.action === "swap") {
-    return sourceLeafId;
-  }
-  if (resolvedTarget.action === "group-merge") {
-    return sourceLeafId;
-  }
-  if (resolvedTarget.action === "edge-insert") {
-    return resolveCommitEdgeZone(resolvedTarget) == null ? null : sourceLeafId;
-  }
-  return null;
+  return resolveDragCommitLeaf(sourceLeafId, resolvedTarget, subject, (source) => source);
 }
 
 /**

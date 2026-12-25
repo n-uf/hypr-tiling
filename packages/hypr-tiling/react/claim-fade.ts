@@ -8,10 +8,10 @@
  */
 
 /** How long the claimed pane takes to fade out. */
-export const CLAIM_FADE_DURATION_MS: number = 160;
+const CLAIM_FADE_DURATION_MS: number = 160;
 
 /** Attribute on the faded copy (tests and hit-test exclusions read it). */
-export const CLAIM_FADE_ATTR: string = "data-hpt-claim-fade";
+const CLAIM_FADE_ATTR: string = "data-hpt-claim-fade";
 
 /** Attributes a copy must not carry, so nothing mistakes it for a live pane. */
 const LIVE_PANE_ATTRIBUTES: ReadonlyArray<string> = [

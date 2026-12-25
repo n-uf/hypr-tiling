@@ -7,7 +7,7 @@ import type {
 } from "./types";
 
 /** Drag phases the presentation derivation observes. */
-export type DragPresentationPhase = DragMachineState["phase"];
+type DragPresentationPhase = DragMachineState["phase"];
 
 export interface DragPresentationInput {
   liveDragModeEnabled: boolean;

@@ -9,7 +9,7 @@ import type {
   TilingLeafNode,
   TilingRenderTileGroupContext,
 } from "../../../types";
-import { resolveDragPointerType, type TilingClientRectLike } from "../../drag-pointer";
+import { armDragPointerDown, type TilingClientRectLike } from "../../drag-pointer";
 import { resolveTile } from "../../tile-lookup";
 import type { RendererCommands } from "../commands/use-renderer-commands";
 import type { SpringLoadRearm } from "./use-spring-load-rearm";
@@ -164,30 +164,16 @@ export function useGroupPress(stage: RendererCommands & {
       }
       onLiveHitLogChange?.(null);
       const anchor: TilingClientRectLike = tabMemberId == null ? frameRect : paneRect;
-      lastDragClientPointRef.current = { x: event.clientX, y: event.clientY };
-      pressHandleRef.current = {
-        element: event.currentTarget,
-        rect: event.currentTarget.getBoundingClientRect(),
-      };
-      dispatchDrag({
-        type: "POINTER_DOWN",
-        pointerId: event.nativeEvent.pointerId,
-        pointerType: resolveDragPointerType(event.pointerType),
-        // As on a title bar; and where a swipe along the strip switches tabs.
-        holdOnly: event.pointerType === "touch" && (isLayoutFolded || interactionCapabilities.grouping.swipeTabs),
+      armDragPointerDown({
+        event,
+        anchor,
         sourceLeafId,
         subject: tabMemberId == null ? "group" : "pane",
-        anchorFootprint: {
-          left: anchor.left,
-          top: anchor.top,
-          width: anchor.width,
-          height: anchor.height,
-        },
-        pointerAnchorOffset: {
-          x: event.clientX - anchor.left,
-          y: event.clientY - anchor.top,
-        },
-        originClient: { x: event.clientX, y: event.clientY },
+        // As on a title bar; and where a swipe along the strip switches tabs.
+        holdOnly: event.pointerType === "touch" && (isLayoutFolded || interactionCapabilities.grouping.swipeTabs),
+        lastDragClientPointRef,
+        pressHandleRef,
+        dispatchDrag,
       });
       return true;
     },

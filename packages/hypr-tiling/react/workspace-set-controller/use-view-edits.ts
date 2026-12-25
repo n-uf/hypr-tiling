@@ -20,6 +20,17 @@ import type { LatestControllerOptions } from "./use-latest-options";
 import type { WorkspaceSetCommits } from "./use-workspace-set-commits";
 import type { HeldReset, WorkspaceSetSession } from "./use-workspace-set-session";
 
+function mergeLocalTreeDiffs(
+  current: ReadonlyMap<TilingWorkspaceId, TilingLayoutNode | null>,
+  diffs: ReadonlyArray<TilingWorkspaceTreeDiff>,
+): Map<TilingWorkspaceId, TilingLayoutNode | null> {
+  const merged = new Map<TilingWorkspaceId, TilingLayoutNode | null>(current);
+  for (const diff of diffs) {
+    merged.set(diff.workspaceId, diff.layout);
+  }
+  return merged;
+}
+
 /**
  * Development: a tree edit in the handler that reset its workspace, made from the tree drawn before the reset (a stale
  * closure). The edit wins, as every later edit does, so the reset is lost; the warning says so. `baseSet` is the reset
@@ -114,14 +125,7 @@ export function useViewEdits(
         if (heldResetRef.current != null) {
           warnResetOverwritten(heldResetRef.current, current, baseSetRef.current, diffs);
         }
-        const merged: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<
-          TilingWorkspaceId,
-          TilingLayoutNode | null
-        >(localTreesRef.current);
-        for (const diff of diffs) {
-          merged.set(diff.workspaceId, diff.layout);
-        }
-        replaceLocalTrees(merged);
+        replaceLocalTrees(mergeLocalTreeDiffs(localTreesRef.current, diffs));
         if (!readOnlyRef.current) {
           for (const diff of diffs) {
             pendingRef.current.set(diff.workspaceId, diff.layout);
@@ -180,14 +184,7 @@ export function useViewEdits(
           result.set,
         );
         if (diffs.length > 0) {
-          const merged: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<
-            TilingWorkspaceId,
-            TilingLayoutNode | null
-          >(localTreesRef.current);
-          for (const diff of diffs) {
-            merged.set(diff.workspaceId, diff.layout);
-          }
-          replaceLocalTrees(merged);
+          replaceLocalTrees(mergeLocalTreeDiffs(localTreesRef.current, diffs));
         }
         replaceLocalActiveId(result.set.activeId);
         return result;

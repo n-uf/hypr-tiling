@@ -14,7 +14,7 @@
  */
 
 /** At most this many tiles are kept (the oldest drop off the end). */
-export const FOLD_ORDER_LIMIT: number = 256;
+const FOLD_ORDER_LIMIT: number = 256;
 
 /** The empty fold order. */
 export const EMPTY_FOLD_ORDER: ReadonlyArray<string> = [];
