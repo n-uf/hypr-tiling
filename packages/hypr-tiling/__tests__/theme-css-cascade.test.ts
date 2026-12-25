@@ -184,6 +184,54 @@ describe("hypr-tiling theme CSS stylesheet", () => {
     expect(clean.get("--hpt-pane-backdrop")).toBe("none");
   });
 
+  it("draws a resting 1px pane border only in clean-flat and mosaic", () => {
+    const { rules } = parseRules(HYPR_TILING_STYLES.css);
+    const width = (theme: string): string | undefined =>
+      customPropsFor(rules, `:where(.hpt-root[data-hpt-theme="${theme}"])`).get("--hpt-pane-border-width");
+    expect(width("neon-terminal")).toBe("0px");
+    expect(width("clean-flat")).toBe("1px");
+    expect(width("mosaic")).toBe("1px");
+  });
+
+  it("keeps the pane shadow or focus glow under the invalid-drop ring", () => {
+    const { rules } = parseRules(HYPR_TILING_STYLES.css);
+    const shadow = (selector: string): string | undefined =>
+      rules.find((r) => r.selector === selector)?.decls.get("box-shadow");
+    const invalid = ':where(.hpt-root .hpt-pane[data-hpt-invalid-drop="true"])';
+    const focusedInvalid = ':where(.hpt-root .hpt-pane[data-hpt-focused="true"][data-hpt-invalid-drop="true"])';
+    expect(shadow(invalid)).toBe("var(--hpt-pane-invalid-ring), var(--hpt-pane-shadow)");
+    expect(shadow(focusedInvalid)).toBe("var(--hpt-pane-invalid-ring), var(--hpt-pane-focus-shadow)");
+    const order = rules.map((r) => r.selector);
+    expect(order.indexOf(focusedInvalid)).toBeGreaterThan(order.indexOf(invalid));
+  });
+
+  it("composes accents from inherited recipes, never from a themed ancestor selector", () => {
+    const { rules } = parseRules(HYPR_TILING_STYLES.css);
+    for (const rule of rules) {
+      expect(rule.selector).not.toMatch(/data-hpt-theme[^\]]*\]\)?[^,]*\s\[data-hpt-accent/);
+    }
+
+    for (const theme of ["neon-terminal", "clean-flat", "mosaic"]) {
+      const tokens = customPropsFor(rules, `:where(.hpt-root[data-hpt-theme="${theme}"])`);
+      // The unmixed side of each recipe stays equal to the theme's own token.
+      for (const [recipe, token] of [
+        ["pane-border", "pane-border-color"],
+        ["focus-border", "pane-focus-border-color"],
+        ["tab-border", "tab-active-border"],
+        ["tab-bg", "tab-active-bg"],
+        ["tab-color", "tab-active-color"],
+      ]) {
+        expect(tokens.get(`--hpt-compose-${recipe}`)).toBe(tokens.get(`--hpt-${token}`));
+      }
+    }
+
+    const defined = new Set(rules.flatMap((r) => [...r.decls.keys()]));
+    const undefinedRefs = [...HYPR_TILING_STYLES.css.matchAll(/var\((--[\w-]+)\s*\)/g)]
+      .map((m) => m[1]!)
+      .filter((name) => !defined.has(name));
+    expect(undefinedRefs).toEqual([]);
+  });
+
   it("defines complete, matching --hpt-accent-* sets for all 8 built-in accents and covers core chrome primitives", () => {
     const { rules } = parseRules(HYPR_TILING_STYLES.css);
     const baseline = customPropsFor(rules, ':where(.hpt-root [data-hpt-accent="cyan"])');
