@@ -76,7 +76,9 @@ const ownerWindowOf = (node: Element): Window | null =>
 function resolveStyleRoot(container: HTMLElement, explicit?: StyleRoot): StyleRoot | undefined {
   if (explicit != null) return explicit;
   const rootNode: Node | undefined = typeof container.getRootNode === "function" ? container.getRootNode() : undefined;
-  if (typeof ShadowRoot !== "undefined" && rootNode instanceof ShadowRoot) return rootNode;
+  // The container's own window: a shadow root in an iframe is no instance of this realm's `ShadowRoot`.
+  const WinShadowRoot = container.ownerDocument?.defaultView?.ShadowRoot;
+  if (WinShadowRoot != null && rootNode instanceof WinShadowRoot) return rootNode;
   return container.ownerDocument ?? undefined;
 }
 
@@ -184,15 +186,21 @@ export function createDomViewPort(container: HTMLElement, options: DomViewPortOp
     } catch { return false; }
   };
 
-  const releasePointerCapture = (pointerId: number, target?: Element | null): boolean => {
-    if (!isValidPointerId(pointerId)) return false;
-    const element: Element = target ?? capturedPointers.get(pointerId) ?? container;
-    capturedPointers.delete(pointerId);
+  const releaseCaptureOn = (pointerId: number, element: Element): boolean => {
+    // Another target keeps the real holder tracked, so dispose() still releases it.
+    if (capturedPointers.get(pointerId) === element) capturedPointers.delete(pointerId);
     if (!element.isConnected || typeof element.releasePointerCapture !== "function") return false;
     if (typeof element.hasPointerCapture === "function") {
       try { if (!element.hasPointerCapture(pointerId)) return false; } catch { return false; }
     }
     try { element.releasePointerCapture(pointerId); return true; } catch { return false; }
+  };
+
+  const releasePointerCapture = (pointerId: number, target?: Element | null): boolean => {
+    // A disposed port holds nothing: a capture on the container now belongs to a newer port.
+    if (isDisposed) return false;
+    if (!isValidPointerId(pointerId)) return false;
+    return releaseCaptureOn(pointerId, target ?? capturedPointers.get(pointerId) ?? container);
   };
 
   const requestFrame = (callback: () => void): number => {
@@ -231,7 +239,7 @@ export function createDomViewPort(container: HTMLElement, options: DomViewPortOp
     cleanups.clear();
     for (const cancel of [...pendingFrames.values()]) cancel();
     pendingFrames.clear();
-    for (const [id, element] of [...capturedPointers.entries()]) releasePointerCapture(id, element);
+    for (const [id, element] of [...capturedPointers.entries()]) releaseCaptureOn(id, element);
     capturedPointers.clear();
     for (const release of [...styleReleases]) release();
     styleReleases.clear();
@@ -242,7 +250,7 @@ export function createDomViewPort(container: HTMLElement, options: DomViewPortOp
   const pointerCapture: PointerCapturePort = {
     capture: (id: number): boolean => setPointerCapture(id),
     release: (id: number): void => {
-      releasePointerCapture(id);
+      releasePointerCapture(id, container);
     },
     has: (id: number): boolean => hasPointerCapture(id),
   };

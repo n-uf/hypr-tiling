@@ -355,6 +355,106 @@ describe("createDomViewPort: pointer capture safety", () => {
     expect(port.releasePointerCapture(2)).toBe(false);
     port.dispose();
   });
+
+  it("leaves a newer port's capture alone when a disposed port releases late", () => {
+    const container: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const { held, releaseSpy } = attachCaptureMocks(container);
+    const older: DomViewPort = createDomViewPort(container);
+    expect(older.setPointerCapture(3)).toBe(true);
+    older.dispose();
+    expect(held.has(3)).toBe(false);
+
+    const newer: DomViewPort = createDomViewPort(container);
+    expect(newer.setPointerCapture(3)).toBe(true);
+    releaseSpy.mockClear();
+
+    expect(older.releasePointerCapture(3)).toBe(false);
+    expect(older.releasePointerCapture(3, container)).toBe(false);
+    older.pointerCapture.release(3);
+    expect(releaseSpy).not.toHaveBeenCalled();
+    expect(newer.hasPointerCapture(3)).toBe(true);
+
+    newer.dispose();
+    expect(held.has(3)).toBe(false);
+  });
+
+  it("captures and releases on an explicit target, found again without naming it", () => {
+    const container: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const pane: HTMLDivElement = container.appendChild(document.createElement("div"));
+    const root = attachCaptureMocks(container);
+    const paneMocks = attachCaptureMocks(pane);
+    const port: DomViewPort = createDomViewPort(container);
+
+    expect(port.setPointerCapture(4, pane)).toBe(true);
+    expect(port.hasPointerCapture(4, pane)).toBe(true);
+    expect(port.hasPointerCapture(4)).toBe(false);
+    expect(root.setSpy).not.toHaveBeenCalled();
+    expect(port.releasePointerCapture(4, pane)).toBe(true);
+    expect(paneMocks.held.size).toBe(0);
+
+    expect(port.setPointerCapture(4, pane)).toBe(true);
+    expect(port.releasePointerCapture(4)).toBe(true);
+    expect(paneMocks.held.size).toBe(0);
+    expect(root.releaseSpy).not.toHaveBeenCalled();
+    port.dispose();
+  });
+
+  it("releases only the container's own capture through PointerCapturePort", () => {
+    const container: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const pane: HTMLDivElement = container.appendChild(document.createElement("div"));
+    const root = attachCaptureMocks(container);
+    const paneMocks = attachCaptureMocks(pane);
+    const port: DomViewPort = createDomViewPort(container);
+
+    port.setPointerCapture(5, pane);
+    expect(port.pointerCapture.has(5)).toBe(false);
+    port.pointerCapture.release(5);
+    expect(paneMocks.releaseSpy).not.toHaveBeenCalled();
+    expect(port.hasPointerCapture(5, pane)).toBe(true);
+
+    expect(port.pointerCapture.capture(6)).toBe(true);
+    port.pointerCapture.release(6);
+    expect(root.releaseSpy).toHaveBeenCalledWith(6);
+    expect(port.pointerCapture.has(6)).toBe(false);
+
+    // The pane's capture is still tracked after the release above.
+    port.dispose();
+    expect(paneMocks.held.size).toBe(0);
+  });
+
+  it("keeps the real holder tracked when a release names another target", () => {
+    const container: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const holder: HTMLDivElement = container.appendChild(document.createElement("div"));
+    const other: HTMLDivElement = container.appendChild(document.createElement("div"));
+    const holderMocks = attachCaptureMocks(holder);
+    const otherMocks = attachCaptureMocks(other);
+    const port: DomViewPort = createDomViewPort(container);
+
+    port.setPointerCapture(8, holder);
+    expect(port.releasePointerCapture(8, other)).toBe(false);
+    expect(otherMocks.releaseSpy).not.toHaveBeenCalled();
+    expect(holderMocks.held.has(8)).toBe(true);
+
+    port.dispose();
+    expect(holderMocks.releaseSpy).toHaveBeenCalledWith(8);
+    expect(holderMocks.held.size).toBe(0);
+  });
+
+  it("does not touch an element detached after it took the capture", () => {
+    const container: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const pane: HTMLDivElement = container.appendChild(document.createElement("div"));
+    const { releaseSpy } = attachCaptureMocks(pane);
+    const port: DomViewPort = createDomViewPort(container);
+
+    port.setPointerCapture(9, pane);
+    port.setPointerCapture(10, pane);
+    pane.remove();
+
+    expect(port.hasPointerCapture(9, pane)).toBe(false);
+    expect(port.releasePointerCapture(9)).toBe(false);
+    expect(() => port.dispose()).not.toThrow();
+    expect(releaseSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe("createDomViewPort: styles, frames, listeners, and double-dispose", () => {
@@ -385,6 +485,70 @@ describe("createDomViewPort: styles, frames, listeners, and double-dispose", () 
     p2.dispose();
     p2.dispose();
     expect(stylesIn()).toHaveLength(0);
+  });
+
+  it("mounts styles in the container's shadow root, also in another window", () => {
+    const frame: HTMLIFrameElement = document.body.appendChild(document.createElement("iframe"));
+    const frameDocument: Document = frame.contentDocument!;
+    for (const owner of [document, frameDocument]) {
+      const host: HTMLElement = owner.body.appendChild(owner.createElement("div"));
+      const shadow: ShadowRoot = host.attachShadow({ mode: "open" });
+      const container: HTMLElement = shadow.appendChild(owner.createElement("div"));
+
+      const port: DomViewPort = createDomViewPort(container, { styles: [SHEET_A] });
+      expect(stylesIn(shadow)).toHaveLength(1);
+      expect(stylesIn(owner)).toHaveLength(0);
+      port.dispose();
+      expect(stylesIn(shadow)).toHaveLength(0);
+    }
+    // The second pass is only another realm if the frame has a `ShadowRoot` of its own.
+    expect(frameDocument.defaultView?.ShadowRoot).not.toBe(ShadowRoot);
+  });
+
+  it("mounts styles in an explicit styleRoot instead of the container's document", () => {
+    const container: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const host: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const styleRoot: ShadowRoot = host.attachShadow({ mode: "open" });
+
+    const port: DomViewPort = createDomViewPort(container, { styleRoot, styles: [SHEET_A] });
+    const release = port.mountStyles([SHEET_B]);
+    expect(stylesIn(styleRoot)).toHaveLength(2);
+    expect(stylesIn()).toHaveLength(0);
+
+    release();
+    expect(stylesIn(styleRoot)).toHaveLength(1);
+    port.dispose();
+    expect(stylesIn(styleRoot)).toHaveLength(0);
+  });
+
+  it("delivers a live frame once and prevents one cancelled before delivery", () => {
+    const container: HTMLDivElement = document.body.appendChild(document.createElement("div"));
+    const port: DomViewPort = createDomViewPort(container);
+    const delivered = jest.fn<() => void>();
+    const cancelled = jest.fn<() => void>();
+    const runFrame = (): void => {
+      const due: ReadonlyArray<() => void> = [...pendingRafs.values()];
+      pendingRafs.clear();
+      for (const run of due) run();
+    };
+
+    const deliveredHandle: number = port.requestFrame(delivered);
+    const cancelledHandle: number = port.requestFrame(cancelled);
+    expect(deliveredHandle).not.toBe(cancelledHandle);
+    expect(pendingRafs.size).toBe(2);
+    port.cancelFrame(cancelledHandle);
+    expect(pendingRafs.size).toBe(1);
+
+    runFrame();
+    expect(delivered).toHaveBeenCalledTimes(1);
+    expect(cancelled).not.toHaveBeenCalled();
+
+    // A delivered handle is spent: cancelling it leaves the next frame alone.
+    port.requestFrame(delivered);
+    port.cancelFrame(deliveredHandle);
+    runFrame();
+    expect(delivered).toHaveBeenCalledTimes(2);
+    port.dispose();
   });
 
   it("cancels pending frames and removes tracked DOM listeners on dispose leaving nothing behind", () => {

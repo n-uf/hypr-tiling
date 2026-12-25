@@ -32,13 +32,28 @@ export interface TilingFrameLoopOptions {
  * `endTouchLongPress()` / `flush()` flushes synchronously for touch long-press only.
  */
 export interface TilingFrameLoop {
+  /**
+   * The underlying loop. Work scheduled directly on it is not tracked here:
+   * `hasPending()` does not report it and `cancelAll()` leaves it queued; only
+   * `dispose()` drops it.
+   */
   readonly loop: FrameLoop;
   readonly disposed: boolean;
   now(): number;
+  /**
+   * Run `callback` once in `phase`. Called during a frame, it joins that frame
+   * while `phase` is running or still ahead; use
+   * {@link TilingFrameLoop.asSchedulerPort} for work that must wait for the next.
+   */
   scheduleFrame(callback: () => void, phase?: TilingFramePhase): number;
   cancelFrame(handle: number): void;
   setTimer(callback: () => void, ms: number): number;
   clearTimer(handle: number): void;
+  /**
+   * Run the latest `fn` given for `key` once in `phase`. A key scheduled again
+   * from its own delivery, or for the phase that is running, waits for the next
+   * clock frame and runs at its start, ahead of the loop's phases.
+   */
   scheduleLatest(key: string, fn: () => void, phase?: TilingFramePhase): void;
   cancelLatest(key: string): void;
   /** Synchronously flush a pending coalesced key (touch long-press ONLY). */
@@ -48,13 +63,25 @@ export interface TilingFrameLoop {
   /** Touch long-press: flush pending coalesced frame(s) synchronously before end. */
   endTouchLongPress(key?: string): boolean;
   hasPending(key?: string): boolean;
+  /**
+   * Cancel every frame, timer and coalesced key scheduled through this object,
+   * and keep it usable. Work scheduled directly on {@link TilingFrameLoop.loop}
+   * is not tracked, so it stays queued; only `dispose()` drops it.
+   */
   cancelAll(): void;
   dispose(): void;
+  /**
+   * This loop as a {@link SchedulerPort}. As with `requestAnimationFrame`, a
+   * callback requested during a frame runs on the next one, at its start.
+   */
   asSchedulerPort(): SchedulerPort;
 }
 
+/** A key waiting for delivery; the entry goes away once it is delivered or cancelled. */
 interface KeyedCoalescer {
   readonly phase: TilingFramePhase;
+  /** Waiting on its own clock frame instead of a phase of the loop. */
+  readonly deferred: boolean;
   readonly coalescer: FrameCoalescer<() => void>;
 }
 
@@ -90,26 +117,73 @@ export function createTilingFrameLoop(
 
   let nextFrameHandle: number = 1;
   let isDisposed: boolean = false;
+  let isRunningDeferred: boolean = false;
   const pendingFrames: Map<number, () => void> = new Map<number, () => void>();
   const pendingTimers: Set<number> = new Set<number>();
+  const deferredHandles: Set<number> = new Set<number>();
   const coalescers: Map<string, KeyedCoalescer> = new Map<string, KeyedCoalescer>();
+  const deliveringKeys: Set<string> = new Set<string>();
+
+  /**
+   * Frames taken straight from the clock, for work requested while a frame runs:
+   * the loop would drain it again within that same frame. `phase` only labels a
+   * thrown error for `onError`.
+   */
+  const deferredSource = (phase: TilingFramePhase): FrameSource => ({
+    requestFrame: (callback: () => void): number => {
+      const handle: number = clock.requestFrame((): void => {
+        // Cancelled by an earlier callback of this same clock frame.
+        if (!deferredHandles.delete(handle)) return;
+        isRunningDeferred = true;
+        try {
+          callback();
+        } catch (error) {
+          if (options.onError == null) throw error;
+          options.onError(error, phase);
+        } finally {
+          isRunningDeferred = false;
+        }
+      });
+      deferredHandles.add(handle);
+      return handle;
+    },
+    cancelFrame: (handle: number): void => {
+      if (deferredHandles.delete(handle)) clock.cancelFrame(handle);
+    },
+  });
+
+  const deliverLatest = (key: string, run: () => void): void => {
+    coalescers.delete(key);
+    const isNested: boolean = deliveringKeys.has(key);
+    deliveringKeys.add(key);
+    try {
+      run();
+    } finally {
+      if (!isNested) deliveringKeys.delete(key);
+    }
+  };
+
+  /** Whether the loop could run `key` a second time in the frame that is running. */
+  const wouldRepeatInFrame = (key: string, phase: TilingFramePhase): boolean =>
+    isRunningDeferred || (loop.phase !== null && (loop.phase === phase || deliveringKeys.has(key)));
 
   const getCoalescer = (key: string, phase: TilingFramePhase): FrameCoalescer<() => void> => {
     const existing: KeyedCoalescer | undefined = coalescers.get(key);
-    if (existing != null && existing.phase === phase) return existing.coalescer;
+    // A deferred key keeps its clock frame whatever the phase: moving it back to the loop could run it in this frame.
+    if (existing != null && (existing.deferred || existing.phase === phase)) return existing.coalescer;
     existing?.coalescer.cancel();
+    const deferred: boolean = wouldRepeatInFrame(key, phase);
     const created: FrameCoalescer<() => void> = createFrameCoalescer<() => void>(
-      (run: () => void): void => run(),
-      phaseSources[phase],
+      (run: () => void): void => deliverLatest(key, run),
+      deferred ? deferredSource(phase) : phaseSources[phase],
     );
-    coalescers.set(key, { phase, coalescer: created });
+    coalescers.set(key, { phase, deferred, coalescer: created });
     return created;
   };
 
-  const scheduleFrame = (callback: () => void, phase: TilingFramePhase = "update"): number => {
+  const requestTracked = (callback: () => void, source: FrameSource): number => {
     if (isDisposed) return 0;
     const handle: number = nextFrameHandle++;
-    const source: FrameSource = phaseSources[phase];
     const sourceHandle: number = source.requestFrame((): void => {
       pendingFrames.delete(handle);
       callback();
@@ -118,7 +192,16 @@ export function createTilingFrameLoop(
     return handle;
   };
 
-  const cancelFrame = (handle: number): void => {
+  const scheduleFrame = (callback: () => void, phase: TilingFramePhase = "update"): number =>
+    requestTracked(callback, phaseSources[phase]);
+
+  const requestNextFrame = (callback: () => void): number =>
+    requestTracked(
+      callback,
+      loop.phase !== null || isRunningDeferred ? deferredSource("update") : phaseSources.update,
+    );
+
+  const cancelFrame =(handle: number): void => {
     const cancel: (() => void) | undefined = pendingFrames.get(handle);
     if (cancel == null) return;
     pendingFrames.delete(handle);
@@ -146,17 +229,20 @@ export function createTilingFrameLoop(
 
   const cancelLatest = (key: string): void => {
     coalescers.get(key)?.coalescer.cancel();
+    coalescers.delete(key);
+  };
+
+  const cancelEveryLatest = (): void => {
+    for (const entry of coalescers.values()) entry.coalescer.cancel();
+    coalescers.clear();
   };
 
   const flush = (key: string): boolean =>
     isDisposed ? false : (coalescers.get(key)?.coalescer.flush() ?? false);
 
   const endDragPointerUp = (key?: string): void => {
-    if (key !== undefined) {
-      cancelLatest(key);
-      return;
-    }
-    for (const entry of coalescers.values()) entry.coalescer.cancel();
+    if (key !== undefined) cancelLatest(key);
+    else cancelEveryLatest();
   };
 
   const endTouchLongPress = (key?: string): boolean => {
@@ -169,17 +255,13 @@ export function createTilingFrameLoop(
     return flushed;
   };
 
-  const hasPending = (key?: string): boolean => {
-    if (key !== undefined) return coalescers.get(key)?.coalescer.pending ?? false;
-    if (pendingFrames.size > 0 || pendingTimers.size > 0) return true;
-    for (const entry of coalescers.values()) {
-      if (entry.coalescer.pending) return true;
-    }
-    return false;
-  };
+  const hasPending = (key?: string): boolean =>
+    key !== undefined
+      ? coalescers.has(key)
+      : pendingFrames.size > 0 || pendingTimers.size > 0 || coalescers.size > 0;
 
   const cancelAll = (): void => {
-    for (const entry of coalescers.values()) entry.coalescer.cancel();
+    cancelEveryLatest();
     const frameCancels: ReadonlyArray<() => void> = [...pendingFrames.values()];
     pendingFrames.clear();
     for (const cancel of frameCancels) cancel();
@@ -192,12 +274,11 @@ export function createTilingFrameLoop(
     if (isDisposed) return;
     isDisposed = true;
     cancelAll();
-    coalescers.clear();
     loop.dispose();
   };
 
   const asSchedulerPort = (): SchedulerPort => ({
-    requestFrame: (callback: () => void): number => scheduleFrame(callback, "update"),
+    requestFrame: requestNextFrame,
     cancelFrame,
     setTimer,
     clearTimer,
