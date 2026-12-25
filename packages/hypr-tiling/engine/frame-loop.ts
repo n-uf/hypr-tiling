@@ -4,7 +4,6 @@ import {
   type ClockPort,
   type FrameCoalescer,
   type FrameLoop,
-  type FrameLoopOptions,
   type FrameSource,
 } from "@n-uf/motion/clock";
 
@@ -14,11 +13,11 @@ export type TilingFramePhase = "input" | "update" | "layout" | "write";
 /** Configuration for {@link createTilingFrameLoop}. */
 export interface TilingFrameLoopOptions {
   readonly clock: ClockPort;
-  readonly budget?: FrameLoopOptions["budget"];
-  readonly frameInterval?: FrameLoopOptions["frameInterval"];
-  readonly maxDelta?: FrameLoopOptions["maxDelta"];
-  readonly maxRounds?: FrameLoopOptions["maxRounds"];
-  readonly onError?: FrameLoopOptions["onError"];
+  readonly budget?: number;
+  readonly frameInterval?: number;
+  readonly maxDelta?: number;
+  readonly maxRounds?: number;
+  readonly onError?: (error: unknown, phase: TilingFramePhase) => void;
 }
 
 /**
