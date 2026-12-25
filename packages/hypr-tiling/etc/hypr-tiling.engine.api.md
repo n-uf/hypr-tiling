@@ -789,12 +789,16 @@ export interface TilingDropIntentState {
 export type TilingEdgeZone = Exclude<TilingLeafDropZone, "center">;
 
 // @public
+export type TilingFitAxes = "both" | "vertical" | "horizontal";
+
+// @public
 export interface TilingFitLayoutOptions {
     readonly tiles?: TilingTileSizingSource;
 }
 
 // @public
 export interface TilingFitToContent {
+    readonly axes?: TilingFitAxes;
     readonly grows?: (tileId: string, dimension: TilingDimension) => boolean;
     readonly natural: (tileId: string) => {
         readonly width: number;

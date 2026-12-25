@@ -30,7 +30,7 @@ import type {
   TilingTile,
 } from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
-import { ALL_ON, CAPABILITY_KNOBS, COMMAND_SAMPLES, withKnobOff } from "./command-gates-fixture";
+import { ALL_ON, CAPABILITY_KNOBS, COMMAND_SAMPLES, PROP_GATED_KINDS, withKnobOff } from "./command-gates-fixture";
 
 const CONTAINER = { width: 1000, height: 800 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];
@@ -278,9 +278,10 @@ function allowed(caps: TilingInteractionCapabilities, mode: TilingRendererMode, 
 const KINDS = Object.keys(COMMAND_SAMPLES) as Array<TilingCommand["kind"]>;
 
 describe("the renderer runs exactly what resolveCommandGates allows", (): void => {
-  it("control: with every capability on, every command kind has an effect in a workspace set", (): void => {
+  it("control: with every capability on, every kind but the prop-gated ones has an effect in a workspace set", (): void => {
     const idle: string[] = KINDS.filter((kind): boolean => !hasEffect("workspace-set", ALL_ON, COMMAND_SAMPLES[kind]));
-    expect(idle).toEqual([]);
+    // Without their props (this host gives none) the prop-gated kinds do nothing.
+    expect(idle).toEqual(PROP_GATED_KINDS);
   });
 
   for (const knob of CAPABILITY_KNOBS) {

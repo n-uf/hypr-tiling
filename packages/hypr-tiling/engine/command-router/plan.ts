@@ -44,12 +44,18 @@ import type {
 } from "../types";
 import { aimFor, collapsedChange, commitMoveLayout } from "./helpers";
 import { activate, changedLayout, jumpedGroupMemberId, targetGroupId, targetLeaf } from "./targets";
-import type { Candidate, TilingCommandSize, TilingCommandState } from "./types";
+import type { Candidate, TilingCommandSize, TilingCommandState, WorkspaceCommand } from "./types";
 
 const DIRECTIONS: ReadonlyArray<TilingFocusDirection> = ["left", "right", "up", "down"];
 
-/** What each layout command proposes, before the router keeps what changes. `null` = refused on state. */
-export function planCommand(state: TilingCommandState, command: TilingCommand): Candidate | null {
+/**
+ * What each layout command proposes, before the router keeps what changes. `null` = refused on state. The workspace
+ * kinds are routed before it.
+ */
+export function planCommand(
+  state: TilingCommandState,
+  command: Exclude<TilingCommand, WorkspaceCommand>,
+): Candidate | null {
   const layout: TilingLayoutNode = state.layout;
   switch (command.kind) {
     case "focus-pane": {
@@ -326,8 +332,17 @@ export function planCommand(state: TilingCommandState, command: TilingCommand): 
       const next: TilingLayoutNode | null = changedLayout(state, setActiveGroupMember(layout, groupId, memberId));
       return next == null ? null : { layout: next, ...activate(state, memberId) };
     }
-    default:
-      // The workspace kinds are routed before this switch.
-      return null;
+    case "fit-to-content": {
+      // Only the request: the state holds no `natural` or `grows`, so asking (`canRun`) can't measure a pane.
+      return { fitToContent: true };
+    }
+    case "reset-layout": {
+      // A workspace set restores its own seed (`reset-workspace`).
+      return state.workspaces != null || state.defaultLayout == null ? null : { layout: state.defaultLayout };
+    }
+    default: {
+      const exhaustive: never = command;
+      return exhaustive;
+    }
   }
 }

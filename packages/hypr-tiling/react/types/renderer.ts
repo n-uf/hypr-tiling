@@ -48,6 +48,14 @@ export interface TilingRendererProps extends TilingRendererCommonProps {
   layout: TilingLayoutNode;
   /** Called with the next layout tree whenever the renderer edits it (controlled). */
   onLayoutChange: (layout: TilingLayoutNode) => void;
+  /**
+   * The layout the `reset-layout` command restores, reported through
+   * `onLayoutChange` as any edit is. Absent: that command does nothing and
+   * `canRun` is `false` for it. It is not an initial value: `layout` is what is
+   * drawn. In workspace-set mode the seed is
+   * {@link TilingRendererWorkspaceSetProps.workspaceDefaults}.
+   */
+  defaultLayout?: TilingLayoutNode;
 }
 
 /**

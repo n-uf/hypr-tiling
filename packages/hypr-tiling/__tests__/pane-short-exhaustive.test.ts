@@ -55,21 +55,19 @@ describe("pane-short exhaustive sentence formatting", () => {
             expect(actual).not.toMatch(/\d/);
             expect(actual).not.toMatch(/\bpx\b/i);
 
-            if (cause === "expand" || cause === "drop") {
-              const publicEvent: TilingPaneShortEvent = {
-                cause,
-                leafId: "l-1",
-                applied,
-                short: {
-                  code: "fit",
-                  pane: "tile-1",
-                  dimension,
-                  needs: 120,
-                  gets: 80,
-                },
-              };
-              expect(defaultPaneShortLabel(publicEvent, title)).toBe(expected);
-            }
+            const publicEvent: TilingPaneShortEvent = {
+              cause,
+              leafId: "l-1",
+              applied,
+              short: {
+                code: "fit",
+                pane: "tile-1",
+                dimension,
+                needs: 120,
+                gets: 80,
+              },
+            };
+            expect(defaultPaneShortLabel(publicEvent, title)).toBe(expected);
 
             checked++;
           }
