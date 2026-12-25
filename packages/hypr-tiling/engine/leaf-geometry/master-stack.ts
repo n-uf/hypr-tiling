@@ -3,6 +3,10 @@ import type { TilingLayoutConfig, TilingLayoutNode, TilingPaneFootprint, TilingS
 import { collectLeafFootprints, footprintsByLeafId } from "./footprints";
 import type { MasterStackParams, TilingCssFootprint, TilingLeafFootprint } from "./types";
 
+// ============================================================================
+// Master / stack
+// ============================================================================
+
 /**
  * The ordered list of master/stack SLOTS under a subtree — the descendant
  * non-split nodes (leaves and groups) in reading order. Nested split structure

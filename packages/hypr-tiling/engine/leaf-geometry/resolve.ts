@@ -21,6 +21,10 @@ import type {
 /** Host global the development check reads: the engine compiles without the library that declares it. */
 declare const process: { readonly env?: { readonly NODE_ENV?: string } } | undefined;
 
+// ============================================================================
+// Public (engine entry): the layout's geometry in px, by the renderer's own math
+// ============================================================================
+
 const toRect = (box: TilingPaneFootprint): TilingRect => ({ x: box.left, y: box.top, width: box.width, height: box.height });
 
 /**

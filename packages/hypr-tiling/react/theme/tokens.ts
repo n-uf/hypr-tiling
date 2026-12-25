@@ -1,3 +1,27 @@
+/**
+ * hypr-tiling theme engine.
+ *
+ * The renderer paints every visual surface from a single resolved
+ * `TilingTheme` instead of inline Tailwind class strings. A theme is a typed
+ * bundle of class-string tokens (one group per surface) plus a small set of
+ * accent-composition resolvers that decide HOW a pane's per-pane accent
+ * (`TilingTileAccent`) tints the themed chrome. Themes are pure data +
+ * pure functions — no component owns visual constants anymore.
+ *
+ * Why class-token strings (not CSS variables): the renderer is class-driven
+ * and Tailwind's JIT must statically see every utility. Every token is a
+ * literal string declared in THIS library file, so the JIT emits all of them
+ * for any consumer regardless of which theme is active at runtime. CSS
+ * variables would move color decisions out of the type system and defeat the
+ * closed-union exhaustiveness the rest of the renderer relies on.
+ *
+ * That JIT constraint is independent of where the custom drag cursor mounts.
+ * Host CSS that scopes tokens via CSS variables, `data-theme`, or a scoped
+ * `dark` class must redirect the overlay portal container
+ * (`TilingRendererProps.overlayPortalContainer`) so those inherited values
+ * reach the cursor overlay. Default remains `document.body`. (A dragged pane
+ * is the real pane, inside the renderer: it inherits like any pane.)
+ */
 import type { TilingThemeId, TilingTileAccent } from "../../engine/types";
 
 /**

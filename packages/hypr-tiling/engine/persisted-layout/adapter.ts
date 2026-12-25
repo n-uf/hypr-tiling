@@ -1,3 +1,19 @@
+/**
+ * Thin persistence adapter around the engine's first-class integrity APIs.
+ *
+ * This helper OWNS one thing only: reading/writing the serialized
+ * {@link TilingLayoutNode} tree (splits, ratios, tileId leaves) to a
+ * key/value store. It does NOT own repair — layout self-healing is an engine
+ * trait, and this adapter delegates every heal to the existing
+ * `assertLayoutIntegrity` / `repairLayout` exports (the same ones a
+ * host calls at a renderer commit gate). Persistence is optional glue; the
+ * integrity APIs remain first-class and usable with or without it (a cold load
+ * outside the renderer lifecycle is exactly why a host passes `expectedTileIds`
+ * here).
+ *
+ * Only the layout tree is persisted — never tile React content, theme, or
+ * interaction config; those stay owned by the host.
+ */
 import { layoutsEquivalent } from "../layout-equivalence";
 import {
   assertLayoutIntegrity,

@@ -13,12 +13,13 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const LEAST = `${PKG}/engine/least-size.ts`;
-const DRAG = `${PKG}/engine/tiling-drag-tree.ts`;
+const LEAST = `${PKG}/engine/least-size/bounds.ts`;
+const DRAG_OPS = `${PKG}/engine/drag-tree/ops.ts`;
+const DRAG_MOVES = `${PKG}/engine/drag-tree/moves.ts`;
 const EXPAND = `${PKG}/engine/expand.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
-const FOLD_LAYOUT = `${PKG}/engine/fold-layout.ts`;
-const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
+const FOLD_CACHE = `${PKG}/engine/fold-layout/cache.ts`;
+const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/resolve.ts`;
 const FOLD_RENDERER_TEST = "__tests__/fold-renderer.test.tsx";
 const DRAWN_DECISION_TEST = "__tests__/drawn-split-decision.test.ts";
 const LEAST_TEST = "__tests__/least-size.test.ts";
@@ -75,7 +76,7 @@ export const MUTANTS = [
   {
     name: "a second copy of the least size, with a different fallback, for the keyboard move",
     package: PKG,
-    file: DRAG,
+    file: DRAG_MOVES,
     find: "    still: tilingStillTiles(layout, gated),\n",
     replace: "    still: tilingStillTiles(layout, gated),\n    min: () => ({ width: params.config.minPaneSizePx, height: params.config.minPaneSizePx }),\n",
     tests: [LEAST_TEST],
@@ -86,7 +87,7 @@ export const MUTANTS = [
     // not committed: what this breaks is "what can fit, does".
     name: "the adapter writes no ratios: nothing gives way",
     package: PKG,
-    file: DRAG,
+    file: DRAG_OPS,
     find: "      const layout: TilingLayoutNode = withSplitRatios(tree.layout, byId);\n",
     replace: "      const layout: TilingLayoutNode = tree.layout;\n",
     tests: [LEAST_TEST],
@@ -97,7 +98,7 @@ export const MUTANTS = [
     // the least size of the place it left.
     name: "min is read from the before tree, not the tree being laid out",
     package: PKG,
-    file: DRAG,
+    file: DRAG_OPS,
     find: "    min: params.min ?? laid.min,\n",
     replace: "    min: params.min ?? ((pane: string): { width: number; height: number } => laid.min(pane, foldSplitOf(params.layout))),\n",
     tests: [LEAST_TEST],
@@ -161,7 +162,7 @@ export const MUTANTS = [
   {
     name: "min answers a subtree like a root (no guard on the tree it is asked for)",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_CACHE,
     find: 'if (!ROOTS.has(tree)) throw new Error("hypr-tiling: placement asked a least size for a subtree',
     replace: 'if (ROOTS.has(tree) && false) throw new Error("hypr-tiling: placement asked a least size for a subtree',
     tests: [LEAST_TEST],

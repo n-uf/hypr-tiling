@@ -1,8 +1,8 @@
 /**
  * Interaction capabilities as the engine reads them. The composite shapes that hold a tab strip
  * (`TilingInteractionCapabilities`, `TilingPaneSwitchingCapability`, `TilingGroupingCapability`) have a React version
- * of the same name in `react/types.ts`, which adds the tab label renderers and documents each option in full. Add an
- * option to both: `react/types.ts` fails to compile when their keys differ.
+ * of the same name in `react/types/capabilities.ts`, which adds the tab label renderers and documents each option in
+ * full. Add an option to both: `react/types/capabilities.ts` fails to compile when their keys differ.
  */
 import type { TilingSwipeConfig } from "../swipe-config";
 import type {

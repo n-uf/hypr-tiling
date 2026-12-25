@@ -4,5 +4,14 @@
   "installCommand": "pnpm install",
   "buildCommand": "pnpm build",
   "outputDirectory": "apps/web/dist",
+  "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_REF\" in main|promote/*|release/*) exit 1 ;; *) exit 0 ;; esac",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true,
+      "promote/**": true,
+      "release/**": true
+    }
+  },
   "redirects": [{ "source": "/favicon.png", "destination": "/icon-192.png", "permanent": true }]
 }

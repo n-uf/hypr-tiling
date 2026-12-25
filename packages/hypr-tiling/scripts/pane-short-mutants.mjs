@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
-const ROUTER = `${PKG}/engine/command-router.ts`;
+const ROUTER = `${PKG}/engine/command-router/helpers.ts`;
 const EXPAND_TEST = "__tests__/pane-short-renderer.test.tsx";
 const DROP_TEST = "__tests__/pane-short-drop-renderer.test.tsx";
 

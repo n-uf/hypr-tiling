@@ -39,6 +39,10 @@ import type {
 } from "../types";
 import type { TilingLeafFootprint, TilingPaneKey } from "./types";
 
+// ============================================================================
+// The mapping onto placement's split tree
+// ============================================================================
+
 /** A layout as placement's split tree, and what its callbacks read. */
 interface TilingSplitTree {
   readonly tree: Split<TilingPaneKey>;

@@ -14,9 +14,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const LEAST = `${PKG}/engine/least-size.ts`;
-const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
-const NORMALIZE = `${PKG}/engine/layout-normalize.ts`;
+const LEAST = `${PKG}/engine/least-size/bounds.ts`;
+const TILE_SIZING = `${PKG}/engine/least-size/tile-sizing.ts`;
+const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/split-tree.ts`;
+const NORMALIZE = `${PKG}/engine/normalize/geometry.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 
 const ENGINE_TEST = "__tests__/tile-max-bbox.test.ts";
@@ -140,7 +141,7 @@ export const MUTANTS = [
   {
     name: "H-C3: omit maxBBoxPx from tileSizingKeyForLayout serialization",
     package: PKG,
-    file: LEAST,
+    file: TILE_SIZING,
     find: '      return `${id}\\u001f${minBBox?.widthPx ?? ""}\\u001f${minBBox?.heightPx ?? ""}\\u001f${maxBBox?.widthPx ?? ""}\\u001f${maxBBox?.heightPx ?? ""}`;\n',
     replace: '      return `${id}\\u001f${minBBox?.widthPx ?? ""}\\u001f${minBBox?.heightPx ?? ""}`;\n',
     tests: [RENDERER_TEST],

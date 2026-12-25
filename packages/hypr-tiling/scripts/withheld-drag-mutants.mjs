@@ -12,7 +12,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const DRAG_TREE = `${PKG}/engine/tiling-drag-tree.ts`;
+const DRAG_TREE = `${PKG}/engine/drag-tree/ops.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 
 const DROP = "__tests__/group-on-drop.test.ts";

@@ -32,11 +32,8 @@ export {
 } from "./types/capabilities";
 export type { TilingRenderTileProps } from "./types/render-tile";
 export type { TilingDefaultTileProps } from "./types/default-tile";
-export type {
-  TilingChromeFocusOutline,
-  TilingOverlayPortalContainer,
-  TilingRendererCommonProps,
-} from "./types/renderer-common";
+export type { TilingChromeFocusOutline, TilingOverlayPortalContainer } from "./types/renderer-chrome";
+export type { TilingRendererCommonProps } from "./types/renderer-common";
 export type {
   TilingRendererModeProps,
   TilingRendererProps,

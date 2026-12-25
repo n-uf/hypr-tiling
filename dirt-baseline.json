@@ -1,7 +1,6 @@
 {
-  "depcruise:no-circular": 10,
-  "jscpd:clones": 52,
-  "knip:duplicates": 4,
-  "knip:exports": 115,
-  "knip:types": 24
+  "jscpd:clones": 30,
+  "knip:duplicates": 3,
+  "knip:exports": 44,
+  "knip:types": 17
 }

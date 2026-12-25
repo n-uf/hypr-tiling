@@ -9,6 +9,7 @@
 #   - `gates` (and `full`, the same): every check of the `verify` job. The site's build runs the package's whole Jest
 #     suite for the proof facts (a file that fails runs once more, and failing twice fails the build), so the suite isn't
 #     run a second time here.
+#   - `quick`: `gates` without the site and the web app's tests, for a first answer.
 #   - `gates-static`: `gates` without the web app's tests.
 #   - `gates-test`: the package's Jest suite with no second try, as ci.yml's own test step runs it, and the web app's
 #     tests. Two workers, because jest's default on a 2-core machine is one, and that takes over 16 minutes.
@@ -25,7 +26,7 @@ runtime:
 
 env:
   CI: "1"
-  pnpm_config_manage_package_manager_versions: "false"
+  npm_config_manage_package_manager_versions: "false"
 
 checks:
   full:
@@ -33,6 +34,7 @@ checks:
     - { name: package, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm --filter hypr-tiling-web content:check; pnpm lint; pnpm public-words; pnpm dirt; pnpm --filter @n-uf/hypr-tiling build; pnpm --filter @n-uf/hypr-tiling api:check; pnpm --filter @n-uf/hypr-tiling check:guardrails; pnpm --filter @n-uf/hypr-tiling test:dist; pnpm --filter @n-uf/hypr-tiling api:docs; git diff --exit-code -- apps/web/src/api-reference/generated.ts; pnpm typecheck'], timeout: 5m, proving: true }
     - { name: site, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm build; pnpm check:site-guardrails; node scripts/proof-facts-check.mjs'], timeout: 11m, proving: true }
     - { name: web-test, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm --filter hypr-tiling-web test'], timeout: 2m, proving: true }
+  quick: [install, package]
   gates: [install, package, site, web-test]
   gates-static: [install, package, site]
   gates-test:

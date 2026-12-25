@@ -5,8 +5,9 @@
 
 const PKG = "packages/hypr-tiling";
 const ENGINE = `${PKG}/engine.ts`;
-const FIT = `${PKG}/engine/fit-layout.ts`;
-const LEAST = `${PKG}/engine/least-size.ts`;
+const FIT = `${PKG}/engine/fit-layout/solve.ts`;
+const FIT_HELPERS = `${PKG}/engine/fit-layout/helpers.ts`;
+const LEAST = `${PKG}/engine/least-size/bounds.ts`;
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
 const TEST = "__tests__/fit-layout.test.ts";
 
@@ -112,7 +113,7 @@ export const MUTANTS = [
   {
     name: "fit-drawn-as-solved: discard emitted ratios for directly pinned splits",
     package: PKG,
-    file: FIT,
+    file: FIT_HELPERS,
     find: "    if (splitNode != null) {\n      ratioBySplit.set(splitNode, ratio);\n    }\n",
     replace: [
       "    if (splitNode != null) {",
@@ -128,7 +129,7 @@ export const MUTANTS = [
   {
     name: "fit-partial-and-idempotent: return new split object even when ratio is unchanged",
     package: PKG,
-    file: FIT,
+    file: FIT_HELPERS,
     find: "    if (first === orig.first && second === orig.second && ratio === orig.ratio) {\n      return orig;\n    }\n",
     replace: "    if (first === orig.first && second === orig.second && ratio === orig.ratio) {\n      return { ...cur, first, second, ratio };\n    }\n",
     tests: [TEST],
@@ -137,7 +138,7 @@ export const MUTANTS = [
   {
     name: "fit-drawn-as-solved: skip syncSolvedRatios after layOutChange rescue",
     package: PKG,
-    file: FIT,
+    file: FIT_HELPERS,
     find: "    } else if (changedFromNext) {\n",
     replace: "    } else if (false && changedFromNext) {\n",
     tests: [TEST],
@@ -146,7 +147,7 @@ export const MUTANTS = [
   {
     name: "fit-short-layout-change: let layOutChange move left-alone splits",
     package: PKG,
-    file: FIT,
+    file: FIT_HELPERS,
     find: "    if (!solvedIds.has(key)) {\n",
     replace: "    if (false && !solvedIds.has(key)) {\n",
     tests: [TEST],

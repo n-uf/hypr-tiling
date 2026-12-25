@@ -911,7 +911,14 @@ describe("fit-partial-and-idempotent: partial dimensions, identity, and entry bo
     }
 
     const pkgRoot = join(__dirname, "..");
-    for (const rel of ["index.ts", "engine.ts", "engine/fit-layout.ts"]) {
+    for (const rel of [
+      "index.ts",
+      "engine.ts",
+      "engine/fit-layout.ts",
+      "engine/fit-layout/types.ts",
+      "engine/fit-layout/solve.ts",
+      "engine/fit-layout/helpers.ts",
+    ]) {
       const source = readFileSync(join(pkgRoot, rel), "utf8");
       expect(source).not.toMatch(/export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s+from\s+["']@n-uf\/placement/);
       for (const block of source.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)) {
