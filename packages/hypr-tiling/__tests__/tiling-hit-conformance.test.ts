@@ -4,7 +4,8 @@
  * with a slot per member, a title bar band on every pane), as the renderer declares them at the lift; and under
  * hypr's fold, with the fold's own properties (a rail takes no drop, the named case is refused).
  */
-import { tilingHitConformance, type TilingDragOptions, type TilingHitProperty } from "@n-uf/placement/tiling";
+import { tilingHitConformance, type TilingHitProperty } from "@n-uf/placement/testing";
+import type { TilingDragOptions } from "@n-uf/placement/tiling";
 import { foldDragLayoutOf } from "../engine/fold-layout";
 import {
   createTilingDragOps,
