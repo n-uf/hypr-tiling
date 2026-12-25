@@ -21,7 +21,7 @@ export type StyleRoot = Document | ShadowRoot;
 
 /**
  * What the library holds in one root, by name. It lives on the global object under `key`, not in a module: a page can
- * load two copies of the package (its ESM and CJS builds), and one copy's last release must not take out what the other
+ * load two copies of the package (two versions of it, say), and one copy's last release must not take out what the other
  * still uses.
  */
 export function heldIn<Held>(key: symbol, root: StyleRoot): Map<string, Held> {
@@ -127,12 +127,18 @@ function isOwnedStyleNode(element: Element): boolean {
   return [STYLE_ID_ATTRIBUTE, STYLE_LAYERS_ATTRIBUTE, SERVER_STYLES_ATTRIBUTE].some((name: string): boolean => element.hasAttribute(name));
 }
 
-/** The first of the host's own `<style>` and `<link rel="stylesheet">` elements right inside `parent`. */
+/** The first of the host's own `<style>` and `<link rel="stylesheet">` elements inside `parent`, however deep. */
 function firstHostStylesheet(parent: HTMLElement | ShadowRoot): Element | null {
   const isStylesheet = (element: Element): boolean =>
-    element.localName === "style" ||
-    (element.localName === "link" && (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/).includes("stylesheet"));
-  return Array.from(parent.children).find((element: Element): boolean => isStylesheet(element) && !isOwnedStyleNode(element)) ?? null;
+    element.localName === "style" || (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/).includes("stylesheet");
+  return Array.from(parent.querySelectorAll("style, link")).find((element: Element): boolean => isStylesheet(element) && !isOwnedStyleNode(element)) ?? null;
+}
+
+/** The element right inside `parent` that is, or holds, `descendant`. */
+function childHolding(parent: HTMLElement | ShadowRoot, descendant: Element): Element {
+  let child: Element = descendant;
+  while (child.parentElement != null && child.parentElement !== parent) child = child.parentElement;
+  return child;
 }
 
 /** The parts of the CSSOM's layer, import and grouping rules read here, told apart by which are there. */
@@ -214,6 +220,9 @@ function createAnchor(root: StyleRoot, layer: string): LayerAnchor {
  * Declares each of `layers` ahead of the host's sheets for one mounted sheet, where the host doesn't name it. `found` is
  * that sheet when the page already has it: ahead of the host's, it declares its layers itself. Returns the releases; an
  * anchor goes with its last one.
+ *
+ * An anchor that something else took out goes back in when one is needed again. When none is, this sheet holds none: the
+ * one that is out stays with the sheets that already count on it, and goes with the last of them.
  */
 export function acquireLayerAnchors(
   root: StyleRoot,
@@ -227,13 +236,11 @@ export function acquireLayerAnchors(
     if (anchor == null || !root.contains(anchor.element)) {
       const hostSheet: Element | null = firstHostStylesheet(parent);
       const foundIsAhead: boolean = hostSheet != null && found != null && (found.compareDocumentPosition(hostSheet) & FOLLOWING) !== 0;
-      if (hostSheet != null && !foundIsAhead && !rootDeclaresLayer(root, layer)) {
-        anchor ??= createAnchor(root, layer);
-        anchors.set(layer, anchor);
-        parent.insertBefore(anchor.element, hostSheet);
-      }
+      if (hostSheet == null || foundIsAhead || rootDeclaresLayer(root, layer)) return [];
+      anchor ??= createAnchor(root, layer);
+      anchors.set(layer, anchor);
+      parent.insertBefore(anchor.element, childHolding(parent, hostSheet));
     }
-    if (anchor == null) return [];
     const held: LayerAnchor = anchor;
     held.users += 1;
     let released: boolean = false;
