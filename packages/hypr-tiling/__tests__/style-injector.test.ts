@@ -100,6 +100,29 @@ describe("mountStyle", () => {
     expect(stylesIn()).toHaveLength(0);
   });
 
+  it("keeps the order of the sheets in a shadow root that is out of the page", () => {
+    const shadow = document.createElement("div").attachShadow({ mode: "open" });
+    const releases = [mountStyle(CORE, { root: shadow }), mountStyle(THEME, { root: shadow }), mountStyle(CORE, { root: shadow })];
+    expect(texts(shadow)).toEqual([CORE.css, THEME.css]);
+    for (const release of releases) release();
+    expect(stylesIn(shadow)).toHaveLength(0);
+  });
+
+  it("uses the root element of a document without a head, and inserts nothing in an empty one", () => {
+    const other = document.implementation.createHTMLDocument("other");
+    other.head.remove();
+    const release = mountStyle(CORE, { root: other });
+    expect(stylesIn(other)[0]?.parentNode).toBe(other.documentElement);
+    release();
+    expect(stylesIn(other)).toHaveLength(0);
+
+    other.documentElement.remove();
+    expect(other.documentElement).toBeNull();
+    const none = mountStyle(CORE, { root: other });
+    expect(stylesIn(other)).toHaveLength(0);
+    expect(none).not.toThrow();
+  });
+
   it("shares the count with a second copy of the module", () => {
     const first = mountStyle(CORE);
     jest.isolateModules(() => {

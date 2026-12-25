@@ -289,6 +289,40 @@ describe("createContentSizes: what asks for a reading", () => {
     expect(release).not.toThrow();
   });
 
+  it("works where the document's fonts have no ready promise", () => {
+    Object.defineProperty(document, "fonts", { configurable: true, value: {} });
+    const { sizes } = setup<number>({ a: 7 });
+    sizes.observe("a", tile());
+    expect(sizes.get("a")).toBe(7);
+  });
+
+  it("reads a resize at once, and only then, where there are no animation frames", () => {
+    Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
+    expect([typeof requestAnimationFrame, typeof cancelAnimationFrame]).toEqual(["undefined", "undefined"]);
+    const { sizes, reads, heights } = setup<number>({ a: 1 });
+    const element = tile();
+    const release = sizes.observe("a", element);
+    heights.a = 2;
+    resize(element);
+    expect(sizes.get("a")).toBe(2);
+    expect(reads).toEqual(["a", "a"]);
+    expect(release).not.toThrow();
+  });
+
+  it("a frame that can't be cancelled reads nothing after the release", () => {
+    Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
+    const { sizes, reads } = setup<number>({ a: 1 });
+    const element = tile();
+    const release = sizes.observe("a", element);
+    resize(element);
+    expect(release).not.toThrow();
+    reads.length = 0;
+    expect(frames.size).toBe(1);
+    runFrame();
+    expect(reads).toEqual([]);
+  });
+
   it("remeasure reads one tile or all of them, at once", () => {
     const { sizes, reads, heights } = setup<number>({ a: 1, b: 2 });
     sizes.observe("a", tile());
@@ -424,6 +458,33 @@ describe("createContentSizes: the gates", () => {
     frozen = undefined;
     sizes.remeasure();
     expect(reads).toEqual(["b", "a", "b"]);
+  });
+
+  it("a host's isPaused that answers for all tiles only without an id gates each of them", () => {
+    let dragging: boolean = false;
+    const frozen: Set<string> = new Set<string>(["b"]);
+    const isPaused = (id?: string): boolean => (id == null ? dragging : frozen.has(id));
+    const { sizes, reads, heights } = setup<number>({ a: 100, b: 200 }, { isPaused });
+    const a = tile();
+    sizes.observe("a", a);
+    sizes.observe("b", tile());
+    expect(reads).toEqual(["a"]);
+    expect([sizes.isPaused(), sizes.isPaused("a"), sizes.isPaused("b")]).toEqual([false, false, true]);
+
+    dragging = true;
+    expect([sizes.isPaused(), sizes.isPaused("a"), sizes.isPaused("b")]).toEqual([true, true, true]);
+    heights.a = 0;
+    resize(a);
+    runFrame();
+    sizes.remeasure();
+    expect(reads).toEqual(["a"]);
+    expect(sizes.get("a")).toBe(100);
+
+    dragging = false;
+    heights.a = 140;
+    sizes.remeasure();
+    expect(sizes.get("a")).toBe(140);
+    expect(sizes.get("b")).toBeUndefined();
   });
 });
 
@@ -570,6 +631,18 @@ describe("createContentSizes: the end of a tile, and of all", () => {
     expect(reads).toEqual(["a", "a"]);
   });
 
+  it("reads once when the fonts are ready, however often the tiles were released and observed before", async () => {
+    const { sizes, reads } = setup<number>({ a: 1 });
+    const element = tile();
+    sizes.observe("a", element)();
+    sizes.observe("a", element)();
+    sizes.observe("a", element);
+    reads.length = 0;
+    fontsReady();
+    await flush();
+    expect(reads).toEqual(["a"]);
+  });
+
   it("forget drops the value and tells the listeners, once", () => {
     const { sizes, heard } = setup<number>({ a: 1, b: 2 });
     sizes.observe("a", tile());
@@ -604,6 +677,16 @@ describe("createContentSizes: the end of a tile, and of all", () => {
     expect(reads).toEqual([]);
     expect(heard).toEqual([]);
     expect(sizes.get("a")).toBe(1);
+  });
+
+  it("forget changes nothing after dispose", () => {
+    const { sizes } = setup<number>({ a: 1 });
+    sizes.observe("a", tile());
+    sizes.dispose();
+    const snapshot = sizes.snapshot();
+    sizes.forget("a");
+    expect(sizes.get("a")).toBe(1);
+    expect(sizes.snapshot()).toBe(snapshot);
   });
 
   it("nothing starts after dispose", () => {
