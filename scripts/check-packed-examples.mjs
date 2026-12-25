@@ -194,7 +194,7 @@ try {
     [
       'import { createElement } from "react";',
       'import { renderToString } from "react-dom/server";',
-      'import { TILING_THEME_REGISTRY, resolveDragChrome } from "@n-uf/hypr-tiling";',
+      'import { TILING_THEME_REGISTRY, resolveDragChrome } from "@n-uf/hypr-tiling/themes";',
       'import { ServerRenderExample } from "./src/server-render";',
       "// The class strings of a theme's tokens at any depth, and what its accent resolvers give; not its id or label.",
       "const strings = (value: any): string[] =>",

@@ -195,7 +195,7 @@ The README says these reducers are never refused, since they're your own edits t
 The tree is plain JSON, so saving the sizes is writing it to storage in `onLayoutChange` and reading it back on load. `createPersistedTilingLayout` does the `localStorage` version:
 
 ```tsx
-import { createPersistedTilingLayout } from "@n-uf/hypr-tiling";
+import { createPersistedTilingLayout } from "@n-uf/hypr-tiling/engine";
 
 const persisted = createPersistedTilingLayout({
   storageKey: "split-panes.layout",

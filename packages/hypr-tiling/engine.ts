@@ -46,8 +46,6 @@ export type {
   TilingSplitAxis,
   TilingSplitNode,
   TilingPaneFit,
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept until the next breaking release
-  TilingTileMinBBoxSource,
   TilingTileSizingSource,
   TilingTileSpec,
 } from "./engine/types";
@@ -114,8 +112,6 @@ export {
   TILING_DEFAULT_WORKSPACE_PLACEMENT,
   TILING_MAIN_WORKSPACE_ID,
   TILING_MAIN_WORKSPACE_NAME,
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept until the next breaking release
-  TILING_WORKSPACES_MAX,
   TILING_WORKSPACE_NAME_MAX_CHARS,
   activeWorkspace,
   createWorkspace,
@@ -428,8 +424,6 @@ export type {
   TilingDragPreview,
   TilingDragRecoveryCapability,
   TilingDropAction,
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- still exported until a major release removes it
-  TilingDropActionSplitContainerInsert,
   TilingDropHitZoneGeometryCapability,
   TilingDropIntentTuningState,
   TilingExternalDragHover,

@@ -1,6 +1,6 @@
 /**
  * Property tests for live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`
- * and React-free `TilingTileMinBBoxSource`):
+ * and React-free `TilingTileSizingSource`):
  *
  * - **M1, off-the-tree purity, precedence, validity, tab-group aggregation, and memo coherence:**
  *   1. Per-dimension resolved floor equals `positivePx(leaf) > positivePx(tile) > split (>= 0) > (fold) > config`

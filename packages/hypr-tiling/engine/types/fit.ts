@@ -13,13 +13,6 @@ export type TilingTileSizingSource =
   | ReadonlyMap<string, Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx">>;
 
 /**
- * Backwards-compatible alias for {@link TilingTileSizingSource}.
- *
- * @deprecated Use {@link TilingTileSizingSource}.
- */
-export type TilingTileMinBBoxSource = TilingTileSizingSource;
-
-/**
  * Per-axis fold floor (CSS px): a pane narrower than `width` (side by side) or
  * shorter than `height` (stacked) folds.
  */

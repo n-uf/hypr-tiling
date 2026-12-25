@@ -57,9 +57,6 @@ function readIntentToken(input: {
     if (input.edgeLabel === "bottom") return "bottom";
     return "split";
   }
-  if (input.action === "split-container-insert") {
-    return "split";
-  }
   return "none";
 }
 

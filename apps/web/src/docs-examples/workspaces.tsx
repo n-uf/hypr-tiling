@@ -2,21 +2,25 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import {
   DEFAULT_TILING_LAYOUT_CONFIG,
   TilingRenderer,
-  TilingWorkspaceSwipeScope,
-  WORKSPACE_KEY_BINDINGS,
-  useTilingWorkspaceSetController,
-  useTilingWorkspaceTabs,
-  useWorkspaceSwipe,
-  workspaceSetOfLayout,
   type TilingLayoutNode,
   type TilingRenderTileProps,
   type TilingTile,
+  type TilingWorkspaceSwitchEvent,
+} from "@n-uf/hypr-tiling";
+import {
+  WORKSPACE_KEY_BINDINGS,
+  workspaceSetOfLayout,
   type TilingWorkspace,
   type TilingWorkspaceSet,
+} from "@n-uf/hypr-tiling/engine";
+import {
+  TilingWorkspaceSwipeScope,
+  useTilingWorkspaceSetController,
+  useTilingWorkspaceTabs,
+  useWorkspaceSwipe,
   type TilingWorkspaceSetCommitReason,
-  type TilingWorkspaceSwitchEvent,
   type UseTilingWorkspaceTabsResult,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 
 // Several layout trees over one tile pool: the set controller owns the
 // persisted document + in-flight tree overlays; the tab strip is the native

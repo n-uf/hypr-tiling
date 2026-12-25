@@ -2,15 +2,17 @@
 // the desktop's tabs above it, with ids of its own. A pane dropped on either set goes to that workspace, and both
 // mark it while the pane is over one.
 import * as React from "react";
+import type {
+  TilingExternalDragHover,
+  TilingExternalDragHoverResolver,
+  TilingTheme,
+  TilingWorkspaceSet,
+} from "@n-uf/hypr-tiling";
 import {
   useTilingWorkspaceTabs,
-  type TilingExternalDragHover,
-  type TilingExternalDragHoverResolver,
-  type TilingTheme,
-  type TilingWorkspaceSet,
   type TilingWorkspaceTab,
   type UseTilingWorkspaceTabsResult,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 
 export function usePhoneViewTabs({
   workspaces,

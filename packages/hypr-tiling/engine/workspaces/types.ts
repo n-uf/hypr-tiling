@@ -47,12 +47,6 @@ export interface TilingWorkspaceSet<W extends TilingAnyWorkspace = TilingWorkspa
   readonly activeId: TilingWorkspaceId;
 }
 
-/**
- * The default of `useTilingWorkspaceSetController`'s `maxWorkspaces`: a policy for a tab strip, not a limit on a set.
- *
- * @deprecated Workspace sets are unlimited; use `maxWorkspaces` on `useTilingWorkspaceSetController`.
- */
-export const TILING_WORKSPACES_MAX: number = 12;
 /** Maximum workspace name length (after trim) `createWorkspace` / `renameWorkspace` admit. */
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number = 40;
 /** Default placement when a leaf enters a tree without a host placement: a new root split, leaf last. */

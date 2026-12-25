@@ -1,14 +1,16 @@
 import * as React from "react";
+import type {
+  TilingInteractionCapabilities,
+  TilingTheme,
+  TilingThemeId,
+  TilingTile,
+  TilingWorkspace,
+  TilingWorkspaceSet,
+} from "@n-uf/hypr-tiling";
 import {
   TilingLinearView,
-  type TilingInteractionCapabilities,
   type TilingLinearViewSection,
-  type TilingTheme,
-  type TilingThemeId,
-  type TilingTile,
-  type TilingWorkspace,
-  type TilingWorkspaceSet,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 import type { HomeSkin } from "../skin";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 
