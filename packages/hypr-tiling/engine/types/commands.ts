@@ -25,6 +25,8 @@ import type {
  * that drag is refused (a pane left under `minPaneSizePx`, no room for two
  * panes, a statically sized pane). Move mode moves a pane's whole tab group,
  * as its title bar drags it.
+ *
+ * `reset-layout` refuses a structurally invalid `defaultLayout`: nothing changes, and `canRun` is `false` for it.
  */
 export type TilingCommand =
   | { kind: "focus-pane"; leafId: string }

@@ -152,7 +152,20 @@ import { heldLeafIdsOf, liftEndOf, liftGiveBack, type TilingLiftEnd, type Tiling
 import { expandLeavesToFit } from "../engine/expand";
 import { defaultPaneShortLabel, TILING_PANE_SHORT_MESSAGE_MS } from "../engine/pane-short";
 import { settleStaleFocusAndMaximize, type TilingStaleSettle } from "../engine/command-step";
-import { createTilingRequestedState, type TilingRequestedState } from "../engine/command-chain";
+import { createTilingRequestedState, type TilingRequestedPatch, type TilingRequestedState } from "../engine/command-chain";
+import {
+  createFitSlotState,
+  fitStep,
+  firstShortLeafId,
+  flushFitSlot,
+  queueFitRequest,
+  queueResetForFit,
+  switchFitWorkspace,
+  type FitFlushResult,
+  type FitGate,
+  type FitSlotState,
+} from "../engine/fit-step";
+import { fitLayoutToContent } from "../engine/fit-layout";
 import { createCommandNotice, sameData, type TilingCommandNotice } from "../engine/command-notice";
 import {
   shouldArmIdleWatchdog,
@@ -327,6 +340,7 @@ import type {
   TilingExternalDropSubject,
   TilingOnExternalDrop,
   TilingDropIntentDebugState,
+  TilingFitToContent,
   TilingFocusDirection,
   TilingGroupMemberView,
   TilingGroupNode,
@@ -4961,6 +4975,13 @@ interface TilingWorkspaceCommandBridge {
   /** Apply a workspace step the router returned, against the wrapper's set. */
   onWorkspaceStep?: (step: TilingWorkspaceStep, via: TilingWorkspaceCommandDispatchVia) => void;
   /**
+   * The fit slot of the outermost renderer (the set-mode wrapper owns it): the fit and the reset waiting to run.
+   * Absent: the renderer owns one itself. Kept across the inner renderer's remount.
+   */
+  fitSlot?: TilingFitSlot;
+  /** Set mode: the workspace reset waiting for a fit in the same handler, held by the wrapper (it owns the set). */
+  heldWorkspaceReset?: TilingHeldWorkspaceReset;
+  /**
    * The command handle's notice of the outermost renderer (the set-mode wrapper owns it): this renderer asks it
    * after a commit that changed a router input, and the notice tells the handle's listeners once for the commit.
    * Absent: the renderer owns one itself.
@@ -5030,6 +5051,44 @@ interface TilingWorkspaceCommandBridge {
    */
   liftRecordRef?: React.RefObject<TilingLiftRecord | null>;
 }
+
+/** The holder of a renderer's one fit slot (`engine/fit-step`): written by commands and commits, never by a render. */
+interface TilingFitSlot {
+  readonly read: () => FitSlotState;
+  readonly write: (next: FitSlotState) => void;
+}
+
+function createTilingFitSlot(workspaceId: string): TilingFitSlot {
+  let state: FitSlotState = createFitSlotState(workspaceId);
+  return {
+    read: (): FitSlotState => state,
+    write: (next: FitSlotState): void => {
+      state = next;
+    },
+  };
+}
+
+/** A workspace reset the wrapper holds until the fit slot runs, so a reset and a fit reach the host as one set. */
+interface TilingHeldWorkspaceReset {
+  /**
+   * Hold the step `command` made. Returns the active layout it proposes, or `null` where there is nothing to hold it
+   * for (it switches workspace, or leaves the active one empty): the caller then applies the step at once.
+   */
+  readonly hold: (command: TilingCommand, step: TilingWorkspaceStep) => TilingLayoutNode | null;
+  /** The active layout the held reset proposes against the set as it is now; `null` when it no longer changes anything. */
+  readonly due: () => TilingLayoutNode | null;
+  /** Report the held reset, with `layout` as its active layout. */
+  readonly report: (layout: TilingLayoutNode) => void;
+}
+
+/**
+ * How long a fit waits for the host's answer to the layout last reported (ms). A host that answers late still gets
+ * the fit of its new layout; one that refuses the report (its layout never changes) gets the fit after this time.
+ */
+const FIT_HOST_ANSWER_MS: number = 1_000;
+
+/** A host that puts back the layout from before a reset within this time (ms) did so by mistake, not by an undo. */
+const RESET_OVERWRITE_MS: number = 150;
 
 /**
  * The stale reports a set-mode command made in a workspace: the focus it held and the pane reported in its place, and
@@ -5205,6 +5264,8 @@ const TilingRendererComponent = React.forwardRef<
     onPaneShort,
     paneShortLabel,
     statusContainer,
+    fitToContent,
+    defaultLayout,
     onDragActiveChange,
     onProjectedOverlayCountChange,
     showDropPreviewOverlays = true,
@@ -5234,6 +5295,8 @@ const TilingRendererComponent = React.forwardRef<
     readWorkspaceCommandState,
     requestedState: requestedStateProp,
     onWorkspaceStep,
+    fitSlot: fitSlotProp,
+    heldWorkspaceReset,
     commandNotice: commandNoticeProp,
     frameLoop: frameLoopProp,
     onRootElementChange,
@@ -5306,6 +5369,9 @@ const TilingRendererComponent = React.forwardRef<
     (): TilingLayoutNode => requested.patch().layout ?? committedLayoutRef.current,
     [committedLayoutRef, requested],
   );
+  // The fit and the reset waiting to run (`engine/fit-step`): filled by a command, emptied by `flushFit`.
+  const [ownFitSlot] = React.useState<TilingFitSlot>((): TilingFitSlot => createTilingFitSlot(paneWorkspaceId));
+  const fitSlot: TilingFitSlot = fitSlotProp ?? ownFitSlot;
   const onLayoutChangeRef = useLatestRef(onLayoutChange);
   const onPaneCollapsedChangeRef = useLatestRef(onPaneCollapsedChange);
   const onPaneShortRef = useLatestRef(onPaneShort);
@@ -5404,6 +5470,11 @@ const TilingRendererComponent = React.forwardRef<
   const commitLayoutChange = React.useCallback(
     (next: TilingLayoutNode): void => {
       const before: TilingLayoutNode = readLayout(); // the collapse diff's start
+      const slot: FitSlotState = fitSlot.read();
+      if (slot.pendingReset !== null && slot.pendingReset === before) {
+        // An edit built on a reset still held: it carries the reset to the host, so the reset is not reported again.
+        fitSlot.write({ ...slot, pendingReset: null });
+      }
       const collapsedHandler = onPaneCollapsedChangeRef.current;
       const collapsedChanges: ReadonlyArray<TilingPaneCollapsedChangeEvent> =
         collapsedHandler != null ? diffCollapsedLeaves(before, next) : [];
@@ -5415,7 +5486,7 @@ const TilingRendererComponent = React.forwardRef<
         collapsedHandler?.(changeEvent);
       }
     },
-    [onLayoutChangeRef, onPaneCollapsedChangeRef, readLayout, requested],
+    [fitSlot, onLayoutChangeRef, onPaneCollapsedChangeRef, readLayout, requested],
   );
   // Active theme: a full consumer-authored `theme` object takes precedence
   // over the built-in `themeId` selection. The registry returns a stable
@@ -5605,15 +5676,21 @@ const TilingRendererComponent = React.forwardRef<
   // `dispatch` consult them, so a command whose capability is off stays a safe
   // no-op. The capability switches below read them too. Kept by value: equal
   // gates are the same object, so a host passing an inline `interaction` does
-  // not make a new `dispatchCommand` (and new listeners) on every render.
+  // not make a new `dispatchCommand` (and new listeners) on every render. The
+  // two gates that are props, not capabilities, are added here: whether there
+  // is a `fitToContent`, and (single layout only) a `defaultLayout`.
+  const hasFitToContent: boolean = fitToContent != null;
+  const hasDefaultLayout: boolean = defaultLayout != null && !workspaceCommandsEnabled;
   const resolvedCommandGates: TilingCommandGates = resolveCommandGates(
     interactionCapabilities,
     workspaceCommandsEnabled ? "workspace-set" : "single-layout",
   );
   const commandGates: TilingCommandGates = React.useMemo(
-    (): TilingCommandGates => resolvedCommandGates,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the eleven values, so equal gates keep one identity
+    (): TilingCommandGates => ({ ...resolvedCommandGates, hasFitToContent, hasDefaultLayout }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the thirteen values, so equal gates keep one identity
     [
+      hasFitToContent,
+      hasDefaultLayout,
       resolvedCommandGates.maximizeEnabled,
       resolvedCommandGates.paneSwitchingEnabled,
       resolvedCommandGates.focusEnabled,
@@ -5646,6 +5723,12 @@ const TilingRendererComponent = React.forwardRef<
       ? { width: assumedSize.width, height: assumedSize.height }
       : { width: 0, height: 0 },
   );
+  // What the container really measured last, apart from the size drawn with: an `assumedSize` never counts, and a
+  // fit reads only this. The state is set by the first measure with room, in a commit of its own before paint, so
+  // a waiting fit asks the panes for their size once they are on the page.
+  const measuredSizeRef = React.useRef<{ readonly width: number; readonly height: number }>({ width: 0, height: 0 });
+  const [isContainerMeasured, setIsContainerMeasured] = React.useState<boolean>(false);
+  const isContainerMeasuredRef = useLatestRef<boolean>(isContainerMeasured);
   // Whether the container has a size yet (measured, or the host's assumed
   // one): before it does every split is drawn by its stored ratio alone.
   const isViewportMeasured: boolean =
@@ -8105,7 +8188,9 @@ const TilingRendererComponent = React.forwardRef<
     onWorkspaceDrawn?.(paneWorkspaceId, drawnFocusedLeafId, rememberedMaximizedLeafId);
   }, [rememberedMaximizedLeafId, drawnFocusedLeafId, onWorkspaceDrawn, paneWorkspaceId]);
 
-  React.useEffect((): (() => void) | void => {
+  // A layout effect: the container is measured before the first paint, so that
+  // paint draws the layout at its real size, and a fit asked for by then is in it.
+  React.useLayoutEffect((): (() => void) | void => {
     const viewportElement: HTMLDivElement | null = viewportRef.current;
     if (viewportElement == null) {
       return;
@@ -8114,6 +8199,8 @@ const TilingRendererComponent = React.forwardRef<
     const updateViewportSize = (): void => {
       const nextWidth: number = viewportElement.clientWidth;
       const nextHeight: number = viewportElement.clientHeight;
+      measuredSizeRef.current = { width: nextWidth, height: nextHeight };
+      setIsContainerMeasured(nextWidth > 0 && nextHeight > 0);
       setViewportSize(
         (previous: {
           width: number;
@@ -8850,6 +8937,9 @@ const TilingRendererComponent = React.forwardRef<
     }),
     [measurementPort, viewportSizeRef],
   );
+  const defaultLayoutRef = useLatestRef<TilingLayoutNode | undefined>(defaultLayout);
+  const fitToContentRef = useLatestRef<TilingFitToContent | undefined>(fitToContent);
+  const paneWorkspaceIdRef = useLatestRef<string>(paneWorkspaceId);
   // The router's snapshot, with the latest-ref fields passed in: a handler or
   // the handle reads them from the refs (the last commit), the document focus
   // and the live move mode; a render passes its own values (a render never
@@ -8858,7 +8948,16 @@ const TilingRendererComponent = React.forwardRef<
     (
       latest: Pick<
         TilingCommandState,
-        "stage" | "config" | "expectedTileIds" | "tiles" | "workspaces" | "domFocusLeafId" | "moveMode" | "measure" | "multiSelection"
+        | "stage"
+        | "config"
+        | "expectedTileIds"
+        | "tiles"
+        | "workspaces"
+        | "domFocusLeafId"
+        | "moveMode"
+        | "measure"
+        | "multiSelection"
+        | "defaultLayout"
       >,
     ): TilingCommandState => ({
       gates: commandGates,
@@ -8884,6 +8983,7 @@ const TilingRendererComponent = React.forwardRef<
     (): TilingCommandState => {
       const workspaces: TilingWorkspaceCommandState | null = readWorkspaceCommandState?.() ?? null;
       return commandStateWith({
+        defaultLayout: defaultLayoutRef.current,
         stage: viewportSizeRef.current,
         config: configRef.current,
         // Set mode: the tiles of the set this handler asked for.
@@ -8902,6 +9002,7 @@ const TilingRendererComponent = React.forwardRef<
       commandStateWith,
       configRef,
       controller,
+      defaultLayoutRef,
       expectedTileIdsRef,
       isMultiSelectGroupingEnabled,
       readWorkspaceCommandState,
@@ -8952,6 +9053,171 @@ const TilingRendererComponent = React.forwardRef<
     ],
   );
 
+  // --- Fit to content, and the reset it follows ------------------------------
+  // `fit-to-content` only asks: it fills the one slot (`engine/fit-step`) and
+  // renders this renderer once. The slot runs in a layout effect of that
+  // commit, before paint, so a fit reads the layout the host holds by then: a
+  // host that set its own layout in the same handler (a reset it keeps itself)
+  // gets that layout fitted, never one built from the layout before it.
+  // While the gate is closed (`readFitGate`) the slot waits, and each commit
+  // asks again: every term of the gate changes with a commit.
+  //
+  // A reset waits in the same slot, so a fit after it in the handler makes
+  // one change of the two. Only where there is a `fitToContent` to wait for
+  // (else it is reported at once, as any command is), and any other command
+  // after it reports it first.
+  const [, renderForFit] = React.useReducer((count: number): number => count + 1, 0);
+  // What this handler had asked for before the held reset, and with it. The
+  // reset is asked for at once (a command or a `canRun` after it reads it),
+  // and taken back just before it is reported, so it is reported as a change.
+  const heldResetPatchRef = React.useRef<{
+    readonly before: TilingRequestedPatch;
+    readonly asked: TilingRequestedPatch;
+  } | null>(null);
+  // The host's answer to the last report: a layout of its own, or the one
+  // reported. One that keeps its layout has refused it, or has not got to it.
+  const hostAnswerRef = React.useRef<{
+    readonly reported: TilingLayoutNode | null;
+    readonly at: number;
+    readonly answered: boolean;
+  }>({ reported: null, at: 0, answered: true });
+  const lastDrawnLayoutRef = React.useRef<TilingLayoutNode | null>(null);
+  const fitAnswerTimerRef = React.useRef<number | null>(null);
+  // Development: the last reset reported, to tell a host that puts the old layout back.
+  const reportedResetRef = React.useRef<{
+    readonly from: TilingLayoutNode;
+    readonly to: TilingLayoutNode;
+    readonly at: number;
+  } | null>(null);
+
+  const isHostSettled = React.useCallback((): boolean => {
+    const answer = hostAnswerRef.current;
+    if (requested.lastReportedLayout() !== answer.reported) {
+      return false; // reported in this very handler
+    }
+    return answer.answered || frameLoop.now() - answer.at >= FIT_HOST_ANSWER_MS;
+  }, [frameLoop, requested]);
+
+  const readFitGate = React.useCallback(
+    (): FitGate => ({
+      measured:
+        isContainerMeasuredRef.current && measuredSizeRef.current.width > 0 && measuredSizeRef.current.height > 0,
+      paneDrag: controller.getState().drag.phase !== "idle",
+      springLoadRearming: pendingSpringLoadRearmRef.current != null,
+      dividerDrag: resizeStateRef.current != null,
+      // A fit asked for a workspace the host has not switched to yet waits for it.
+      settled: isHostSettled() && fitSlot.read().workspaceId === paneWorkspaceIdRef.current,
+    }),
+    [controller, fitSlot, isContainerMeasuredRef, isHostSettled, paneWorkspaceIdRef, resizeStateRef],
+  );
+
+  /** Run what waits in the slot, if the gate lets it: at most one layout change, and one report of a short pane. */
+  const flushFit = React.useCallback((): void => {
+    const slot: FitSlotState = fitSlot.read();
+    if (!slot.held && slot.pendingReset === null) {
+      return;
+    }
+    const fit: TilingFitToContent | undefined = fitToContentRef.current;
+    const gate: FitGate = readFitGate();
+    if (fitStep(slot.held, gate, fit != null).held) {
+      if (!isHostSettled() && fitAnswerTimerRef.current == null) {
+        // No commit comes from a host that refused the last report: ask again once its time is up.
+        const waited: number = frameLoop.now() - hostAnswerRef.current.at;
+        fitAnswerTimerRef.current = frameLoop.setTimer((): void => {
+          fitAnswerTimerRef.current = null;
+          renderForFit();
+        }, Math.max(0, FIT_HOST_ANSWER_MS - waited));
+      }
+      return;
+    }
+    const patch = heldResetPatchRef.current;
+    heldResetPatchRef.current = null;
+    if (slot.pendingReset !== null && patch != null && requested.patch() === patch.asked) {
+      requested.clear();
+      requested.request(patch.before);
+    }
+    const ready: FitSlotState =
+      slot.pendingReset !== null && heldWorkspaceReset != null
+        ? { ...slot, pendingReset: heldWorkspaceReset.due() }
+        : slot;
+    const current: TilingLayoutNode = readLayout();
+    const result: FitFlushResult = flushFitSlot(ready, current, gate, fit != null, (base: TilingLayoutNode) =>
+      fit != null
+        ? fitLayoutToContent(base, measuredSizeRef.current, configRef.current, fit, { tiles: tilesRef.current })
+        : { layout: base, short: null },
+    );
+    fitSlot.write(result.state);
+    if (ready.pendingReset !== null) {
+      reportedResetRef.current = result.commit ? { from: current, to: result.layout, at: frameLoop.now() } : null;
+    }
+    if (ready.pendingReset !== null && heldWorkspaceReset != null) {
+      // Also where the active layout stays as it is: the reset may change another workspace, or a name.
+      heldWorkspaceReset.report(result.layout);
+    } else if (result.commit) {
+      commitLayoutChange(result.layout);
+    }
+    const leafId: string | null = result.short != null ? firstShortLeafId(result.layout, result.short) : null;
+    if (result.short != null && leafId != null) {
+      reportPaneShort([{ cause: "fit-to-content", leafId, applied: true, short: result.short }]);
+    }
+  }, [
+    commitLayoutChange,
+    configRef,
+    fitSlot,
+    fitToContentRef,
+    frameLoop,
+    heldWorkspaceReset,
+    isHostSettled,
+    readFitGate,
+    readLayout,
+    reportPaneShort,
+    requested,
+    tilesRef,
+  ]);
+
+  /** Fill the slot with a fit of the workspace this handler is on. */
+  const askFit = React.useCallback(
+    (workspaceId: string): void => {
+      fitSlot.write(queueFitRequest(switchFitWorkspace(fitSlot.read(), workspaceId), true));
+      renderForFit();
+    },
+    [fitSlot],
+  );
+
+  /** Hold the reset `step` makes for a fit after it. `false`: nothing to wait for, the caller applies the step. */
+  const holdReset = React.useCallback(
+    (command: TilingCommand, step: TilingCommandStep, workspaceId: string): boolean => {
+      if (fitToContentRef.current == null) {
+        return false;
+      }
+      const before: TilingRequestedPatch = requested.patch();
+      let layoutOfReset: TilingLayoutNode | null = null;
+      if (command.kind === "reset-layout" && step.layout !== undefined) {
+        layoutOfReset = step.layout;
+        requested.request({ layout: layoutOfReset });
+      } else if (
+        (command.kind === "reset-workspace" || command.kind === "reset-workspaces") &&
+        step.workspaces !== undefined
+      ) {
+        layoutOfReset = heldWorkspaceReset?.hold(command, step.workspaces) ?? null;
+      }
+      if (layoutOfReset == null) {
+        return false;
+      }
+      heldResetPatchRef.current = { before, asked: requested.patch() };
+      fitSlot.write(queueResetForFit(switchFitWorkspace(fitSlot.read(), workspaceId), layoutOfReset));
+      renderForFit();
+      return true;
+    },
+    [fitSlot, fitToContentRef, heldWorkspaceReset, requested],
+  );
+
+  /** Whether `command` would change anything now: exactly when `dispatchCommand` would. */
+  const canRunCommand = React.useCallback(
+    (command: TilingCommand): boolean => canRunTilingCommand(requested.read(readCommandState()), command),
+    [readCommandState, requested],
+  );
+
   // The ONE command path. The keyboard layer, the imperative handle, the tab
   // strip, the Group button and the pane title-bar controls (maximize,
   // collapse, sizing, acquire space) all funnel a `TilingCommand` through here:
@@ -8966,6 +9232,10 @@ const TilingRendererComponent = React.forwardRef<
       command: TilingCommand,
       via: TilingWorkspaceCommandDispatchVia = "command",
     ): boolean => {
+      if (command.kind !== "fit-to-content" && fitSlot.read().pendingReset !== null && canRunCommand(command)) {
+        // Only a fit joins a held reset: before any other command the reset is reported, and the command reads it.
+        flushFit();
+      }
       // The state this handler has asked for so far, laid over the commit.
       const state: TilingCommandState = requested.read(readCommandState());
       const verdict: TilingCommandVerdict = routeTilingCommandVerdict(state, command);
@@ -8976,13 +9246,33 @@ const TilingRendererComponent = React.forwardRef<
         }
         return false;
       }
+      // The workspace this handler is on: the one it switched to, else the one drawn.
+      const workspaceId: string = state.workspaces?.set.activeId ?? paneWorkspaceIdRef.current;
+      if (verdict.step.fitToContent === true) {
+        askFit(workspaceId);
+        return true;
+      }
+      if (holdReset(command, verdict.step, workspaceId)) {
+        return true;
+      }
       applyCommandStep(verdict.step, via);
       if (verdict.step.paneShort !== undefined) {
         reportPaneShort([verdict.step.paneShort]);
       }
       return true;
     },
-    [applyCommandStep, readCommandState, reportPaneShort, requested],
+    [
+      applyCommandStep,
+      askFit,
+      canRunCommand,
+      fitSlot,
+      flushFit,
+      holdReset,
+      paneWorkspaceIdRef,
+      readCommandState,
+      reportPaneShort,
+      requested,
+    ],
   );
   // The dispatch of the last commit, for the pane title-bar callbacks: a tile
   // may hold a callback across renders (a memoized handler, a timer), and its
@@ -9025,12 +9315,6 @@ const TilingRendererComponent = React.forwardRef<
     }
     controller.setSwitcher(null);
   }, [activatePaneTab, controller]);
-
-  /** Whether `command` would change anything now: exactly when `dispatchCommand` would. */
-  const canRunCommand = React.useCallback(
-    (command: TilingCommand): boolean => canRunTilingCommand(requested.read(readCommandState()), command),
-    [readCommandState, requested],
-  );
 
   // What `group-multi-selection` would do with this render's multi-selection
   // (`multiSelectionAction` on every pane and the handle's read): the same
@@ -9154,6 +9438,7 @@ const TilingRendererComponent = React.forwardRef<
     readonly multiSelection: TilingMultiSelection;
     readonly viewportWidth: number;
     readonly viewportHeight: number;
+    readonly defaultLayout: TilingLayoutNode | undefined;
   } | null>(null);
   React.useLayoutEffect((): void => {
     const seen = seenCommandInputsRef.current;
@@ -9166,6 +9451,7 @@ const TilingRendererComponent = React.forwardRef<
       multiSelection: multiSelectionRead,
       viewportWidth: viewportSize.width,
       viewportHeight: viewportSize.height,
+      defaultLayout,
     };
     if (
       seen == null ||
@@ -9176,11 +9462,53 @@ const TilingRendererComponent = React.forwardRef<
       seen.viewportHeight !== viewportSize.height ||
       seen.tileSizingKey !== tileSizingKey ||
       !sameData(seen.config, config) ||
+      !sameData(seen.defaultLayout, defaultLayout) ||
       !sameData(seen.expectedTileIds, expectedTileIds)
     ) {
       commandNotice.ask(false);
     }
   });
+
+  // Every commit, before paint: note the host's answer to the last report,
+  // then run the slot. After the measure effect above, so a first measure is
+  // in the gate; after the notice, so its listeners read this commit.
+  React.useLayoutEffect((): void => {
+    const hostChanged: boolean = lastDrawnLayoutRef.current !== layout;
+    lastDrawnLayoutRef.current = layout;
+    const reported: TilingLayoutNode | null = requested.lastReportedLayout();
+    const answer = hostAnswerRef.current;
+    if (answer.reported !== reported || !answer.answered) {
+      hostAnswerRef.current = {
+        reported,
+        at: answer.reported !== reported ? frameLoop.now() : answer.at,
+        answered: hostChanged || reported == null || layoutsEqual(reported, layout),
+      };
+    }
+    const reset = reportedResetRef.current;
+    if (reset != null && hostChanged && !layoutsEqual(layout, reset.to)) {
+      reportedResetRef.current = null;
+      if (
+        isDevelopment() &&
+        frameLoop.now() - reset.at < RESET_OVERWRITE_MS &&
+        layoutsEqual(layout, reset.from)
+      ) {
+        // eslint-disable-next-line no-console -- a development warning: the host undid the reset it was just told
+        console.warn(
+          "[hypr-tiling] a reset was overwritten by the layout from before it. A handler wrote back a layout it read before the reset (a stale closure); write from the reported layout, or with a state updater.",
+        );
+      }
+    }
+    flushFit();
+  });
+  React.useEffect(
+    (): (() => void) => (): void => {
+      if (fitAnswerTimerRef.current != null) {
+        frameLoop.clearTimer(fitAnswerTimerRef.current);
+        fitAnswerTimerRef.current = null;
+      }
+    },
+    [frameLoop],
+  );
 
   // Single keyboard dispatch shared by the document-level keydown listener.
   // Returns true when the event was handled (caller may have already called
@@ -13694,10 +14022,21 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const [commandNotice] = React.useState<TilingCommandNotice>(
     (): TilingCommandNotice => createCommandNotice(),
   );
+  // The fit slot is the wrapper's for the same reason, with the workspace reset
+  // that waits in it (`heldWorkspaceReset` below).
+  const [fitSlot] = React.useState<TilingFitSlot>((): TilingFitSlot => createTilingFitSlot(activeId));
+  const heldResetRef = React.useRef<{ readonly command: TilingCommand; readonly step: TilingWorkspaceStep } | null>(null);
   React.useInsertionEffect((): void => {
     requestedState.clear(); // the wrapper's commit clears what was requested
     commandNotice.begin(true); // and opens the commit's one notification
   });
+  // A commit that draws another workspace empties the slot, before the inner
+  // renderer's layout effects run it: a fit or a reset asked for the workspace
+  // left never lands on the one arrived at. One asked for the workspace
+  // arrived at (after the switch, in the same handler) stays.
+  React.useInsertionEffect((): void => {
+    fitSlot.write(switchFitWorkspace(fitSlot.read(), activeId));
+  }, [activeId, fitSlot]);
   const interactionCapabilities: ResolvedTilingInteractionCapabilities =
     resolveInteractionCapabilities(rest.interaction);
   warnWheelSwipeObject(rest.interaction);
@@ -13722,6 +14061,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   );
   const emitSet = React.useCallback(
     (next: TilingWorkspaceSet): void => {
+      if (heldResetRef.current?.step.next === readSet()) {
+        // A change built on a reset still held: it carries the reset to the host, so the reset is not reported again.
+        heldResetRef.current = null;
+        fitSlot.write({ ...fitSlot.read(), pendingReset: null });
+      }
       // The layout the inner renderer reads is the set's active one.
       const layoutOfNext: TilingLayoutNode | null = activeWorkspace(next)?.layout ?? null;
       // A change after a command's switch in this handler: the set the commit
@@ -13741,7 +14085,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       }
       onWorkspacesChangeRef.current(next);
     },
-    [onWorkspacesChangeRef, readSet, requestedState],
+    [fitSlot, onWorkspacesChangeRef, readSet, requestedState],
   );
   const readMemory = React.useCallback(
     (): TilingWorkspaceMemory => requestedState.patch().memory ?? memoryRef.current,
@@ -14060,6 +14404,67 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     ],
   );
 
+  // A workspace reset waiting in the fit slot. The set it asks for is requested
+  // at once, with the focus and the maximize its commit would leave, so a
+  // command or a `canRun` after it in the handler reads them; it is reported
+  // (as the whole step a command makes) when the slot runs. A reset whose set
+  // is no longer the host's by then (it waited out a drag) is asked again.
+  const heldWorkspaceReset: TilingHeldWorkspaceReset = React.useMemo(
+    (): TilingHeldWorkspaceReset => ({
+      hold: (command: TilingCommand, step: TilingWorkspaceStep): TilingLayoutNode | null => {
+        const layoutOfNext: TilingLayoutNode | null = activeWorkspace(step.next)?.layout ?? null;
+        if (layoutOfNext == null || step.next.activeId !== step.current.activeId) {
+          return null;
+        }
+        const settled: TilingStaleSettle = settleStaleFocusAndMaximize(
+          layoutOfNext,
+          readFocus() ?? null,
+          readMaximize(),
+          maximizeEnabledRef.current,
+        );
+        requestedState.request({
+          set: step.next,
+          layout: layoutOfNext,
+          maximizedLeafId: settled.maximize,
+          ...(settled.focus != null ? { focusedLeafId: settled.focus } : {}),
+        });
+        heldResetRef.current = { command, step };
+        return layoutOfNext;
+      },
+      due: (): TilingLayoutNode | null => {
+        const held = heldResetRef.current;
+        if (held == null || !isWorkspaceNavigationCommand(held.command)) {
+          return null;
+        }
+        if (held.step.current === readSet()) {
+          return activeWorkspace(held.step.next)?.layout ?? null;
+        }
+        const step: TilingWorkspaceStep | null = routeWorkspaceCommand(
+          readWorkspaceCommandState(),
+          readFocus() ?? null,
+          held.command,
+          readMaximize(),
+        );
+        const layoutOfNext: TilingLayoutNode | null =
+          step != null && step.next.activeId === step.current.activeId ? (activeWorkspace(step.next)?.layout ?? null) : null;
+        heldResetRef.current = step != null && layoutOfNext != null ? { command: held.command, step } : null;
+        return layoutOfNext;
+      },
+      report: (nextLayout: TilingLayoutNode): void => {
+        const held = heldResetRef.current;
+        heldResetRef.current = null;
+        if (held != null) {
+          const { step } = held;
+          applyWorkspaceStep(
+            { ...step, next: setWorkspaceLayout(step.next, step.next.activeId, nextLayout) },
+            "command",
+          );
+        }
+      },
+    }),
+    [applyWorkspaceStep, maximizeEnabledRef, readFocus, readMaximize, readSet, readWorkspaceCommandState, requestedState],
+  );
+
   // Native workspace-tab settle (claim-before-settle): the inner renderer
   // fires this synchronously on release BEFORE the FSM settles `claimed`, so
   // the moved set lands in the same tick and nothing settles home. Any
@@ -14142,6 +14547,12 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     },
     [applyWorkspaceStep, routeOwnWorkspaceCommand],
   );
+  // Without an inner renderer: is there a layout to fit all the same (one this handler gave the empty workspace).
+  const hasFitToContentRef = useLatestRef<boolean>(rest.fitToContent != null);
+  const canFitOnArrival = React.useCallback(
+    (): boolean => hasFitToContentRef.current && activeWorkspace(readSet())?.layout != null,
+    [hasFitToContentRef, readSet],
+  );
 
   React.useImperativeHandle(
     ref,
@@ -14153,12 +14564,21 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           innerHandleRef.current.dispatch(command);
           return;
         }
+        if (command.kind === "fit-to-content") {
+          // A command in this handler filled an empty workspace: the inner renderer runs the fit once it is mounted.
+          if (canFitOnArrival()) {
+            fitSlot.write(queueFitRequest(switchFitWorkspace(fitSlot.read(), readSet().activeId), true));
+          }
+          return;
+        }
         runOwnWorkspaceCommand(command, "command");
       },
       canRun: (command: TilingCommand): boolean =>
         innerHandleRef.current != null && activeWorkspace(readSet())?.layout != null
           ? innerHandleRef.current.canRun(command)
-          : routeOwnWorkspaceCommand(command) != null,
+          : command.kind === "fit-to-content"
+            ? canFitOnArrival()
+            : routeOwnWorkspaceCommand(command) != null,
       subscribe: commandNotice.subscribe,
       version: commandNotice.version,
       // The multi-selection of the workspace on screen; none while it is empty.
@@ -14167,7 +14587,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
           ? innerHandleRef.current.multiSelection()
           : EMPTY_MULTI_SELECTION_READ,
     }),
-    [commandNotice, readSet, routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
+    [canFitOnArrival, commandNotice, fitSlot, readSet, routeOwnWorkspaceCommand, runOwnWorkspaceCommand],
   );
 
   // The handle's listeners are told here, after the handle above is set and after every other layout effect of the
@@ -14535,6 +14955,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         readWorkspaceCommandState={readWorkspaceCommandState}
         requestedState={requestedState}
         onWorkspaceStep={applyWorkspaceStep}
+        fitSlot={fitSlot}
+        heldWorkspaceReset={heldWorkspaceReset}
         commandNotice={commandNotice}
         frameLoop={frameLoop}
         onRootElementChange={observeSwipeHost}
