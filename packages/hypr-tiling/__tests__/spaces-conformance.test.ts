@@ -12,7 +12,7 @@ import type { AnySpaceDriver, SpaceArrival, SpaceContext, SpaceDriver, SpaceSeat
 import { spaceNeighbor } from "../engine/spaces/focus";
 import { createSpaceRegistry } from "../engine/spaces/registry";
 import { stripSpaceDriver } from "../engine/spaces/strip";
-import type { StripModel, StripSpaceColumn } from "../engine/spaces/strip-model";
+import { insertInto, soundStrip, type StripModel, type StripSpaceColumn } from "../engine/spaces/strip-model";
 import { createLayoutTilingDrag } from "../engine/tiling-drag-tree";
 import type { TilingLayoutConfig, TilingLayoutNode, TilingSplitNode } from "../engine/types";
 
@@ -92,6 +92,35 @@ describe("space-conformance: placement's drag rules hold for both kinds", (): vo
   it("the strip without stacks", (): void => {
     const loose = [strip(column(400, "a"), column(300, "b")), strip(column(700, "a"), column(600, "b"), column(500, "c"))];
     passes(loose, { solver: stripSpaceDriver({ stacks: false }).solver(context()), area: WIDE, require: PLAIN.filter((name) => name !== "stack-moves-whole") });
+  });
+
+  // Every column is stored narrower than some pane that a join or a swap can bring to it.
+  const LEAST: Readonly<Record<string, number>> = { a: 620, b: 340, c: 450, d: 150, e: 560 };
+  const withLeast = (model: StripModel): StripModel => ({
+    columns: model.columns.map((c) => ({ ...c, seats: c.seats.map((s) => (LEAST[s.tileId] == null ? s : { ...s, traits: { minBBoxPx: { widthPx: LEAST[s.tileId] } } })) })),
+  });
+  const LIVE = Object.entries(LEAST).map(([id, widthPx]) => ({ id, minBBoxPx: { widthPx } }));
+
+  it.each<[string, ReadonlyArray<StripModel>, SpaceContext]>([
+    ["their own", STRIPS.map(withLeast), context()],
+    ["live", STRIPS, context({ tiles: LIVE })],
+  ])("the strip whose panes have unequal least widths: %s", (_name: string, models: ReadonlyArray<StripModel>, at: SpaceContext): void => {
+    const solver = stripSpaceDriver().solver(at);
+    passes(models, { solver, area: WIDE });
+
+    const model = models[1];
+    const drag = placementDrag(model as StripModel | null, { kind: "pane", pane: "a" }, { solver, area: WIDE });
+    const joined = drag.after({ kind: "join", column: "column:b" });
+    expect(joined.landing?.width).toBe(620);
+    expect(joined.layout.panes.get("a")).toEqual(joined.landing);
+    expect(solver.solve(joined.state, WIDE)).toEqual(joined.layout);
+    const torn = placementDrag(model as StripModel | null, { kind: "pane", pane: "c" }, { solver, area: WIDE }).after({ kind: "swap", column: "column:a" });
+    expect(torn.landing?.width).toBe(450);
+    // "a" goes to the hidden place "c" had, and its column is as wide as "a" needs while "b" is drawn.
+    expect(torn.layout.panes.get("b")?.width).toBe(620);
+    // What is stored are the columns' own widths, never a least width that only held while a pane was there.
+    expect(joined.state!.columns.map((c) => c.width)).toEqual([300, 500]);
+    expect(torn.state!.columns.map((c) => c.width)).toEqual([400, 300, 500]);
   });
 });
 
@@ -257,6 +286,9 @@ describe("the split tree's driver is the tree's own rules", (): void => {
     expect(width(100)).toBeCloseTo(width(0) + 100);
     expect(width(-5000)).toBeCloseTo(60);
     expect(bspSpaceDriver.resize!.drag(tree, "nope", 50, at)).toBe(tree);
+    for (const deltaPx of [0, NaN, Infinity, -Infinity]) {
+      expect(bspSpaceDriver.resize!.drag(tree, "r", deltaPx, at)).toBe(tree);
+    }
   });
 
   it("focus and fit go through the tree's own", (): void => {
@@ -308,12 +340,18 @@ describe("the strip's driver", (): void => {
     expect(widths(driver.resize!.drag(model, "column:b", -999, at))).toEqual([400, 280, 500]);
     expect(widths(driver.resize!.drag(model, "column:a", 999, at))).toEqual([450, 300, 500]);
     expect(driver.resize!.drag(model, "nope", 40, at)).toBe(model);
-    expect(driver.resize!.drag(model, "column:a", 0, at)).toBe(model);
+    for (const deltaPx of [0, NaN, Infinity, -Infinity]) {
+      expect(driver.resize!.drag(model, "column:a", deltaPx, at)).toBe(model);
+    }
   });
 
-  it("no column is drawn under its panes' live least width", (): void => {
+  it("no column is drawn under its panes' live least width, and one a pane leaves goes back to its own", (): void => {
     const at = context({ tiles: [{ id: "c", minBBoxPx: { widthPx: 360 } }] });
-    expect(driver.solver(at).solve(model, WIDE).panes.get("b")!.width).toBe(360);
+    const solver = driver.solver(at);
+    expect(solver.solve(model, WIDE).panes.get("b")!.width).toBe(360);
+    const released = solver.release(model, { kind: "pane", pane: "c" })!;
+    expect(released.columns.map((c) => [c.id, c.width, c.seats.map((s) => s.tileId)])).toEqual([["column:a", 400, ["a"]], ["column:b", 300, ["b"]], ["column:d", 500, ["d"]]]);
+    expect(solver.solve(released, WIDE).panes.get("b")!.width).toBe(300);
   });
 
   it("fits columns to their widest pane; growing ones share the room left; a low stage is reported", (): void => {
@@ -324,6 +362,29 @@ describe("the strip's driver", (): void => {
     const low = context({ area: { ...WIDE, height: 100 }, tiles: [{ id: "c", minBBoxPx: { heightPx: 150 } }] });
     expect(driver.fit!(model, { natural }, low).short).toEqual({ code: "fit", pane: "c", dimension: "height", needs: 150, gets: 100 });
     expect(driver.fit!(model, { natural, axes: "horizontal" }, low).short).toBeNull();
+  });
+
+  it.each([0, -1, NaN, Infinity, -Infinity])("a stage of %s px fits nothing and asks no pane", (px: number): void => {
+    const asked: string[] = [];
+    const natural = (id: string): { width: number; height: number } => (asked.push(id), { width: 200, height: 0 });
+    const grows = (id: string): boolean => (asked.push(id), true);
+    const tiles = [{ id: "c", minBBoxPx: { heightPx: 150 } }];
+    for (const area of [{ ...WIDE, width: px }, { ...WIDE, height: px }]) {
+      for (const axes of ["both", "horizontal", "vertical"] as const) {
+        const fitted = driver.fit!(model, { natural, grows, axes }, context({ area, tiles }));
+        expect(fitted.model).toBe(model);
+        expect(fitted.short).toBeNull();
+      }
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("a stack that names no pane of its own as shown arrives showing its first", (): void => {
+    const cargo = { kind: "stack", id: "g", seats: [seat("x"), seat("y")], activeTileId: "nowhere" } as const;
+    const next = insertInto(model, cargo, { kind: "into", tileId: "a" }, { columnPx: 480, stacks: true });
+    expect(soundStrip(next)).toBe(true);
+    expect(next.columns[0]).toMatchObject({ id: "column:a", activeTileId: cargo.seats[0].tileId });
+    expect(next.columns[0].seats.map((s) => s.tileId)).toEqual(["a", "x", "y"]);
   });
 
   it("focus goes from column to column, past the stage's edge too", (): void => {
