@@ -28,4 +28,4 @@ export {
 export { useConfigByValue, usePagedSwipe, type TilingSwipeOutcome } from "./workspace-swipe/use-paged-swipe";
 export type { TilingWorkspaceSwipeOptions } from "./workspace-swipe/use-swipe-drawing";
 export { useTilingWorkspaceSwipe } from "./workspace-swipe/use-tiling-workspace-swipe";
-export { useWorkspaceSwipeDriver, type UseWorkspaceSwipeDriverParams } from "./workspace-swipe/use-workspace-swipe-driver";
+export { useWorkspaceSwipeDriver } from "./workspace-swipe/use-workspace-swipe-driver";
