@@ -235,7 +235,7 @@ export function flushFitSlot<T extends TilingLayoutNode>(
 
   if (hadReset && step.held) {
     return {
-      state: { ...state, held: true, pendingReset: state.pendingReset },
+      state,
       commit: false,
       layout: currentLayout,
       short: null,

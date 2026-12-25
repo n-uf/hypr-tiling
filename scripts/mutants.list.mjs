@@ -2722,7 +2722,7 @@ export const MUTANTS = [
     package: PKG,
     file: PANE_CONTROLS,
     find: '  if ("step" in verdict || verdict.refused === "fit") return "live";\n',
-    replace: '  if ("step" in verdict || verdict.refused === "fit") return "disabled";\n',
+    replace: '  if (verdict.refused === "fit") return "live";\n  if ("step" in verdict) return "disabled";\n',
     tests: [TITLE_BAR, PANE_CONTROLS_TEST],
   },
   {
