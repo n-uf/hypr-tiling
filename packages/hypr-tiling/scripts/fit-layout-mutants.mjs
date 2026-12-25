@@ -14,7 +14,7 @@ const STEP = `${PKG}/engine/fit-step.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 const TEST = "__tests__/fit-layout.test.ts";
 const STEP_TEST = "__tests__/fit-step.test.ts";
-const RENDERER_TEST = "__tests__/fit-to-content-phase0b.test.tsx";
+const RENDERER_TEST = "__tests__/fit-to-content-renderer.test.tsx";
 const DRAG_LIVE = "  return gate.paneDrag || gate.springLoadRearming || gate.dividerDrag;\n";
 
 export const MUTANTS = [
