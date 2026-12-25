@@ -36,14 +36,16 @@ const report = join(out, "jscpd-report.json");
 mkdirSync(out, { recursive: true });
 rmSync(report, { force: true });
 run("jscpd", ["-c", ".jscpd.json", "."]);
-const dup = JSON.parse(readFileSync(report, "utf8"));
-counts["jscpd:clones"] = dup.statistics.total.clones;
+const clones = JSON.parse(readFileSync(report, "utf8"))?.statistics?.total?.clones;
+if (!Number.isInteger(clones)) throw new Error(`dirt: jscpd's report has no whole number at statistics.total.clones (${JSON.stringify(clones)})`);
+counts["jscpd:clones"] = clones;
 
-// knip: findings per kind.
+// knip: findings per kind. With a CODEOWNERS file each entry also lists its file's `owners`, which is no finding.
 const k = JSON.parse(run("knip", ["--no-progress", "--reporter", "json"]));
-for (const issue of k.issues ?? []) {
+if (!Array.isArray(k?.issues)) throw new Error("dirt: knip's report has no `issues` list");
+for (const issue of k.issues) {
   for (const [kind, list] of Object.entries(issue)) {
-    if (!Array.isArray(list) || list.length === 0) continue;
+    if (kind === "owners" || !Array.isArray(list) || list.length === 0) continue;
     counts[`knip:${kind}`] = (counts[`knip:${kind}`] ?? 0) + list.length;
   }
 }

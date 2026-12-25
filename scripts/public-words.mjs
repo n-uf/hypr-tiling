@@ -7,7 +7,7 @@
 // Each allowed hit is a whole phrase below, with why it stays.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -91,8 +91,9 @@ export function listFiles(root) {
     .filter((f) => f && !BINARY.test(f) && !GENERATED.test(f));
 }
 
-// Run as the check (imported, it only lends `scan` and `listFiles` to its test).
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Run as the check (imported, it only lends `scan` and `listFiles` to its test). `import.meta.url` is the real path, so
+// the command's path is resolved too: run through a symlinked folder, the check must not pass by doing nothing.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const files = listFiles(root);
   const hits = [];
