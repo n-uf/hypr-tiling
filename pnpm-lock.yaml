@@ -106,11 +106,11 @@ importers:
   packages/hypr-tiling:
     dependencies:
       '@n-uf/motion':
-        specifier: '>=26.12.21'
-        version: 26.12.21
+        specifier: '>=26.12.22'
+        version: 26.12.22
       '@n-uf/placement':
-        specifier: '>=26.12.21'
-        version: 26.12.21
+        specifier: '>=26.12.22'
+        version: 26.12.22
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -779,6 +779,9 @@ packages:
   '@n-uf/motion@26.12.21':
     resolution: {integrity: sha512-QcTZvwBwZ4S2aLJavWJi+7WQUMf73D7WKtN0StTBreVIB67v7GVHxUfvvVQEuoWv3azKlteX+w915H0yqlOUgQ==}
 
+  '@n-uf/motion@26.12.22':
+    resolution: {integrity: sha512-IbPu1RblzYku0nd3BxnVQiWOa4PqlbN8J+4NhdUSjjiU0COmYGc43AhqZg4z5y1a2qmHCYUoqE/ydwxkuNUGMQ==}
+
   '@n-uf/phone-sim@26.12.1':
     resolution: {integrity: sha512-FqjyiudgG8D8Frj/WJpiOBwNekrw8oli3aPDA50Aoe7dUAcOy6kJLEREKnv5cnsN8Hj9Ji+ClKipRszgZzifUg==}
     peerDependencies:
@@ -799,8 +802,8 @@ packages:
       vue:
         optional: true
 
-  '@n-uf/placement@26.12.21':
-    resolution: {integrity: sha512-mgATgqYmOYPc6S6YrcWnKS+GJS6mf+ihRyOvxNpi9xYwL7B6XWVcTGiWG0UCQaH6F23bLyxrT8T8JEjFvvSBIw==}
+  '@n-uf/placement@26.12.22':
+    resolution: {integrity: sha512-9Xc1nFQwRlmSmo7jism0YVqZDJYDN8EYaOClvAa6XYlNyKB/15aF+CvIM0SeCkzAjtVuB32nuz8Zw5zoTzhGBw==}
 
   '@napi-rs/wasm-runtime@1.1.6':
     resolution: {integrity: sha512-ZLv/JdUfkvOy9eCnnBaGfiO+XimbjebAeO+MRQqD/B+FR1tnRN0tpKSJHRbE8sFfS6aqsXZ67TQjfwfsxULVbg==}
@@ -4310,12 +4313,16 @@ snapshots:
     dependencies:
       alien-signals: 3.2.1
 
+  '@n-uf/motion@26.12.22':
+    dependencies:
+      alien-signals: 3.2.1
+
   '@n-uf/phone-sim@26.12.1(@n-uf/motion@26.12.21)(react@19.2.7)':
     optionalDependencies:
       '@n-uf/motion': 26.12.21
       react: 19.2.7
 
-  '@n-uf/placement@26.12.21': {}
+  '@n-uf/placement@26.12.22': {}
 
   '@napi-rs/wasm-runtime@1.1.6(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)':
     dependencies:
