@@ -8,6 +8,43 @@ import type { TilingPaneShortEvent } from "./types";
 export const TILING_PANE_SHORT_MESSAGE_MS = 4000;
 
 /**
+ * All pane-short causes, including `"fit-to-content"` ahead of the public
+ * `TilingPaneShortEvent` union widening.
+ */
+export type PaneShortCause = TilingPaneShortEvent["cause"] | "fit-to-content";
+
+/** Minimal event shape required to format a pane-short sentence. */
+export interface PaneShortLabelEvent {
+  readonly cause: PaneShortCause;
+  readonly applied: boolean;
+  readonly short: Pick<TilingPaneShortEvent["short"], "dimension">;
+}
+
+function assertNeverCause(cause: never): never {
+  throw new Error(`Unhandled pane-short cause: ${String(cause)}`);
+}
+
+/**
+ * Exhaustive sentence formatter covering `"expand"`, `"drop"`, and
+ * `"fit-to-content"`. A `null` or blank title reads as `"this pane"`.
+ * No pixel numbers.
+ */
+export function formatPaneShortLabel(event: PaneShortLabelEvent, title: string | null): string {
+  const name: string = title != null && title.trim() !== "" ? title : "this pane";
+  const dimension: string = event.short.dimension;
+  switch (event.cause) {
+    case "drop":
+      return `Not enough ${dimension} for ${name} here.`;
+    case "fit-to-content":
+      return `Not enough ${dimension} for ${name}.`;
+    case "expand":
+      return event.applied ? `${name} opened smaller than it needs.` : `Not enough ${dimension} to open ${name}.`;
+    default:
+      return assertNeverCause(event.cause);
+  }
+}
+
+/**
  * The default words for a pane that comes up short: what the renderer shows
  * and announces where `paneShortLabel` is omitted. `title` is the pane's
  * title, or `null`; a `null` or blank title reads as "this pane". No pixel
@@ -24,8 +61,5 @@ export const TILING_PANE_SHORT_MESSAGE_MS = 4000;
  * ```
  */
 export function defaultPaneShortLabel(event: TilingPaneShortEvent, title: string | null): string {
-  const name: string = title != null && title.trim() !== "" ? title : "this pane";
-  const dimension: string = event.short.dimension;
-  if (event.cause === "drop") return `Not enough ${dimension} for ${name} here.`;
-  return event.applied ? `${name} opened smaller than it needs.` : `Not enough ${dimension} to open ${name}.`;
+  return formatPaneShortLabel(event, title);
 }

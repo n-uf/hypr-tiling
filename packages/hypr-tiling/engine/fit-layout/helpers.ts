@@ -10,6 +10,7 @@ import {
 import { mapLayoutToSplit, sizingSplitOptions } from "../leaf-geometry";
 import { paneLeastSize, paneMaxSize, shownTileOf, tileSizingEntryForLayout } from "../least-size";
 import type {
+  TilingDimension,
   TilingGroupNode,
   TilingLayoutConfig,
   TilingLayoutNode,
@@ -19,12 +20,59 @@ import type {
   TilingSplitNode,
   TilingTileSizingSource,
 } from "../types";
+import type { TilingFitAxes } from "./types";
 
 /** Short-room comparison tolerance matching `@n-uf/placement`'s `EPS` / `under`. */
 const FIT_SHORT_EPS: number = 1e-6;
 
 export const sanitizePx = (value: number): number => (Number.isFinite(value) && value > 0 ? value : 0);
 export const engineAxis = (axis: "x" | "y"): TilingSplitAxis => (axis === "x" ? "horizontal" : "vertical");
+
+/** Normalizes an optional `axes` setting to `"both" | "vertical" | "horizontal"`. */
+export const resolveFitAxes = (axes: TilingFitAxes | undefined): TilingFitAxes => axes ?? "both";
+
+/** Whether the container has positive extent along at least one requested axis. */
+export const axesHasRoom = (axes: TilingFitAxes, width: number, height: number): boolean => {
+  if (axes === "vertical") return height > 0;
+  if (axes === "horizontal") return width > 0;
+  return width > 0 || height > 0;
+};
+
+/** Whether `dimension` (`"width"` or `"height"`) participates in `axes`. */
+export const axesIncludesDimension = (axes: TilingFitAxes, dimension: TilingDimension): boolean => {
+  if (axes === "both") return true;
+  return axes === "horizontal" ? dimension === "width" : dimension === "height";
+};
+
+/** Whether a split with `axis` (`"horizontal"` or `"vertical"`) may be written under `axes`. */
+export const axesIncludesSplitAxis = (axes: TilingFitAxes, axis: TilingSplitAxis): boolean =>
+  axes === "both" || axes === axis;
+
+/** Masks a pane's natural size to zero along axes excluded by `axes`. */
+export const maskNaturalForAxes = (
+  raw: { readonly width: number; readonly height: number },
+  axes: TilingFitAxes,
+): { readonly width: number; readonly height: number } => ({
+  width: axesIncludesDimension(axes, "width") ? sanitizePx(raw.width) : 0,
+  height: axesIncludesDimension(axes, "height") ? sanitizePx(raw.height) : 0,
+});
+
+/** Keeps only solved split entries whose axis is allowed by `axes`. */
+export function filterSolvedForAxes<K>(
+  solved: ReadonlyMap<Split<K>, number>,
+  axes: TilingFitAxes,
+): ReadonlyMap<Split<K>, number> {
+  if (axes === "both") {
+    return solved;
+  }
+  const filtered = new Map<Split<K>, number>();
+  for (const [mapped, ratio] of solved) {
+    if (!("pane" in mapped) && mapped.axis !== undefined && axesIncludesSplitAxis(axes, engineAxis(mapped.axis))) {
+      filtered.set(mapped, ratio);
+    }
+  }
+  return filtered;
+}
 
 /** Returns `node` with each split mapped in `ratios` updated, keeping untouched subtrees by exact reference. */
 function applyRatios<N extends TilingLayoutNode>(node: N, ratios: ReadonlyMap<TilingSplitNode, number>): N {
