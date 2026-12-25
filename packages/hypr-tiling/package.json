@@ -48,11 +48,14 @@
       "types": "./dist/engine.d.ts",
       "import": "./dist/engine.mjs",
       "require": "./dist/engine.cjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
   ],
   "sideEffects": false,
   "scripts": {
@@ -69,8 +72,8 @@
     "release:next-version": "node ./scripts/calendar-version-bump.mjs --dry-run"
   },
   "dependencies": {
-    "@n-uf/motion": "26.12.21",
-    "@n-uf/placement": "26.12.21",
+    "@n-uf/motion": ">=26.12.21",
+    "@n-uf/placement": ">=26.12.21",
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.6.0"
   },
