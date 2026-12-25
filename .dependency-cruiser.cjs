@@ -14,6 +14,13 @@ module.exports = {
       from: { path: "^packages/hypr-tiling/(engine/|engine[.]ts$)" },
       to: { path: "(^packages/hypr-tiling/react/|(^|/)node_modules/(@types/)?react(-dom)?/|^(@types/)?react(-dom)?(/|$))" },
     },
+    {
+      // Plain-DOM helpers stay framework-free: no React, and nothing of the renderer above them, `import type` included.
+      name: "dom-no-react",
+      severity: "error",
+      from: { path: "^packages/hypr-tiling/dom/" },
+      to: { path: "(^packages/hypr-tiling/react/|(^|/)node_modules/(@types/)?react(-dom)?/|^(@types/)?react(-dom)?(/|$))" },
+    },
   ],
   options: {
     tsPreCompilationDeps: true,

@@ -1,8 +1,8 @@
 # Settings for nuf (the agent-burst tool), which runs this repository's checks on a rented machine: the gates of
 # .github/workflows/ci.yml and packed-examples.yml, and the package's mutant suites. Keep them in step with those files.
-# The `runtime` block, read from the base branch, supplies cached Node 22.23.5, pnpm 10.12.1 and the pnpm store to every
-# step. Every dependency is public on npmjs.org and no step needs a secret, a browser or root, so every set can run with
-# `free-only` in the request's `requires.capabilities`.
+# The `runtime` block, read from the base branch, supplies cached Node 22.23.5, pnpm 10.12.1, Playwright's Chromium
+# headless shell, and the pnpm store to every step. Every dependency is public on npmjs.org and no step needs a secret
+# or root, so every set can run with `free-only` in the request's `requires.capabilities`.
 #
 # Check sets a request can name. No step is over 14 minutes, and a set's timeouts add up to 20 minutes at most, the
 # limit of a job:
@@ -16,13 +16,15 @@
 #   - `gates-consumers`: what a host gets: each template built from a copy (the `templates` job) and the docs examples
 #     against the packed package (packed-examples.yml).
 #   - `mutants-1` to `mutants-5`: the package's mutant suites in five shares that can run side by side
-#     (scripts/mutants-shard.mjs). On a 2-core machine all of them take about 40 minutes. The suite of the fold spine's
-#     touch area is in no share: it needs Chromium.
+#     (scripts/mutants-shard.mjs). On a 2-core machine all of them take about 40 minutes.
+#   - `mutants-touch`: the fold spine touch-area browser mutant suite (packages/hypr-tiling/scripts/fold-spine-touch-mutants.mjs),
+#     using the runtime's cached Playwright Chromium headless shell.
 version: 1
 
 runtime:
   node: "22.23.5"
   pnpm: "10.12.1"
+  playwright_shell: true
 
 env:
   CI: "1"
@@ -60,3 +62,6 @@ checks:
   mutants-5:
     - install
     - { name: mutants-5, run: [sh, -c, 'unset LIVE_LIBS; exec node scripts/mutants-shard.mjs 5/5'], timeout: 14m, proving: true }
+  mutants-touch:
+    - install
+    - { name: mutants-touch, run: [sh, -c, 'unset LIVE_LIBS; exec node packages/hypr-tiling/scripts/fold-spine-touch-mutants.mjs'], timeout: 14m, proving: true }
