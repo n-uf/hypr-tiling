@@ -77,7 +77,9 @@ export interface TilingWorkspaceSetController {
    * Restore the seed: `"workspace"` replaces one workspace (`workspaceId`
    * omitted → the viewed `activeId`); `"all"` replaces the whole set while
    * keeping the current `activeId` when that id exists in `defaults`.
-   * Immediate commit (reason `"lifecycle"`), not tree-debounced. `false`
+   * One commit (reason `"lifecycle"`), not tree-debounced: in the render that
+   * draws the reset, before paint, with the result of a `fit-to-content`
+   * dispatched to the renderer in the same handler. `false`
    * when there are no defaults, the host is read-only, or nothing changed.
    */
   readonly reset: (scope: "workspace" | "all", workspaceId?: string) => boolean;

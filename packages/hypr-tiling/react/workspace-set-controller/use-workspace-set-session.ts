@@ -9,6 +9,12 @@ import type { TilingWorkspaceId, TilingWorkspaceSet } from "../../engine/workspa
 import { useLatestRef, type LatestRef } from "../use-latest-ref";
 import { useMirroredState, type MirroredRef } from "../use-mirrored-state";
 
+/** A reset made in this handler, not handed to the host yet. */
+export interface HeldReset {
+  /** The tree each workspace had before the reset replaced it. */
+  readonly replaced: ReadonlyMap<TilingWorkspaceId, TilingLayoutNode | null>;
+}
+
 /** The state of one controller. Every ref and setter keeps one identity for the life of the component. */
 export interface WorkspaceSetSession {
   /** Trees edited locally, drawn over the base. */
@@ -31,6 +37,10 @@ export interface WorkspaceSetSession {
   readonly aheadRef: React.RefObject<boolean>;
   /** The debounce timer. */
   readonly timerRef: React.RefObject<ReturnType<typeof setTimeout> | null>;
+  /** The reset the next commit hands to the host, with the fit that followed it; `null` when none waits. */
+  readonly heldResetRef: React.RefObject<HeldReset | null>;
+  /** Is the controller on the page: only then does a commit come to hand a held reset over. */
+  readonly mountedRef: React.RefObject<boolean>;
   /** The base with the local trees and the local active id over it. */
   readonly viewed: TilingWorkspaceSet;
   readonly viewedRef: LatestRef<TilingWorkspaceSet>;
@@ -54,6 +64,8 @@ export function useWorkspaceSetSession(value: TilingWorkspaceSet): WorkspaceSetS
   const lastCommittedSetRef = React.useRef<TilingWorkspaceSet>(value);
   const aheadRef = React.useRef<boolean>(false);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heldResetRef = React.useRef<HeldReset | null>(null);
+  const mountedRef = React.useRef<boolean>(false);
 
   const viewed: TilingWorkspaceSet = React.useMemo(
     (): TilingWorkspaceSet => viewedWorkspaceSet(baseSet, localTrees, localActiveId),
@@ -74,6 +86,8 @@ export function useWorkspaceSetSession(value: TilingWorkspaceSet): WorkspaceSetS
     lastCommittedSetRef,
     aheadRef,
     timerRef,
+    heldResetRef,
+    mountedRef,
     viewed,
     viewedRef,
   };

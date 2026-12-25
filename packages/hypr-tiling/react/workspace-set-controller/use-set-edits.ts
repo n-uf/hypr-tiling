@@ -22,7 +22,7 @@ import type { WorkspaceSetSession } from "./use-workspace-set-session";
 export function useSetEdits(
   { baseSetRef, replaceLocalActiveId }: WorkspaceSetSession,
   { readOnlyRef, mintWorkspaceIdRef, nextWorkspaceNameRef, maxWorkspacesRef, defaultsRef }: LatestControllerOptions,
-  { emit, withPendingFlushed, emitFlushedIfChanged }: WorkspaceSetCommits,
+  { emit, emitReset, withPendingFlushed, emitFlushedIfChanged }: WorkspaceSetCommits,
 ): Pick<TilingWorkspaceSetController, "create" | "rename" | "remove" | "moveTile" | "reset"> {
   const create = React.useCallback((): TilingWorkspaceId | null => {
     if (readOnlyRef.current) {
@@ -131,10 +131,10 @@ export function useSetEdits(
         emitFlushedIfChanged(original, base);
         return false;
       }
-      emit(next, "lifecycle");
+      emitReset(next);
       return true;
     },
-    [baseSetRef, defaultsRef, emit, emitFlushedIfChanged, readOnlyRef, withPendingFlushed],
+    [baseSetRef, defaultsRef, emitFlushedIfChanged, emitReset, readOnlyRef, withPendingFlushed],
   );
 
   return { create, rename, remove, moveTile, reset };
