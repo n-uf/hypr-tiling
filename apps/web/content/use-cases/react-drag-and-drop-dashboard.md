@@ -12,7 +12,7 @@ takeaways:
   - "hypr-tiling renders a tree of leaf, split and group nodes as tiled panes that always fill the screen; your app owns the tree and receives every change through onLayoutChange."
   - "The tree is plain JSON, so you can store it per user; createPersistedTilingLayout covers localStorage and repairs a damaged tree on load."
   - "react-grid-layout and gridstack fit better when widgets have fixed sizes on a grid, when you want empty space, or when you need breakpoint layouts."
-  - "hypr-tiling needs React 19 in the host app, and it is source-available under PolyForm Perimeter 1.0.1, not open source."
+  - "hypr-tiling supports React 18.2+ and 19 in the host app, and it is source-available under PolyForm Perimeter 1.0.1, not open source."
 faq:
   - q: "How do I save a dashboard layout in React?"
     a: "Write the layout tree to storage inside onLayoutChange and read it back when the page loads. The tree is plain JSON, so it fits localStorage, a database column or an API payload. createPersistedTilingLayout does the localStorage version and repairs a damaged tree when it loads."
@@ -21,7 +21,7 @@ faq:
   - q: "Does a hypr-tiling dashboard work on phones?"
     a: "Yes, with config.fold, since 26.11.13. If a split can't fit both sides at minimum size, the focused side stays open and the other becomes a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. While folded, a finger held on a title bar moves an open pane and resizing still works."
   - q: "Do I need Tailwind?"
-    a: "No, not for layout: the structural CSS ships with the package. The default theme, like every built-in one, is built from Tailwind utility classes, so your Tailwind build has to scan the package's dist folder (a content glob in v3, an @source line in v4). Otherwise pass your own theme without Tailwind classes, or the pane chrome stays unstyled."
+    a: "No. Both the structural CSS and all built-in themes ship as self-contained CSS with the package, so no Tailwind installation or dist scan is required."
   - q: "Can I use hypr-tiling in a commercial dashboard?"
     a: "Yes, within the licence. hypr-tiling is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling. It is not open source in the OSI sense, and no price is published, so read the licence text for your case."
 sources:
@@ -89,7 +89,7 @@ hypr-tiling is a [react tiling window manager](/) for the browser. Its interacti
 
 ## Install it and build the dashboard
 
-Install the package with its React 19 peers:
+Install the package with its React peers (React 18.2+ or 19):
 
 ```bash
 pnpm add @n-uf/hypr-tiling react react-dom
@@ -97,14 +97,7 @@ pnpm add @n-uf/hypr-tiling react react-dom
 
 Versions follow the calendar (`YY.M.R`), so the number can't warn you about a breaking change, and the README says the library is in active development. Pin an exact version and read the changelog before you upgrade.
 
-Layout works without Tailwind, but the look doesn't, and this is the step people miss. The default theme, like every built-in one, is built from Tailwind utility classes, so your Tailwind build has to scan the package for that look. In v4 that's one `@source` line; in v3 the same path goes in the `content` array:
-
-```css
-@import "tailwindcss";
-@source "../node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}";
-```
-
-Skip it and the panes still lay out and resize, but have no colours, borders or focus frame unless your own theme styles them without Tailwind. The [quickstart](/docs/quickstart) covers the install in three steps.
+Both the structural CSS and the built-in themes ship with the package, so no Tailwind setup or `dist` scan is needed. The [quickstart](/docs/quickstart) covers the install in three steps.
 
 Now the dashboard. Each panel is a tile: an `id`, a `title` and the `content` it shows. The layout is a tree of plain objects. A `split` divides its space between two children along an `axis` by a `ratio`, and a `leaf` seats one tile. This one has four metric panes, in a horizontal split whose halves are each split vertically.
 
@@ -253,7 +246,7 @@ On a grid, each widget has a position and a size in cells, and cells between wid
 | Tabs | Built-in tab groups | Not stated in the README | Not stated in the README |
 | Keyboard | Directional focus, pane switcher, move mode, remappable keymap | Not stated in the README | Not stated in the README |
 | Touch | Long press starts a pane drag; `config.fold` folds a split that doesn't fit a small screen (while it folds, a sideways swipe turns the fold, a finger held on a title bar moves an open pane, and resizing still works) | Not stated in the README | Native touch events for drag and resize (v6+) |
-| Frameworks | React 19 only | React only (v2 lists React 18+) | Framework-agnostic; Angular, React and Vue wrappers included |
+| Frameworks | React 18.2+ & 19 (plus React-free `./engine` & `./dom`) | React only (v2 lists React 18+) | Framework-agnostic; Angular, React and Vue wrappers included |
 | Licence | PolyForm Perimeter 1.0.1 (source-available) | MIT | MIT |
 
 ### Where a grid fits better
@@ -266,6 +259,6 @@ Tiling suits a screen where every pixel should go to panels and users resize the
 
 ### What hypr-tiling does not do
 
-There are no floating or pop-out windows, no empty grid cells and no breakpoint layouts. It needs React 19 and the browser DOM: no React 18 or React Native, and no Vue, Svelte or Angular yet (the README's roadmap lists those adapters as planned, not shipped). The default theme, like every built-in one, is built from Tailwind classes, so Tailwind has to scan the package, or you pass your own theme. It's in active development, and releases may break compatibility.
+There are no floating or pop-out windows, no empty grid cells and no breakpoint layouts. The React renderer targets React 18.2+ / 19 and the browser DOM (with a React-free `./engine` and `./dom` entry, and no React Native support). Built-in themes ship their own self-contained CSS, so Tailwind is optional. It's in active development, and releases may break compatibility.
 
 hypr-tiling is made by n-uf and is independent of react-grid-layout, gridstack and Hyprland; none of them is affiliated with it or endorses it.
