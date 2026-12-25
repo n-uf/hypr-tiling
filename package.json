@@ -11,6 +11,7 @@
     "typecheck": "pnpm -r --filter './packages/*' typecheck && pnpm --filter hypr-tiling-web typecheck",
     "test": "pnpm --filter @n-uf/hypr-tiling test",
     "check:guardrails": "pnpm --filter @n-uf/hypr-tiling check:guardrails",
+    "check:site-guardrails": "node apps/web/scripts/check-site-guardrails.mjs",
     "lint": "node apps/web/scripts/content-index.mjs && eslint . --max-warnings 0",
     "public-words": "node scripts/public-words.mjs && node --test scripts/public-words.test.mjs",
     "dirt": "node scripts/dirt.mjs",

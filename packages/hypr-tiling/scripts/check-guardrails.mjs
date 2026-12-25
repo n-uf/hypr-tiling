@@ -20,12 +20,13 @@
 //
 // Exit non-zero (with a per-violation report) on any breach. Run via
 // `pnpm --filter @n-uf/hypr-tiling check:guardrails` (CI runs it after build so
-// the dist assertion has an artifact to inspect).
+// the dist assertion has an artifact to inspect). It needs only the package's
+// own build; what the built site must hold is checked by
+// apps/web/scripts/check-site-guardrails.mjs.
 
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, relative } from "node:path";
-import { Script } from "node:vm";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = resolve(here, "..");
@@ -153,85 +154,6 @@ if (!existsSync(distIndex)) {
   }
 }
 
-// ── Rule 4: generated proof facts record this package version ───────────────
-const proofFactsPath = resolve(repoRoot, "apps/web/src/proof-facts.generated.ts");
-const packageVersion = JSON.parse(readFileSync(resolve(packageDir, "package.json"), "utf8")).version;
-if (!existsSync(proofFactsPath)) {
-  violations.push(
-    `proof-facts: ${relative(repoRoot, proofFactsPath)} is missing — run \`node scripts/proof-facts.mjs\`.`,
-  );
-} else {
-  const recorded = readFileSync(proofFactsPath, "utf8").match(/version:\s*"([^"]+)"/);
-  const recordedVersion = recorded?.[1];
-  if (recordedVersion !== packageVersion) {
-    violations.push(
-      `proof-facts: generated version ${JSON.stringify(recordedVersion ?? "")} !== packages/hypr-tiling/package.json version ${JSON.stringify(packageVersion)}.`,
-    );
-  }
-}
-
-// ── Rule 5: prerendered home shows the intro headline once per layout ───────
-// The home ships a desktop and a mobile copy (apps/web/src/home-first-paint.ts);
-// each must carry the keyword headline (the h1) and the subtitle under it
-// exactly once, and the page exactly one <h1>, holding only the keyword headline.
-const prerenderedHome = resolve(repoRoot, "apps/web/dist/index.html");
-const introH1 = "React tiling window manager";
-const introLead = "Rearrange the interface";
-if (!existsSync(prerenderedHome)) {
-  violations.push(
-    `prerender: ${relative(repoRoot, prerenderedHome)} not found — run \`pnpm --filter hypr-tiling-web build\` before the guardrails check.`,
-  );
-} else {
-  const homeHtml = readFileSync(prerenderedHome, "utf8");
-  const where = relative(repoRoot, prerenderedHome);
-  const copies = homeHtml.split(/(?=<main data-home-first-paint=")/).slice(1);
-  const layouts = copies.map((copy) => copy.match(/^<main data-home-first-paint="([a-z]+)"/)?.[1]);
-  if (layouts.join(",") !== "desktop,mobile") {
-    violations.push(`prerender: ${where} has home copies [${layouts.join(", ")}]; expected [desktop, mobile].`);
-  }
-  for (const [index, copy] of copies.entries()) {
-    for (const phrase of [introH1, introLead]) {
-      const count = (copy.match(new RegExp(phrase, "g")) ?? []).length;
-      if (count !== 1) {
-        violations.push(
-          `prerender: the ${layouts[index]} home copy in ${where} contains ${JSON.stringify(phrase)} ${count} times; expected 1.`,
-        );
-      }
-    }
-  }
-  const h1Count = (homeHtml.match(/<h1\b/g) ?? []).length;
-  if (h1Count !== 1) {
-    violations.push(`prerender: ${where} has ${h1Count} <h1> elements; expected 1.`);
-  } else {
-    const h1Text = homeHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, "").trim();
-    if (h1Text !== introH1) {
-      violations.push(`prerender: the <h1> of ${where} reads ${JSON.stringify(h1Text ?? "")}; expected ${JSON.stringify(introH1)}.`);
-    }
-  }
-  // The head CSS shows the copy that fits before any script runs.
-  const head = homeHtml.slice(0, homeHtml.indexOf("</head>"));
-  if (!/<style>@media[^<]*data-home-first-paint/.test(head)) {
-    violations.push(`prerender: ${where} has no first-paint <style> in its <head>.`);
-  }
-  // The inline keep script: once, right after the mobile copy, valid JS that
-  // needs nothing from the bundle (its source is a function's toString()).
-  const keepScripts = [...homeHtml.matchAll(/<\/main>(<script>\(function\(s\)\{[\s\S]*?<\/script>)/g)];
-  const mobileAt = homeHtml.indexOf('<main data-home-first-paint="mobile"');
-  if (keepScripts.length !== 1 || mobileAt < 0 || (keepScripts[0].index ?? -1) < mobileAt) {
-    violations.push(`prerender: ${where} needs exactly one inline keep script right after the mobile home copy.`);
-  } else {
-    const source = keepScripts[0][1].slice("<script>".length, -"</script>".length);
-    try {
-      new Script(source);
-    } catch (error) {
-      violations.push(`prerender: the inline keep script in ${where} does not parse: ${error.message}`);
-    }
-    if (/\b(?:require|import)\s*\(|\bimport\s|\b__[A-Za-z]+\(/.test(source)) {
-      violations.push(`prerender: the inline keep script in ${where} references module code (import/require/bundler helper).`);
-    }
-  }
-}
-
 if (violations.length > 0) {
   console.error(`check-guardrails: ${violations.length} violation(s):\n`);
   for (const v of violations) {
@@ -241,5 +163,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  "check-guardrails: OK — engine↛react layering, no deep consumer imports, dist/index.mjs keeps \"use client\", proof-facts version matches the package, prerender has a desktop and a mobile home copy with the keyword headline and the subtitle once each, one <h1> that holds the keyword headline, the first-paint style and a self-contained inline keep script.",
+  "check-guardrails: OK — engine↛react layering, no deep consumer imports, dist/index.mjs keeps \"use client\".",
 );
