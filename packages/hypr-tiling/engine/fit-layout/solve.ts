@@ -30,15 +30,20 @@ import type {
 } from "../types";
 import {
   applySolvedRatios,
+  axesHasRoom,
+  axesIncludesDimension,
   createUnfoldedFitContext,
   engineAxis,
+  filterSolvedForAxes,
   finalizeFitTree,
   firstShortOf,
   indexMappedTree,
+  maskNaturalForAxes,
+  resolveFitAxes,
   sanitizePx,
   toPaneFit,
 } from "./helpers";
-import type { TilingFitLayoutOptions, TilingFitToContent } from "./types";
+import type { TilingFitAxes, TilingFitLayoutOptions, TilingFitToContent, TilingFitToContentWithAxes } from "./types";
 
 /**
  * The least extent (CSS px) `layout` works at along `axis`: every pane at its
@@ -113,9 +118,10 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
   fit: TilingFitToContent,
   options?: TilingFitLayoutOptions,
 ): { readonly layout: T; readonly short: TilingPaneFit | null } {
+  const axes: TilingFitAxes = resolveFitAxes((fit as TilingFitToContentWithAxes).axes);
   const width: number = sanitizePx(container.width);
   const height: number = sanitizePx(container.height);
-  if (width === 0 && height === 0) {
+  if (!axesHasRoom(axes, width, height)) {
     return { layout, short: null };
   }
 
@@ -126,14 +132,14 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
       return cached;
     }
     const raw = fit.natural(tileId);
-    const cleaned = { width: sanitizePx(raw.width), height: sanitizePx(raw.height) };
+    const cleaned = maskNaturalForAxes(raw, axes);
     naturalCache.set(tileId, cleaned);
     return cleaned;
   };
 
   const growsCache = new Map<string, boolean>();
   const askGrows = (tileId: string, dimension: TilingDimension): boolean => {
-    if (!fit.grows) {
+    if (!fit.grows || !axesIncludesDimension(axes, dimension)) {
       return false;
     }
     const key = `${dimension}:${tileId}`;
@@ -182,13 +188,16 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
       const splitById = new Map<string, TilingSplitNode>();
       indexMappedTree(layout, tree, slotByKey, splitById);
 
-      const solved = naturalRatios(tree, area, {
-        ...drag.options,
-        fold: drag.fold,
-        min: drag.min,
-        natural: (pane: string) => slotNatural(slotByKey.get(pane)!),
-        grows: (pane: string, ax: "x" | "y"): boolean => slotGrows(slotByKey.get(pane)!, ax),
-      });
+      const solved = filterSolvedForAxes(
+        naturalRatios(tree, area, {
+          ...drag.options,
+          fold: drag.fold,
+          min: drag.min,
+          natural: (pane: string) => slotNatural(slotByKey.get(pane)!),
+          grows: (pane: string, ax: "x" | "y"): boolean => slotGrows(slotByKey.get(pane)!, ax),
+        }),
+        axes,
+      );
       const solvedIds = new Set<string>();
       for (const mapped of solved.keys()) {
         if (!("pane" in mapped) && mapped.id !== undefined) {
@@ -235,12 +244,15 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
   }
 
   const ctx = createUnfoldedFitContext(layout, config, options?.tiles);
-  const solved = naturalRatios(ctx.rootSplit, area, {
-    ...ctx.options,
-    min: ctx.min,
-    natural: (key: number) => slotNatural(ctx.rootSlots[key]!),
-    grows: (key: number, ax: "x" | "y"): boolean => slotGrows(ctx.rootSlots[key]!, ax),
-  });
+  const solved = filterSolvedForAxes(
+    naturalRatios(ctx.rootSplit, area, {
+      ...ctx.options,
+      min: ctx.min,
+      natural: (key: number) => slotNatural(ctx.rootSlots[key]!),
+      grows: (key: number, ax: "x" | "y"): boolean => slotGrows(ctx.rootSlots[key]!, ax),
+    }),
+    axes,
+  );
   const solvedIds = new Set<string>();
   for (const mapped of solved.keys()) {
     if (!("pane" in mapped) && mapped.id !== undefined) {
@@ -285,4 +297,18 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
       (key: number): string => shownTileOf(ctx.rootSlots[key]!),
     ),
   };
+}
+
+/**
+ * Typed entry point accepting {@link TilingFitToContentWithAxes} (`axes?: "both" | "vertical" | "horizontal"`).
+ * Delegates directly to {@link fitLayoutToContent} without altering its exported API signature.
+ */
+export function fitLayoutForAxes<T extends TilingLayoutNode>(
+  layout: T,
+  container: { readonly width: number; readonly height: number },
+  config: TilingLayoutConfig,
+  fit: TilingFitToContentWithAxes,
+  options?: TilingFitLayoutOptions,
+): { readonly layout: T; readonly short: TilingPaneFit | null } {
+  return fitLayoutToContent(layout, container, config, fit, options);
 }
