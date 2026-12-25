@@ -1,10 +1,9 @@
 import { readStoredLayoutNode } from "../persisted-shared";
 import { isStructurallyValidLayout } from "../state";
 import type { TilingLayoutNode } from "../types";
-import { collectBindings, collectLeaves, type LeafBinding } from "./internal";
+import { bindingsOf, collectLeaves, STORED_WORKSPACES_MAX, type LeafBinding, type LeafIds } from "./internal";
 import {
   TILING_WORKSPACE_NAME_MAX_CHARS,
-  TILING_WORKSPACES_MAX,
   normalizeWorkspaceName,
   type TilingWorkspace,
   type TilingWorkspaceId,
@@ -86,12 +85,37 @@ export function workspaceSetIssues(
   set: TilingWorkspaceSet,
   options: WorkspaceSetIntegrityOptions = {},
 ): ReadonlyArray<TilingWorkspaceSetIssue> {
+  const views: ReadonlyArray<WorkspaceView> = set.workspaces.map(({ id, name, layout }: TilingWorkspace): WorkspaceView => ({
+    id,
+    name,
+    seats: collectLeaves(layout),
+    sound: layout == null || isStructurallyValidLayout(layout),
+  }));
+  return workspaceViewIssues(views, set.activeId, options);
+}
+
+/** What the set's invariants read of a workspace, whatever holds its panes. @internal */
+export interface WorkspaceView {
+  readonly id: TilingWorkspaceId;
+  readonly name: string;
+  /** In reading order. */
+  readonly seats: ReadonlyArray<LeafIds>;
+  /** Whether its own layout is well formed. */
+  readonly sound: boolean;
+}
+
+/** {@link workspaceSetIssues} over what it reads of each workspace. @internal */
+export function workspaceViewIssues(
+  workspaces: ReadonlyArray<WorkspaceView>,
+  activeId: TilingWorkspaceId,
+  options: WorkspaceSetIntegrityOptions = {},
+): ReadonlyArray<TilingWorkspaceSetIssue> {
   const issues: TilingWorkspaceSetIssue[] = [];
-  if (set.workspaces.length === 0) {
+  if (workspaces.length === 0) {
     issues.push({ kind: "no-workspaces", message: "workspace set has no workspaces" });
   }
   const seenIds: Set<string> = new Set<string>();
-  for (const workspace of set.workspaces) {
+  for (const workspace of workspaces) {
     if (workspace.id.length === 0) {
       issues.push({ kind: "empty-workspace-id", workspaceId: workspace.id, message: "workspace id is empty" });
     } else if (seenIds.has(workspace.id)) {
@@ -109,7 +133,7 @@ export function workspaceSetIssues(
         message: `workspace ${workspace.id} name must be 1..${TILING_WORKSPACE_NAME_MAX_CHARS} trimmed chars`,
       });
     }
-    if (workspace.layout != null && !isStructurallyValidLayout(workspace.layout)) {
+    if (!workspace.sound) {
       issues.push({
         kind: "invalid-tree",
         workspaceId: workspace.id,
@@ -117,15 +141,15 @@ export function workspaceSetIssues(
       });
     }
   }
-  if (set.workspaces.length > 0 && !seenIds.has(set.activeId)) {
+  if (workspaces.length > 0 && !seenIds.has(activeId)) {
     issues.push({
       kind: "active-workspace-missing",
-      message: `activeId ${set.activeId} names no workspace`,
+      message: `activeId ${activeId} names no workspace`,
     });
   }
-  const { byLeaf, byTile } = collectBindings(set);
-  for (const workspace of set.workspaces) {
-    for (const leaf of collectLeaves(workspace.layout)) {
+  const { byLeaf, byTile } = bindingsOf(workspaces.map((workspace: WorkspaceView): ReadonlyArray<LeafIds> => workspace.seats));
+  for (const workspace of workspaces) {
+    for (const leaf of workspace.seats) {
       const canonicalByLeaf: LeafBinding | undefined = byLeaf.get(leaf.id);
       const canonicalByTile: LeafBinding | undefined = byTile.get(leaf.tileId);
       if (canonicalByLeaf?.tileId !== leaf.tileId || canonicalByTile?.leafId !== leaf.id) {
@@ -142,8 +166,8 @@ export function workspaceSetIssues(
   if (options.expectedTileIds != null) {
     const expected: Set<string> = new Set<string>(options.expectedTileIds);
     const seated: Set<string> = new Set<string>();
-    for (const workspace of set.workspaces) {
-      for (const leaf of collectLeaves(workspace.layout)) {
+    for (const workspace of workspaces) {
+      for (const leaf of workspace.seats) {
         seated.add(leaf.tileId);
         if (!expected.has(leaf.tileId)) {
           issues.push({
@@ -167,8 +191,8 @@ export function workspaceSetIssues(
   return issues;
 }
 
-/** One stored workspace as a checked copy, or `null` (see {@link parseWorkspaceSet}). */
-function readWorkspace(value: unknown): TilingWorkspace | null {
+/** One stored workspace as a checked copy, or `null` (see {@link parseWorkspaceSet}). @internal */
+export function readStoredWorkspace(value: unknown): TilingWorkspace | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
   }
@@ -190,17 +214,26 @@ function readWorkspace(value: unknown): TilingWorkspace | null {
  * Read an unknown value (for example parsed JSON from storage) as a workspace
  * set: a copy holding only the known fields, every one type-checked, or `null`.
  *
- * Accepted: an object with `activeId` (a string) and `workspaces`, an array of
- * 1 to {@link TILING_WORKSPACES_MAX} objects `{ id: string, name: string,
- * layout: null | tree }`. A tree is a leaf, a split (both children present) or
- * a tab group whose members are leaves; every optional field present must
- * have its documented type, and trees deeper than 1024 levels are rejected.
+ * Accepted: an object with `activeId` (a string) and `workspaces`, a non-empty
+ * array of objects `{ id: string, name: string, layout: null | tree }`. A tree
+ * is a leaf, a split (both children present) or a tab group whose members are
+ * leaves; every optional field present must have its documented type. More
+ * than 1024 workspaces, or a tree deeper than 1024 levels, is rejected: a bound
+ * on untrusted input, not a limit on a set.
  *
  * Shape only: an empty or duplicate id, a bad name, a ratio outside [0, 1], a
  * dangling `activeId` or a tile outside the host's list parse fine, and
  * {@link repairWorkspaceSet} fixes them. Never throws.
  */
 export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null {
+  return readStoredSet(value, readStoredWorkspace);
+}
+
+/** The set `value` stores, each workspace as `read` gives it, or `null` where it is no set or `read` gives one up. @internal */
+export function readStoredSet<W>(
+  value: unknown,
+  read: (entry: unknown) => W | null,
+): { readonly activeId: TilingWorkspaceId; readonly workspaces: ReadonlyArray<W> } | null {
   try {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       return null;
@@ -210,12 +243,12 @@ export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null {
       return null;
     }
     const entries: ReadonlyArray<unknown> = record.workspaces;
-    if (entries.length < 1 || entries.length > TILING_WORKSPACES_MAX) {
+    if (entries.length < 1 || entries.length > STORED_WORKSPACES_MAX) {
       return null;
     }
-    const workspaces: TilingWorkspace[] = [];
+    const workspaces: W[] = [];
     for (const entry of entries) {
-      const workspace: TilingWorkspace | null = readWorkspace(entry);
+      const workspace: W | null = read(entry);
       if (workspace === null) {
         return null;
       }

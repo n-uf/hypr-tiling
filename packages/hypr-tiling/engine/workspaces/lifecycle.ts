@@ -5,6 +5,7 @@ import type {
   TilingPaneCycleDirection,
 } from "../types";
 import {
+  admitWorkspace,
   collectLeaves,
   removeLeafFromTree,
   replaceLayoutAt,
@@ -14,7 +15,6 @@ import {
 import {
   TILING_MAIN_WORKSPACE_ID,
   TILING_MAIN_WORKSPACE_NAME,
-  TILING_WORKSPACES_MAX,
   normalizeWorkspaceName,
   type TilingWorkspace,
   type TilingWorkspaceId,
@@ -66,20 +66,15 @@ export interface CreateWorkspaceInput {
 
 /**
  * Append (or insert at `at`) a workspace. Unchanged when the id is empty or
- * taken, the name is invalid, or the set already holds
- * {@link TILING_WORKSPACES_MAX} workspaces.
+ * taken, or the name is invalid. A set may hold any number of workspaces: a
+ * host that wants a limit checks `set.workspaces.length` first.
  */
 export function createWorkspace(
   set: TilingWorkspaceSet,
   input: CreateWorkspaceInput,
 ): TilingWorkspaceSet {
-  const name: string | null = normalizeWorkspaceName(input.name);
-  if (
-    input.id.length === 0 ||
-    name == null ||
-    workspaceById(set, input.id) != null ||
-    set.workspaces.length >= TILING_WORKSPACES_MAX
-  ) {
+  const name: string | null = admitWorkspace(set.workspaces, input);
+  if (name == null) {
     return set;
   }
   const layout: TilingLayoutNode | null = input.layout ?? null;
