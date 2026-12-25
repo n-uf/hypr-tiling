@@ -15,8 +15,8 @@ export interface StablePaneSlots {
   readonly lastStablePaneEntriesRef: React.RefObject<Map<string, StablePaneEntry>>;
   readonly registerStablePaneWrapper: (tileId: string, wrapper: HTMLElement | null) => void;
   readonly tearingDownRef: React.RefObject<boolean>;
-  readonly stablePaneSlotRefsRef: React.RefObject<Map<string, (element: HTMLDivElement | null) => (() => void) | undefined>>;
-  readonly registerStablePaneSlot: (tileId: string) => (element: HTMLDivElement | null) => (() => void) | undefined;
+  readonly stablePaneSlotRefsRef: React.RefObject<Map<string, (element: HTMLDivElement | null) => void>>;
+  readonly registerStablePaneSlot: (tileId: string) => (element: HTMLDivElement | null) => void;
 }
 
 export function useStablePaneSlots(): StablePaneSlots {
@@ -77,7 +77,7 @@ export function useStablePaneSlots(): StablePaneSlots {
     }
   }, []);
   // A stable-mode leaf slot registers its element under the TILE id it shows.
-  // One ref callback per tile, so React calls its cleanup only when the slot
+  // One ref callback per tile, so React detaches it only when the slot
   // element really goes or stops showing the tile, not on every commit.
   // - Attach: the slot is registered and the tile's pane, if mounted, is
   //   seated in it at once (its host's effect then finds it there). That is
@@ -91,31 +91,38 @@ export function useStablePaneSlots(): StablePaneSlots {
   //   its host seats it in its new slot in this commit. Not when the subtree
   //   was already hidden by Suspense or Activity: React skips the detach there,
   //   and the pane goes with the container and is inserted again, as before.
-  // A stale cleanup never evicts a newer registration.
+  // A stale detach never evicts a newer registration. The callback returns
+  // nothing (React 18 knows no ref cleanups): `null` is the detach.
   const stablePaneSlotRefsRef = React.useRef<
-    Map<string, (element: HTMLDivElement | null) => (() => void) | undefined>
+    Map<string, (element: HTMLDivElement | null) => void>
   >(new Map());
   const registerStablePaneSlot = React.useCallback((tileId: string) => {
     const known = stablePaneSlotRefsRef.current.get(tileId);
     if (known != null) {
       return known;
     }
-    const register = (element: HTMLDivElement | null): (() => void) | undefined => {
+    // The elements this callback is attached to, oldest first: one, and two only for as long as a tile is drawn twice.
+    const attached: HTMLDivElement[] = [];
+    const register = (element: HTMLDivElement | null): void => {
       if (element == null) {
-        return undefined;
+        // React says only that an element went, not which: the one attached first.
+        const gone: HTMLDivElement | undefined = attached.shift();
+        if (gone == null) {
+          return;
+        }
+        if (stablePaneSlotRegistryRef.current.get(tileId) === gone) {
+          stablePaneSlotRegistryRef.current.delete(tileId);
+        }
+        rescuePanesFrom(gone);
+        return;
       }
+      attached.push(element);
       stablePaneSlotRegistryRef.current.set(tileId, element);
       const wrapper: HTMLElement | undefined = stablePaneWrappersRef.current.get(tileId);
       if (wrapper != null && wrapper.parentNode !== element) {
         movePaneNode(element, wrapper, element.firstChild);
         stablePaneRelocatedRef.current.add(wrapper);
       }
-      return (): void => {
-        if (stablePaneSlotRegistryRef.current.get(tileId) === element) {
-          stablePaneSlotRegistryRef.current.delete(tileId);
-        }
-        rescuePanesFrom(element);
-      };
     };
     stablePaneSlotRefsRef.current.set(tileId, register);
     return register;
