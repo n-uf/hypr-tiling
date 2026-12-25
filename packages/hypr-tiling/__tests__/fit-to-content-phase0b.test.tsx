@@ -559,6 +559,7 @@ interface SetHost {
   readonly reports: TilingWorkspaceSet[];
   readonly log: string[];
   readonly held: () => TilingWorkspaceSet;
+  readonly setSet: (next: TilingWorkspaceSet) => void;
 }
 
 /** The tab of w2, above the renderer: parking on it carries a held pane there. */
@@ -568,19 +569,26 @@ const DWELL_MS: number = 200;
 function mountSet(
   start: TilingWorkspaceSet,
   fit: TilingFitToContent | undefined,
-  options: { readonly lateMs?: number; readonly onSwitch?: (handle: TilingCommandHandle) => void } = {},
+  options: {
+    readonly lateMs?: number;
+    /** The host takes a switch and refuses every new layout. */
+    readonly keepsLayouts?: boolean;
+    readonly onSwitch?: (handle: TilingCommandHandle) => void;
+  } = {},
 ): SetHost {
   const ref = React.createRef<TilingCommandHandle>();
   const reports: TilingWorkspaceSet[] = [];
   const log: string[] = [];
   let held: TilingWorkspaceSet = start;
+  let write: (next: TilingWorkspaceSet) => void = (): void => undefined;
   const hover = (point: TilingClientPoint): TilingExternalDragHover | null =>
     point.y < 0 ? { kind: "workspace-tab", targetId: "tab:w2", workspaceId: "w2", point } : null;
   function Host(): React.ReactElement {
     const [set, setSet] = React.useState<TilingWorkspaceSet>(start);
     React.useLayoutEffect((): void => {
       held = set;
-    });
+      write = setSet;
+    }, [set]);
     const layout: TilingLayoutNode | null = set.workspaces.find((workspace) => workspace.id === set.activeId)?.layout ?? null;
     if (layout != null) layOut(layout);
     return (
@@ -592,6 +600,7 @@ function mountSet(
           reports.push(next);
           log.push("set");
           if (options.lateMs != null) setTimeout((): void => act((): void => setSet(next)), options.lateMs);
+          else if (options.keepsLayouts === true) setSet((now) => (now.activeId === next.activeId ? now : { ...now, activeId: next.activeId }));
           else setSet(next);
         }}
         onWorkspaceSwitch={({ to }): void => {
@@ -610,7 +619,13 @@ function mountSet(
   }
   render(<Host />);
   log.length = 0;
-  return { handle: (): TilingCommandHandle => ref.current!, reports, log, held: (): TilingWorkspaceSet => held };
+  return {
+    handle: (): TilingCommandHandle => ref.current!,
+    reports,
+    log,
+    held: (): TilingWorkspaceSet => held,
+    setSet: (next: TilingWorkspaceSet): void => write(next),
+  };
 }
 
 describe("reset-and-fit-one-change", (): void => {
@@ -731,19 +746,23 @@ describe("reset-and-fit-one-change", (): void => {
     readonly commits: Array<{ readonly next: TilingWorkspaceSet; readonly reason: TilingWorkspaceSetCommitReason }>;
     readonly unmount: () => void;
   }
-  function mountControlled(fit: TilingFitToContent): Controlled {
+  function mountControlled(
+    fit: TilingFitToContent,
+    { start = EDITED_SET, lateMs }: { readonly start?: TilingWorkspaceSet; readonly lateMs?: number } = {},
+  ): Controlled {
     const ref = React.createRef<TilingCommandHandle>();
     const commits: Controlled["commits"] = [];
     let latest: TilingWorkspaceSetController | null = null;
     function Host(): React.ReactElement {
-      const [value, setValue] = React.useState<TilingWorkspaceSet>(EDITED_SET);
+      const [value, setValue] = React.useState<TilingWorkspaceSet>(start);
       const ctl: TilingWorkspaceSetController = useTilingWorkspaceSetController({
         value,
         defaults: SEED,
         nextWorkspaceName: (): string => "New",
         onCommit: (next, reason): void => {
           commits.push({ next, reason });
-          setValue(next);
+          if (lateMs != null) setTimeout((): void => act((): void => setValue(next)), lateMs);
+          else setValue(next);
         },
       });
       React.useLayoutEffect((): void => {
@@ -805,6 +824,67 @@ describe("reset-and-fit-one-change", (): void => {
     expect(leaving.commits).toHaveLength(1);
     expect(layoutIn(leaving.commits[0]!.next, "w1")).toEqual(COLUMN);
   });
+
+  /** b over a: an edit a fit does not undo. */
+  const SWAPPED: TilingSplitNode = split("col", "vertical", leaf("b"), leaf("a"), 0.75);
+  const editTree = (host: Controlled): void => {
+    const { set } = host.ctl();
+    host.ctl().onWorkspacesChange({
+      ...set,
+      workspaces: set.workspaces.map((workspace) => (workspace.id === "w1" ? { ...workspace, layout: SWAPPED } : workspace)),
+    });
+  };
+
+  it.each(["drawn", "in the same handler"] as const)(
+    "a tree edit still waiting to be saved (%s) is gone with the set controller's reset, and the reset tree is fitted",
+    (when): void => {
+      const warned = jest.spyOn(console, "warn").mockImplementation((): void => undefined);
+      for (const start of [EDITED_SET, SEED]) {
+        const asked: Asked = askingSet();
+        const host: Controlled = mountControlled(asked.fit, { start });
+        if (when === "drawn") {
+          act((): void => editTree(host));
+          expect(layoutIn(host.ctl().set, "w1")).toBe(SWAPPED);
+          expect(host.ctl().pending).toBe(true);
+          expect(host.commits).toEqual([]);
+        }
+        act((): void => {
+          if (when !== "drawn") editTree(host);
+          expect(host.ctl().reset("workspace")).toBe(true);
+          host.handle().dispatch({ kind: "fit-to-content" });
+        });
+        advance(2_000);
+        expect(host.commits.map((commit) => commit.reason)).toEqual(["lifecycle"]);
+        expect(layoutIn(host.commits[0]!.next, "w1")).toEqual(fitted(COLUMN, asked.fit));
+        expect(tilesIn(layoutIn(host.ctl().set, "w1"))).toEqual(["a", "b"]);
+        expect(host.ctl().set).toEqual(host.commits[0]!.next);
+        cleanup();
+      }
+      expect(warned).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["drawn", "in the same handler"] as const)(
+    "a tree edit still waiting to be saved (%s) is gone with the set controller's reset alone: the seed shows at once",
+    (when): void => {
+      const host: Controlled = mountControlled(askingSet().fit, { start: SEED, lateMs: 300 });
+      if (when === "drawn") {
+        act((): void => editTree(host));
+        expect(host.ctl().atDefaults).toBe(false);
+      }
+      act((): void => {
+        if (when !== "drawn") editTree(host);
+        host.ctl().reset("workspace");
+      });
+      expect(layoutIn(host.ctl().set, "w1")).toBe(COLUMN);
+      expect(host.commits.map(({ next, reason }) => [layoutIn(next, "w1"), reason])).toEqual([[COLUMN, "lifecycle"]]);
+      advance(2_000);
+      expect(layoutIn(host.ctl().set, "w1")).toBe(COLUMN);
+      expect(host.ctl().atDefaults).toBe(true);
+      expect(host.ctl().pending).toBe(false);
+      expect(host.commits).toHaveLength(1);
+    },
+  );
 });
 
 describe("fit-canrun-no-measure", (): void => {
@@ -1075,6 +1155,127 @@ describe("fit-drag-isolated", (): void => {
   });
 });
 
+// --- The wait for the host's answer -------------------------------------------
+
+interface FitTimers {
+  /** The delay of each timer armed for a host's answer, in order. */
+  readonly armed: number[];
+  /** The delays of those that fired. */
+  readonly fired: number[];
+  /** How many are armed now. */
+  readonly live: () => number;
+}
+
+/** Watches the timers a waiting fit arms: of the renderer's timers in these tests only they run for 500 to 1000 ms. */
+function watchFitTimers(): FitTimers {
+  const armed: number[] = [];
+  const fired: number[] = [];
+  const live: Set<unknown> = new Set<unknown>();
+  const { setTimeout: set, clearTimeout: clear } = globalThis;
+  jest.spyOn(globalThis, "setTimeout").mockImplementation(((callback: () => void, ms: number = 0): unknown => {
+    if (ms < 500 || ms > 1_000) return set(callback, ms);
+    const handle: unknown = set((): void => {
+      live.delete(handle);
+      fired.push(ms);
+      callback();
+    }, ms);
+    live.add(handle);
+    armed.push(ms);
+    return handle;
+  }) as unknown as typeof setTimeout);
+  jest.spyOn(globalThis, "clearTimeout").mockImplementation(((handle: Parameters<typeof clearTimeout>[0]): void => {
+    live.delete(handle);
+    clear(handle);
+  }) as typeof clearTimeout);
+  return { armed, fired, live: (): number => live.size };
+}
+
+describe("a fit waiting for the host's answer", (): void => {
+  const swapAndFit = (host: { readonly handle: () => TilingCommandHandle }, sourceLeafId: string, targetLeafId: string): void =>
+    act((): void => {
+      host.handle().dispatch({ kind: "swap-panes", sourceLeafId, targetLeafId });
+      host.handle().dispatch({ kind: "fit-to-content" });
+    });
+
+  it("a switch ends the wait: its timer never fires on the workspace arrived at, where a new wait has its whole second", (): void => {
+    const asked: Asked = askingSet();
+    const host: SetHost = mountSet(EDITED_SET, asked.fit, { keepsLayouts: true });
+    const timers: FitTimers = watchFitTimers();
+    swapAndFit(host, "l-a", "l-b");
+    expect(timers.armed).toEqual([1_000]);
+    advance(400);
+    act((): void => host.handle().dispatch({ kind: "switch-workspace", workspaceId: "w2" }));
+    expect(host.held().activeId).toBe("w2");
+    expect(timers.live()).toBe(0);
+
+    swapAndFit(host, "l-c", "l-d");
+    expect(timers.armed).toEqual([1_000, 1_000]);
+    const reports: number = host.reports.length;
+    advance(900);
+    expect(timers.fired).toEqual([]);
+    expect(asked.natural).toEqual([]);
+    advance(200);
+    expect(timers.fired).toEqual([1_000]);
+    expect(host.reports).toHaveLength(reports + 1);
+    expect(layoutIn(host.reports.at(-1)!, "w2")).toEqual(fitted(layoutIn(EDITED_SET, "w2"), askingSet().fit));
+    expect([...asked.natural].sort()).toEqual(["c", "d"]);
+  });
+
+  it("the timer goes as soon as nothing waits for it: the host answers early, or the prop goes", (): void => {
+    const asked: Asked = askingColumn();
+    const late: Single = mountSingle(EDITED, { fitToContent: asked.fit }, { answer: 300 });
+    const timers: FitTimers = watchFitTimers();
+    swapAndFit(late, "l-a", "l-b");
+    expect(timers.live()).toBe(1);
+    advance(300);
+    expect(late.reports).toHaveLength(2);
+    expect(timers.live()).toBe(0);
+    cleanup();
+
+    const dropped: Single = mountSingle(EDITED, { fitToContent: asked.fit }, { answer: "never" });
+    swapAndFit(dropped, "l-a", "l-b");
+    expect(timers.live()).toBe(1);
+    dropped.setProps({});
+    expect(timers.live()).toBe(0);
+    advance(2_000);
+    expect(timers.fired).toEqual([]);
+    expect(dropped.reports).toHaveLength(1);
+  });
+
+  it("a wait that starts in the handler of the report has its whole second", (): void => {
+    const host: Single = mountSingle(EDITED, { fitToContent: askingColumn().fit, defaultLayout: COLUMN }, { answer: "never" });
+    advance(5_000);
+    const timers: FitTimers = watchFitTimers();
+    act((): void => {
+      host.handle().dispatch({ kind: "swap-panes", sourceLeafId: "l-a", targetLeafId: "l-b" });
+      host.handle().dispatch({ kind: "reset-layout" });
+      host.handle().dispatch({ kind: "fit-to-content" });
+      // Any other command asks the slot to run at once, before a commit has noted the report.
+      host.handle().dispatch({ kind: "set-split-ratio", splitId: "col", ratio: 0.6 });
+      expect(timers.armed).toEqual([1_000]);
+    });
+    expect(timers.armed).toEqual([1_000]);
+  });
+
+  it("a switch leaves no report of the workspace left to wait for, also where both hold the same layout", (): void => {
+    const asked: Asked = askingColumn();
+    const twins: TilingWorkspaceSet = {
+      activeId: "w1",
+      workspaces: [
+        { id: "w1", name: "One", layout: EDITED },
+        { id: "w2", name: "Two", layout: EDITED },
+      ],
+    };
+    const host: SetHost = mountSet(twins, asked.fit, { keepsLayouts: true });
+    swapAndFit(host, "l-a", "l-b");
+    act((): void => host.setSet({ ...twins, activeId: "w2" }));
+    expect(asked.natural).toEqual([]);
+    fitNow(host);
+    expect(layoutIn(host.reports.at(-1)!, "w2")).toEqual(fitted(EDITED, askingColumn().fit));
+    expect(layoutIn(host.reports.at(-1)!, "w1")).toBe(EDITED);
+  });
+});
+
 // --- What a fit reads, and where it lands ------------------------------------
 
 describe("a fit belongs to the workspace it was asked for", (): void => {
@@ -1100,6 +1301,19 @@ describe("a fit belongs to the workspace it was asked for", (): void => {
     });
     expect([...asked.natural].sort()).toEqual(["c", "d"]);
     expect(ratios(layoutIn(host.held(), "w2")).other).toBeCloseTo(150 / 600, 6);
+    expect(layoutIn(host.held(), "w1")).toEqual(EDITED);
+  });
+
+  it("a switch, a reset and a fit in one handler reset and fit the workspace arrived at", (): void => {
+    const asked: Asked = askingSet();
+    const host: SetHost = mountSet(EDITED_SET, asked.fit);
+    act((): void => {
+      host.handle().dispatch({ kind: "switch-workspace", workspaceId: "w2" });
+      host.handle().dispatch({ kind: "reset-workspace" });
+      host.handle().dispatch({ kind: "fit-to-content" });
+    });
+    expect(host.held().activeId).toBe("w2");
+    expect(layoutIn(host.held(), "w2")).toEqual(fitted(other(0.5), asked.fit));
     expect(layoutIn(host.held(), "w1")).toEqual(EDITED);
   });
 
@@ -1234,7 +1448,21 @@ describe("a reset overwritten by a stale closure", (): void => {
     expect(warned).toHaveBeenCalledTimes(1);
   });
 
-  it("the set controller warns when a report made from the set before its reset replaces the reset tree", (): void => {
+  it("a switch after a reset is no overwrite, also to a workspace with the layout from before the reset", (): void => {
+    const warned = jest.spyOn(console, "warn").mockImplementation((): void => undefined);
+    const alike: TilingWorkspaceSet = {
+      activeId: "w1",
+      workspaces: [EDITED_SET.workspaces[0]!, { id: "w2", name: "Two", layout: { ...EDITED } }],
+    };
+    const host: SetHost = mountSet(alike, askingSet().fit);
+    act((): void => host.handle().dispatch({ kind: "reset-workspace" }));
+    expect(layoutIn(host.held(), "w1")).toEqual(COLUMN);
+    act((): void => host.handle().dispatch({ kind: "switch-workspace", workspaceId: "w2" }));
+    expect(layoutIn(host.held(), "w2")).toEqual(EDITED);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("the set controller warns when a report made from the set before its reset replaces the reset tree (edited first: %s)", (editedFirst): void => {
     const warned = jest.spyOn(console, "warn").mockImplementation((): void => undefined);
     let latest: TilingWorkspaceSetController | null = null;
     function Host(): null {
@@ -1247,12 +1475,16 @@ describe("a reset overwritten by a stale closure", (): void => {
     }
     render(<Host />);
     const stale: TilingWorkspaceSet = latest!.set;
-    act((): void => {
-      latest!.reset("workspace");
+    const report = (ratio: number): void =>
       latest!.onWorkspacesChange({
         ...stale,
-        workspaces: stale.workspaces.map((workspace) => (workspace.id === "w1" ? { ...workspace, layout: { ...EDITED, ratio: 0.9 } } : workspace)),
+        workspaces: stale.workspaces.map((workspace) => (workspace.id === "w1" ? { ...workspace, layout: { ...EDITED, ratio } } : workspace)),
       });
+    act((): void => {
+      if (editedFirst) report(0.6);
+      latest!.reset("workspace");
+      latest!.reset("workspace", "w2");
+      report(0.9);
     });
     expect(warned).toHaveBeenCalledTimes(1);
     expect(String(warned.mock.calls[0]![0])).toMatch(/reset of workspace "w1" was overwritten/);
