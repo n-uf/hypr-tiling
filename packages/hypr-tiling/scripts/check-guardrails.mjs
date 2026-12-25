@@ -13,9 +13,10 @@
 //      `dist/devtools.mjs`, and `dist/workspaces.mjs` must begin with a
 //      `"use client"` directive so Next.js App Router consumers preserve Client
 //      Component boundaries.
-//   4. REACT-FREE BUILT ENTRIES: `dist/engine.{mjs,cjs}` and
-//      `dist/dom.{mjs,cjs}` (and `dist/themes.{mjs,cjs}`) must NOT begin with
-//      `"use client"` and must contain zero React / react-dom runtime imports.
+//   4. REACT-FREE BUILT ENTRIES & ESM-ONLY DIST: `dist/engine.mjs`,
+//      `dist/dom.mjs`, and `dist/themes.mjs` must NOT begin with
+//      `"use client"` and must contain zero React / react-dom runtime imports;
+//      `dist/` must contain zero `.cjs` files.
 //
 // Exit non-zero (with a per-violation report) on any breach. Run via
 // `pnpm --filter @n-uf/hypr-tiling check:guardrails` (after build).
@@ -165,11 +166,8 @@ const REACT_IMPORT_MARKERS = [
 ];
 const REACT_FREE_ENTRIES = [
   "dist/engine.mjs",
-  "dist/engine.cjs",
   "dist/dom.mjs",
-  "dist/dom.cjs",
   "dist/themes.mjs",
-  "dist/themes.cjs",
 ];
 for (const relPath of REACT_FREE_ENTRIES) {
   const fullPath = resolve(packageDir, relPath);
@@ -195,7 +193,19 @@ for (const relPath of REACT_FREE_ENTRIES) {
   }
 }
 
-// ── Rule 5: dist/styles.css is emitted alongside the JS entries ───────────────
+// ── Rule 5: ESM-only dist (zero .cjs files) ──────────────────────────────────
+const distDir = resolve(packageDir, "dist");
+if (existsSync(distDir)) {
+  for (const entry of readdirSync(distDir)) {
+    if (entry.endsWith(".cjs")) {
+      violations.push(
+        `esm-only: ${relative(repoRoot, resolve(distDir, entry))} should not be emitted — package is ESM-only.`,
+      );
+    }
+  }
+}
+
+// ── Rule 6: dist/styles.css is emitted alongside the JS entries ───────────────
 const distCss = resolve(packageDir, "dist", "styles.css");
 if (!existsSync(distCss)) {
   violations.push(

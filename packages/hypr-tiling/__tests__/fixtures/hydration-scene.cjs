@@ -2,7 +2,7 @@
 /**
  * One server-rendered scene, shared by the source tests and the built-package tests, so the HTML a server renders and
  * the tree a client hydrates come from the same code. Plain CommonJS: a child `node` process loads it next to
- * `dist/index.cjs`, and jest loads it next to the sources.
+ * `dist/index.mjs`, and jest loads it next to the sources.
  *
  * `scene(React, hypr, options)` returns the element. `options.observations` (optional) is a Map from tile id to
  * `{ mounts, token }`, which each pane updates: `mounts` counts mount effects, `token` is the pane instance's ref

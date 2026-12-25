@@ -81,6 +81,15 @@ function styledClasses(css) {
 function checkPeers(work) {
   const installed = join(work, "node_modules/@n-uf/hypr-tiling");
   const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
+  if (manifest.type !== "module") fail(`the packed manifest is not ESM-only ("type": ${JSON.stringify(manifest.type)})`);
+  if ("main" in manifest) fail(`the packed manifest still defines "main": ${JSON.stringify(manifest.main)}`);
+  for (const [subpath, target] of Object.entries(manifest.exports ?? {})) {
+    if (typeof target === "object" && target !== null && "require" in target) {
+      fail(`the packed exports["${subpath}"] still defines a "require" branch`);
+    }
+  }
+  const cjsFiles = readdirSync(join(installed, "dist")).filter((name) => name.endsWith(".cjs"));
+  if (cjsFiles.length > 0) fail(`the packed dist/ still ships CJS files: ${cjsFiles.join(", ")}`);
   const dependencies = Object.keys(manifest.dependencies ?? {});
   if (dependencies.length > 0) fail(`the packed manifest has dependencies: ${dependencies.join(", ")}`);
   const peers = Object.keys(manifest.peerDependencies ?? {}).sort();
