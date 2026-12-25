@@ -246,8 +246,11 @@ export const bspSpaceDriver: SpaceDriver<TilingLayoutNode, BspPlace, Layout, Ref
         axis: split.axis === "horizontal" ? "x" : "y",
       })),
     drag(tree: TilingLayoutNode, handleId: string, deltaPx: number, context: SpaceContext): TilingLayoutNode {
+      if (!Number.isFinite(deltaPx) || deltaPx === 0) {
+        return tree;
+      }
       const divider: StageDivider | undefined = dividersOf(tree, context).get(handleId);
-      if (divider == null || deltaPx === 0 || !(divider.extentPx > 0)) {
+      if (divider == null || !(divider.extentPx > 0)) {
         return tree;
       }
       return updateSplitRatio(tree, handleId, boundedRatio(divider, divider.ratio + deltaPx / divider.extentPx));
