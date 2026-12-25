@@ -4,8 +4,7 @@ import * as React from "react";
 import { isMultiSelectModifierActive } from "../../engine/multi-selection";
 import type { TilingPaneControlAvailability } from "../../engine/pane-controls";
 import { titleBarSizingModeId } from "../../engine/pane-sizing";
-import { cn } from "../cn";
-import type { TilingTheme } from "../theme";
+import { themeJoin, type TilingTheme } from "../theme";
 import { handleTouchAction, TilingPaneTitleBarContent } from "../tiling-pane-primitives";
 import type { TilingDefaultTileProps } from "../types";
 import { disabledControlProps, headerControlClasses } from "./header-control-classes";
@@ -59,6 +58,8 @@ export function defaultTileHeader(
       ? "cannot group: multiple tabbed groups are selected (deselect to at most one group)"
       : "cannot group the current selection";
   const hideSubtitle: boolean = paneWidthPx < 340;
+  const join = themeJoin(theme);
+  const keyClass: string = isNarrowHeader ? "hpt-key hpt-key-compact" : "hpt-key";
 
   return (
     <header
@@ -79,25 +80,17 @@ export function defaultTileHeader(
         }
       }}
       style={{ touchAction: handleTouchAction({ isTouchRearrangeEnabled, isTitleBarDoubleClickEnabled }) }}
-      className={cn(
+      className={join(
+        "hpt-tile-header",
+        isRearrangeEnabled ? "hpt-tile-header-grab" : "",
         theme.paneHeader.base,
-        "gap-2",
-        isRearrangeEnabled
-          ? "cursor-grab active:cursor-grabbing"
-          : "cursor-default",
         isFocused ? theme.paneHeader.focused : "",
         isMultiSelected ? theme.paneHeader.selected : "",
       )}
     >
-      <div
-        data-hpt-tile-title={tile.titleBarContent != null ? "capped" : ""}
-        className={cn(
-          "min-w-0 text-left",
-          tile.titleBarContent != null ? "max-w-[40%] shrink-0" : "",
-        )}
-      >
+      <div data-hpt-tile-title={tile.titleBarContent != null ? "capped" : ""}>
         <div
-          className={cn(
+          className={join(
             theme.paneHeader.titleText,
             theme.resolveAccentText(tile.accent),
           )}
@@ -107,10 +100,7 @@ export function defaultTileHeader(
         </div>
         {!hideSubtitle ? (
           <div
-            className={cn(
-              "truncate font-mono text-[9px] uppercase tracking-[0.13em]",
-              theme.paneShell.subtitleText,
-            )}
+            className={join("hpt-tile-subtitle", theme.paneShell.subtitleText)}
             title={tile.description ?? "drag header to swap"}
           >
             {tile.description ?? "drag header to swap"}
@@ -118,23 +108,16 @@ export function defaultTileHeader(
         ) : null}
       </div>
       {tile.titleBarContent != null ? (
-        <TilingPaneTitleBarContent
-          data-hpt-tile-titlebar-content=""
-          className="min-w-0 flex-1 overflow-hidden"
-        >
+        <TilingPaneTitleBarContent data-hpt-tile-titlebar-content="">
           {tile.titleBarContent}
         </TilingPaneTitleBarContent>
       ) : null}
-      <div data-hpt-tile-controls="" className="ml-auto flex shrink-0 items-center gap-1.5">
+      <div data-hpt-tile-controls="" className="hpt-tile-controls">
         {isMultiSelected ? (
           <span
             aria-label={`pane ${leafId} selected`}
             title="selected (Alt/Opt+click to deselect)"
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none",
-              isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
-              theme.paneHeader.selectedBadge,
-            )}
+            className={join(keyClass, theme.paneHeader.selectedBadge)}
           >
             <span aria-hidden>{"\u2713"}</span>
           </span>
@@ -169,11 +152,9 @@ export function defaultTileHeader(
                 onGroupMultiSelection(leafId);
               }
             }}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-md border font-mono uppercase leading-none tracking-[0.1em] transition-colors",
-              isNarrowHeader
-                ? "h-4 px-1.5 text-[9px]"
-                : "h-5 px-2 text-[10px]",
+            className={join(
+              keyClass,
+              "hpt-key-word",
               theme.paneHeader.controlFocus,
               headerControlClasses(theme, groupButtonLive, !groupButtonLive),
             )}
@@ -206,9 +187,8 @@ export function defaultTileHeader(
               event.stopPropagation();
               onToggleCollapse();
             }}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none transition-colors",
-              isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
+            className={join(
+              keyClass,
               theme.paneHeader.controlFocus,
               headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),
             )}
@@ -238,9 +218,8 @@ export function defaultTileHeader(
               event.stopPropagation();
               onToggleMaximize();
             }}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-md border font-mono leading-none transition-colors",
-              isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
+            className={join(
+              keyClass,
               theme.paneHeader.controlFocus,
               headerControlClasses(theme, isMaximized, false),
             )}

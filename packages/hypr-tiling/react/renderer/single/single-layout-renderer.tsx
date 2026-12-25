@@ -4,9 +4,9 @@ import * as React from "react";
 import { PaneScrollKeeper } from "../../pane-scroll-keeper";
 import { HiddenFocusKeeper } from "../../hidden-focus-keeper";
 import type { TilingCommandHandle } from "../../types";
-import { cn } from "../../cn";
-import { TilingThemeProvider } from "../../theme";
-import { TilingChromeStyles } from "../chrome-styles";
+import { ServerStyles } from "../../mounted-styles";
+import { themeJoin, themeRootAttributes, themeRootStyle, TilingThemeProvider } from "../../theme";
+import { chromeSheets } from "../chrome-styles";
 import { DragCursorOverlay } from "../drag-cursor-overlay";
 import type { TilingSingleLayoutRendererProps } from "../inner-renderer-props";
 import { OverlayPortalContainerContext } from "../overlay-portal";
@@ -94,7 +94,7 @@ export const TilingRendererComponent: React.ForwardRefExoticComponent<
   const state: RenderedPanes = useRenderedPanes(input);
   const {
     props: {
-      className, renderTile, observabilityColors, observabilityColorEnables, chromeFocusOutline,
+      className, renderTile, observabilityColors, observabilityColorEnables, chromeFocusOutline, injectStyles,
       showDropIntentDebug, overlayPortalContainer, rootStyle, workspaceTransition,
     },
     requests: { frameLoop },
@@ -126,10 +126,11 @@ export const TilingRendererComponent: React.ForwardRefExoticComponent<
       <div
         ref={assignRootElement}
         tabIndex={-1}
+        {...themeRootAttributes(theme)}
         // A trackpad swipe past a fold never reaches the browser's own back
         // and forward swipe, as with the workspace's wheel swipe.
-        style={foldWheelSwipe ? { ...rootStyle, overscrollBehaviorX: "contain" } : rootStyle}
-        className={cn(
+        style={themeRootStyle(theme, foldWheelSwipe ? { ...rootStyle, overscrollBehaviorX: "contain" } : rootStyle)}
+        className={themeJoin(theme)(
           "hpt-root",
           theme.root.container,
           // Suppress native text selection across panes for the whole drag
@@ -152,7 +153,7 @@ export const TilingRendererComponent: React.ForwardRefExoticComponent<
           isPointerWithinRootRef.current = false;
         }}
       >
-        <TilingChromeStyles focusOutline={chromeFocusOutline} />
+        <ServerStyles sheets={chromeSheets(chromeFocusOutline)} injectStyles={injectStyles} />
         <TopBars state={state} />
         <div
           ref={viewportRef}
@@ -208,6 +209,7 @@ export const TilingRendererComponent: React.ForwardRefExoticComponent<
               pointer={dragPointer}
               presentation={dragCursorPresentation}
               prefersReducedMotion={prefersReducedMotion}
+              injectStyles={injectStyles}
             />
           ) : null}
           {showSwitcherOverlay &&

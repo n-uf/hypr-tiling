@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "../cn";
-import type { TilingThemeDragChromeTokens } from "../theme";
+import type { themeJoin, TilingThemeDragChromeTokens } from "../theme";
 import type { TilingDefaultTileProps } from "../types";
 import { rgbaFromHex } from "./colors";
 import { dropIntentLabel } from "./drop-preview";
@@ -26,6 +25,7 @@ export function defaultTileDropLayer(
     dropIntentDebugAction,
   }: TilingDefaultTileProps,
   dragChrome: TilingThemeDragChromeTokens,
+  join: ReturnType<typeof themeJoin>,
 ): React.ReactElement {
   const dropTargetBorderEnabled: boolean =
     observabilityColorEnables.dragTargetBorderEnabled;
@@ -62,14 +62,13 @@ export function defaultTileDropLayer(
   return (
     <div
       data-hpt-drop-intent-overlay=""
-      className="pointer-events-none absolute inset-0 z-10 p-1"
+      className="hpt-overlay-inset"
     >
       <div
         data-hpt-drop-intent-frame=""
-        className={cn(
-          "relative h-full w-full",
+        className={join(
           dragChrome.dropIntentLayer,
-          isInvalidDrop ? "border-rose-300/80" : "",
+          isInvalidDrop ? "hpt-drop-intent-invalid" : "",
         )}
         style={
           isInvalidDrop
@@ -112,9 +111,9 @@ export function defaultTileDropLayer(
           showDropIntentTranslucentBg) &&
         dropZone === "center" ? (
           <div
-            className={cn(
-              "rounded-md",
-              shouldRenderDropIntentBorderHints ? "border" : "",
+            className={join(
+              "hpt-drop-center",
+              shouldRenderDropIntentBorderHints ? "hpt-overlay-outlined" : "",
             )}
             style={{
               ...centerZoneInsetStyle(
@@ -136,7 +135,7 @@ export function defaultTileDropLayer(
         ) : null}
 
         {showDropIntentDebug && preview != null ? (
-          <div className="absolute left-2 top-2 rounded border border-cyan-200/70 bg-cyan-500/25 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-cyan-50">
+          <div className="hpt-overlay-label hpt-overlay-label-preview">
             drop preview: {preview.role} | drop intent:{" "}
             {dropIntentLabel(preview.zone)} | action:{" "}
             {dropIntentDebugAction ?? "edge-insert"} | axis path:{" "}
@@ -149,7 +148,7 @@ export function defaultTileDropLayer(
         dropZone != null &&
         preview == null &&
         !isInvalidDrop ? (
-          <div className="absolute left-2 top-2 rounded border border-cyan-200/60 bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-cyan-50">
+          <div className="hpt-overlay-label hpt-overlay-label-intent">
             drop intent: {dropIntentLabel(dropZone)} | action:{" "}
             {dropIntentDebugAction ?? "edge-insert"} | axis path:{" "}
             {dropIntentDebugPath ?? "none"}
@@ -157,8 +156,8 @@ export function defaultTileDropLayer(
         ) : null}
 
         {isInvalidDrop ? (
-          <div className="absolute inset-2 rounded-md border border-rose-300/80 bg-rose-400/15">
-            <div className="absolute left-2 top-2 rounded border border-rose-300/70 bg-rose-500/20 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-rose-50">
+          <div className="hpt-drop-refused">
+            <div className="hpt-overlay-label hpt-overlay-label-refused">
               invalid drop: same tile
             </div>
           </div>

@@ -8,7 +8,7 @@ import { FOLD_INCOMING_ATTRIBUTE, foldIncomingValue, type FoldLookup } from "../
 import { findLeafById } from "../../../../engine/state";
 import type { TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../../../types";
 import { cn } from "../../../cn";
-import { resolveSurfaceInk } from "../../../theme";
+import { resolveSurfaceInk, themeJoin } from "../../../theme";
 import { LEAF_MOTION_OVERFLOW_CLASS } from "../../chrome-interaction-css";
 import { isUndrawnPlace, type PaneHiddenMode } from "../../pane-visibility";
 import { resolveTile } from "../../tile-lookup";
@@ -172,7 +172,7 @@ export function useRenderFoldedSplit(stage: RendererInput): FoldedSplitRenderer 
               // rail scrolls, the browser moves it by the scroll offset.
               {...(railScrolls ? { "data-hpt-fold-rail-scroll": "" } : {})}
               className={cn(
-                "relative shrink-0",
+                "hpt-fold-rail relative shrink-0",
                 railScrolls
                   ? isHorizontal
                     ? "overflow-y-auto overflow-x-hidden overscroll-contain"
@@ -245,21 +245,26 @@ export function useRenderFoldedSplit(stage: RendererInput): FoldedSplitRenderer 
                       onClick={(): void => {
                         setFocusedLeaf(leafId);
                       }}
-                      className={cn(
-                        // The theme's spine look replaces the pane shell's; the layout classes stay the library's.
+                      className={themeJoin(theme)(
+                        // The segment's box and its keyboard ring, drawn inside: the rail clips what is outside.
+                        "hpt-fold-spine",
+                        // The theme's spine look replaces the pane shell's; the layout stays the library's.
                         theme.fold?.spine ?? theme.paneShell.surface,
                         // A built-in surface is dark: its label brings its own colour, not the page's.
                         theme.fold?.spine == null ? resolveSurfaceInk(theme) : undefined,
-                        // ring-inset: the rail clips what is drawn outside a segment.
-                        "absolute flex cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
                         // What only a segment that opens does: never on a disabled one.
                         isFocusSelectionEnabled ? theme.fold?.spineEnabled : undefined,
                       )}
                       // At the layout's rect, relative to the rail. The button
                       // itself runs vertically on a side rail, so the label
                       // isn't an orthogonal flow inside it (WebKit sized that
-                      // one too short and cut the label).
+                      // one too short and cut the label). The pane surface it can
+                      // wear is laid out in flow: the place and the row are said
+                      // inline, over any class of it.
                       style={{
+                        position: "absolute",
+                        flexDirection: "row",
+                        padding: 0,
                         left: segment.x - fold.railRect.x,
                         top: segment.y - fold.railRect.y,
                         width: segment.width,
@@ -271,10 +276,7 @@ export function useRenderFoldedSplit(stage: RendererInput): FoldedSplitRenderer 
                         // The theme's title type on one line; a label longer
                         // than its segment ends in an ellipsis (the whole
                         // title is the button's tooltip and name).
-                        className={cn(
-                          theme.paneHeader.titleText,
-                          "block overflow-hidden text-ellipsis whitespace-nowrap",
-                        )}
+                        className={themeJoin(theme)("hpt-fold-spine-label", theme.paneHeader.titleText)}
                         // One line, tight: the rail clips across its thickness,
                         // so a thin rail (14px or less) also scales the type
                         // down to fit it, 4px under the thickness. Only down:

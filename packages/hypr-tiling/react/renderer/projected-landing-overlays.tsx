@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "../cn";
 import type {
   TilingObservabilityColorConfig,
   TilingObservabilityColorEnableConfig,
@@ -113,7 +112,6 @@ export function ProjectedLandingOverlays({
   return (
     <div
       data-hpt-projected-overlays=""
-      className="pointer-events-none absolute inset-0"
       style={overlayContainerStyle}
       aria-hidden
     >
@@ -170,15 +168,12 @@ export function ProjectedLandingOverlays({
               key={`${overlay.subject}:${overlay.leafId}`}
               data-hpt-projected-landing={overlay.subject}
               data-hpt-projected-leaf={overlay.leafId}
-              className={cn(
-                "absolute rounded-md",
-                borderEnabled ? "border" : "",
-              )}
+              className={borderEnabled ? "hpt-landing hpt-overlay-outlined" : "hpt-landing"}
               style={overlayStyle}
             >
               {showLabels ? (
                 <div
-                  className="absolute left-2 top-2 rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-white"
+                  className="hpt-overlay-label hpt-overlay-label-landing"
                   style={{
                     borderColor: rgbaFromHex(
                       overlayBorderColorHex,

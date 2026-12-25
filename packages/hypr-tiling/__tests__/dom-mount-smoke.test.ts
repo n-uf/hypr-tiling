@@ -565,7 +565,9 @@ describe("no React under dom/", () => {
 
   it("every module dom/ reaches, type imports included, is the engine's, dom/'s own, or a library with no React in it", () => {
     const root = resolve(__dirname, "..");
-    const queue: string[] = readdirSync(join(root, "dom")).map((name) => join(root, "dom", name));
+    const queue: string[] = readdirSync(join(root, "dom"), { recursive: true, encoding: "utf8" })
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => join(root, "dom", name));
     const seen: Set<string> = new Set<string>(queue);
     const libraries: Set<string> = new Set<string>();
     for (let file = queue.pop(); file != null; file = queue.pop()) {

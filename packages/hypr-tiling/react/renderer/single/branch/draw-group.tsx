@@ -5,6 +5,7 @@ import { findGroupContainingLeaf } from "../../../../engine/state";
 import type { ResolvedTilingGroupTabStripOptions, TilingGroupNode, TilingLeafNode, TilingTile } from "../../../types";
 import { cn } from "../../../cn";
 import { GroupTabStrip, type GroupTabStripMember, tabStripRenderedHeight } from "../../../group-tab-strip";
+import { themeJoin } from "../../../theme";
 import { LEAF_MOTION_OVERFLOW_CLASS } from "../../chrome-interaction-css";
 import { HeldSlotReservation } from "../../held-slot-reservation";
 import { LIFTED_MEMBERS_PLACE, membersInFirstDrawnOrder } from "../../layout-places";
@@ -200,7 +201,7 @@ export function drawGroup(
       }
       data-group-id={groupNode.id}
       {...(isLeafMotionOverflowWindow ? { "data-hpt-overflow": "visible" } : {})}
-      className={cn(
+      className={themeJoin(theme)(
         "hpt-group relative flex h-full max-h-full min-h-0 w-full min-w-0 flex-col",
         isLeafMotionOverflowWindow
           ? "overflow-visible"

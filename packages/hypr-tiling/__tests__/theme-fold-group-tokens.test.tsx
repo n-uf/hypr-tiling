@@ -14,7 +14,6 @@
  * appended to the pane shell's classes instead of replacing them.
  */
 import { describe, expect, it } from "@jest/globals";
-import { cn } from "../react/cn";
 import { TILING_THEMES, type TilingTheme } from "../react/theme";
 import type { TilingInteractionCapabilities, TilingLayoutConfig, TilingLayoutNode } from "../engine/types";
 import { seeded } from "./golden/cases";
@@ -30,12 +29,8 @@ function classesOf(token: string | undefined): string[] {
   return (token ?? "").split(/\s+/).filter((name: string): boolean => name !== "");
 }
 
-/** A spine segment's own layout classes, the library's whatever the theme says (as the renderer writes them). */
-const SEGMENT_LAYOUT: ReadonlySet<string> = new Set(
-  classesOf(
-    "absolute flex cursor-pointer items-center justify-center overflow-hidden p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60 disabled:cursor-default",
-  ),
-);
+/** A spine segment's own class, the library's whatever the theme says (as the renderer writes it). */
+const SEGMENT_LAYOUT: ReadonlySet<string> = new Set(["hpt-fold-spine"]);
 
 function holds(element: Element, token: string | undefined): boolean {
   const names: string[] = classesOf(token);
@@ -82,10 +77,9 @@ describe("T1, the group frame and fold spine tokens", (): void => {
           // Counted only where the shell has a class of its own to leave out.
           if (classesOf(theme.paneShell.surface).some((name: string): boolean => !SEGMENT_LAYOUT.has(name))) tally.replaced += 1;
         } else {
-          // The pane shell's classes are applied (merged with the layout's): merging them in again changes nothing.
-          const own: string[] = [...segment.classList].sort();
-          const again: string[] = classesOf(cn(theme.paneShell.surface, segment.className)).sort();
-          expect({ n, shell: again }).toEqual({ n, shell: own });
+          // The pane shell's classes are applied, beside the segment's own.
+          expect({ n, shell: holds(segment, theme.paneShell.surface) }).toEqual({ n, shell: true });
+          expect({ n, own: segment.classList.contains("hpt-fold-spine") }).toEqual({ n, own: true });
           expect({ n, probe: segment.className.includes("probe-spine") }).toEqual({ n, probe: false });
         }
         const opens: boolean = !segment.disabled;

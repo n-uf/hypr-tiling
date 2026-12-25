@@ -1,3 +1,20 @@
+/**
+ * A button of the renderer's own, reset from what a browser (or a host's reset in `@layer base`) gives it to the paint
+ * its class holds in `--hpt-button-*` (`styles/hypr-tiling.css`), and to nothing where its class holds none: then a
+ * theme's own classes draw it. The paint is read here because this rule outweighs the theme sheet's.
+ */
+export const BUTTON_RESET_CSS: string = `\
+    appearance: none;
+    box-sizing: border-box;
+    margin: 0;
+    border: var(--hpt-button-border, 0 solid);
+    border-radius: var(--hpt-button-radius, 0);
+    padding: var(--hpt-button-padding, 0);
+    font: var(--hpt-button-font, inherit);
+    letter-spacing: var(--hpt-button-tracking, inherit);
+    color: var(--hpt-button-color, inherit);
+    background: var(--hpt-button-bg, transparent);`;
+
 /** The structure stylesheet's rules for what is drawn over the panes; `TILING_CHROME_STRUCTURE_CSS` ends with them. */
 export const TILING_CHROME_STRUCTURE_OVERLAY_CSS: string = `\
   .hpt-root [data-hpt-drop-indicator],
@@ -77,15 +94,7 @@ export const TILING_CHROME_STRUCTURE_OVERLAY_CSS: string = `\
     justify-content: center;
   }
   .hpt-root [data-hpt-pane-switcher-list] button {
-    appearance: none;
-    box-sizing: border-box;
-    border-width: 0;
-    border-style: solid;
-    margin: 0;
-    padding: 0;
-    font: inherit;
-    color: inherit;
-    background: transparent;
+${BUTTON_RESET_CSS}
     display: flex;
     flex-direction: column;
     align-items: flex-start;

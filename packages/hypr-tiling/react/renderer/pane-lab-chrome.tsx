@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { TILING_TILE_ACCENT_SWATCHES } from "../../engine/accent-hues";
-import { cn } from "../cn";
 import { TILING_THEMES, type TilingTheme, type TilingThemeId, useTilingTheme } from "../theme";
 import type { TilingTileAccent, TilingTileAccentSwatch } from "../types";
 
@@ -77,12 +76,7 @@ export function PaneLabChrome({
                 aria-pressed={isActiveTheme}
                 title={entry.label}
                 onClick={(): void => themePicker.onSelect(entryThemeId)}
-                className={cn(
-                  "rounded px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] transition-colors",
-                  isActiveTheme
-                    ? "bg-white/15 text-white"
-                    : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
-                )}
+                className={isActiveTheme ? "hpt-chip hpt-chip-on" : "hpt-chip"}
               >
                 {entry.label}
               </button>
@@ -109,13 +103,8 @@ export function PaneLabChrome({
                   aria-pressed={isActiveAccent}
                   title={swatch.label}
                   onClick={(): void => accentPicker.onSelect(swatch.accent)}
-                  className={cn(
-                    "h-3.5 w-3.5 rounded-full border transition-transform hover:scale-110",
-                    swatch.swatchClassName,
-                    isActiveAccent
-                      ? "border-white ring-1 ring-white/70"
-                      : "border-white/25",
-                  )}
+                  data-hpt-accent={swatch.accent}
+                  className={isActiveAccent ? "hpt-swatch hpt-swatch-on" : "hpt-swatch"}
                 />
               );
             },
@@ -125,14 +114,14 @@ export function PaneLabChrome({
       {showContentToggle ? (
         <label
           data-hpt-top-bar-toggle=""
-          className="flex shrink-0 cursor-pointer select-none items-center gap-1 px-1 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-slate-400 hover:text-slate-100"
+          className="hpt-top-bar-toggle"
           title={
             isPaneContentVisible ? "Hide pane content" : "Show pane content"
           }
         >
           <input
             type="checkbox"
-            className="h-3 w-3 accent-slate-400"
+            className="hpt-top-bar-check"
             checked={isPaneContentVisible}
             onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
               onPaneContentVisibilityChange(event.currentTarget.checked);

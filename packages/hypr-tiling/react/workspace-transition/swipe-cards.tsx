@@ -3,9 +3,8 @@
 import * as React from "react";
 
 import { styleVariableRef, TILING_STYLE_VARIABLES } from "../../engine/style-variables";
-import { cn } from "../cn";
 import { WORKSPACE_TRANSITION_CARD_ATTR } from "../dom-view-capture";
-import { resolveSurfaceInk, type useTilingTheme } from "../theme";
+import { resolveSurfaceInk, themeJoin, type useTilingTheme } from "../theme";
 
 /**
  * What the incoming slot shows while a swipe is held: the workspace's name and its panes' titles, drawn from the set,
@@ -49,6 +48,19 @@ function useCardHostColors(ref: React.RefObject<HTMLElement | null>): CardHostCo
 }
 
 /**
+ * Makes the card inert before it paints. Set on the element: React 18 writes no `inert` prop (`inert={true}` is
+ * dropped with a warning), and the attribute says it where the browser has no such property.
+ */
+function useInert(ref: React.RefObject<HTMLElement | null>): void {
+  React.useLayoutEffect((): void => {
+    const element: HTMLElement | null = ref.current;
+    if (element == null) return;
+    element.inert = true;
+    if (!element.hasAttribute("inert")) element.setAttribute("inert", "");
+  }, [ref]);
+}
+
+/**
  * The incoming slot's card: the workspace's name and its panes' titles, drawn from the set. It mounts no pane, takes
  * no input and is hidden from assistive tech (the tabs say where the swipe leads). It moves with the incoming layer.
  */
@@ -64,6 +76,7 @@ export function WorkspaceCard(props: {
 }): React.ReactElement {
   const { card, theme } = props;
   const ref = React.useRef<HTMLDivElement | null>(null);
+  useInert(ref);
   const host: CardHostColors = useCardHostColors(ref);
   // The host's pane colours, where it set them; else the theme's pane surface, with the text colour a built-in one
   // brings (not over a surface the host set), and the inherited one otherwise.
@@ -73,8 +86,7 @@ export function WorkspaceCard(props: {
       ref={ref}
       {...{ [WORKSPACE_TRANSITION_CARD_ATTR]: "" }}
       aria-hidden="true"
-      inert
-      className={cn(theme.paneShell.surface, host.surface ? undefined : resolveSurfaceInk(theme))}
+      className={themeJoin(theme)(theme.paneShell.surface, host.surface ? undefined : resolveSurfaceInk(theme))}
       style={{
         position: "absolute",
         inset: 0,

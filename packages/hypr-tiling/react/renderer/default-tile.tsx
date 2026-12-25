@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "../cn";
 import {
   resolveDragChrome,
   resolvePaneDropAffordanceClasses,
+  themeJoin,
   type TilingTheme,
   type TilingThemeDragChromeTokens,
   useTilingTheme,
@@ -56,7 +56,11 @@ export function DefaultTilingTile(props: TilingDefaultTileProps): React.ReactEle
 
   return (
     <article
-      className={cn(
+      className={themeJoin(theme)(
+        // The box itself. No UA outline: the focus frame is the theme's
+        // border/glow (Shift alone promotes `:focus-visible` on this focusable
+        // article).
+        "hpt-tile",
         // Pane host shell: the active theme's pane-surface token (bg/gradient,
         // radius, shadow/rim, backdrop-filter) tinted with the pane's accent.
         // No resting BORDER outline from the surface itself: focus, drop-target
@@ -85,13 +89,11 @@ export function DefaultTilingTile(props: TilingDefaultTileProps): React.ReactEle
         // leaf wrapper (`dragChrome.sourcePane`) so a custom `renderTile` and
         // this default tile dim identically — one opacity over the entire pane.
         isDragSource && observabilityColorEnables.dragSourceBorderEnabled
-          ? "border"
+          ? "hpt-tile-drag-source"
           : "",
         isFocused ? theme.resolveFocusFrame(tile.accent) : "",
-        // Host focus frame is theme border/glow — never the UA outline (Shift
-        // alone promotes `:focus-visible` on this focusable article).
-        "outline-none",
       )}
+      data-hpt-accent={tile.accent}
       style={dragSourceBorderStyle}
       data-leaf-id={leafId}
       tabIndex={0}
@@ -108,7 +110,7 @@ export function DefaultTilingTile(props: TilingDefaultTileProps): React.ReactEle
           observabilityColors={observabilityColors}
         />
       ) : null}
-      {shouldRenderDropLayer ? defaultTileDropLayer(props, dragChrome) : null}
+      {shouldRenderDropLayer ? defaultTileDropLayer(props, dragChrome, themeJoin(theme)) : null}
       {defaultTileHeader(props, theme)}
 
       <div data-hpt-tile-body="" className={theme.paneShell.bodyText}>
@@ -120,7 +122,7 @@ export function DefaultTilingTile(props: TilingDefaultTileProps): React.ReactEle
                   (row: string, rowIndex: number): React.ReactElement => (
                     <div
                       key={`${tile.id}-row-${rowIndex}`}
-                      className="whitespace-pre-wrap break-words"
+                      className="hpt-pane-row"
                     >
                       {row}
                     </div>

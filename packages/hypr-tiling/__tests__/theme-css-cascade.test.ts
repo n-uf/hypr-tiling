@@ -348,7 +348,12 @@ describe("mountHyprTilingStyles and SSR style helpers", () => {
     };
 
     const injector = loadModule("style-injector.ts", {});
-    const themeStyles = loadModule("theme-styles.ts", { "./style-injector": injector }) as unknown as {
+    const themeStyles = loadModule("theme-styles.ts", {
+      "./style-injector": injector,
+      "./theme-css/tokens": loadModule("theme-css/tokens.ts", {}),
+      "./theme-css/primitives": loadModule("theme-css/primitives.ts", {}),
+      "./theme-css/chrome": loadModule("theme-css/chrome.ts", {}),
+    }) as unknown as {
       HYPR_TILING_STYLES: typeof HYPR_TILING_STYLES;
       mountHyprTilingStyles: typeof mountHyprTilingStyles;
     };

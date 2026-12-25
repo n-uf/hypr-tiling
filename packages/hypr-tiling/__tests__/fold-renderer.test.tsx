@@ -33,6 +33,7 @@ import type {
   TilingTile,
 } from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
+import { classDeclaration } from "./helpers/css-cascade";
 import { withoutLayoutWrappers } from "./helpers/layout-wrappers";
 
 const VIEWPORT: { width: number; height: number } = { width: 390, height: 844 };
@@ -237,12 +238,15 @@ describe("folding in the renderer", () => {
     // A label longer than its segment ends in an ellipsis; the whole title is
     // the segment's tooltip and name. A side rail's segment runs vertically.
     for (const segment of segments) {
-      expect(segment.className).toMatch(/\babsolute\b/);
+      expect(segment.style.position).toBe("absolute");
       expect(segment.style.left).toBe("0px");
       expect(segment.style.width).toBe("30px");
       expect(segment.style.writingMode).toBe("vertical-rl");
-      expect(segment.querySelector("span")?.className).toMatch(/\btext-ellipsis\b/);
-      expect(segment.querySelector("span")?.className).toMatch(/\boverflow-hidden\b/);
+      expect(segment.querySelector("span")?.classList.contains("hpt-fold-spine-label")).toBe(true);
+      expect([classDeclaration("hpt-fold-spine-label", "text-overflow"), classDeclaration("hpt-fold-spine-label", "overflow")]).toEqual([
+        "ellipsis",
+        "hidden",
+      ]);
       expect(segment.getAttribute("aria-label")).toBe(`Show ${segment.getAttribute("title")}`);
     }
     // the joined folds draw no rail or gap of their own

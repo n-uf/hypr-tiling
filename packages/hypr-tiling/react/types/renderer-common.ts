@@ -321,6 +321,8 @@ export interface TilingRendererCommonProps {
    * {@link TilingChromeFocusOutline}.
    */
   chromeFocusOutline?: TilingChromeFocusOutline;
+  /** `false`: put no style sheet on the page; the host loads the library's CSS itself. Default `true`. */
+  injectStyles?: boolean;
   /**
    * DOM node that hosts the `position: fixed` custom drag cursor. Default
    * `document.body`. Accepts an element, `null` (fall back to

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "../../../cn";
 import {
   DROP_INDICATOR_OVER_FADED_PANE_Z_INDEX,
   DROP_INDICATOR_Z_INDEX,
@@ -23,7 +22,7 @@ export function DropIndicator({ state }: { readonly state: RenderedPanes }): Rea
   } = state;
   return dropIndicatorRect != null ? (
     <div
-      className={cn("pointer-events-none absolute", dragChrome.dropIndicator)}
+      className={dragChrome.dropIndicator}
       data-hpt-drop-indicator=""
       aria-hidden
       style={{
@@ -60,7 +59,6 @@ export function SwapWash({ state }: { readonly state: RenderedPanes }): React.Re
     // Indicator only: snap to slot draws a held swap landed, the partner plainly in the old place.
     isLiveDragging && swapPreview != null && !shownSnap ? (
       <div
-        className="pointer-events-none absolute"
         data-hpt-swap-wash=""
         data-hpt-swap-partner={swapPreview.partnerTileId}
         aria-hidden

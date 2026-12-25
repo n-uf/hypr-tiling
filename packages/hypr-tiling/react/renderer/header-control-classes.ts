@@ -1,8 +1,7 @@
 /** The look of a header control: live, pressed or refused. */
 import type * as React from "react";
 import type { TilingPaneControlAvailability } from "../../engine/pane-controls";
-import { cn } from "../cn";
-import { DEAD_CONTROL_DIM, resolveControlDisabled, type TilingTheme } from "../theme";
+import { DEAD_CONTROL_DIM, resolveControlDisabled, themeJoin, type TilingTheme } from "../theme";
 
 /**
  * The attribute of a control the router refuses. It is `aria-disabled`, never the `disabled` attribute: the control
@@ -29,7 +28,7 @@ export function disabledControlProps(
  */
 export function headerControlClasses(theme: TilingTheme, pressed: boolean, refused: boolean): string {
   const header: TilingTheme["paneHeader"] = theme.paneHeader;
-  return cn(
+  return themeJoin(theme)(
     pressed ? header.controlActive : header.controlIdle,
     refused ? refusedControlClasses(theme) : pressed ? header.controlActiveEnabled : header.controlIdleEnabled,
   );
@@ -37,11 +36,11 @@ export function headerControlClasses(theme: TilingTheme, pressed: boolean, refus
 
 /**
  * The look a refused control adds to its own: the theme's `controlDisabled`, then `DEAD_CONTROL_DIM`, always last: a
- * `filter` that reads the theme's own filter utilities, is `!important` and leaves the element's own `opacity` alone,
- * so a refused control keeps the theme's `drop-shadow-*` or `grayscale`, is not un-dimmed by a `dark:` filter class,
- * and appears and disappears with its live siblings. The token sets the amount with `[--hpt-control-dim:0.5]`; the
- * value 1 turns the dim off. The arrows, which draw none of the theme's resting classes, take this alone.
+ * `filter` that is `!important` and leaves the element's own `opacity` alone, so a refused control is not un-dimmed by a
+ * filter class of the theme, and appears and disappears with its live siblings. The token sets the amount with
+ * `[--hpt-control-dim:0.5]`; the value 1 turns the dim off. The arrows, which draw none of the theme's resting classes,
+ * take this alone.
  */
 export function refusedControlClasses(theme: TilingTheme): string {
-  return cn(resolveControlDisabled(theme), DEAD_CONTROL_DIM);
+  return themeJoin(theme)(resolveControlDisabled(theme), DEAD_CONTROL_DIM);
 }

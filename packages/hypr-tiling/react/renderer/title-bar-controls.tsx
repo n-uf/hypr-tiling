@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import type { TilingPaneControlAvailability } from "../../engine/pane-controls";
-import { cn } from "../cn";
-import { type TilingTheme, useTilingTheme } from "../theme";
+import { themeJoin, type TilingTheme, useTilingTheme } from "../theme";
 import type { TilingFocusDirection, TilingTitleBarSizingMode } from "../types";
 import { disabledControlProps, refusedControlClasses } from "./header-control-classes";
 
@@ -115,14 +114,13 @@ export function PaneTitleBarControls({
   if (!isSizingEnabled && !isAcquireSpaceEnabled) {
     return null;
   }
+  const join = themeJoin(theme);
   return (
-    <div data-hpt-tile-control-group="" className="flex shrink-0 items-center gap-1.5">
+    <div data-hpt-tile-control-group="" className="hpt-tile-controls">
       {isSizingEnabled ? (
         <div
           data-hpt-tile-control-group=""
-          className={cn(
-            "flex shrink-0 items-center gap-0.5 rounded-md border border-white/15 bg-slate-900/70 p-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur",
-          )}
+          className="hpt-key-group"
           role="group"
           aria-label={`pane ${leafId} sizing`}
         >
@@ -149,13 +147,11 @@ export function PaneTitleBarControls({
                     // A press on the mode shown pressed unpins: it never stores the length the pane is drawn at.
                     onSetSizingMode(isActive ? "flexible" : button.mode);
                   }}
-                  className={cn(
-                    "flex min-w-5 items-center justify-center rounded px-1.5 font-mono text-[9px] uppercase leading-none tracking-[0.08em] transition-colors",
-                    compact ? "h-4" : "h-5",
+                  className={join(
+                    "hpt-size-key",
+                    compact ? "hpt-size-key-compact" : "",
+                    isActive ? "hpt-size-key-on" : "hpt-size-key-off",
                     theme.paneHeader.controlFocus,
-                    isActive
-                      ? "border border-cyan-200/55 bg-cyan-400/18 text-cyan-50 shadow-[0_0_12px_rgba(34,211,238,0.28)]"
-                      : "text-slate-300 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   {compact ? button.compactLabel : button.label}
@@ -168,9 +164,7 @@ export function PaneTitleBarControls({
       {isAcquireSpaceEnabled ? (
         <div
           data-hpt-tile-control-group=""
-          className={cn(
-            "flex shrink-0 items-center gap-0.5 rounded-md border border-white/15 bg-slate-900/70 p-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur",
-          )}
+          className="hpt-key-group"
           role="group"
           aria-label={`pane ${leafId} acquire space`}
         >
@@ -192,13 +186,12 @@ export function PaneTitleBarControls({
                   event.stopPropagation();
                   onAcquireSpace(button.direction);
                 }}
-                className={cn(
-                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",
+                className={join(
+                  compact ? "hpt-key hpt-key-compact hpt-arrow-key" : "hpt-key hpt-arrow-key",
                   theme.paneHeader.controlFocus,
                   acquireSpace[button.direction] === "disabled"
                     ? refusedControlClasses(theme)
-                    : "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",
-                  compact ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",
+                    : "hpt-arrow-key-live",
                 )}
               >
                 <span aria-hidden>{button.glyph}</span>

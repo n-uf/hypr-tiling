@@ -19,9 +19,13 @@ import { TilingRenderer } from "../react/tiling-renderer";
 import { TILING_THEME_REGISTRY, resolveTilingTheme } from "../react/theme";
 import type { TilingTheme } from "../react/theme";
 import type {
+  TilingLayoutConfig,
   TilingLayoutNode,
   TilingTile,
 } from "../react/types";
+import { TilingWorkspacePageStage } from "../react/workspace-page";
+import type { TilingWorkspaceSet } from "../engine/workspace-set";
+import { classDeclaration, themeToken } from "./helpers/css-cascade";
 
 beforeAll((): void => {
   const globalScope = globalThis as unknown as {
@@ -82,6 +86,8 @@ const LAYOUT: TilingLayoutNode = {
   second: { kind: "leaf", id: "right", tileId: "b" },
 };
 
+const CONFIG: TilingLayoutConfig = { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 };
+
 function renderWith(props: {
   theme?: TilingTheme;
   themeId?: "neon-terminal" | "clean-flat" | "mosaic";
@@ -90,7 +96,7 @@ function renderWith(props: {
     React.createElement(TilingRenderer, {
       layout: LAYOUT,
       tiles: TILES,
-      config: { gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 },
+      config: CONFIG,
       onLayoutChange: (): void => {},
       theme: props.theme,
       themeId: props.themeId,
@@ -107,10 +113,11 @@ describe("TilingRenderer `theme` prop (consumer theme injection)", (): void => {
     });
     const root: HTMLElement = container.firstElementChild as HTMLElement;
     expect(root.className).toContain("custom-root-token");
-    // No token of the losing built-in theme leaks onto the root ("bg-transparent"
-    // is mosaic-specific among the classes involved here).
-    expect(resolveTilingTheme("mosaic").root.container).toContain("bg-transparent");
-    expect(root.className).not.toContain("bg-transparent");
+    // Nothing of the losing built-in theme leaks onto the root: neither its root
+    // token nor its values (the custom theme is made from clean-flat).
+    expect(root.className).not.toContain(resolveTilingTheme("mosaic").root.container);
+    expect(root.getAttribute("data-hpt-theme")).toBe("consumer-brand");
+    expect(root.getAttribute("data-hpt-theme-base")).toBe("clean-flat");
   });
 
   it("custom theme tokens reach the renderer-owned surfaces (root, viewport, divider, default-tile shell)", (): void => {
@@ -138,25 +145,47 @@ describe("TilingRenderer `theme` prop (consumer theme injection)", (): void => {
     const container: HTMLElement = renderWith({ themeId: "clean-flat" });
     const root: HTMLElement = container.firstElementChild as HTMLElement;
     expect(root.className).not.toContain("custom-root-token");
-    // Spot-check a clean-flat root token (first class of the container group).
-    expect(root.className).toContain(
-      resolveTilingTheme("clean-flat").root.container.split(" ")[0],
-    );
+    // The built-in themes share their classes: the root names the one whose
+    // values they draw with.
+    expect(root.className).toContain(resolveTilingTheme("clean-flat").root.container);
+    expect(root.getAttribute("data-hpt-theme")).toBe("clean-flat");
   });
 
   it("clean-flat root/viewport stay transparent so gap flanks inherit host chrome", (): void => {
-    const cleanFlat = resolveTilingTheme("clean-flat");
-    expect(cleanFlat.root.container).toContain("bg-transparent");
-    expect(cleanFlat.root.viewport).toContain("bg-transparent");
-    expect(cleanFlat.root.container).not.toMatch(/bg-slate-/);
-    expect(cleanFlat.root.viewport).not.toMatch(/bg-slate-/);
+    expect(themeToken("clean-flat", "--hpt-root-bg")).toBe("transparent");
+    expect(themeToken("clean-flat", "--hpt-viewport-bg")).toBe("transparent");
 
     const container: HTMLElement = renderWith({ themeId: "clean-flat" });
     const root: HTMLElement = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("bg-transparent");
-    const viewport: HTMLElement | null = container.querySelector(
-      ".bg-transparent.relative.isolate",
-    );
-    expect(viewport).not.toBeNull();
+    const viewport: HTMLElement = container.querySelector<HTMLElement>("[data-hpt-viewport]")!;
+    expect(root.classList.contains("hpt-root-surface")).toBe(true);
+    expect(viewport.classList.contains("hpt-viewport")).toBe(true);
+    expect(classDeclaration("hpt-viewport", "background")).toBe("var(--hpt-viewport-bg)");
+  });
+
+  it("a workspace with no layout and a page stage carry the theme on their roots too", (): void => {
+    const set: TilingWorkspaceSet = { workspaces: [{ id: "w", name: "W", layout: null }], activeId: "w" };
+    const theme: TilingTheme = { ...CUSTOM_THEME, vars: { "--hpt-pane-radius": "2px" } };
+    const empty: HTMLElement = render(
+      React.createElement(TilingRenderer, { workspaces: set, tiles: TILES, config: CONFIG, onWorkspacesChange: (): void => {}, theme }),
+    ).container;
+    const page: HTMLElement = render(
+      React.createElement(TilingWorkspacePageStage, { workspaces: set, onWorkspacesChange: (): void => {}, theme }),
+    ).container;
+    for (const container of [empty, page]) {
+      const root: HTMLElement = container.querySelector<HTMLElement>(".hpt-root")!;
+      expect([root.getAttribute("data-hpt-theme"), root.getAttribute("data-hpt-theme-base")]).toEqual(["consumer-brand", "clean-flat"]);
+      expect(root.style.getPropertyValue("--hpt-pane-radius")).toBe("2px");
+    }
+    // The page is the host's: the theme's root classes are not on it.
+    expect(page.querySelector(".hpt-root")!.className).toBe("hpt-root");
+  });
+
+  it("panes carry their accent", (): void => {
+    const container: HTMLElement = renderWith({ themeId: "mosaic" });
+    expect(["left", "right"].map((id: string) => container.querySelector(`[data-leaf-id="${id}"]`)?.getAttribute("data-hpt-accent"))).toEqual([
+      "amber",
+      "cyan",
+    ]);
   });
 });

@@ -109,7 +109,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
       className={cn(
         "hpt-tab-strip flex shrink-0 items-center overflow-hidden",
         className,
-        isMergeTarget ? "ring-2 ring-violet-400/50" : "",
+        isMergeTarget ? "hpt-tab-strip-merge-target" : "",
       )}
       style={
         touchAction == null ? stripThemeStyle(theme, height, nested) : { ...stripThemeStyle(theme, height, nested), touchAction }
@@ -186,7 +186,7 @@ export function TabStrip(props: TabStripProps): React.ReactElement {
                   current === item.id ? null : current,
                 );
               }}
-              className="hpt-group-tab flex min-w-0 items-center overflow-hidden outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--hpt-group-tab-accent)]"
+              className="hpt-group-tab flex min-w-0 items-center overflow-hidden"
               style={{
                 flex: "0 1 auto",
                 flexGrow: 0,

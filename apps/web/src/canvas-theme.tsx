@@ -56,7 +56,8 @@ export const CANVAS_THEME: TilingTheme = {
   },
   paneHeader: {
     base: "flex min-h-[40px] shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50/60 px-4 py-2.5",
-    focused: "border-b-slate-200 bg-white",
+    // `!`: over `base`'s own background, which Tailwind writes after `bg-white`.
+    focused: "border-b-slate-200 !bg-white",
     titleText:
       "truncate font-mono text-[10px] font-medium uppercase tracking-[0.18em]",
     controlIdle: "border-slate-200 bg-white text-slate-500",

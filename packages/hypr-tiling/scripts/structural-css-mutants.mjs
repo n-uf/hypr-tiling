@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Red controls for the SDK-shipped structural CSS (`__tests__/structural-css.test.tsx`):
-// verifies that dropping the structural stylesheet, dropping `@layer base`, dropping portaled
+// verifies that dropping the structural sheet from those a renderer mounts, dropping `@layer base`, dropping portaled
 // inline `pointerEvents: "none"`, dropping `.hpt-group`/`.hpt-tab-strip` rules, or dropping the
 // divider structural hook each turns the structural CSS test suite red.
 //
@@ -20,14 +20,10 @@ const TESTS = ["__tests__/structural-css.test.tsx"];
 
 export const MUTANTS = [
   {
-    name: "drop the structural <style> tag from TilingChromeStyles",
+    name: "drop the structural sheet from the sheets a renderer mounts",
     package: PKG,
     file: CHROME_STYLES,
-    find: [
-      '      <style href={TILING_CHROME_STRUCTURE_STYLE_HREF} precedence="default">\n',
-      "        {TILING_CHROME_STRUCTURE_CSS}\n",
-      "      </style>\n",
-    ].join(""),
+    find: "  { id: TILING_CHROME_STRUCTURE_STYLE_ID, css: TILING_CHROME_STRUCTURE_CSS },\n",
     replace: "",
     tests: TESTS,
   },
@@ -44,14 +40,12 @@ export const MUTANTS = [
     package: PKG,
     file: DRAG_CURSOR,
     find: [
-      "        style={{\n",
       '          pointerEvents: "none",\n',
       '          position: "fixed",\n',
       "          left: 0,\n",
       "          top: 0,\n",
     ].join(""),
     replace: [
-      "        style={{\n",
       '          position: "fixed",\n',
       "          left: 0,\n",
       "          top: 0,\n",

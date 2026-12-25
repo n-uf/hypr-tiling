@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import type { TilingObservabilityColorEnableConfig } from "../../engine/types";
-import { CHECKBOX_STYLE, STYLED_CHECKBOX_STYLE_HREF } from "./control-styles";
+import { useMountedStyles } from "../mounted-styles";
+import { CHECKBOX_SHEETS } from "./control-styles";
 
 interface GroupToggleOption {
   value: boolean;
@@ -124,13 +125,12 @@ interface StyledCheckboxProps {
   ariaLabel?: string;
 }
 
-/** Styled checkbox sharing the panel's cyan accent via hoisted scoped raw CSS. */
+/** Styled checkbox sharing the panel's cyan accent via a scoped sheet, on the page once however many there are. */
 export function StyledCheckbox(props: StyledCheckboxProps): React.ReactElement {
+  const boxRef = React.useRef<HTMLSpanElement | null>(null);
+  useMountedStyles(boxRef, CHECKBOX_SHEETS);
   return (
-    <span className="hpt-checkbox-box">
-      <style href={STYLED_CHECKBOX_STYLE_HREF} precedence="default">
-        {CHECKBOX_STYLE}
-      </style>
+    <span ref={boxRef} className="hpt-checkbox-box">
       <input
         type="checkbox"
         className="hpt-checkbox"
