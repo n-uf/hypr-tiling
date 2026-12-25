@@ -1,5 +1,5 @@
 import type { TilingSpringLoadCapability } from "../workspace-spring-load";
-import type { TilingTileSpec } from "./space";
+import type { TilingDimension, TilingTileSpec } from "./space";
 
 /**
  * React-free, DOM-free lookup of live per-tile minimum and maximum
@@ -114,6 +114,26 @@ export interface TilingPaneCollapsedChangeEvent {
 }
 
 /**
+ * Which split axes a fit to content may write ratios for (default `"both"`).
+ * `"vertical"` writes only vertical splits (leaving horizontal splits untouched);
+ * `"horizontal"` writes only horizontal splits (leaving vertical splits untouched).
+ */
+export type TilingFitAxes = "both" | "vertical" | "horizontal";
+
+/**
+ * What each pane asks for when computing start ratios for a layout tree.
+ * Read only while a fit runs.
+ */
+export interface TilingFitToContent {
+  /** A tile's natural size in CSS px, title bar and borders included (same box as its least size). `0` asks for nothing. */
+  readonly natural: (tileId: string) => { readonly width: number; readonly height: number };
+  /** Whether a tile absorbs spare room along a dimension. Default: no tile grows. */
+  readonly grows?: (tileId: string, dimension: TilingDimension) => boolean;
+  /** Which split axes to fit. Default: `"both"`. */
+  readonly axes?: TilingFitAxes;
+}
+
+/**
  * A pane that comes up smaller than what it is owed: its least size, or its size before the change where that is
  * smaller. Reported by {@link TilingPaneShortEvent}.
  */
@@ -141,17 +161,25 @@ export interface TilingPaneFit {
  * - `cause: "drop"`: a drop released where it would leave a pane under what it
  *   is owed, so nothing changed (`applied` is always `false`). Reported on the
  *   release only, never while the pane is held.
+ * - `cause: "fit-to-content"`: a `fit-to-content` command whose layout leaves
+ *   one or more panes under their least size. The fit is committed all the
+ *   same (`applied` is always `true`), and only the first such pane is
+ *   reported.
  *
- * `leafId` is the pane acted on (the one expanded, or the one dragged);
+ * `leafId` is the pane acted on (the one expanded, or the one dragged; for a
+ * fit, the first short leaf in tree reading order);
  * `short.pane` is the tile that comes up short, with the `dimension` it is
  * short along, what it `needs` and what it `gets` (px). Never reported for an
- * expand that gets its least size, an accepted drop, or a drop refused for a
- * reason other than room.
+ * expand that gets its least size, an accepted drop, a drop refused for a
+ * reason other than room, or a fit that changes no ratio.
  */
 export interface TilingPaneShortEvent {
   /** What asked for the change. */
-  readonly cause: "expand" | "drop";
-  /** The leaf acted on: the one expanded, or the one dragged. */
+  readonly cause: "expand" | "drop" | "fit-to-content";
+  /**
+   * The leaf acted on: the one expanded, or the one dragged. For
+   * `"fit-to-content"`: the first short leaf in tree reading order.
+   */
   readonly leafId: string;
   /** `true` where the change was made and the pane is cramped; `false` where nothing changed. */
   readonly applied: boolean;

@@ -59,6 +59,8 @@ export interface TilingCommandState {
   /** The layout folds at the measured size: move commands are refused. */
   readonly folded: boolean;
   readonly layout: TilingLayoutNode;
+  /** The layout `reset-layout` restores (single-layout mode), if the renderer has one. */
+  readonly defaultLayout?: TilingLayoutNode;
   readonly focusedLeafId: string | null;
   /** The maximized pane as drawn. */
   readonly maximizedLeafId: string | null;
@@ -107,7 +109,8 @@ export interface TilingWorkspaceStep {
 /**
  * What a command changes: each field present only when its value differs from the state's. The renderer applies
  * them in this order: move mode, layout, settle, focus, maximize, document focus; a workspace step goes to the
- * set-mode wrapper.
+ * set-mode wrapper. `fitToContent` is a request, not a value: the router measures nothing, so whether the fit
+ * changes a ratio is known only once the renderer runs it.
  * @internal
  */
 export interface TilingCommandStep {
@@ -128,10 +131,13 @@ export interface TilingCommandStep {
    * `layout`), or `clear-multi-selection` emptied a set that had an entry (then alone).
    */
   readonly clearMultiSelection?: true;
+  /** The renderer asks its fit gate (`fitStep`) for a fit of the whole layout. Always alone. */
+  readonly fitToContent?: true;
 }
 
 /**
- * Why the router refused a command: its capability gate is off (`gate`); a move command while the layout is folded
+ * Why the router refused a command: its capability gate is off, or the renderer lacks the prop the command reads
+ * (`gate`: no `fitToContent`, no `defaultLayout`); a move command while the layout is folded
  * (`folded`); a workspace command in single-layout mode (`no-workspaces`); a pane, split, group, workspace or tile
  * the command names that the state does not have, or a jump number that is no pane or group member (`no-target`);
  * the command's own state rules (`rule`: no neighbour, nothing maximized, a move the move rule refuses, a workspace
@@ -161,6 +167,8 @@ export interface Candidate {
   readonly clearMultiSelection?: true;
   /** The multi-selection is emptied on its own: a change exactly when the set has an entry. */
   readonly emptyMultiSelection?: true;
+  /** A fit of the whole layout is asked for: a step on its own, whatever the fit then changes. */
+  readonly fitToContent?: true;
 }
 
 export type WorkspaceCommand = Extract<

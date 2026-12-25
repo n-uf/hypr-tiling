@@ -1,7 +1,7 @@
 import type * as React from "react";
 import type {
   TilingControlledChangeReason, TilingDragPreview, TilingExternalDragHover, TilingExternalDragHoverResolver,
-  TilingGroupTabMember, TilingHeldLook, TilingLayoutConfig, TilingOnExternalDrop, TilingPaneCollapsedChangeEvent,
+  TilingFitToContent, TilingGroupTabMember, TilingHeldLook, TilingLayoutConfig, TilingOnExternalDrop, TilingPaneCollapsedChangeEvent,
   TilingPaneIdentityMode, TilingPaneShortEvent, TilingPaneTab, TilingThemeId, TilingTileAccent,
 } from "../../engine/types";
 import type { TilingTheme } from "../theme";
@@ -194,8 +194,9 @@ export interface TilingRendererCommonProps {
   onPaneCollapsedChange?: (event: TilingPaneCollapsedChangeEvent) => void;
   /**
    * Notified once per request when a pane comes up short of its least size:
-   * an expand that opens it cramped or leaves it collapsed, or a drop released
-   * where it would leave a pane under what it is owed (see
+   * an expand that opens it cramped or leaves it collapsed, a drop released
+   * where it would leave a pane under what it is owed, or a fit to content that
+   * leaves panes under their least size (the first one is told; see
    * {@link TilingPaneShortEvent}). Fired after the change is committed or
    * refused. The renderer also says so in words by `short.pane`, never over
    * its title or controls (in its body, else on the body above it, else under
@@ -210,12 +211,20 @@ export interface TilingRendererCommonProps {
    * `defaultPaneShortLabel(event, title)`, the exported default: "Not enough
    * height to open Logs." (an expand that stays collapsed), "Logs opened
    * smaller than it needs." (an expand that opens cramped), "Not enough width
-   * for Logs here." (a drop), with "this pane" where there is no title. For
-   * your words in one case and the default in the rest, return
+   * for Logs here." (a drop), "Not enough height for Logs." (a fit to
+   * content), with "this pane" where there is no title. For your words in one
+   * case and the default in the rest, return
    * `defaultPaneShortLabel(event, title)` for the rest. `onPaneShort` fires
    * either way. Each report is announced, also when its words equal the last.
    */
   paneShortLabel?: (event: TilingPaneShortEvent, title: string | null) => string | null;
+  /**
+   * What each pane asks for, read only while a `fit-to-content` command runs:
+   * never on a render, on a resize or by `canRun`, so `natural` may measure.
+   * The renderer never fits on its own; dispatch `{ kind: "fit-to-content" }`.
+   * Absent: that command does nothing and `canRun` is `false` for it.
+   */
+  fitToContent?: TilingFitToContent;
   /**
    * An element of yours to hold the renderer's status line, instead of the
    * renderer placing it by the pane; today the line carries the words for a

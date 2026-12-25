@@ -126,7 +126,21 @@ export type TilingCommand =
    * current `activeId` when that id exists in the seed. No-op without
    * `workspaceDefaults`. Host opt-in — no default key binding.
    */
-  | { kind: "reset-workspaces" };
+  | { kind: "reset-workspaces" }
+  /**
+   * Set the split ratios of the whole layout from what each pane asks for
+   * ({@link TilingRendererCommonProps.fitToContent}). A fit that changes no
+   * ratio commits nothing. No-op without `fitToContent`. Host opt-in — no
+   * default key binding.
+   */
+  | { kind: "fit-to-content" }
+  /**
+   * Replace the layout with {@link TilingRendererProps.defaultLayout}: the
+   * single-layout twin of `reset-workspace`. No-op without `defaultLayout`,
+   * in a workspace set, and when the layout already equals it. Host opt-in —
+   * no default key binding.
+   */
+  | { kind: "reset-layout" };
 
 /**
  * The imperative handle exposed via `ref` on `TilingRenderer`. A consumer
@@ -202,7 +216,9 @@ export interface TilingCommandHandle {
    * it asked for. It is `false` for an expand with no room for its pane, and
    * `dispatch` of that expand still reports it through `onPaneShort`. A key
    * bound to that expand is not consumed: the renderer reports it and leaves
-   * the key to the browser.
+   * the key to the browser. `fit-to-content` is the one exception to "exactly
+   * when": it is `true` whenever `fitToContent` is given, also where the fit
+   * would change no ratio, because `canRun` never reads what a pane asks for.
    */
   canRun: (command: TilingCommand) => boolean;
   /**
