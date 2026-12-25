@@ -259,6 +259,26 @@ describe("unknown-kind-keeps-tiles", (): void => {
     expect(ops.issues(read.set)).toEqual([]);
   });
 
+  it.each<[string, string, string]>([
+    ["no id", "", "workspace"],
+    ["a taken id", "trees", "trees:2"],
+  ])("a rebuilt workspace with %s is reported under the id it got", (_name: string, id: string, minted: string): void => {
+    const { set, details } = damaged((stored) => Object.assign(stored, { id }).space.version = 9)!;
+    expect(set.workspaces.map((w) => w.id)).toEqual(["trees", minted, "empty"]);
+    expect(details).toEqual([{ reason: "space-rebuilt", workspaceId: minted }, { reason: "workspace-id-minted", workspaceId: minted }]);
+    expect(tilesOf(set, minted)).toEqual(["p", "q", "r"]);
+  });
+
+  it.each<[string, string]>([["no leaf id", ""], ["another pane's leaf id", "leaf:p"]])("a rebuilt workspace with a stored pane of %s is reported once",(_name: string, leafId: string): void => {
+    const { set, details } = damaged((stored) => {
+      stored.space.version = 9;
+      stored.space.seats = [{ leafId: "leaf:p", tileId: "p" }, { leafId, tileId: "q" }, { leafId: "leaf:r", tileId: "r" }];
+    })!;
+    expect(details).toEqual([{ reason: "space-rebuilt", workspaceId: "strip" }]);
+    expect(tilesOf(set, "strip")).toEqual(["p", "q", "r"]);
+    expect(ops.issues(set)).toEqual([]);
+  });
+
   it("a readable model needs no list beside it, and a bad list costs nothing it holds", (): void => {
     for (const list of [undefined, "x", [null, { leafId: 3, tileId: "p" }]]) {
       expect(damaged((stored) => (stored.space.seats = list))).toEqual({ set: mixed, details: [] });
