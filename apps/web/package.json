@@ -34,6 +34,7 @@
     "@n-uf/hypr-tiling": "workspace:*",
     "@n-uf/motion": "26.12.22",
     "@n-uf/phone-sim": "26.12.1",
+    "@n-uf/placement": "26.12.22",
     "@vercel/analytics": "2.0.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"

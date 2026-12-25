@@ -71,15 +71,12 @@
     "test:dist": "jest --config jest.dist.config.js",
     "release:next-version": "node ./scripts/calendar-version-bump.mjs --dry-run"
   },
-  "dependencies": {
+  "dependencies": {},
+  "peerDependencies": {
     "@n-uf/motion": ">=26.12.22",
     "@n-uf/placement": ">=26.12.22",
-    "clsx": "^2.1.1",
-    "tailwind-merge": "^2.6.0"
-  },
-  "peerDependencies": {
-    "react": "^19",
-    "react-dom": "^19"
+    "react": "^18.2.0 || ^19.0.0",
+    "react-dom": "^18.2.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -93,6 +90,8 @@
     "@jest/globals": "^30.2.0",
     "@microsoft/api-documenter": "^7.30.7",
     "@microsoft/api-extractor": "^7.58.9",
+    "@n-uf/motion": "26.12.22",
+    "@n-uf/placement": "26.12.22",
     "@testing-library/react": "^16.3.2",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.0.1",
@@ -102,7 +101,9 @@
     "jest-environment-jsdom": "^30.4.1",
     "marked": "^18.0.5",
     "react": "^19.2.7",
+    "react-18": "npm:react@18.3.1",
     "react-dom": "^19.2.7",
+    "react-dom-18": "npm:react-dom@18.3.1",
     "ts-jest": "^29.4.5",
     "tsup": "^8.5.0",
     "typescript": "^6.0.3"

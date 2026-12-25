@@ -2,7 +2,7 @@ name: Docs examples against the packed package
 
 # The site type-checks the docs examples against the library's source. This
 # job checks them against the package as a host installs it: `npm pack`, a
-# throwaway project, no path aliases, Tailwind scanning only `dist`. Like the
+# throwaway project, no path aliases, no Tailwind, the peers installed. Like the
 # `templates` job in ci.yml it builds a host's copy with npm, but from the
 # tarball instead of the published package. It runs on pull requests that are
 # ready for review (drafts skip it) and touch the library, the examples or this
