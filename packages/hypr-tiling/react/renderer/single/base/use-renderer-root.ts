@@ -8,7 +8,7 @@ import type { StablePaneSlots } from "./use-stable-pane-slots";
 /** The root element: who is told about it, and what runs on it from the first commit. */
 export interface RendererRoot {
   readonly rootRef: React.RefObject<HTMLDivElement | null>;
-  readonly assignRootElement: (element: HTMLDivElement | null) => (() => void) | undefined;
+  readonly assignRootElement: (element: HTMLDivElement | null) => void;
   readonly isPointerWithinRootRef: React.RefObject<boolean>;
 }
 
@@ -26,26 +26,16 @@ export function useRendererRoot(stage: RendererInputs & {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   // Callback ref so the set-mode wrapper's swipe driver learns the root
   // element (`rootRef` itself stays the object every port reads through).
-  // The root's ref is one function for the renderer's life, so its cleanup
-  // runs only when the root really goes: that is the teardown mark the pane
-  // rescue reads. A new `onRootElementChange` is told the root in a layout
+  // The root's ref is one function for the renderer's life, so it is called
+  // with `null` only when the root really goes: that is the teardown mark the
+  // pane rescue reads. A new `onRootElementChange` is told the root in a layout
   // effect instead (the one it replaces gets `null`).
   const rootElementListenerRef = React.useRef<typeof onRootElementChange>(onRootElementChange);
   const assignRootElement = React.useCallback(
-    (element: HTMLDivElement | null): (() => void) | undefined => {
-      if (element == null) {
-        return undefined;
-      }
+    (element: HTMLDivElement | null): void => {
       rootRef.current = element;
-      tearingDownRef.current = false;
+      tearingDownRef.current = element == null;
       rootElementListenerRef.current?.(element);
-      return (): void => {
-        tearingDownRef.current = true;
-        if (rootRef.current === element) {
-          rootRef.current = null;
-        }
-        rootElementListenerRef.current?.(null);
-      };
     },
     [tearingDownRef],
   );
