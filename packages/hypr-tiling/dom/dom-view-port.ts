@@ -77,7 +77,9 @@ function resolveStyleRoot(container: HTMLElement, explicit?: StyleRoot): StyleRo
   if (explicit != null) return explicit;
   const rootNode: Node | undefined = typeof container.getRootNode === "function" ? container.getRootNode() : undefined;
   // The container's own window: a shadow root in an iframe is no instance of this realm's `ShadowRoot`.
-  const WinShadowRoot = container.ownerDocument?.defaultView?.ShadowRoot;
+  // A document with no window falls back to this realm's.
+  const WinShadowRoot =
+    container.ownerDocument?.defaultView?.ShadowRoot ?? (typeof ShadowRoot !== "undefined" ? ShadowRoot : undefined);
   if (WinShadowRoot != null && rootNode instanceof WinShadowRoot) return rootNode;
   return container.ownerDocument ?? undefined;
 }
@@ -225,9 +227,8 @@ export function createDomViewPort(container: HTMLElement, options: DomViewPortOp
 
   const cancelFrame = (handle: number): void => {
     const cancel: (() => void) | undefined = pendingFrames.get(handle);
-    if (cancel == null) return;
     pendingFrames.delete(handle);
-    cancel();
+    cancel?.();
   };
 
   const dispose = (): void => {
