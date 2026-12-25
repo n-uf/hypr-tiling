@@ -68,13 +68,13 @@ function readModel(driver: AnySpaceDriver | null, value: unknown, version: numbe
 
 /**
  * One stored workspace of a kind of space. Where its kind is unknown here, or its model can't be read or holds other panes
- * than the ones stored beside it, it comes back as a `layout` tree of every pane either of them names.
+ * than the ones stored beside it, it comes back as a `layout` tree of every pane either of them names, and joins `rebuilt`.
  */
 function readSpace(
   spaces: SpaceRegistry,
   { id, name }: { readonly id: TilingWorkspaceId; readonly name: string },
   space: unknown,
-  rebuilt: (id: TilingWorkspaceId) => void,
+  rebuilt: WeakSet<TilingAnyWorkspace>,
 ): TilingAnyWorkspace | null {
   const { kind, version, seats, model } = (space ?? {}) as { readonly [Key in keyof StoredSpaceWorkspace["space"]]?: unknown };
   if (typeof kind !== "string") {
@@ -92,8 +92,9 @@ function readSpace(
   if (read != null && missing.length === 0) {
     return { id, name, space: { kind, model: read } };
   }
-  rebuilt(id);
-  return withModel<TilingAnyWorkspace>({ id, name, layout: null }, spaces.layout.build([...held, ...missing]));
+  const tree: TilingAnyWorkspace = withModel<TilingAnyWorkspace>({ id, name, layout: null }, spaces.layout.build([...held, ...missing]));
+  rebuilt.add(tree);
+  return tree;
 }
 
 /**
@@ -101,7 +102,7 @@ function readSpace(
  * read as its kind never costs the set, nor a tile. Never throws and changes nothing it is given.
  */
 export function readSpaceSet(spaces: SpaceRegistry, value: unknown): SpaceSetRepair | null {
-  const details: SpaceSetRepairDetail[] = [];
+  const rebuilt: WeakSet<TilingAnyWorkspace> = new WeakSet<TilingAnyWorkspace>();
   const set = readStoredSet<TilingAnyWorkspace>(value, (entry: unknown): TilingAnyWorkspace | null => {
     const { id, name, space } = (entry ?? {}) as { readonly id?: unknown; readonly name?: unknown; readonly space?: unknown };
     if (space === undefined) {
@@ -110,13 +111,22 @@ export function readSpaceSet(spaces: SpaceRegistry, value: unknown): SpaceSetRep
     if (typeof id !== "string" || typeof name !== "string") {
       return null;
     }
-    return readSpace(spaces, { id, name }, space, (workspaceId: TilingWorkspaceId): void => {
-      details.push({ reason: "space-rebuilt", workspaceId });
-    });
+    return readSpace(spaces, { id, name }, space, rebuilt);
   });
   if (set == null) {
     return null;
   }
   const repaired: SpaceSetRepair = repairSpaceSet(spaces, set);
-  return { set: repaired.set, details: [...details, ...repaired.details] };
+  // A repair keeps every workspace in its place, so the one rebuilt here is found under the id it has now. The repair may
+  // have built the same one anew once more; that is still one rebuild to report.
+  const ids: ReadonlySet<TilingWorkspaceId> = new Set<TilingWorkspaceId>(
+    repaired.set.workspaces.filter((_, index: number): boolean => rebuilt.has(set.workspaces[index])).map(({ id }): TilingWorkspaceId => id),
+  );
+  return {
+    set: repaired.set,
+    details: [
+      ...[...ids].map((workspaceId: TilingWorkspaceId): SpaceSetRepairDetail => ({ reason: "space-rebuilt", workspaceId })),
+      ...repaired.details.filter(({ reason, workspaceId }: SpaceSetRepairDetail): boolean => reason !== "space-rebuilt" || !ids.has(workspaceId)),
+    ],
+  };
 }
