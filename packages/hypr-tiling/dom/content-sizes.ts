@@ -31,8 +31,8 @@ export interface ContentSizesOptions<T> {
   /** Starts with every tile paused (`setPaused`). */
   readonly paused?: boolean;
   /**
-   * The host's own gate, asked before each reading: with a tile's id for that tile, without one for all of them.
-   * Nothing tells when its answer changes, so call `remeasure` when it opens.
+   * The host's own gate, asked before each reading: without an id for all tiles, then with the tile's id for that one.
+   * Either `true` holds the reading. Nothing tells when its answer changes, so call `remeasure` when it opens.
    */
   readonly isPaused?: (id?: string) => boolean;
 }
@@ -109,15 +109,18 @@ export function createContentSizes<T>(options: ContentSizesOptions<T>): ContentS
   let paused: boolean = options.paused ?? false;
   let disposed: boolean = false;
   let frame: number | null = null;
+  /** Counts the stops, so what an earlier watch still waits for can tell that it is over. */
+  let session: number = 0;
   let resizes: ResizeObserver | null = null;
   let attributes: MutationObserver | null = null;
 
   const isLive = (tile: Watched): boolean => tiles.get(tile.id) === tile;
 
   function isPaused(id?: string): boolean {
-    if (paused) return true;
-    if (id != null && disabled.has(id)) return true;
-    return options.isPaused?.(id) ?? false;
+    // The host is asked for all tiles first: its answer for one tile need not repeat that one.
+    if (paused || options.isPaused?.()) return true;
+    if (id == null) return false;
+    return disabled.has(id) || (options.isPaused?.(id) ?? false);
   }
 
   /** Reads the tiles first and tells the listeners after, so a listener that writes the page costs no extra layout. */
@@ -150,10 +153,11 @@ export function createContentSizes<T>(options: ContentSizesOptions<T>): ContentS
     }
   }
 
-  /** Reads the tiles now and once more in the next frame. */
+  /** Reads the tiles now and once more in the next frame, where the page has frames. */
   function readAndSettle(asked: ReadonlyArray<Watched>): void {
     if (asked.length === 0) return;
     read(asked);
+    if (typeof requestAnimationFrame !== "function") return;
     for (const tile of asked) if (isLive(tile)) settling.add(tile);
     if (settling.size === 0) return;
     frame ??= requestAnimationFrame((): void => {
@@ -209,8 +213,12 @@ export function createContentSizes<T>(options: ContentSizesOptions<T>): ContentS
         ...(attributeFilter == null ? {} : { attributeFilter: [...attributeFilter] }),
       });
     }
-    // Some engines and test pages have no `fonts`. After a dispose there is no tile left to read.
-    void owner.fonts?.ready.then((): void => read(tiles.values()));
+    // Some engines and test pages have no `fonts`, or no `ready` on it. The promise can't be cancelled, so one from
+    // before a stop is ignored: the next `observe` waits for the fonts itself.
+    const current: number = session;
+    void owner.fonts?.ready?.then((): void => {
+      if (session === current && !disposed) read(tiles.values());
+    });
   }
 
   function drop(tile: Watched): void {
@@ -223,7 +231,8 @@ export function createContentSizes<T>(options: ContentSizesOptions<T>): ContentS
 
   /** Leaves nothing behind on the page; the next `observe` starts again. */
   function stop(): void {
-    if (frame !== null) cancelAnimationFrame(frame);
+    session += 1;
+    if (frame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
     frame = null;
     resizes?.disconnect();
     resizes = null;
@@ -253,6 +262,7 @@ export function createContentSizes<T>(options: ContentSizesOptions<T>): ContentS
       };
     },
     forget(id: string): void {
+      if (disposed) return;
       const tile: Watched | undefined = tiles.get(id);
       if (tile != null) drop(tile);
       disabled.delete(id);

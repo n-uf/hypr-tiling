@@ -55,8 +55,9 @@ function mountsOf(root: StyleRoot): Map<string, Mounted> {
   return mounts;
 }
 
-function parentIn(root: StyleRoot): HTMLElement | ShadowRoot {
-  return "head" in root ? root.head : root;
+/** A document can lose its head, or be empty (`null`), whatever the DOM types say. */
+function parentIn(root: StyleRoot): HTMLElement | ShadowRoot | null {
+  return "head" in root ? (root.head ?? root.documentElement) : root;
 }
 
 function findStyle(root: StyleRoot, id: string): HTMLStyleElement | undefined {
@@ -64,12 +65,12 @@ function findStyle(root: StyleRoot, id: string): HTMLStyleElement | undefined {
   return styles.find((style: HTMLStyleElement): boolean => style.getAttribute(STYLE_ID_ATTRIBUTE) === id);
 }
 
-function insertStyle(root: StyleRoot, sheet: StyleSheetText): HTMLStyleElement {
+function insertStyle(root: StyleRoot, parent: HTMLElement | ShadowRoot, sheet: StyleSheetText): HTMLStyleElement {
   const owner: Document = "head" in root ? root : root.ownerDocument;
   const element: HTMLStyleElement = owner.createElement("style");
   element.setAttribute(STYLE_ID_ATTRIBUTE, sheet.id);
   element.textContent = sheet.css;
-  parentIn(root).appendChild(element);
+  parent.appendChild(element);
   return element;
 }
 
@@ -77,16 +78,19 @@ function insertStyle(root: StyleRoot, sheet: StyleSheetText): HTMLStyleElement {
 export function mountStyle(sheet: StyleSheetText, options: MountStyleOptions = {}): () => void {
   const root: StyleRoot | undefined = options.root ?? (typeof document === "undefined" ? undefined : document);
   if (options.injectStyles === false || root == null) return (): void => {};
+  const parent: HTMLElement | ShadowRoot | null = parentIn(root);
+  if (parent == null) return (): void => {};
 
   const mounts: Map<string, Mounted> = mountsOf(root);
   let mounted: Mounted | undefined = mounts.get(sheet.id);
   if (mounted == null) {
     const found: HTMLStyleElement | undefined = findStyle(root, sheet.id);
-    mounted = { element: found ?? insertStyle(root, sheet), inserted: found == null, users: 0 };
+    mounted = { element: found ?? insertStyle(root, parent, sheet), inserted: found == null, users: 0 };
     mounts.set(sheet.id, mounted);
-  } else if (!mounted.element.isConnected) {
-    // Something else emptied the head (a page swap): the sheet goes back in.
-    parentIn(root).appendChild(mounted.element);
+  } else if (!root.contains(mounted.element)) {
+    // Something else emptied the head (a page swap): the sheet goes back in. Asked of the root, not of the page: a
+    // sheet in a shadow root that is out of the page is in its place, and moving it would change the cascade.
+    parent.appendChild(mounted.element);
   }
   mounted.users += 1;
 
