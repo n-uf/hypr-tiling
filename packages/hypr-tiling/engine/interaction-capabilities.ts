@@ -365,32 +365,24 @@ function resolveGroupTabStripOptions(
   options: TilingGroupTabStripOptions | undefined,
 ): ResolvedTilingGroupTabStripOptions {
   const defaults: ResolvedTilingGroupTabStripOptions = TILING_GROUP_TAB_STRIP_DEFAULTS;
-  const resolved: ResolvedTilingGroupTabStripOptions = {
+  return {
     placement: options?.placement ?? defaults.placement,
     height: options?.height ?? defaults.height,
     showUngroup: options?.showUngroup ?? defaults.showUngroup,
     showEject: options?.showEject ?? defaults.showEject,
     theme: resolveGroupTabStripTheme(options?.theme),
   };
-  if (options?.renderTabLabel != null) {
-    resolved.renderTabLabel = options.renderTabLabel;
-  }
-  return resolved;
 }
 
 function resolvePaneTabStripOptions(
   options: TilingPaneTabStripOptions | undefined,
 ): ResolvedTilingPaneTabStripOptions {
   const defaults: ResolvedTilingPaneTabStripOptions = TILING_PANE_TAB_STRIP_DEFAULTS;
-  const resolved: ResolvedTilingPaneTabStripOptions = {
+  return {
     placement: options?.placement ?? defaults.placement,
     height: options?.height ?? defaults.height,
     theme: resolveGroupTabStripTheme(options?.theme, TILING_PANE_TAB_STRIP_THEME_DEFAULTS),
   };
-  if (options?.renderTabLabel != null) {
-    resolved.renderTabLabel = options.renderTabLabel;
-  }
-  return resolved;
 }
 
 /**

@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest 
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../react/types";
 
 interface Box {
   x: number;

@@ -4,7 +4,6 @@
 
 ```ts
 
-import * as React_2 from 'react';
 import { TilingHeld } from '@n-uf/placement/tiling';
 import { TilingMark } from '@n-uf/placement/tiling';
 
@@ -252,7 +251,7 @@ export type DragSubject = "pane" | "group";
 export const EMPTY_FOCUS_HISTORY: FocusHistory;
 
 // @public
-export function expectedTileIdsFromHostTiles(tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>): ReadonlyArray<string>;
+export function expectedTileIdsFromHostTiles(tiles: ReadonlyArray<TilingTileSpec> | ReadonlyMap<string, TilingTileSpec>): ReadonlyArray<string>;
 
 // @public
 export interface ExtractedLeafResult {
@@ -1178,7 +1177,19 @@ export type TilingSwipePastEnd = "first" | "last";
 export type TilingTileMinBBoxSource = TilingTileSizingSource;
 
 // @public
-export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>;
+export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTileSpec, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx">>;
+
+// @public
+export interface TilingTileSpec {
+    accent?: TilingTileAccent;
+    description?: string;
+    heldLook?: TilingHeldLook;
+    id: string;
+    maxBBoxPx?: TilingMaxBBoxPx;
+    minBBoxPx?: TilingMinBBoxPx;
+    rows?: ReadonlyArray<string>;
+    title: string;
+}
 
 // @public
 export interface TilingWorkspace {

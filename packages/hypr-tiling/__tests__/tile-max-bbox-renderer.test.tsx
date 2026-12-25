@@ -45,7 +45,7 @@ import type {
   TilingSplitAxis,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import {
   nextDragHitSession,

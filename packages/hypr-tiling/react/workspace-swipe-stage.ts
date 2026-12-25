@@ -10,7 +10,7 @@ import type { PagedSwipeState } from "@n-uf/motion/gestures";
 
 import type { TilingWorkspaceSwipeSnapshot } from "../engine/swipe-config";
 import { swipeBetweenFrame, swipePastEnd, swipePosition, type ResolvedTilingSwipeCues } from "../engine/swipe-cues";
-import type { ResolvedTilingInteractionCapabilities, TilingTile } from "../engine/types";
+import type { ResolvedTilingInteractionCapabilities, TilingTile } from "./types";
 import { queryWorkspaceSet, type TilingWorkspace, type TilingWorkspaceSet } from "../engine/workspace-set";
 import { tileOrderByLeafId } from "../engine/state";
 import type {

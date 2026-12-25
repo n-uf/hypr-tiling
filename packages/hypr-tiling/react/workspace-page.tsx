@@ -14,7 +14,7 @@ import type {
   TilingCommand,
   TilingInteractionCapabilities,
   TilingTile,
-} from "../engine/types";
+} from "./types";
 import { cycleWorkspace, type TilingWorkspace, type TilingWorkspaceSet } from "../engine/workspace-set";
 import type { TilingWorkspaceTransitionMode } from "../engine/workspace-transition";
 import { resolveTilingTheme, TilingThemeProvider, type TilingTheme, type TilingThemeId } from "./theme";

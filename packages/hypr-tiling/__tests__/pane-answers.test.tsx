@@ -39,7 +39,7 @@ import type {
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingRenderTileProps,
-} from "../engine/types";
+} from "../react/types";
 import { seeded } from "./golden/cases";
 import { allLeafIds, pick, randomLayout, type Random } from "./multi-selection-fixture";
 import { CONTAINER, installProbeDom, resizeContainer } from "./helpers/probe-dom";

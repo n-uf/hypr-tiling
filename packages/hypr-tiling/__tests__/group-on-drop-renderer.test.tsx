@@ -23,7 +23,7 @@ import type {
   TilingLeafNode,
   TilingPaneShortEvent,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 interface Box {
   x: number;

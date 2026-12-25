@@ -24,7 +24,7 @@ import type {
   TilingLeafNode,
   TilingPaneShortEvent,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import { TilingRenderer } from "../react/tiling-renderer";
 
 const VIEWPORT: { width: number; height: number } = { width: 400, height: 250 };

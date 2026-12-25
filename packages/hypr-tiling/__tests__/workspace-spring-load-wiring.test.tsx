@@ -37,7 +37,7 @@ import type {
   TilingTile,
   TilingWorkspaceSwitchEvent,
   TilingWorkspaceTabDragHover,
-} from "../engine/types";
+} from "../react/types";
 
 const TILES: ReadonlyArray<TilingTile> = [
   { id: "a", title: "alpha", accent: "amber" },

@@ -14,7 +14,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../react/types";
 
 const VIEWPORT: { width: number; height: number } = { width: 390, height: 844 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];

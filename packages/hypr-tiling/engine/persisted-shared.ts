@@ -5,13 +5,19 @@
  */
 import type {
   TilingGroupNode,
+  TilingLayoutContainerSize,
   TilingLayoutNode,
+  TilingLayoutStorage,
   TilingLeafNode,
   TilingMinBBoxPx,
   TilingPaneSizing,
   TilingSplitNode,
 } from "./types";
-import type { TilingLayoutContainerSize, TilingLayoutStorage } from "./persisted-layout";
+
+/** The browser's `window`, as far as it is read here: the engine compiles without the DOM library. */
+declare const window:
+  | { readonly innerWidth: number; readonly innerHeight: number; readonly localStorage: TilingLayoutStorage | null | undefined }
+  | undefined;
 
 /**
  * Deepest tree a stored value may hold; deeper values are rejected, not

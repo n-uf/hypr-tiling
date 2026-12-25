@@ -21,7 +21,7 @@ import type {
   TilingRenderTileProps,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import { seeded } from "./golden/cases";
 
 beforeAll((): void => {

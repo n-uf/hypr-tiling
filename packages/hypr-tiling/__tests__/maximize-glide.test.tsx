@@ -21,7 +21,7 @@ import type {
   TilingLayoutNode,
   TilingLeafNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { HELD_THUMBNAIL_SCALE } from "../engine/held-look";
 import { createOffsetGeometry, type Box, type OffsetGeometry } from "./helpers/offset-geometry";

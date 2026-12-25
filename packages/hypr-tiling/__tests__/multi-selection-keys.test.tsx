@@ -41,7 +41,7 @@ import type {
   TilingMultiSelection,
   TilingRenderTileProps,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { seeded } from "./golden/cases";
 import { allLeafIds, allTileIds, pick, randomLayout, type Random } from "./multi-selection-fixture";

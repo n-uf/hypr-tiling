@@ -15,7 +15,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
 import { WORKSPACE_KEY_BINDINGS } from "../engine/keybindings";
 import type { TilingSwipeConfig } from "../engine/swipe-config";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { TilingWorkspaceTabs } from "../react/workspace-tabs";

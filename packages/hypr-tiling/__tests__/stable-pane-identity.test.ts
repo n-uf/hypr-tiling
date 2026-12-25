@@ -29,7 +29,7 @@ import type {
   TilingRenderTileProps,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 beforeAll((): void => {
   const globalScope = globalThis as unknown as {

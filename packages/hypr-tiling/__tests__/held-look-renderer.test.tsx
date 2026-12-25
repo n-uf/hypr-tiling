@@ -30,7 +30,7 @@ import type {
   TilingPaneIdentityMode,
   TilingRenderTileProps,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 interface Box {

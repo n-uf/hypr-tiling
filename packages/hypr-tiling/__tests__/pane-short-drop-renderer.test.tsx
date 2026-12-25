@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/glob
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import type { TilingRefusal } from "@n-uf/placement/tiling";
-import type { TilingLayoutNode, TilingLeafNode, TilingPaneShortEvent, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingLeafNode, TilingPaneShortEvent, TilingTile } from "../react/types";
 import { TILING_INTERACTION_CAPABILITY_DEFAULTS } from "../engine/interaction-capabilities";
 import { nextDragHitSession, readDragHit, TilingRenderer, type DragHitSession } from "../react/tiling-renderer";
 

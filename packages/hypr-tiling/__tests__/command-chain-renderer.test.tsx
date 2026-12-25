@@ -41,7 +41,7 @@ import type {
   TilingRenderTileProps,
   TilingTile,
   TilingWorkspaceSwitchEvent,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { ALL_ON } from "./command-gates-fixture";
 import { seeded } from "./golden/cases";

@@ -18,7 +18,7 @@ import { TilingRenderer, TilingRendererWithObservability } from "../react/tiling
 import { findLeafById, swapLeafTiles } from "../engine/state";
 import { createLayoutTilingDrag, deriveDropCommitTree } from "../engine/tiling-drag-tree";
 import type { DragResolvedTarget } from "../engine/drag-machine";
-import type { TilingDragPreview, TilingHeldLook, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingDragPreview, TilingHeldLook, TilingLayoutNode, TilingLeafNode, TilingTile } from "../react/types";
 
 interface Box {
   x: number;

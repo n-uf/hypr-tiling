@@ -45,6 +45,10 @@ import type {
   TilingTileSizingSource,
 } from "./types";
 
+/** Host globals the development check reads: the engine compiles without the libraries that declare them. */
+declare const console: { error(message: string): void };
+declare const process: { readonly env?: { readonly NODE_ENV?: string } } | undefined;
+
 /**
  * Canonical single-source leaf geometry — the ONE pass that resolves where every
  * pane sits, for rendering, hit-testing, footprints, overlays, candidate
@@ -893,7 +897,7 @@ export function drawnSplitDecision(input: {
     ALONE_IDS.set(key, ids);
     if (readsLeast && input.shown && !input.onMaximizePath && !REPORTED_ALONE.has(input.splitId)) {
       REPORTED_ALONE.add(input.splitId);
-      // eslint-disable-next-line no-console -- a development check: a split seen must not be decided alone where the layout would read a least size
+      // A development check: a split seen must not be decided alone where the layout would read a least size.
       console.error(
         `[hypr-tiling] split "${input.splitId}" is decided alone on a fixed length: the layout reads a least size there, this does not ` +
           `(layout: ${laid == null ? "none" : `${laid.step} ${laid.a} + ${laid.b}`}; box ${input.extentPx} less gutter ${input.gutterPx}; alone: ${decision.a} + ${decision.b}).`,

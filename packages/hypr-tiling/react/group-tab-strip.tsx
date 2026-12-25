@@ -3,7 +3,7 @@ import type {
   ResolvedTilingGroupTabStripOptions,
   ResolvedTilingGroupTabStripTheme,
   TilingGroupTabMember,
-} from "../engine/types";
+} from "./types";
 import { TILING_SWIPE_DEFAULTS, type TilingSwipeConfig } from "../engine/swipe-config";
 import { cn } from "./cn";
 import { useTabStripSwipe } from "./use-tab-strip-swipe";
@@ -20,6 +20,8 @@ export interface GroupTabStripProps {
   groupId: string;
   members: ReadonlyArray<GroupTabStripMember>;
   options: ResolvedTilingGroupTabStripOptions;
+  /** The renderer's `renderGroupTabLabel`; the capability's label where it is unset. */
+  renderTabLabel?: (member: TilingGroupTabMember) => React.ReactNode;
   isGroupingEnabled: boolean;
   isMergeTarget: boolean;
   prefersReducedMotion: boolean;
@@ -399,6 +401,7 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
     groupId,
     members,
     options,
+    renderTabLabel = options.renderTabLabel,
     isGroupingEnabled,
     isMergeTarget,
     prefersReducedMotion,
@@ -520,7 +523,7 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
         if (member == null) {
           return item.title;
         }
-        return options.renderTabLabel != null ? options.renderTabLabel(member) : member.title;
+        return renderTabLabel != null ? renderTabLabel(member) : member.title;
       }}
       trailing={trailing}
       tabIndexAttrName="data-member-index"

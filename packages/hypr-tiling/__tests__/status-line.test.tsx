@@ -21,7 +21,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { act } from "@testing-library/react";
 import { defaultPaneShortLabel, TILING_PANE_SHORT_MESSAGE_MS } from "../engine/pane-short";
 import { setLeafCollapsed } from "../engine/state";
-import type { TilingLayoutNode, TilingLeafNode, TilingPaneShortEvent, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingLeafNode, TilingPaneShortEvent, TilingTile } from "../react/types";
 import { installProbeDom, resizeContainer } from "./helpers/probe-dom";
 import { mountProbe, QUIET, type Probe } from "./helpers/probe-host";
 

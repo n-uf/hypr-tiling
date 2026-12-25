@@ -28,7 +28,7 @@ import type {
   TilingLayoutNode,
   TilingLeafNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import { seeded } from "./golden/cases";
 
 const VIEWPORT: { width: number; height: number } = { width: 1280, height: 800 };

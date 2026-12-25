@@ -34,7 +34,7 @@ import { resolveFoldPlan } from "../engine/fold-plan";
 import { crossAxisDimension, pinPx, splitBoundaryGutterPx } from "../engine/pane-sizing";
 import { drawnSplitsDecidedAlone, resetDrawnSplitsDecidedAlone, resolveLayoutGeometry, splitDecisionSides, storedRatio, type TilingLayoutGeometry, type TilingRect } from "../engine/leaf-geometry";
 import { setLeafCollapsed } from "../engine/state";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../react/types";
 import { CONFIGS, goldenTrees, shape } from "./golden/cases";
 import { keepCalcPrecision, resolveLayoutBoxes, type LayoutBox } from "./helpers/flex-layout-model";
 

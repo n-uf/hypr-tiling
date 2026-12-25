@@ -158,10 +158,7 @@ import {
   shouldArmIdleWatchdog,
   type DragInputDriver,
 } from "../engine/input-driver";
-import {
-  isResizeAxisEnabled,
-  resolveInteractionCapabilities,
-} from "../engine/interaction-capabilities";
+import { isResizeAxisEnabled } from "../engine/interaction-capabilities";
 import { matchKeyBinding } from "../engine/keybindings";
 import {
   LAYOUT_FILL_SLACK_TOLERANCE_PX,
@@ -379,8 +376,8 @@ import type {
   TilingTileSizingSource,
   TilingTileAccentSwatch,
   TilingTitleBarSizingMode,
-} from "../engine/types";
-import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "../engine/types";
+} from "./types";
+import { TILING_DEFAULT_COLLAPSED_EXTENT_PX, resolveInteractionCapabilities } from "./types";
 import { cn } from "./cn";
 import {
   GroupTabStrip,
@@ -4043,12 +4040,15 @@ function PaneLabChrome({
 function PaneTabStrip({
   tabs,
   options,
+  renderTabLabel = options.renderTabLabel,
   prefersReducedMotion,
   onSelect,
   onTabDoubleClickMaximize,
 }: {
   tabs: ReadonlyArray<TilingPaneTab>;
   options: ResolvedTilingPaneTabStripOptions;
+  /** The renderer's `renderPaneTabLabel`; the capability's label where it is unset. */
+  renderTabLabel?: (tab: TilingPaneTab) => React.ReactNode;
   prefersReducedMotion: boolean;
   onSelect: (leafId: string) => void;
   /**
@@ -4104,9 +4104,7 @@ function PaneTabStrip({
         if (tab == null) {
           return item.title;
         }
-        return options.renderTabLabel != null
-          ? options.renderTabLabel(tab)
-          : tab.title;
+        return renderTabLabel != null ? renderTabLabel(tab) : tab.title;
       }}
       trailing={null}
       tabIndexAttrName={null}
@@ -5171,6 +5169,8 @@ const TilingRendererComponent = React.forwardRef<
     onLayoutChange,
     className,
     interaction,
+    renderPaneTabLabel,
+    renderGroupTabLabel,
     renderTile,
     paneIdentity = "auto",
     focusedLeafId,
@@ -11795,6 +11795,7 @@ const TilingRendererComponent = React.forwardRef<
             groupId={groupNode.id}
             members={stripMembers}
             options={groupTabStrip}
+            renderTabLabel={renderGroupTabLabel}
             isGroupingEnabled={isGroupingEnabled}
             isMergeTarget={isGroupMergeTarget}
             prefersReducedMotion={prefersReducedMotion}
@@ -12588,6 +12589,7 @@ const TilingRendererComponent = React.forwardRef<
       isLayoutFolded,
       isLeafRearrangeEligible,
       isTouchRearrangeEnabled,
+      renderGroupTabLabel,
       renderTile,
       resolveLiveHitLogState,
       setFocusedLeaf,
@@ -13154,6 +13156,7 @@ const TilingRendererComponent = React.forwardRef<
             <PaneTabStrip
               tabs={paneStripTabs}
               options={paneTabStripOptions}
+              renderTabLabel={renderPaneTabLabel}
               prefersReducedMotion={prefersReducedMotion}
               onSelect={activatePaneTab}
               onTabDoubleClickMaximize={
@@ -13289,6 +13292,7 @@ const TilingRendererComponent = React.forwardRef<
             <PaneTabStrip
               tabs={paneStripTabs}
               options={paneTabStripOptions}
+              renderTabLabel={renderPaneTabLabel}
               prefersReducedMotion={prefersReducedMotion}
               onSelect={activatePaneTab}
               onTabDoubleClickMaximize={

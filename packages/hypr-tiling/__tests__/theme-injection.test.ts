@@ -21,7 +21,7 @@ import type { TilingTheme } from "../react/theme";
 import type {
   TilingLayoutNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 beforeAll((): void => {
   const globalScope = globalThis as unknown as {

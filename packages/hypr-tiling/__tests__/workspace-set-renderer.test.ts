@@ -29,7 +29,7 @@ import type {
   TilingSplitNode,
   TilingTile,
   TilingWorkspaceSwitchEvent,
-} from "../engine/types";
+} from "../react/types";
 
 const PANE_RECT: DOMRect = {
   x: 10,
