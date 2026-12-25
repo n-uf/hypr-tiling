@@ -1,11 +1,12 @@
 import type { Rect } from "@n-uf/placement";
-import type { PlacementContext, PlacementLaid, PlacementLayout, PlacementSolver, PlacementSubject } from "@n-uf/placement/solver";
+import type { PlacementContext, PlacementLayout, PlacementSolver, PlacementSubject } from "@n-uf/placement/solver";
 import { scrollingStrip, type Strip, type StripPlace, type StripRefusal } from "@n-uf/placement/strip";
 import { paneLeastSize, positivePx, tileSizingEntryForSource } from "../least-size";
 import { splitBoundaryGutterPx } from "../pane-sizing";
 import type { TilingFitToContent, TilingLeafNode, TilingPaneFit } from "../types";
 import type { SpaceArrival, SpaceCargo, SpaceChange, SpaceContext, SpaceDriver, SpaceHandle, SpaceSeat } from "./driver";
 import {
+  holds,
   insertInto,
   modelOf,
   readStrip,
@@ -77,7 +78,10 @@ function withWidths(model: StripModel, widthOf: (column: StripSpaceColumn, index
   return columns.every((column: StripSpaceColumn, index: number): boolean => column === model.columns[index]) ? model : { columns };
 }
 
-/** placement's strip solver with the seats kept beside it. No column is drawn, or dropped, under its panes' least width. */
+/**
+ * placement's strip solver with the seats kept beside it. No column is drawn under its panes' least width; a state holds
+ * the columns' own widths, so a least width goes with the pane that asks for it.
+ */
 function solver(context: SpaceContext, stacks: boolean, appendPx: number): Solver<Model> {
   const inner: Solver<Strip<string>> = scrollingStrip<string>({ gap: gapOf(context), stacks, append: appendPx });
 
@@ -94,21 +98,34 @@ function solver(context: SpaceContext, stacks: boolean, appendPx: number): Solve
     }
     return strip;
   };
-  const laid = ({ state, layout }: PlacementLaid<Model, string>): PlacementLaid<Strip<string>, string> => ({ state: of(state), layout });
-  const within = (drag: Context<Model>): Context<Strip<string>> => ({ ...drag, lift: laid(drag.lift), base: laid(drag.base) });
+  /** `drag` over strips, each state's as `strip` gives it: `of` for what is drawn, `stripOf` for what is stored. */
+  const within = ({ lift, base, ...drag }: Context<Model>, strip: (model: Model) => Strip<string>): Context<Strip<string>> => ({
+    ...drag,
+    lift: { state: strip(lift.state), layout: lift.layout },
+    base: { state: strip(base.state), layout: base.layout },
+  });
 
   return {
     solve: (model: Model, area: Rect): Layout => inner.solve(of(model), area),
-    candidates: (drag, basis) => inner.candidates(within(drag), basis),
+    candidates: (drag, basis) => inner.candidates(within(drag, of), basis),
     preview(drag, place) {
       const lift: Model = drag.lift.state;
-      const seen = inner.preview(within(drag), place);
+      const seen = inner.preview(within(drag, stripOf), place);
       if (seen == null || lift == null) {
         return null;
       }
-      return { ...seen, state: seen.refusal != null ? lift : modelOf(seen.state, lift) };
+      if (seen.refusal != null) {
+        return { ...seen, state: lift };
+      }
+      // A least width follows its pane into another column, so the layout is the new state's own.
+      const next: Model = modelOf(seen.state, lift);
+      const layout: Layout = inner.solve(of(next), drag.area);
+      const subjectKey: string = drag.subject.kind === "pane" ? drag.subject.pane : drag.subject.stack.active;
+      const active: string | undefined = next?.columns.find((column: StripSpaceColumn): boolean => holds(column, subjectKey))?.activeTileId;
+      return { state: next, layout, refusal: null, landing: active != null ? (layout.panes.get(active) ?? null) : null };
     },
-    release: (model: Model, subject: PlacementSubject<string>): Model => (model == null ? null : modelOf(inner.release(of(model), subject), model)),
+    release: (model: Model, subject: PlacementSubject<string>): Model =>
+      model == null ? null : modelOf(inner.release(stripOf(model), subject), model),
     subjects: (model: Model) => inner.subjects(of(model)),
     placeKey: (place: StripPlace): string => inner.placeKey(place),
     arrangement: (model: Model): string => inner.arrangement(of(model)),
@@ -146,7 +163,10 @@ function handles(model: StripModel, layout: Layout, context: SpaceContext): Read
 
 /** The first pane the stage is too low for. Widths are never short: a column is at least as wide as its panes need. */
 function firstLow(model: StripModel, context: SpaceContext): TilingPaneFit | null {
-  const gets: number = context.area.height;
+  const gets: number | undefined = positivePx(context.area.height);
+  if (gets == null) {
+    return null;
+  }
   for (const seat of seatsOf(model)) {
     const needs: number = leastOf(seat, context).height;
     if (needs > gets) {
@@ -158,9 +178,12 @@ function firstLow(model: StripModel, context: SpaceContext): TilingPaneFit | nul
 
 /**
  * Each column as wide as its widest pane asks, within its bounds; one whose panes ask for nothing keeps its width. The
- * columns that grow share the room left on the stage, if any.
+ * columns that grow share the room left on the stage, if any. A stage without a size fits nothing and asks no pane.
  */
 function fit(model: StripModel, { natural, grows, axes = "both" }: TilingFitToContent, context: SpaceContext): SpaceChange<StripModel> {
+  if (positivePx(context.area.width) == null || positivePx(context.area.height) == null) {
+    return { model, short: null };
+  }
   if (axes === "vertical") {
     return { model, short: firstLow(model, context) };
   }
@@ -205,14 +228,18 @@ export function stripSpaceDriver(options: StripSpaceOptions = {}): SpaceDriver<S
     same: sameStrip,
     resize: {
       handles,
-      drag: (model: StripModel, handleId: string, deltaPx: number, context: SpaceContext): StripModel =>
-        withWidths(model, (column): number => {
-          if (column.id !== handleId || deltaPx === 0) {
+      drag(model: StripModel, handleId: string, deltaPx: number, context: SpaceContext): StripModel {
+        if (!Number.isFinite(deltaPx) || deltaPx === 0) {
+          return model;
+        }
+        return withWidths(model, (column): number => {
+          if (column.id !== handleId) {
             return column.width;
           }
           const bounds: ColumnBounds = boundsOf(column, context);
           return bounded(Math.max(column.width, bounds.leastWidth) + deltaPx, bounds);
-        }),
+        });
+      },
     },
     fit,
   };

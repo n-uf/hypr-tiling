@@ -34,7 +34,7 @@ export interface StripArrivalRules {
 
 const tileOf = (seat: SpaceSeat): string => seat.tileId;
 
-const holds = (column: StripSpaceColumn, tileId: string): boolean =>
+export const holds = (column: StripSpaceColumn, tileId: string): boolean =>
   column.seats.some((seat: SpaceSeat): boolean => seat.tileId === tileId);
 
 export const seatsOf = (model: StripModel): ReadonlyArray<SpaceSeat> =>
@@ -95,14 +95,21 @@ function arrivalWidth({ traits }: SpaceSeat, columnPx: number): number {
   return pinned ?? Math.max(columnPx, usablePx(traits.minBBoxPx?.widthPx) ?? 0);
 }
 
+/** The tile `cargo` shows: a stack's active one, or its first where it holds no such tile. */
+function shownOf(cargo: SpaceCargo): string {
+  if (cargo.kind === "pane") {
+    return cargo.seat.tileId;
+  }
+  return (cargo.seats.find((seat: SpaceSeat): boolean => seat.tileId === cargo.activeTileId) ?? cargo.seats[0]).tileId;
+}
+
 /** The columns `cargo` fills: one, or a stack's panes a column each where the strip stacks none. */
 function columnsOf(cargo: SpaceCargo, taken: ReadonlySet<string>, rules: StripArrivalRules): ReadonlyArray<StripSpaceColumn> {
   const seats: ReadonlyArray<SpaceSeat> = seatsOfCargo(cargo);
   if (cargo.kind === "stack" && seats.length > 1 && rules.stacks) {
     const width: number = pinnedWidth(cargo.sizing) ?? Math.max(...seats.map((seat: SpaceSeat): number => arrivalWidth(seat, rules.columnPx)));
-    const active: SpaceSeat = seats.find((seat: SpaceSeat): boolean => seat.tileId === cargo.activeTileId) ?? seats[0];
     const pin = cargo.sizing != null ? { sizing: cargo.sizing } : {};
-    return [{ id: freeId(cargo.id, taken), width, seats, activeTileId: active.tileId, ...pin }];
+    return [{ id: freeId(cargo.id, taken), width, seats, activeTileId: shownOf(cargo), ...pin }];
   }
   const used: Set<string> = new Set<string>(taken);
   return seats.map((seat: SpaceSeat): StripSpaceColumn => {
@@ -121,7 +128,7 @@ export function insertInto(model: StripModel | null, cargo: SpaceCargo, at: Spac
   const target: number = "tileId" in at ? columns.findIndex((column: StripSpaceColumn): boolean => holds(column, at.tileId)) : -1;
   if (at.kind === "into" && rules.stacks && target >= 0) {
     const seats: ReadonlyArray<SpaceSeat> = seatsOfCargo(cargo);
-    const activeTileId: string = cargo.kind === "stack" ? cargo.activeTileId : cargo.seat.tileId;
+    const activeTileId: string = shownOf(cargo);
     return {
       columns: columns.map((column: StripSpaceColumn, index: number): StripSpaceColumn =>
         index === target ? { ...column, seats: [...column.seats, ...seats], activeTileId } : column,
