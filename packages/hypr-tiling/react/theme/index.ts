@@ -1,0 +1,28 @@
+"use client";
+
+export {
+  DEAD_CONTROL_DIM,
+  DEFAULT_TILING_THEME_ID,
+  TILING_THEMES,
+  TILING_THEME_REGISTRY,
+  TilingThemeProvider,
+  resolveControlDisabled,
+  resolveDragChrome,
+  resolvePaneDropAffordanceClasses,
+  resolveSurfaceInk,
+  resolveTilingTheme,
+  resolveWorkspaceTransition,
+  useTilingTheme,
+  type PaneDropAffordanceFlags,
+  type TilingTheme,
+  type TilingThemeDividerTokens,
+  type TilingThemeDragChromeTokens,
+  type TilingThemeFoldTokens,
+  type TilingThemeGroupTokens,
+  type TilingThemeId,
+  type TilingThemePaneHeaderTokens,
+  type TilingThemePaneShellTokens,
+  type TilingThemeRootTokens,
+  type TilingThemeTopBarTokens,
+  type TilingThemeWorkspaceTransitionTokens,
+} from "./context";
