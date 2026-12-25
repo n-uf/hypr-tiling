@@ -12,6 +12,7 @@
  */
 import { useInsertionEffect, useRef, type RefObject } from "react";
 
+// Intentional site-local copy of the library's `useLatestRef` hook; drop once the package exports it.
 /** The ref holding `value` as of the last commit. */
 export function useLatestRef<T>(value: T): { readonly current: T } {
   const latest: RefObject<T> = useRef(value);

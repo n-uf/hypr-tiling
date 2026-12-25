@@ -113,6 +113,12 @@ export function renderNotFound(site: ContentSite): string {
 }
 
 export { renderNotFoundHead } from "./content-head";
+// `loadSite` is used by `prerender.mjs`; `renderIndexModule`,
+// `SECTION_INDEX_COPY`, and `SECTION_LABELS` are consumed by build scripts
+// (`content-index.mjs`, `render-og.mjs`). Re-exporting them from
+// `entry-server.tsx` keeps those build-script exports recognized by knip
+// (exempting them from unused-export checks) until `content/build.tsx` is
+// declared as a `knip.json` entrypoint and these extra re-exports are removed.
 export {
   loadSite,
   renderIndexModule,
@@ -123,9 +129,11 @@ export { hiddenPublicFiles } from "./content/site";
 
 // Snippet-only docs examples: embedded via `?raw` on /docs and compiled
 // standalone against the packed package by scripts/check-packed-examples.mjs
-// (which imports `ServerRenderExample`). Re-exported on the build-time SSR
-// entry so their public snippet exports stay checked without entering the
-// client bundle.
+// (which imports `ServerRenderExample`). Re-exporting them from
+// `entry-server.tsx` keeps those docs-snippet exports recognized by knip
+// (exempting them from unused-export checks) without entering the client
+// bundle, until `docs-examples/*.tsx` are declared as `knip.json` entrypoints
+// and these re-exports are removed.
 export { RawPane } from "./docs-examples/render-tile";
 export { isGroupingEnabled } from "./docs-examples/capabilities";
 export { tiles, initialLayout } from "./docs-examples/initial-layout";
