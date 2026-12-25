@@ -28,7 +28,7 @@ export interface TilingWorkspaceSet {
   readonly activeId: TilingWorkspaceId;
 }
 
-/** Maximum number of workspaces `createWorkspace` admits. */
+/** The default of `useTilingWorkspaceSetController`'s `maxWorkspaces`: a policy for a tab strip, not a limit on a set. */
 export const TILING_WORKSPACES_MAX: number = 12;
 /** Maximum workspace name length (after trim) `createWorkspace` / `renameWorkspace` admit. */
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number = 40;

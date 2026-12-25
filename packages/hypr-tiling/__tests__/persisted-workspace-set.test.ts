@@ -150,7 +150,7 @@ function garbage(r: () => number): unknown {
     { activeId: "a", workspaces: [{ id: "a", name: "A", layout: { kind: "split", id: "s", axis: "x", ratio: 0.5 } }] },
     { activeId: "a", workspaces: [{ id: "a", name: "A", layout: { kind: "leaf", id: "l", tileId: "t", sizing: "wide" } }] },
     { activeId: "a", workspaces: [{ id: "a", name: 7, layout: null }] },
-    { activeId: "a", workspaces: Array.from({ length: 13 }, (_, i) => ({ id: `w${i}`, name: "W", layout: null })) },
+    { activeId: "a", workspaces: Array.from({ length: 1_025 }, (_, i) => ({ id: `w${i}`, name: "W", layout: null })) },
   ];
   return choices[Math.floor(r() * choices.length)];
 }
@@ -193,7 +193,7 @@ describe("parseWorkspaceSet", (): void => {
     ["an array", []],
     ["no active id", { workspaces: [{ id: "a", name: "A", layout: null }] }],
     ["no workspaces", { activeId: "a", workspaces: [] }],
-    ["more than the maximum", { activeId: "w0", workspaces: Array.from({ length: 13 }, (_, i) => ({ id: `w${i}`, name: "W", layout: null })) }],
+    ["more than 1024 workspaces", { activeId: "w0", workspaces: Array.from({ length: 1_025 }, (_, i) => ({ id: `w${i}`, name: "W", layout: null })) }],
     ["a missing layout", { activeId: "a", workspaces: [{ id: "a", name: "A" }] }],
     ["a split without its second child", { activeId: "a", workspaces: [{ id: "a", name: "A", layout: { kind: "split", id: "s", axis: "horizontal", ratio: 0.5, first: leaf("a") } }] }],
     ["a group holding a split", { activeId: "a", workspaces: [{ id: "a", name: "A", layout: { kind: "group", id: "g", activeMemberId: "l", members: [split("s", 0.5, leaf("a"), leaf("b"))] } }] }],
