@@ -22,23 +22,24 @@ import type { HeldReset, WorkspaceSetSession } from "./use-workspace-set-session
 
 /**
  * Development: a tree edit in the handler that reset its workspace, made from the tree drawn before the reset (a stale
- * closure). The edit wins, as every later edit does, so the reset is lost; the warning says so.
+ * closure). The edit wins, as every later edit does, so the reset is lost; the warning says so. `newest` is the set asked
+ * for by then: where `drawn` has the same tree, the reset is on screen and the edit was made from it.
  */
 function warnResetOverwritten(
-  held: HeldReset | null,
+  held: HeldReset,
   drawn: TilingWorkspaceSet,
+  newest: TilingWorkspaceSet,
   diffs: ReadonlyArray<TilingWorkspaceTreeDiff>,
 ): void {
-  if (held == null || !isDevelopment()) {
+  if (!isDevelopment()) {
     return;
   }
-  const overwritten: TilingWorkspaceTreeDiff | undefined = diffs.find(({ workspaceId }): boolean => {
-    const before: TilingLayoutNode | null | undefined = held.replaced.get(workspaceId);
-    return (
-      before != null &&
-      drawn.workspaces.some((workspace): boolean => workspace.id === workspaceId && workspace.layout === before)
-    );
-  });
+  const undrawn: ReadonlyArray<TilingWorkspaceTreeDiff> = diffWorkspaceTreeLayouts(drawn, newest);
+  const overwritten: TilingWorkspaceTreeDiff | undefined = diffs.find(
+    ({ workspaceId }): boolean =>
+      held.replaced.get(workspaceId) != null &&
+      undrawn.some((diff: TilingWorkspaceTreeDiff): boolean => diff.workspaceId === workspaceId),
+  );
   if (overwritten != null) {
     // eslint-disable-next-line no-console -- a development warning: the edit undoes the reset made just before it
     console.warn(
@@ -109,7 +110,14 @@ export function useViewEdits(
         next,
       );
       if (diffs.length > 0) {
-        warnResetOverwritten(heldResetRef.current, current, diffs);
+        if (heldResetRef.current != null) {
+          warnResetOverwritten(
+            heldResetRef.current,
+            current,
+            viewedWorkspaceSet(baseSetRef.current, localTreesRef.current, localActiveIdRef.current),
+            diffs,
+          );
+        }
         const merged: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<
           TilingWorkspaceId,
           TilingLayoutNode | null
@@ -148,6 +156,7 @@ export function useViewEdits(
       clearTimer,
       emit,
       heldResetRef,
+      localActiveIdRef,
       localTreesRef,
       pendingRef,
       readOnlyRef,
