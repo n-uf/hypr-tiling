@@ -37,15 +37,6 @@ export const CANVAS_TICKS: readonly string[] = [
   "bg-cyan-400",
 ];
 
-/**
- * A pane's accent hue as a solid tick swatch (e.g. `bg-cyan-400`) — the Canvas
- * "accent language" applied to pane chrome: each pane wears a small tick in its
- * own accent instead of Mosaic's colored borders or Editorial's ink rules.
- */
-export function canvasAccentTick(accent: TilingTileAccent | undefined): string {
-  return accentHue(accent).swatch;
-}
-
 export const CANVAS_THEME: TilingTheme = {
   id: "canvas",
   label: "canvas",

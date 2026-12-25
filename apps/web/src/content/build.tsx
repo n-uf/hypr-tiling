@@ -15,7 +15,7 @@ import { ContentProblemsError, type ContentSite } from "./types";
  * Every `id` on each prerendered docs page, by path: what a `/docs/<page>#anchor`
  * link may name. Pass the pages' HTML when the caller already rendered it.
  */
-export function docsAnchorIds(
+function docsAnchorIds(
   docsHtmlByPath?: ReadonlyMap<string, string>,
 ): ReadonlyMap<string, ReadonlySet<string>> {
   const anchors = new Map<string, ReadonlySet<string>>();
@@ -67,5 +67,4 @@ export function loadSite(
 }
 
 export { renderIndexModule } from "./index-module";
-export { ContentProblemsError } from "./types";
 export { SECTION_INDEX_COPY, SECTION_LABELS } from "./constants";

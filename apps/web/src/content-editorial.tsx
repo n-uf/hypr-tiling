@@ -18,7 +18,7 @@ import {
   INTRO_KUDOS_PARAGRAPH,
   LICENSE_NAME,
   LICENSE_URL,
-  ROADMAP_REST,
+  ROADMAP_ITEMS,
   GUIDE_LINKS_HEADING,
   guideLinks,
   introLinks,
@@ -30,11 +30,16 @@ import {
   WORKSPACES_HOWTO_LABEL,
   WORKSPACES_LEAD,
   WORKSPACES_SHIPPED,
-  type DocInline,
-  type DocParagraph,
-  type IntroLink,
   type SeoFaqItem,
 } from "./docs";
+import {
+  DocGuideLinksNav,
+  DocInlineSegments,
+  DocIntroLinksNav,
+  SkinLink,
+  type DocParagraph,
+  type IntroLink,
+} from "./doc-skin-parts";
 import { useShowHomeFaq } from "./home-first-paint";
 import { useIsMobileHomeViewport } from "./mobile-home/use-viewport";
 
@@ -53,14 +58,6 @@ import { useIsMobileHomeViewport } from "./mobile-home/use-viewport";
 //     of the Mosaic divide-y micro-rows
 //   • monochrome ink accent (no gold): links are ink with a thin rule, emphasis
 //     is italic serif — the deliberate opposite of Mosaic's dark/amber chrome.
-
-// --- Editorial ink palette (single source for the skin's colors) -----------
-export const EDITORIAL_INK: string = "#241f17";
-export const EDITORIAL_INK_BODY: string = "#4b4335";
-export const EDITORIAL_INK_MUTED: string = "#8c8069";
-export const EDITORIAL_RULE: string = "#ddd3bd";
-export const EDITORIAL_CARD: string = "#fbf9f2";
-export const EDITORIAL_CODE_SURFACE: string = "#efe8d6";
 
 // --- Editorial primitives --------------------------------------------------
 
@@ -110,15 +107,13 @@ function EditorialLink({
   href: string;
   children: React.ReactNode;
 }): React.ReactElement {
-  const external: boolean = /^https?:\/\//i.test(href);
   return (
-    <a
+    <SkinLink
       href={href}
-      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className="text-[#241f17] underline decoration-[#bcae90] underline-offset-[3px] transition-colors hover:decoration-[#241f17]"
     >
       {children}
-    </a>
+    </SkinLink>
   );
 }
 
@@ -149,28 +144,18 @@ export function EditorialInline({
   paragraph: DocParagraph;
 }): React.ReactElement {
   return (
-    <>
-      {paragraph.map((segment: DocInline, index: number): React.ReactNode => {
-        if (typeof segment === "string") {
-          return <React.Fragment key={index}>{segment}</React.Fragment>;
-        }
-        if ("code" in segment) {
-          return <EditorialCode key={index}>{segment.code}</EditorialCode>;
-        }
-        if ("em" in segment) {
-          return (
-            <em key={index} className="font-display italic text-[#241f17]">
-              {segment.em}
-            </em>
-          );
-        }
-        return (
-          <EditorialLink key={index} href={segment.href}>
-            {segment.link}
-          </EditorialLink>
-        );
-      })}
-    </>
+    <DocInlineSegments
+      paragraph={paragraph}
+      emClassName="font-display italic text-[#241f17]"
+      renderCode={(code: string, index: number): React.ReactNode => (
+        <EditorialCode key={index}>{code}</EditorialCode>
+      )}
+      renderLink={(href: string, label: string, index: number): React.ReactNode => (
+        <EditorialLink key={index} href={href}>
+          {label}
+        </EditorialLink>
+      )}
+    />
   );
 }
 
@@ -227,36 +212,27 @@ function EditorialGuideLinks({
 }: {
   compact?: boolean;
 }): React.ReactElement | null {
-  const links: ReadonlyArray<IntroLink> = guideLinks();
-  if (links.length === 0) {
-    return null;
-  }
   return (
-    <nav
-      aria-label={GUIDE_LINKS_HEADING}
-      className={
+    <DocGuideLinksNav
+      heading={GUIDE_LINKS_HEADING}
+      links={guideLinks()}
+      navClassName={
         compact
           ? "mb-2 mt-2 flex flex-col gap-1.5"
           : "flex flex-col gap-1.5"
       }
-    >
-      <EditorialKicker>{GUIDE_LINKS_HEADING}</EditorialKicker>
-      <ul
-        className={`flex flex-col gap-0.5 max-[760px]:gap-0 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center ${
-          compact
-            ? "text-[14px] leading-[1.4]"
-            : "text-[13px] max-[760px]:text-[14px] leading-[1.6] text-[#5c5342]"
-        }`}
-      >
-        {links.map(
-          (link: IntroLink): React.ReactElement => (
-            <li key={link.href}>
-              <EditorialLink href={link.href}>{link.label}</EditorialLink>
-            </li>
-          ),
-        )}
-      </ul>
-    </nav>
+      listClassName={`flex flex-col gap-0.5 max-[760px]:gap-0 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center ${
+        compact
+          ? "text-[14px] leading-[1.4]"
+          : "text-[13px] max-[760px]:text-[14px] leading-[1.6] text-[#5c5342]"
+      }`}
+      renderKicker={(heading: string): React.ReactNode => (
+        <EditorialKicker>{heading}</EditorialKicker>
+      )}
+      renderLink={(link: IntroLink): React.ReactNode => (
+        <EditorialLink href={link.href}>{link.label}</EditorialLink>
+      )}
+    />
   );
 }
 
@@ -290,19 +266,13 @@ function IntroContent(): React.ReactElement {
         {INTRO_REACH_PARAGRAPH}
       </p>
       <footer className="mt-auto border-t border-[#ddd3bd] pt-2 text-[11px] max-[760px]:text-[14px] leading-[1.4] text-[#8c8069]">
-        <nav
-          aria-label="Explore hypr-tiling"
+        <DocIntroLinksNav
+          links={introLinks()}
           className="mb-1 flex flex-wrap items-center gap-x-2 text-[12px] max-[760px]:text-[14px] leading-[1.4] text-[#8c8069] max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center"
-        >
-          {introLinks().map(
-            (link: IntroLink, index: number): React.ReactElement => (
-              <React.Fragment key={link.href}>
-                {index > 0 ? <span aria-hidden>·</span> : null}
-                <EditorialLink href={link.href}>{link.label}</EditorialLink>
-              </React.Fragment>
-            ),
+          renderLink={(link: IntroLink): React.ReactNode => (
+            <EditorialLink href={link.href}>{link.label}</EditorialLink>
           )}
-        </nav>
+        />
         <EditorialIntroGuides />
         <EditorialLink href={LICENSE_URL}>{LICENSE_NAME}</EditorialLink>
         {INTRO_LICENSE_TAIL}
@@ -378,7 +348,7 @@ function WorkspacesContent(): React.ReactElement {
       </p>
       <div className="flex flex-col gap-4 border-t border-[#ddd3bd] pt-5">
         <EditorialKicker>{WORKSPACES_ALSO_PLANNED}</EditorialKicker>
-        <EditorialIndex items={ROADMAP_REST} />
+        <EditorialIndex items={ROADMAP_ITEMS} />
       </div>
     </div>
   );

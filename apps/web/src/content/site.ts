@@ -221,7 +221,7 @@ export interface LoadOptions {
   readonly showDrafts?: boolean;
 }
 
-export function todayUtc(): string {
+function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 

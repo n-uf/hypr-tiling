@@ -1,7 +1,7 @@
-import type { GroupTitleSkin } from "./group-title-actions";
+import type { HomeSkin } from "./skin";
 
 /** {@link SKIN_FOCUS_RING}'s ring alone, for an element with corners of its own. */
-export const SKIN_FOCUS_RING_ONLY: Readonly<Record<GroupTitleSkin, string>> = {
+export const SKIN_FOCUS_RING_ONLY: Readonly<Record<HomeSkin, string>> = {
   mosaic: "focus-visible:ring-2 focus-visible:ring-amber-300/55",
   editorial: "focus-visible:ring-2 focus-visible:ring-[#241f17]/45",
   canvas: "focus-visible:ring-2 focus-visible:ring-cyan-300/60",
@@ -13,7 +13,7 @@ export const SKIN_FOCUS_RING_ONLY: Readonly<Record<GroupTitleSkin, string>> = {
  * the tiling root, so without it a button reached with Tab shows nothing. It is a box-shadow, which forced colors
  * drop; there the library's own outline shows instead.
  */
-export const SKIN_FOCUS_RING: Readonly<Record<GroupTitleSkin, string>> = {
+export const SKIN_FOCUS_RING: Readonly<Record<HomeSkin, string>> = {
   ...SKIN_FOCUS_RING_ONLY,
   editorial: `rounded-[2px] ${SKIN_FOCUS_RING_ONLY.editorial}`,
 };

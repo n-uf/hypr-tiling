@@ -33,13 +33,13 @@ export const HOME_WORKSPACE_STORAGE_VERSION: number = 9;
 
 export const HOME_HERO_GROUP_ID: string = "home-hero";
 
-export const HOME_WORKSPACE_ID_HOME: string = "ws-home";
-export const HOME_WORKSPACE_ID_WORKSPACES: string = "ws-workspaces";
+const HOME_WORKSPACE_ID_HOME: string = "ws-home";
+const HOME_WORKSPACE_ID_WORKSPACES: string = "ws-workspaces";
 export const HOME_WORKSPACE_ID_CHANGELOG: string = "ws-changelog";
 
-export const HOME_WORKSPACE_NAME_HOME: string = "Home";
-export const HOME_WORKSPACE_NAME_WORKSPACES: string = "Workspaces";
-export const HOME_WORKSPACE_NAME_CHANGELOG: string = "Changelog";
+const HOME_WORKSPACE_NAME_HOME: string = "Home";
+const HOME_WORKSPACE_NAME_WORKSPACES: string = "Workspaces";
+const HOME_WORKSPACE_NAME_CHANGELOG: string = "Changelog";
 
 // Root fractions: left column 0.26 (intro 0.675 / discoverability 0.325 of that
 // column), features 0.27 (0.365 of the remaining 0.74), install 0.275
@@ -135,7 +135,7 @@ const CHANGELOG_LAYOUT: TilingLayoutNode = {
   },
 };
 
-export function createHomeWorkspaceSet(): TilingWorkspaceSet {
+function createHomeWorkspaceSet(): TilingWorkspaceSet {
   return {
     activeId: HOME_WORKSPACE_ID_HOME,
     workspaces: [

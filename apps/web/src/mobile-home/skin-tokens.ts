@@ -1,4 +1,4 @@
-import type { HomeSkin } from "../page";
+import type { HomeSkin } from "../skin";
 
 // Per-skin chrome tokens for the phone home (the top strip and Read). The
 // mobile vocabulary is deliberately NOT the desktop card vocabulary: think a

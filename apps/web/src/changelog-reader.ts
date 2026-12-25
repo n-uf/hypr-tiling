@@ -271,6 +271,13 @@ export function parseChangelog(markdown: string): {
     codeLines: null,
     codeLang: "",
   };
+  const flushPreamble = (): void => {
+    const joined: string = acc.paragraphLines.join(" ").replace(/\s+/g, " ").trim();
+    if (joined !== "") {
+      acc.preamble.push(joined);
+    }
+    acc.paragraphLines = [];
+  };
   const lines: ReadonlyArray<string> = markdown.replace(/\r\n/g, "\n").split("\n");
   for (const line of lines) {
     if (acc.codeLines !== null) {
@@ -286,11 +293,7 @@ export function parseChangelog(markdown: string): {
     }
     if (line.startsWith("## ")) {
       if (acc.currentHeading === null) {
-        const joined: string = acc.paragraphLines.join(" ").replace(/\s+/g, " ").trim();
-        if (joined !== "") {
-          acc.preamble.push(joined);
-        }
-        acc.paragraphLines = [];
+        flushPreamble();
       } else {
         flushRelease(acc);
       }
@@ -299,11 +302,7 @@ export function parseChangelog(markdown: string): {
     }
     if (acc.currentHeading === null) {
       if (line.trim() === "") {
-        const joined: string = acc.paragraphLines.join(" ").replace(/\s+/g, " ").trim();
-        if (joined !== "") {
-          acc.preamble.push(joined);
-        }
-        acc.paragraphLines = [];
+        flushPreamble();
       } else {
         acc.paragraphLines.push(line.trim());
       }

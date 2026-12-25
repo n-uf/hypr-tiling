@@ -7,7 +7,7 @@ import { SITE_ORIGIN } from "./content/constants";
 // Pure data with no React and no `?raw` import, so the content layer, the client
 // router and the unit tests can all import it.
 
-export type DocsPageKind =
+type DocsPageKind =
   | "hub"
   | "guide"
   | "concepts"
@@ -20,7 +20,7 @@ export type DocsPageKind =
 export type DocsNavGroup = "start" | "guides" | "learn" | "reference";
 
 /** A link from a docs page to a use-case or blog page about the same job. */
-export interface DocsRelatedPage {
+interface DocsRelatedPage {
   readonly href: string;
   readonly label: string;
 }

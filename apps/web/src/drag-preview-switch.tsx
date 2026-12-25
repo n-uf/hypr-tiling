@@ -2,7 +2,7 @@ import * as React from "react";
 import type { TilingDragPreview } from "@n-uf/hypr-tiling";
 
 /** The two drop previews, in the order the switch shows them, with what each does. */
-export const DRAG_PREVIEW_OPTIONS: ReadonlyArray<{
+const DRAG_PREVIEW_OPTIONS: ReadonlyArray<{
   id: TilingDragPreview;
   label: string;
   hint: string;

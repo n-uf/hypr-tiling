@@ -113,5 +113,34 @@ export function renderNotFound(site: ContentSite): string {
 }
 
 export { renderNotFoundHead } from "./content-head";
-export { loadSite } from "./content/build";
+// `loadSite` is used by `prerender.mjs`; `renderIndexModule`,
+// `SECTION_INDEX_COPY`, and `SECTION_LABELS` are consumed by build scripts
+// (`content-index.mjs`, `render-og.mjs`). Re-exporting them from
+// `entry-server.tsx` keeps those build-script exports recognized by knip
+// (exempting them from unused-export checks) until `content/build.tsx` is
+// declared as a `knip.json` entrypoint and these extra re-exports are removed.
+export {
+  loadSite,
+  renderIndexModule,
+  SECTION_INDEX_COPY,
+  SECTION_LABELS,
+} from "./content/build";
 export { hiddenPublicFiles } from "./content/site";
+
+// Snippet-only docs examples: embedded via `?raw` on /docs and compiled
+// standalone against the packed package by scripts/check-packed-examples.mjs
+// (which imports `ServerRenderExample`). Re-exporting them from
+// `entry-server.tsx` keeps those docs-snippet exports recognized by knip
+// (exempting them from unused-export checks) without entering the client
+// bundle, until `docs-examples/*.tsx` are declared as `knip.json` entrypoints
+// and these re-exports are removed.
+export { RawPane } from "./docs-examples/render-tile";
+export { isGroupingEnabled } from "./docs-examples/capabilities";
+export { tiles, initialLayout } from "./docs-examples/initial-layout";
+export { SaveRestoreExample } from "./docs-examples/save-restore";
+export { SaveRestoreSetExample } from "./docs-examples/save-restore-set";
+export { CustomThemeExample } from "./docs-examples/custom-theme";
+export { PhoneFoldExample } from "./docs-examples/phone-fold";
+export { DragLookExample } from "./docs-examples/drag-look";
+export { ServerRenderExample } from "./docs-examples/server-render";
+export { CardsPage, ReadingPage } from "./docs-examples/page-stage";

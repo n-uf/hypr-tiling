@@ -1,4 +1,5 @@
-import { REPO_URL, type DocParagraph } from "./docs";
+import { REPO_URL } from "./docs";
+import type { DocParagraph } from "./doc-skin-parts";
 import { PROOF_FACTS, type ProofFacts } from "./proof-facts.generated";
 
 const BLOB: string = `${REPO_URL}/blob/main/`;
