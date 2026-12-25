@@ -5,13 +5,15 @@
 // WITHOUT Tailwind CSS loaded (only the SDK's own `<style data-hpt-style-id="hypr-tiling…">`
 // stylesheets + inline styles) and WITH Tailwind CSS loaded, achieving `<= 1px` parity on
 // `clean-flat` (`p-0` root) while allowing consumer Tailwind utilities (`h-[320px]`) to override
-// `@layer base` cleanly.
+// `@layer base` cleanly. Then with other hosts' style sheets on the page first (`?hostCss=`): one with
+// layers of its own and no `base`, and Tailwind 4's and Tailwind 3's, read or from another origin.
+// Each host's classes win over the library's rules, and the library's rules win over its reset.
 //
 //   pnpm --filter hypr-tiling-web structure:spec [-- --url http://localhost:5301]
 //
 // Without --url it starts the web app's vite dev server itself, on a free port, and stops it at the end.
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -443,6 +445,128 @@ async function runMode(browser, baseUrl, withTailwind) {
   return { nested, fold, maximized, drag, overrideHeight, maxGeomDelta };
 }
 
+/** In page: the computed looks a host's layers can win or lose, and where the layer anchor stands. */
+function measureHostScene() {
+  const looks = (selector, properties) => {
+    const element = document.querySelector(selector);
+    if (element == null) return null;
+    const cs = getComputedStyle(element);
+    return Object.fromEntries(properties.map((property) => [property, cs.getPropertyValue(property)]));
+  };
+  const paint = ["background-color", "border-top-width", "border-top-style", "border-top-color", "border-top-left-radius"];
+  const hostLink = document.querySelector("link[data-spec-host-css]");
+  let hostIsReadable = hostLink != null;
+  try {
+    void hostLink?.sheet.cssRules;
+  } catch {
+    hostIsReadable = false;
+  }
+  const anchors = [...document.querySelectorAll('style[data-hpt-style-layers="base"]')];
+  const sheets = [...document.querySelectorAll("style[data-hpt-style-id]")];
+  const isAfter = (a, b) => (b.compareDocumentPosition(a) & 4) !== 0;
+  return {
+    hostIsReadable,
+    anchors: anchors.length,
+    anchorIsFirst: anchors.length === 1 && document.head.querySelector('style, link[rel="stylesheet"]') === anchors[0],
+    sheetsAreAfterHost: hostLink != null && sheets.length > 0 && sheets.every((sheet) => isAfter(sheet, hostLink)),
+    rootOverflow: looks(".hpt-root.lu-t-root", ["overflow"])?.overflow,
+    viewportOverflow: looks("[data-hpt-viewport].lu-t-viewport", ["overflow"])?.overflow,
+    paneOverflow: looks("article[data-leaf-id].lu-t-pane.lu-t-bare", ["overflow"])?.overflow,
+    spine: looks("[data-hpt-fold-spine].lu-t-surf", paint),
+    // What the library itself paints, whatever reset the host has.
+    painted: {
+      pane: looks('[data-hpt-leaf="b"] article[data-leaf-id]', paint),
+      header: looks('[data-hpt-leaf="b"] [data-hpt-tile-header]', ["background-color", "border-bottom-width", "padding"]),
+      control: looks('[data-hpt-leaf="b"] [data-hpt-tile-controls] button', paint),
+      // Its border is 0 wide, so a reset may give it any colour.
+      tab: looks(".hpt-group-tab", ["background-color", "border-top-width", "border-top-left-radius", "padding"]),
+      body: looks('[data-hpt-leaf="b"] [data-hpt-tile-body]', ["padding"]),
+    },
+    rootHeight: document.querySelector(".hpt-root").getBoundingClientRect().height,
+  };
+}
+
+const HOST_CSS_DIR = resolve(webRoot, "src/structural-css-spec");
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+/** The scenes under one host's style sheet; `null` measures them with none. */
+async function runHost(browser, baseUrl, hostCss) {
+  const mode = `host-${hostCss ?? "none"}`;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  // Another origin's style sheet, without the CORS headers that would let the page read it.
+  await page.route("https://cdn.example.invalid/*.css", (route) =>
+    route.fulfill({ contentType: "text/css", body: readFileSync(join(HOST_CSS_DIR, new URL(route.request().url()).pathname), "utf8") }),
+  );
+  const measure = async (scene) => {
+    await page.goto(`${baseUrl}/structural-css-spec.html?tailwind=0&scene=${scene}${hostCss == null ? "" : `&hostCss=${hostCss}`}`);
+    await page.waitForFunction(() => window.__structureSpec?.ready === true);
+    await page.waitForTimeout(80);
+    return page.evaluate(measureHostScene);
+  };
+  const scenes = { nested: await measure("nested"), fold: await measure("fold"), override: await measure("override") };
+  if (hostCss != null) {
+    for (const [scene, seen] of Object.entries(scenes)) {
+      check(mode, `${scene}: the library's sheets come after the host's`, seen.sheetsAreAfterHost, JSON.stringify(seen));
+    }
+  }
+  await context.close();
+  return scenes;
+}
+
+function checkAnchor(mode, scenes, expected) {
+  for (const [scene, seen] of Object.entries(scenes)) {
+    const detail = `anchors=${seen.anchors} first=${seen.anchorIsFirst}`;
+    if (expected) check(mode, `${scene}: one layer anchor, ahead of the host's sheets`, seen.anchorIsFirst, detail);
+    else check(mode, `${scene}: no layer anchor`, seen.anchors === 0, detail);
+  }
+}
+
+/** The library's own looks hold under the host's reset: as painted without it, and not wiped. */
+function checkPainted(mode, seen, plain) {
+  const { pane, header, control, tab, body } = seen.painted;
+  check(mode, "clean-flat pane keeps its 1px border", pane["border-top-width"] === "1px", JSON.stringify(pane));
+  check(mode, "tile body keeps its padding", body.padding !== "0px", JSON.stringify(body));
+  check(mode, "header control keeps its border and background", control["border-top-width"] === "1px" && control["background-color"] !== TRANSPARENT, JSON.stringify(control));
+  for (const [part, looks] of Object.entries({ pane, header, control, tab, body })) {
+    check(mode, `${part} is painted as without the host's sheet`, looks != null && JSON.stringify(looks) === JSON.stringify(plain.painted[part]), `host=${JSON.stringify(looks)} none=${JSON.stringify(plain.painted[part])}`);
+  }
+}
+
+async function runHosts(browser, baseUrl) {
+  const plain = (await runHost(browser, baseUrl, null)).nested;
+
+  const ledger = await runHost(browser, baseUrl, "ledger");
+  checkAnchor("host-ledger", ledger, true);
+  for (const part of ["rootOverflow", "viewportOverflow", "paneOverflow"]) {
+    check("host-ledger", `${part} is the host's`, ledger.nested[part] === "visible", `overflow=${ledger.nested[part]}`);
+  }
+  const { spine } = ledger.fold;
+  check(
+    "host-ledger",
+    "folded spine has the host's paint",
+    spine != null && spine["background-color"] === "rgb(255, 253, 248)" && spine["border-top-width"] === "1px" && spine["border-top-left-radius"] === "6px",
+    JSON.stringify(spine),
+  );
+
+  for (const [hostCss, isReadable, hasAnchor] of [
+    ["tw4", true, false],
+    ["tw4-cors", false, true],
+    ["tw3", true, false],
+    ["tw3-cors", false, false],
+  ]) {
+    const mode = `host-${hostCss}`;
+    const scenes = await runHost(browser, baseUrl, hostCss);
+    check(mode, `the page ${isReadable ? "can" : "can't"} read the host's rules`, scenes.nested.hostIsReadable === isReadable);
+    checkAnchor(mode, scenes, hasAnchor);
+    checkPainted(mode, scenes.nested, plain);
+    if (hostCss.startsWith("tw4")) {
+      const height = scenes.override.rootHeight;
+      check(mode, "the host's height utility wins (320px)", Math.abs(height - 320) <= 0.5, `height=${height}`);
+    }
+  }
+}
+
 const executablePath = findChromium();
 const own = option("url", null) == null ? await startServer() : null;
 const baseUrl = option("url", own?.url);
@@ -477,6 +601,8 @@ try {
   }
   compareRect("maximized leaf", withoutTw.maximized.leaf, withTw.maximized.leaf);
   compareRect("drop indicator", withoutTw.drag.indicator.rect, withTw.drag.indicator.rect);
+
+  await runHosts(browser, baseUrl);
 
   console.log(
     `checks: ${checksRun}, failed: ${failures}; max geometry delta no-tw=${withoutTw.maxGeomDelta.toFixed(2)}px, with-tw=${withTw.maxGeomDelta.toFixed(2)}px; max with-vs-without parity delta=${maxParityDelta.toFixed(2)}px; override height no-tw=${withoutTw.overrideHeight}px with-tw=${withTw.overrideHeight}px`,

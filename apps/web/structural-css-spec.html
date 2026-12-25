@@ -8,7 +8,8 @@
     <!--
       Dev-only page for scripts/structural-css-spec.mjs (`pnpm --filter hypr-tiling-web structure:spec`):
       mounts TilingRenderer scenes with (?tailwind=1) and without (?tailwind=0) Tailwind CSS so Chromium
-      can verify exact pixel geometry, divider/group/fold/overlay layout, and Tailwind utility overrides.
+      can verify exact pixel geometry, divider/group/fold/overlay layout, and Tailwind utility overrides,
+      and with other hosts' cascade layers (?hostCss=…).
       `vite build` only builds index.html, so this page never ships.
     -->
     <style data-spec-host="">
