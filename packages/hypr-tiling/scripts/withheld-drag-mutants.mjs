@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
 const DRAG_TREE = `${PKG}/engine/drag-tree/ops.ts`;
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const HIT_READ = `${PKG}/react/renderer/drag-hit-read.ts`;
 
 const DROP = "__tests__/group-on-drop.test.ts";
 const DROP_RENDERER = "__tests__/group-on-drop-renderer.test.tsx";
@@ -31,7 +31,7 @@ export const MUTANTS = [
   {
     name: "readDragHit records withheld refusal in session.refusedFit so onPaneShort fires on withheld swaps",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: '    session.refusedFit = refusal?.code === "fit" ? refusal : null;\n',
     replace:
       '    session.refusedFit = refusal?.code === "fit" ? refusal : refusal?.code === "withheld" ? { code: "fit", pane: read.refused.at, dimension: "width", needs: 1, gets: 0 } : null;\n',

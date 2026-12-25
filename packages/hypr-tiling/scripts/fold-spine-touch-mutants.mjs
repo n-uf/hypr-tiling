@@ -14,7 +14,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const RENDERER = resolve(root, "packages/hypr-tiling/react/tiling-renderer.tsx");
+const CHROME_CSS = resolve(root, "packages/hypr-tiling/react/renderer/chrome-interaction-css.ts");
 const SPEC = resolve(root, "apps/web/scripts/fold-spine-touch-spec.mjs");
 const RAIL = "  .hpt-root [data-hpt-fold-rail] { z-index: 2; }\n";
 const TITLE_BAR_CONTROLS =
@@ -50,8 +50,8 @@ function spec() {
 }
 
 if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const original = readFileSync(RENDERER, "utf8");
-  const restore = () => writeFileSync(RENDERER, original);
+  const original = readFileSync(CHROME_CSS, "utf8");
+  const restore = () => writeFileSync(CHROME_CSS, original);
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.on(signal, () => {
       restore();
@@ -71,7 +71,7 @@ if (process.argv[1] != null && resolve(process.argv[1]) === fileURLToPath(import
         console.log(`BAD     ${m.name}: find text occurs ${count} times`);
         continue;
       }
-      writeFileSync(RENDERER, original.replace(m.find, () => m.replace));
+      writeFileSync(CHROME_CSS, original.replace(m.find, () => m.replace));
       const run = spec();
       restore();
       const killed = !run.ok && run.out.includes(`FAIL  ${m.branch}:`);
