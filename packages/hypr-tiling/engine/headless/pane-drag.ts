@@ -11,6 +11,7 @@ import type { DragMachineEvent, DragMachinePoint, DragMachineState, DragResolved
 import { createDragWatchdog, resolveIdleExpiry } from "../drag-recovery";
 import type { TilingFrameLoop } from "../frame-loop";
 import type { TilingRect } from "../leaf-geometry";
+import { findLeafById } from "../state";
 import {
   collectStaticGatedLeafIds,
   createLayoutTilingDrag,
@@ -279,6 +280,7 @@ export function createPaneDrag(host: PaneDragHost): PaneDrag {
     interrupt,
     rebase(): void {
       const state: DragMachineState = store.getState().drag;
+      if (state.phase === "armed" && findLeafById(host.scene().layout, state.sourceLeafId) == null) interrupt("cancel");
       if (state.phase !== "dragging" || last == null) return;
       lift = liftOf(state.sourceLeafId);
       if (lift == null) interrupt("cancel");
