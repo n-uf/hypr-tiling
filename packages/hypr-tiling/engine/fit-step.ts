@@ -48,7 +48,7 @@ export interface FitSlotState<T extends TilingLayoutNode = TilingLayoutNode> {
   readonly held: boolean;
   /** Active workspace id; changing workspaces clears `held` and `pendingReset`. */
   readonly workspaceId: string | null;
-  /** Optional reset layout queued in the current tick to compose with a same-tick fit. */
+  /** Optional reset layout queued to compose with a same-tick fit; stays with that fit while the gate is closed. */
   readonly pendingReset: T | null;
 }
 
@@ -190,8 +190,13 @@ export function switchFitWorkspace<T extends TilingLayoutNode>(
 
 /**
  * Flushes any pending reset and/or held fit against `gate` and `has`:
- * - Same-tick reset + fit with an open gate runs `runFit(pendingReset)` and emits one commit.
- * - Same-tick reset + fit while gated commits the reset (if changed) and keeps the fit held.
+ * - Reset + fit with an open gate runs `runFit(pendingReset)` and emits one commit, reporting the fit's
+ *   `short` whenever that commit happens, even if the fit left the reset layout's ratios as they were.
+ *   A result that is `currentLayout` by reference commits nothing and reports `short: null`.
+ * - Reset + fit while gated commits nothing and keeps both in the slot, so they land as one commit
+ *   when the gate opens.
+ * - A reset with no fit held (standalone, or `has` became `false`) commits at once (if changed),
+ *   whatever the gate says.
  * - Standalone fit respects `fitStep` and the `result.layout === currentLayout` identity no-op rule.
  */
 export function flushFitSlot<T extends TilingLayoutNode>(
@@ -210,11 +215,12 @@ export function flushFitSlot<T extends TilingLayoutNode>(
     const fitDecision = resolveFitCommit(base, fitted);
     const nextState: FitSlotState<T> = { ...state, held: false, pendingReset: null };
     if (hadReset) {
+      const commit: boolean = fitDecision.layout !== currentLayout;
       return {
         state: nextState,
-        commit: fitDecision.layout !== currentLayout,
+        commit,
         layout: fitDecision.layout,
-        short: fitDecision.commit ? fitDecision.short : null,
+        short: commit ? fitted.short : null,
         ranFit: true,
       };
     }
@@ -224,6 +230,16 @@ export function flushFitSlot<T extends TilingLayoutNode>(
       layout: fitDecision.layout,
       short: fitDecision.short,
       ranFit: true,
+    };
+  }
+
+  if (hadReset && step.held) {
+    return {
+      state: { ...state, held: true, pendingReset: state.pendingReset },
+      commit: false,
+      layout: currentLayout,
+      short: null,
+      ranFit: false,
     };
   }
 
