@@ -21,9 +21,8 @@ const shared: Pick<Options, "format" | "dts" | "outExtension"> = {
  * has no `createContext`.
  *
  * `engine.ts` is therefore built alone with `splitting: false` — a standalone
- * `dist/engine.{mjs,cjs}` whose only externals are `clsx` / `tailwind-merge`
- * (and `@n-uf/motion` / `@n-uf/placement` in the ESM file; the CJS file
- * bundles them).
+ * `dist/engine.{mjs,cjs}` whose only externals are the peers `@n-uf/motion` /
+ * `@n-uf/placement` in the ESM file; the CJS file bundles them and has none.
  * `index` / `devtools` keep sharing the renderer chunk between themselves.
  *
  * Both configs run concurrently, so neither uses `clean: true` (one config's

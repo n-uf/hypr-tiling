@@ -3,18 +3,20 @@
 // project (scripts/packed-examples/package.json, pinned versions) with no path
 // aliases. The site type-checks the same examples against the source; this
 // checks the published shape: the `exports` map, the emitted `.d.ts`, the
-// `dist` files and the README's Tailwind `content` glob.
+// `dist` files, the peers and the CSS the package brings with it.
 //
 //   1. the examples copied are exactly the ones the docs page registers
 //      (`EXAMPLE_SOURCES` in apps/web/src/docs-examples/sources.ts);
-//   2. `tsc --noEmit` over every example with `skipLibCheck: false`, so a broken
+//   2. the packed manifest has no `dependencies`, its peers are installed once
+//      each in ranges it accepts, and no Tailwind package came along;
+//   3. `tsc --noEmit` over every example with `skipLibCheck: false`, so a broken
 //      `.d.ts` in `dist` fails too;
-//   3. esbuild bundles every example for the browser; any warning fails;
-//   4. Tailwind run with the README's glob over the installed `dist` writes every
-//      rule that Tailwind run over the library's source writes (the globs the
-//      site uses), so scanning `dist` is enough for a host. Tailwind v3, the
-//      site's version; the README's v4 `@source` line is not run here;
-//   5. the server-render example renders under Node with both pane bodies in the HTML.
+//   4. esbuild bundles every example for the browser; any warning fails;
+//   5. the server-render example renders under Node with both pane bodies in the HTML;
+//   6. that HTML carries the library's CSS, and every class of the built-in
+//      themes, and every `hpt-` class in the HTML but the names kept for a
+//      host's CSS, has a rule there: the look needs no Tailwind and no style
+//      sheet of the host's.
 //
 // Run after `pnpm --filter @n-uf/hypr-tiling build`:
 //   node scripts/check-packed-examples.mjs [--keep]
@@ -34,7 +36,14 @@ const keep = process.argv.includes("--keep");
 
 /** Floors that keep a broken step from passing on nothing. */
 const MIN_EXAMPLES = 15;
-const MIN_SOURCE_RULES = 300;
+const MIN_THEME_CLASSES = 30;
+/** The peers a host must have; React is optional, as `./engine` needs none. */
+const REQUIRED_PEERS = ["@n-uf/motion", "@n-uf/placement"];
+const OPTIONAL_PEERS = ["react", "react-dom"];
+/** What the package's look must not need: none of these is installed. */
+const STYLING_PACKAGES = ["clsx", "tailwind-merge", "tailwindcss"];
+/** Names for a host's CSS to select a tab strip by, listed in the README; the strip's own look is inline. */
+const HOOK_CLASSES = new Set(["hpt-pane-tab-strip", "hpt-group-tab-strip", "hpt-tab-strip-rail"]);
 /** Pane bodies of the server-render example; its titles also appear in the pane headers, these only in the bodies. */
 const SSR_BODY_MARKERS = ["The first chapter starts here.", "1. Introduction"];
 
@@ -50,45 +59,56 @@ function fail(message) {
   throw new Error(message);
 }
 
-/** The `content` glob of the README's Tailwind v3 block (the line under `content: [` that names the package). */
-function readmeContentGlob() {
-  const readme = readFileSync(join(libDir, "README.md"), "utf8");
-  const match = readme.match(/"(\.\/node_modules\/@n-uf\/hypr-tiling\/dist\/[^"]+)"/);
-  if (match == null) fail("README.md has no Tailwind content glob for the package's dist");
-  return match[1];
-}
-
 /** The example ids `sources.ts` registers, as file names. */
 function registeredExamples() {
   const sources = readFileSync(join(examplesDir, "sources.ts"), "utf8");
   return [...sources.matchAll(/from "\.\/([a-z0-9-]+\.tsx)\?raw"/g)].map((match) => match[1]).sort();
 }
 
-/** The library's code files the site's Tailwind scans: the entry files at the root, and react/ and engine/. */
-function librarySourceFiles() {
-  const out = readdirSync(libDir)
-    .filter((name) => name.endsWith(".ts"))
-    .map((name) => join(libDir, name));
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (/\.tsx?$/.test(entry.name)) out.push(path);
-    }
-  };
-  walk(join(libDir, "react"));
-  walk(join(libDir, "engine"));
-  return out;
+/** The class names the selectors of a style sheet name. */
+function styledClasses(css) {
+  const classes = new Set();
+  for (const [, selector] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)) {
+    for (const [, name] of selector.matchAll(/\.([A-Za-z_][\w-]*)/g)) classes.add(name);
+  }
+  return classes;
 }
 
-/** The selectors of every rule in a CSS file Tailwind wrote, without the preflight-free `@tailwind utilities` header. */
-function ruleSelectors(css) {
-  const selectors = new Set();
-  for (const match of css.matchAll(/([^{}@;]+)\{[^{}]*\}/g)) {
-    const selector = match[1].trim();
-    if (selector.length > 0 && !selector.startsWith("*") && !selector.startsWith("::")) selectors.add(selector);
+/**
+ * Fails unless the installed package has no dependencies, every peer sits once at the top of node_modules in a range it
+ * accepts (`npm ls` exits 1 on a missing or invalid peer), and none of the styling packages is there.
+ */
+function checkPeers(work) {
+  const installed = join(work, "node_modules/@n-uf/hypr-tiling");
+  const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
+  const dependencies = Object.keys(manifest.dependencies ?? {});
+  if (dependencies.length > 0) fail(`the packed manifest has dependencies: ${dependencies.join(", ")}`);
+  const peers = Object.keys(manifest.peerDependencies ?? {}).sort();
+  const expected = [...REQUIRED_PEERS, ...OPTIONAL_PEERS].sort();
+  if (JSON.stringify(peers) !== JSON.stringify(expected)) fail(`the packed peers are ${peers.join(", ")}, not ${expected.join(", ")}`);
+  for (const peer of peers) {
+    const optional = manifest.peerDependenciesMeta?.[peer]?.optional === true;
+    if (optional !== OPTIONAL_PEERS.includes(peer)) fail(`${peer} is ${optional ? "an optional" : "a required"} peer`);
   }
-  return selectors;
+  if (existsSync(join(installed, "node_modules"))) fail("the package has a node_modules of its own: a peer is installed twice");
+  run("npm", ["ls", "--all", ...peers], work);
+  const present = STYLING_PACKAGES.filter((name) => existsSync(join(work, "node_modules", name)));
+  if (present.length > 0) fail(`installed with the package: ${present.join(", ")}`);
+  const versions = peers.map((peer) => `${peer} ${JSON.parse(readFileSync(join(work, "node_modules", peer, "package.json"), "utf8")).version}`);
+  console.log(`no dependencies; peers ${versions.join(", ")}; none of ${STYLING_PACKAGES.join(", ")}`);
+}
+
+/** Fails unless the server HTML brings the CSS for every class of the built-in themes and every `hpt-` class it draws. */
+function checkSelfContainedStyles(html, themeClasses) {
+  const css = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1]).join("\n");
+  const styled = styledClasses(css);
+  const markup = html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, "");
+  const drawn = [...markup.matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1].split(/\s+/)).filter((name) => name.startsWith("hpt-"));
+  if (themeClasses.length < MIN_THEME_CLASSES) fail(`the built-in themes name only ${themeClasses.length} classes`);
+  if (drawn.length === 0) fail("the server HTML draws no class of the library");
+  const unstyled = [...new Set([...themeClasses, ...drawn])].filter((name) => !styled.has(name) && !HOOK_CLASSES.has(name));
+  if (unstyled.length > 0) fail(`classes with no rule in the package's CSS:\n  ${unstyled.join("\n  ")}`);
+  console.log(`${css.length} chars of CSS in the HTML; ${themeClasses.length} theme classes and ${new Set(drawn).size} drawn ones, all with a rule`);
 }
 
 if (!existsSync(join(libDir, "dist/index.mjs"))) {
@@ -125,6 +145,9 @@ try {
   const srcDir = join(work, "src");
   mkdirSync(srcDir);
   for (const name of examples) copyFileSync(join(examplesDir, name), join(srcDir, name));
+
+  step("no dependencies, the peers once each, nothing of Tailwind");
+  checkPeers(work);
 
   step("type-check the examples against the package's exports and .d.ts (skipLibCheck: false)");
   writeFileSync(
@@ -165,44 +188,21 @@ try {
   if (browser.warnings.length > 0) fail(`esbuild warnings:\n  ${warningsOf(browser).join("\n  ")}`);
   console.log(`esbuild: ${Object.keys(browser.metafile.outputs).length} files, no warnings`);
 
-  step("Tailwind: the README's glob over dist against the library's source");
-  const tailwind = join(work, "node_modules/.bin/tailwindcss");
-  writeFileSync(join(work, "input.css"), "@tailwind utilities;\n");
-  const glob = readmeContentGlob();
-  writeFileSync(join(work, "tailwind.dist.cjs"), `module.exports = { content: [${JSON.stringify(glob)}] };\n`);
-  // The source the site's Tailwind scans (the package's entry files, react/ and engine/), with its types and comments
-  // left out (esbuild's transform, JSX kept as written): words in prose ("inline") and string literal types
-  // (`"shrink" | "scroll"`) are not classes the code emits, and `dist` has neither to match them.
-  const sourceCopy = join(work, "source-code");
-  for (const file of librarySourceFiles()) {
-    const target = join(sourceCopy, file.slice(libDir.length + 1));
-    mkdirSync(dirname(target), { recursive: true });
-    const code = await esbuild.transform(readFileSync(file, "utf8"), {
-      loader: file.endsWith(".tsx") ? "tsx" : "ts",
-      jsx: "preserve",
-      legalComments: "none",
-      sourcefile: file,
-    });
-    writeFileSync(target, code.code);
-  }
-  writeFileSync(join(work, "tailwind.source.cjs"), 'module.exports = { content: ["./source-code/**/*.{ts,tsx}"] };\n');
-  run(tailwind, ["-c", "tailwind.dist.cjs", "-i", "input.css", "-o", "dist.css"], work);
-  run(tailwind, ["-c", "tailwind.source.cjs", "-i", "input.css", "-o", "source.css"], work);
-  const distRules = ruleSelectors(readFileSync(join(work, "dist.css"), "utf8"));
-  const sourceRules = ruleSelectors(readFileSync(join(work, "source.css"), "utf8"));
-  if (sourceRules.size < MIN_SOURCE_RULES) fail(`the source scan wrote only ${sourceRules.size} rules`);
-  const missing = [...sourceRules].filter((selector) => !distRules.has(selector));
-  console.log(`glob ${glob}: ${distRules.size} rules; source: ${sourceRules.size} rules; missing from dist: ${missing.length}`);
-  if (missing.length > 0) fail(`scanning dist misses rules the source has:\n  ${missing.slice(0, 40).join("\n  ")}`);
-
   step("render the server-render example under Node");
   writeFileSync(
     join(work, "ssr-entry.tsx"),
     [
       'import { createElement } from "react";',
       'import { renderToString } from "react-dom/server";',
+      'import { TILING_THEME_REGISTRY, resolveDragChrome } from "@n-uf/hypr-tiling";',
       'import { ServerRenderExample } from "./src/server-render";',
-      "console.log(renderToString(createElement(ServerRenderExample)));",
+      "// The class strings of a theme's tokens at any depth, and what its accent resolvers give; not its id or label.",
+      "const strings = (value: any): string[] =>",
+      '  typeof value === "function" ? strings(value("cyan")) : typeof value === "string" ? [value] : Object.values(value ?? {}).flatMap(strings);',
+      "const tokens = Object.values(TILING_THEME_REGISTRY).flatMap(({ id: _id, label: _label, ...theme }) =>",
+      "  strings({ ...theme, dragChrome: resolveDragChrome(TILING_THEME_REGISTRY[_id]) }));",
+      "const themeClasses = [...new Set(tokens.flatMap((token) => token.split(/\\s+/)).filter(Boolean))];",
+      "console.log(JSON.stringify({ html: renderToString(createElement(ServerRenderExample)), themeClasses }));",
       "",
     ].join("\n"),
   );
@@ -219,11 +219,14 @@ try {
     logLevel: "silent",
   });
   if (ssr.warnings.length > 0) fail(`esbuild warnings:\n  ${warningsOf(ssr).join("\n  ")}`);
-  const html = run(process.execPath, ["out/ssr.mjs"], work);
+  const { html, themeClasses } = JSON.parse(run(process.execPath, ["out/ssr.mjs"], work));
   for (const marker of SSR_BODY_MARKERS) {
     if (!html.includes(marker)) fail(`the server HTML has no pane body "${marker}"`);
   }
   console.log(`server HTML: ${html.length} chars, both pane bodies present`);
+
+  step("the look needs nothing from the host");
+  checkSelfContainedStyles(html, themeClasses);
 
   console.log("\n✓ the docs examples build against the packed package");
 } catch (error) {
