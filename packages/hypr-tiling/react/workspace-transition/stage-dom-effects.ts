@@ -30,6 +30,7 @@ export function useStageDomEffects(
     };
   }, [overlayRef, outgoingNode]);
 
+  // Hiding the live tree can take focus from it (a hidden element is blurred). A swipe that is let go gives it back.
   React.useLayoutEffect((): void => {
     if (treeHidden) {
       const active: Element | null = document.activeElement;
@@ -40,6 +41,7 @@ export function useStageDomEffects(
     }
     const before: HTMLElement | null = focusedRef.current;
     focusedRef.current = null;
+    // Handed over (a commit): the new workspace's focus is the renderer's; only a cancel restores.
     if (before == null || card != null || !before.isConnected) return;
     if (document.activeElement == null || document.activeElement === document.body) {
       before.focus({ preventScroll: true });

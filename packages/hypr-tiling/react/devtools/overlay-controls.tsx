@@ -10,7 +10,6 @@ import {
   DRAG_ANIMATION_SPEED_MAX_PERCENT,
   DRAG_ANIMATION_SPEED_MIN_PERCENT,
   resolveLeafMotionOmega,
-  usePrefersReducedMotion,
 } from "../tiling-renderer";
 import {
   GroupToggleHeader,
@@ -295,8 +294,9 @@ export function HitZoneGeometryGroup(props: TilingObservabilityPanelProps): Reac
   );
 }
 
-export function AnimationGroup(props: TilingObservabilityPanelProps): React.ReactElement {
-  const prefersReducedMotion: boolean = usePrefersReducedMotion();
+export function AnimationGroup(
+  props: TilingObservabilityPanelProps & { prefersReducedMotion: boolean },
+): React.ReactElement {
   const resolvedPaneMotionT90Ms: number = Math.round(
     (Math.log(10) / resolveLeafMotionOmega(props.survivorReflowSpeedPercent)) * 1000,
   );
@@ -314,7 +314,7 @@ export function AnimationGroup(props: TilingObservabilityPanelProps): React.Reac
       />
       {props.animationControlsEnabled ? (
         <div className="mt-2 space-y-2">
-          {prefersReducedMotion ? (
+          {props.prefersReducedMotion ? (
             <div className="rounded border border-amber-400/40 bg-amber-500/10 px-2 py-1 font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-amber-200">
               reduced motion active — panes snap; these knobs have no visible effect until the OS setting is cleared
             </div>

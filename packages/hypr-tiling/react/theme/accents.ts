@@ -38,8 +38,17 @@ export type {
 
 /**
  * The drop-affordance ring classes a pane shell wears during a drag.
- * Retains only the rose invalid-drop ring so the sole positive affordance
- * belongs to the lifted dragged pane and drop preview.
+ *
+ * Per the focus-follows-dragged-pane rule: during a drag the SOLE pane
+ * affordance belongs to the dragged pane (lifted, wearing the focus frame), and
+ * the destination is conveyed by the drop preview. So no other pane is
+ * highlighted: `isDropEligible`, `isHoveringDropCandidate`, and
+ * `isDropTarget` are accepted (the shell still computes them) but deliberately
+ * paint nothing. The faint dashed eligibility hint that used to mark every
+ * candidate re-introduced a focus-like highlight on other panes and was removed.
+ *
+ * Retained, because it never reuses the focus color: the rose INVALID-drop ring
+ * (an error color, semantically distinct).
  */
 export function resolvePaneDropAffordanceClasses(
   theme: TilingTheme,
@@ -49,27 +58,34 @@ export function resolvePaneDropAffordanceClasses(
 }
 
 /**
- * How the renderer dims a control the router refuses: `filter: opacity(var(--hpt-control-dim, 0.38))`
- * after Tailwind's filter variables, marked `!important`. Kept as one literal
- * string so a consumer's Tailwind content scan finds it.
+ * How the renderer dims a control the router refuses: `filter: opacity(var(--hpt-control-dim, 0.38))` after every
+ * filter variable a theme's utilities set (`drop-shadow-*`, `grayscale`, ... all write the same variables, in
+ * Tailwind 3.4 and 4), and `!important`, so a `dark:` or breakpoint filter class cannot un-dim it. It does not touch the
+ * element's own `opacity`, which a theme may use to reveal its controls. A theme's `controlDisabled` token sets
+ * `--hpt-control-dim`; the value 1 turns the dim off. Kept as one literal string so a consumer's Tailwind content
+ * scan finds it.
  */
 export const DEAD_CONTROL_DIM =
   "![filter:var(--tw-blur,)_var(--tw-brightness,)_var(--tw-contrast,)_var(--tw-grayscale,)_var(--tw-hue-rotate,)_var(--tw-invert,)_var(--tw-saturate,)_var(--tw-sepia,)_var(--tw-drop-shadow,)_opacity(var(--hpt-control-dim,0.38))]";
 
-/** The rest of a dead control's look when a theme sets none. */
+/** The rest of a dead control's look when a theme sets none: the dim itself comes from `DEAD_CONTROL_DIM`. */
 const DEFAULT_CONTROL_DISABLED = "cursor-not-allowed";
 
 /**
- * The classes of a header control the command router refuses: the theme's
- * `paneHeader.controlDisabled`, or the fallback a theme that omits it gets.
+ * The classes of a header control the command router refuses: the theme's `paneHeader.controlDisabled`, or the
+ * fallback a theme that omits it gets.
  */
 export function resolveControlDisabled(theme: TilingTheme): string {
   return theme.paneHeader.controlDisabled ?? DEFAULT_CONTROL_DISABLED;
 }
 
 /**
- * Resolve a theme's drag-state chrome: every omitted `theme.dragChrome` token
- * is filled from a neutral default. Tokens stay Tailwind-JIT literals.
+ * Resolve a theme's drag-state chrome: every `theme.dragChrome` token a theme
+ * omits is filled from a neutral default — a soft drop shadow under the
+ * lifted pane, an orange drop indicator (a colour no pane accent uses), and
+ * no drop-target highlight (the drop preview shows the destination). Pure +
+ * referentially cheap (no memo needed; callers may still `useMemo` on
+ * `theme`). Tokens are Tailwind-JIT literals.
  */
 export function resolveDragChrome(
   theme: TilingTheme,
@@ -100,8 +116,9 @@ export function resolveDragChrome(
 }
 
 /**
- * Resolve a theme's workspace-switch motion tokens. Omitted fields fall back
- * to 200 ms and a snappy decel.
+ * Resolve a theme's workspace-switch motion tokens. Omitted fields fall
+ * back to 200 ms and a snappy decel so a theme that passes nothing
+ * never invents a look it did not author. Pure.
  */
 export function resolveWorkspaceTransition(
   theme: TilingTheme,

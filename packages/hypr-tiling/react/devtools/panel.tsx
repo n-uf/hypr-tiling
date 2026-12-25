@@ -5,6 +5,7 @@ import type {
   TilingObservabilityColorConfig,
   TilingObservabilityColorEnableConfig,
 } from "../../engine/types";
+import { usePrefersReducedMotion } from "../tiling-renderer";
 import { RANGE_SLIDER_STYLE } from "./control-styles";
 import {
   SEGMENT_BUTTON_BASE_CLASS,
@@ -36,6 +37,7 @@ const LIVE_STATUS_VISIBILITY_OPTIONS: ReadonlyArray<LiveStatusVisibilityOption> 
 ];
 
 export function TilingObservabilityPanel(props: TilingObservabilityPanelProps): React.ReactElement {
+  const prefersReducedMotion: boolean = usePrefersReducedMotion();
   const { setObservabilityColors, setObservabilityColorEnables } = props;
   const updateObservabilityColor = React.useCallback(
     (field: keyof TilingObservabilityColorConfig, value: string): void => {
@@ -78,7 +80,9 @@ export function TilingObservabilityPanel(props: TilingObservabilityPanelProps): 
     <HitZoneOverlaysGroup {...props} updateObservabilityColor={updateObservabilityColor} />
   );
   const hitZoneGeometryGroup: React.ReactElement = <HitZoneGeometryGroup {...props} />;
-  const animationGroup: React.ReactElement = <AnimationGroup {...props} />;
+  const animationGroup: React.ReactElement = (
+    <AnimationGroup {...props} prefersReducedMotion={prefersReducedMotion} />
+  );
 
   const isLiveStatusPinned: boolean = props.showLiveStatus && props.liveStatusSticky;
   const anyGroupPinned: boolean =

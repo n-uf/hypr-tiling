@@ -17,7 +17,7 @@ function assignRef<T>(ref: React.Ref<T> | undefined, value: T): void {
   }
 }
 
-/** The insets a pinned bar covers, read from the document's `scroll-padding`. */
+/** The insets a pinned bar covers, read from the document's `scroll-padding` (the platform's word for it). */
 function readPageInset(viewportHeight: number): PageInset {
   if (typeof document === "undefined") {
     return { top: 0, bottom: 0 };
@@ -37,23 +37,28 @@ function readPageInset(viewportHeight: number): PageInset {
 }
 
 /** What a page stage keeps between drawn frames of one flight. */
-interface PageFrameState {
+export interface PageFrameState {
+  /** The root's on-screen top when the outgoing page was captured (`begin`). */
   beginRootTop: number | null;
+  /** The insets, read once per flight. */
   inset: PageInset | null;
+  /** The development warning was given (once per mount). */
   warned: boolean;
   clone: HTMLElement | null;
   wasActive: boolean;
 }
 
 /**
- * Draw one frame of a page stage, measured where it is drawn: the viewport layer's rect, the root's rect and the insets
- * place the frame; the live page scales about the frame's centre; the clone keeps what was on screen at `begin`.
+ * Draw one frame of a page stage, measured where it is drawn: the viewport layer's rect (the screen the fixed layer
+ * lays out against), the root's rect and the insets place the frame; the live page scales about the frame's centre; the
+ * clone keeps what was on screen at `begin`, by a shift on the cloned node (its layer keeps the slide's transform).
  */
 function drawPageFrame(
   state: PageFrameState,
   root: HTMLDivElement | null,
   live: HTMLDivElement | null,
   clone: HTMLElement | null,
+  /** A drawn frame (not a scroll or resize between frames, where the layer's box can be caught mid-change). */
   drawn: boolean,
 ): void {
   const layer: HTMLElement | null | undefined = root?.querySelector<HTMLElement>(
@@ -67,8 +72,11 @@ function drawPageFrame(
   }
   const viewport: DOMRect = layer.getBoundingClientRect();
   const rootRect: DOMRect = root.getBoundingClientRect();
+  // The screen: what is visible of the page (the document element's client box). The layer's rect is it too, unless an
+  // ancestor makes a containing block for fixed elements.
   const scrollingElement: Element = document.documentElement;
   const screen = { top: 0, left: 0, width: scrollingElement.clientWidth, height: scrollingElement.clientHeight };
+  // A containing block shows as an offset layer (its size alone may differ from the client box on a phone).
   if (drawn && !state.warned && (Math.abs(viewport.top) > 1 || Math.abs(viewport.left) > 1)) {
     state.warned = true;
     if (isDevelopment()) {
@@ -89,6 +97,7 @@ function drawPageFrame(
   frameElement.style.left = `${frame.left}px`;
   frameElement.style.width = `${frame.width}px`;
   frameElement.style.height = `${frame.height}px`;
+  // The live page's own box, unaffected by its transform: the root's plus its layout offset.
   const liveTop: number = rootRect.top + live.offsetTop - viewport.top;
   const liveLeft: number = rootRect.left + live.offsetLeft - viewport.left;
   live.style.transformOrigin = `${frame.left + frame.width / 2 - liveLeft}px ${frame.top + frame.height / 2 - liveTop}px`;
@@ -111,28 +120,30 @@ function clearPageFrame(state: PageFrameState, live: HTMLDivElement | null): voi
 }
 
 /**
- * Manages the page-stage root ref, `begin` top capture, and frame layout sync on every drawn frame, scroll, or resize.
+ * Sets up a page stage's root ref, `begin` top capture, and frame state without registering layout effects so the stage
+ * can keep clone attach and focus preservation ordered ahead of frame layout sync.
  */
-export function usePageFrameStage<TBegin extends (...args: never[]) => void>(
-  active: boolean,
+export function usePageFrameRefs<TBegin extends (...args: never[]) => void>(
   hostRootRef: React.Ref<HTMLDivElement> | undefined,
-  liveRef: React.RefObject<HTMLDivElement | null>,
-  outgoingNode: HTMLElement | null,
   transitionBegin: TBegin,
 ): {
   readonly pageRootRef: React.RefObject<HTMLDivElement | null>;
+  readonly stateRef: React.RefObject<PageFrameState>;
   readonly setPageRoot: (element: HTMLDivElement | null) => void;
   readonly pageBegin: TBegin;
 } {
+  // A page records where its root was on screen at `begin`: the clone keeps what was on screen there, whatever the
+  // host scrolls afterwards.
   const pageRootRef = React.useRef<HTMLDivElement | null>(null);
   const stateRef = React.useRef<PageFrameState>({
     beginRootTop: null,
     inset: null,
     warned: false,
-    clone: outgoingNode,
+    clone: null,
     wasActive: false,
   });
 
+  // One callback for the root's ref: a new one each render would detach and attach the root on every drawn frame.
   const setPageRoot = React.useCallback(
     (element: HTMLDivElement | null): void => {
       pageRootRef.current = element;
@@ -149,6 +160,17 @@ export function usePageFrameStage<TBegin extends (...args: never[]) => void>(
     [transitionBegin],
   ) as TBegin;
 
+  return { pageRootRef, stateRef, setPageRoot, pageBegin };
+}
+
+/** A page stage's frame on every drawn frame while `active`, and on a scroll or resize between them. */
+export function usePageFrameEffects(
+  active: boolean,
+  pageRootRef: React.RefObject<HTMLDivElement | null>,
+  liveRef: React.RefObject<HTMLDivElement | null>,
+  stateRef: React.RefObject<PageFrameState>,
+  outgoingNode: HTMLElement | null,
+): void {
   // On every drawn frame while in flight (no dependency list on purpose).
   React.useLayoutEffect((): void => {
     stateRef.current.clone = outgoingNode;
@@ -174,7 +196,5 @@ export function usePageFrameStage<TBegin extends (...args: never[]) => void>(
       window.removeEventListener("scroll", measure, { capture: true });
       window.removeEventListener("resize", measure);
     };
-  }, [active, liveRef]);
-
-  return { pageRootRef, setPageRoot, pageBegin };
+  }, [active, liveRef, pageRootRef, stateRef]);
 }

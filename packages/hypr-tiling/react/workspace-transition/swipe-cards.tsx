@@ -65,6 +65,8 @@ export function WorkspaceCard(props: {
   const { card, theme } = props;
   const ref = React.useRef<HTMLDivElement | null>(null);
   const host: CardHostColors = useCardHostColors(ref);
+  // The host's pane colours, where it set them; else the theme's pane surface, with the text colour a built-in one
+  // brings (not over a surface the host set), and the inherited one otherwise.
   const textStyle: React.CSSProperties | null = host.text ? { color: styleVariableRef("swipeCardText") } : null;
   return (
     <div
@@ -95,6 +97,7 @@ export function WorkspaceCard(props: {
     >
       {props.showName ? <div className={theme.paneHeader.titleText} style={textStyle ?? undefined}>{card.name}</div> : null}
       {card.titles.map((title: string, index: number) => (
+        // Dimmed a little under the name, and still at least 4.5:1 on the pane's own colours.
         <div key={index} className={theme.paneHeader.titleText} style={{ ...textStyle, opacity: CARD_TITLE_OPACITY }}>
           {title}
         </div>

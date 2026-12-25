@@ -1,3 +1,12 @@
+/**
+ * Workspace-switch transition controller: freeze the outgoing viewport as a
+ * DOM clone and slide / fade it against the live incoming tree.
+ *
+ * Wired into `TilingWorkspaceSetRendererComponent` alongside the swipe; this
+ * module does not import the renderer. Call `begin` **before** updating
+ * `activeId` (the outgoing tree unmounts on the switch; the clone is the only
+ * remaining paint of it).
+ */
 import type * as React from "react";
 import { settleValue, SETTLE_TEMPO, type MotionValue, type Settle } from "@n-uf/motion";
 
@@ -28,17 +37,27 @@ export interface TransitionState {
   readonly direction: TilingWorkspaceTransitionDirection | null;
   readonly unitProgress: number;
   readonly outgoingNode: HTMLElement | null;
+  // A swipe's stage: the card in the incoming slot, and the commit's hand-over (the unit progress it happened at).
   readonly card: TilingWorkspaceTransitionCard | null;
   readonly handoverAt: number | null;
+  // The band: a finger past an end, or the spring taking it back.
   readonly pulled: { readonly offsetPx: number; readonly pastEnd: "first" | "last" } | null;
 }
 
-/** Mutable runtime mirror read synchronously inside transition callbacks. */
+/**
+ * Mutable runtime mirror read synchronously inside transition callbacks.
+ *
+ * Each mirror holds the newest value asked for: a render that lacks a pending
+ * update never puts an older one back. `outgoingNode` is written with every
+ * set of its state and also cleared alone when the component unmounts (the
+ * clone is disposed, and no state is set then).
+ */
 export interface TransitionRuntime {
   activeMode: TilingWorkspaceTransitionMode;
   direction: TilingWorkspaceTransitionDirection | null;
   unitProgress: number;
   outgoingNode: HTMLElement | null;
+  viewportRef: React.RefObject<HTMLElement | null>;
   requestedMode: TilingWorkspaceTransitionMode;
   reducedMotion: boolean;
   durationMs: number;
@@ -49,6 +68,7 @@ export interface TransitionRuntime {
   bandSpring: { readonly dispose: () => void } | null;
 }
 
+/** The band's rest (px). */
 const BAND_REST_DELTA_PX: number = 0.5;
 
 export const INITIAL_TRANSITION_STATE: TransitionState = {
@@ -136,6 +156,7 @@ export function beginTransition(
 ): void {
   cancelRaf(rt);
   releaseClone(rt);
+  // A band in flight (a finger past an end, or its spring) gives way to the transition.
   stopBandSpring(rt);
   rt.pulled = null;
   const requested: TilingWorkspaceTransitionMode = input.mode ?? rt.requestedMode;
@@ -173,6 +194,7 @@ export function beginTransition(
     direction: input.direction,
     unitProgress: 0,
     outgoingNode: captured.node,
+    // The incoming slot shows the card, not the live tree (still the outgoing workspace until the commit).
     card: input.card ?? null,
     handoverAt: null,
     pulled: null,
@@ -215,8 +237,11 @@ export function finishTransition(
   setState((prev: TransitionState): TransitionState => ({
     ...prev,
     phase: "settling",
+    // The commit has put the incoming tree in the DOM: it shows under the card, which fades over the settle.
     handoverAt: kind === "commit" ? from : prev.handoverAt,
   }));
+  // A swipe settles on the stage's own timed curve (the theme's `durationMs`), from where the finger left it; the
+  // cues, the card's fade and the swipe's position all follow its unit progress.
   const startedAt: number = performance.now();
   const tick = (now: number): void => {
     const t: number = Math.min(1, (now - startedAt) / duration);
@@ -253,6 +278,7 @@ export function releasePullTransition(
 ): void {
   const from = rt.pulled;
   if (from == null || rt.bandSpring != null) return;
+  // The band springs back with the stage's own settle.
   const value: MotionValue<number, Settle<number>> = settleValue(leafMotionFrameLoop(), from.offsetPx, {
     omega: SETTLE_TEMPO.default,
     restDelta: BAND_REST_DELTA_PX,

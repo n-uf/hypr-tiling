@@ -29,6 +29,7 @@ export function slideStylesWithCues(
 ): { outgoing: React.CSSProperties; incoming: React.CSSProperties } {
   const sign: number = direction === "next" ? 1 : -1;
   const u: number = Math.min(1, Math.max(0, unit));
+  // Written rounded: no float noise in the style (`22.400000000000002px`).
   const r = (value: number): number => Math.round(value * 1e4) / 1e4 + 0;
   const scale: string = frame.scale === 1 ? "" : ` scale(${r(frame.scale)})`;
   const framed: React.CSSProperties = cueFrameStyle(frame.frameOpacity);
@@ -41,13 +42,17 @@ export function slideStylesWithCues(
     incoming: {
       transform: `translateX(calc(${r(sign * (1 - u) * 100)}% + ${r(sign * (1 - u) * frame.gapPx)}px))${scale}`,
       opacity: 1,
+      // While the tree is hidden behind the card, the card carries the frame (a hidden element paints none).
       ...(treeShown ? framed : {}),
     },
   };
 }
 
 /**
- * The name pill's look (`label`): CSS custom properties a host sets so the pill looks like its active workspace tab.
+ * The name pill's look (`label`): CSS custom properties a host sets so the pill looks like its active workspace tab,
+ * the tab the swipe leads to. Each falls back to a plain pill: the band's grey one step stronger, the page's text
+ * (`currentColor` on `color` is the inherited colour). A fallback of `inherit` on an inherited property inherits
+ * either way.
  */
 const SWIPE_CHIP_STYLE: Readonly<Record<string, string>> = {
   background: styleVariableRef("swipeChipColor"),
@@ -61,7 +66,8 @@ const SWIPE_CHIP_STYLE: Readonly<Record<string, string>> = {
 
 /**
  * The shaded strip between the two pages (`between: "gap"` and `"label"`): a flat tint, `--hpt-swipe-gap-color`. With
- * `label` it holds the incoming workspace's name in a pill styled by `--hpt-swipe-chip-*`, faded by the crossing.
+ * `label` it holds the incoming workspace's name in a pill styled by `--hpt-swipe-chip-*` (like the host's active
+ * workspace tab), faded by the crossing.
  */
 export function BetweenBand(props: {
   readonly name: string | null;
@@ -71,6 +77,7 @@ export function BetweenBand(props: {
   readonly chipOpacity: number;
 }): React.ReactElement {
   const u: number = Math.min(1, Math.max(0, props.unitProgress));
+  // The gap runs beside the outgoing page's leading edge: its right edge going next, its left edge going back.
   const left: string =
     props.direction === "next"
       ? `calc(${(1 - u) * 100}% - ${u * props.gapPx}px)`
@@ -102,6 +109,7 @@ export function BetweenBand(props: {
             fontSize: 12,
             padding: "10px 4px",
             ...SWIPE_CHIP_STYLE,
+            // The whole pill, text included, fades with the crossing; the text is not dimmed further.
             opacity: props.chipOpacity,
           }}
         >

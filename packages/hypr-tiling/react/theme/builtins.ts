@@ -227,14 +227,18 @@ const MOSAIC_THEME: TilingTheme = {
     "border-amber-300/55 bg-amber-300/10 text-amber-100",
 };
 
-/** Built-in theme registry, keyed by the closed `TilingThemeId` union. */
+/**
+ * Built-in theme registry, keyed by the closed `TilingThemeId` union. Adding a
+ * member to `TilingThemeId` forces a new entry here (the `Record` fails to
+ * compile until filled in).
+ */
 export const TILING_THEME_REGISTRY: Record<TilingThemeId, TilingTheme> = {
   "neon-terminal": NEON_TERMINAL_THEME,
   "clean-flat": CLEAN_FLAT_THEME,
   mosaic: MOSAIC_THEME,
 };
 
-/** Default library theme id. */
+/** Default library theme id (preserves the prior look at the round-1 checkpoint). */
 export const DEFAULT_TILING_THEME_ID: TilingThemeId = "neon-terminal";
 
 /** Ordered, enumerable theme list — the generic capability a theme switcher iterates. */
