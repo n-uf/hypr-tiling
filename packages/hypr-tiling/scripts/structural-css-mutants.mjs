@@ -13,13 +13,16 @@ import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const CHROME_STYLES = `${PKG}/react/renderer/chrome-styles.tsx`;
+const STRUCTURE_CSS = `${PKG}/react/renderer/chrome-structure-css.ts`;
+const DRAG_CURSOR = `${PKG}/react/renderer/drag-cursor-overlay.tsx`;
 const TESTS = ["__tests__/structural-css.test.tsx"];
 
 export const MUTANTS = [
   {
     name: "drop the structural <style> tag from TilingChromeStyles",
     package: PKG,
-    file: RENDERER,
+    file: CHROME_STYLES,
     find: [
       '      <style href={TILING_CHROME_STRUCTURE_STYLE_HREF} precedence="default">\n',
       "        {TILING_CHROME_STRUCTURE_CSS}\n",
@@ -31,7 +34,7 @@ export const MUTANTS = [
   {
     name: "drop @layer base wrapper from TILING_CHROME_STRUCTURE_CSS",
     package: PKG,
-    file: RENDERER,
+    file: STRUCTURE_CSS,
     find: "const TILING_CHROME_STRUCTURE_CSS: string = `@layer base {\n",
     replace: "const TILING_CHROME_STRUCTURE_CSS: string = `@media all {\n",
     tests: TESTS,
@@ -39,7 +42,7 @@ export const MUTANTS = [
   {
     name: 'drop inline pointerEvents: "none" from portaled DragCursorOverlay',
     package: PKG,
-    file: RENDERER,
+    file: DRAG_CURSOR,
     find: [
       "        style={{\n",
       '          pointerEvents: "none",\n',
@@ -58,7 +61,7 @@ export const MUTANTS = [
   {
     name: "drop .hpt-group and .hpt-tab-strip rules from TILING_CHROME_STRUCTURE_CSS",
     package: PKG,
-    file: RENDERER,
+    file: STRUCTURE_CSS,
     find: [
       "  .hpt-root .hpt-group {\n",
       "    box-sizing: border-box;\n",

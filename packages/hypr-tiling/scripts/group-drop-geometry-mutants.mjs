@@ -12,7 +12,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const DRAG_PARTS = `${PKG}/react/renderer/drag-part-geometry.ts`;
 const STRIP = `${PKG}/engine/title-bar-strip.ts`;
 const PROPERTY = "__tests__/group-drop-target-geometry.test.ts";
 const HELD_LOOK = "__tests__/held-look.test.ts";
@@ -27,7 +27,7 @@ export const MUTANTS = [
   {
     name: "the old test: any element whose top lies within its own height of the pane's top is a band",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_PARTS,
     find: BAND_TEST,
     replace: "        top <= v.height\n",
     tests: [PROPERTY],
@@ -35,7 +35,7 @@ export const MUTANTS = [
   {
     name: "every element is a band",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_PARTS,
     find: BAND_TEST,
     replace: "        paneRect != null\n",
     tests: [PROPERTY],
@@ -59,7 +59,7 @@ export const MUTANTS = [
   {
     name: "the own rect starts at the pane's left edge (its inset is lost)",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_PARTS,
     find: OWN_RECT,
     replace: "          : { left: 0, top, right: slot.left + slot.width - (v.x + v.width), height: v.height },\n",
     tests: [PROPERTY],
@@ -67,7 +67,7 @@ export const MUTANTS = [
   {
     name: "the drop path ignores the group's tab strip (a header under it is not a title bar)",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_PARTS,
     find: BAND_TEST,
     replace: "        isTitleBarStrip(paneRect, v)\n",
     tests: [PROPERTY],
