@@ -1,5 +1,5 @@
-import type { SchedulerPort } from "../engine/scheduler-port";
-import { createWindowSchedulerPort } from "./window-scheduler-port";
+import { createBrowserClock } from "@n-uf/motion/browser";
+import type { ClockPort } from "@n-uf/motion/clock";
 
 /** Parts of a millisecond the clock reads in: a power of two, so adding and subtracting times is exact. */
 const PARTS_PER_MS: number = 16;
@@ -13,8 +13,8 @@ const PARTS_PER_MS: number = 16;
  * `performance.now()` is rounded, with fractions that don't add up exactly. So this clock reads in exact parts of a
  * millisecond, rounds a delay up, and waits on when a timer still comes early.
  */
-export function createSwipeClock(): SchedulerPort {
-  const host: SchedulerPort = createWindowSchedulerPort();
+export function createSwipeClock(): ClockPort {
+  const host: ClockPort = createBrowserClock();
   /** The window's current timer for a handle given out, where it isn't that handle any more (a timer that waited on). */
   const moved: Map<number, number> = new Map<number, number>();
   const now = (): number => Math.floor(host.now() * PARTS_PER_MS) / PARTS_PER_MS;

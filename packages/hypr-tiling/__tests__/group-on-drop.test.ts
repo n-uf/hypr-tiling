@@ -342,7 +342,7 @@ describe("P2 and P4: grouping.groupOnDrop false", (): void => {
           }
           // Drive readDragHit on a fresh clean session to verify the renderer's full refusal pipeline.
           const probe = nextDragHitSession(null, baseInputs, source, undefined, () => geometry)!;
-          const dropState = readDragHit(probe, p, 1);
+          const dropState = readDragHit(probe, p, 1, 0);
           if (
             dropState == null ||
             dropState.action !== "none" ||

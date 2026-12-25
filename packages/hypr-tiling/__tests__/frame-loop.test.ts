@@ -3,18 +3,16 @@
  * `@n-uf/motion/clock`'s `createFakeClock`: verifies coalescing, the
  * drag-pointerup no-flush rule vs touch long-press flush, phase ordering,
  * timer tracking, zero leftover frames/timers after `cancelAll()`/`dispose()`,
- * and `SchedulerPort` interoperability.
+ * and the loop used as a `ClockPort` itself.
  */
 import { describe, expect, it, jest } from "@jest/globals";
-import { createFakeClock, type FakeClock } from "@n-uf/motion/clock";
+import { createFakeClock, type ClockPort, type FakeClock } from "@n-uf/motion/clock";
 import {
   createTilingFrameLoop,
-  type TilingFrameClock,
   type TilingFrameLoop,
   type TilingFrameLoopOptions,
   type TilingFramePhase,
 } from "../engine/frame-loop";
-import type { SchedulerPort } from "../engine/scheduler-port";
 
 describe("createTilingFrameLoop", () => {
   it("coalesces bursts per key and delivers only the latest callback on the next frame", () => {
@@ -246,18 +244,17 @@ describe("createTilingFrameLoop", () => {
     expect(ran).not.toHaveBeenCalled();
   });
 
-  it("interoperates with SchedulerPort as both input clock and exported port", () => {
+  it("takes any ClockPort and is one itself", () => {
     const fake: FakeClock = createFakeClock({ now: 200 });
-    const inputPort: SchedulerPort = {
+    const inputPort: ClockPort = {
       requestFrame: (cb) => fake.requestFrame(cb),
       cancelFrame: (h) => fake.cancelFrame(h),
       setTimer: (cb, ms) => fake.setTimer(cb, ms),
       clearTimer: (h) => fake.clearTimer(h),
       now: () => fake.now(),
     };
-    const typedClock: TilingFrameClock = inputPort;
-    const frameLoop: TilingFrameLoop = createTilingFrameLoop(typedClock);
-    const adapted: SchedulerPort = frameLoop.asSchedulerPort();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(inputPort);
+    const adapted: ClockPort = frameLoop;
     const log: string[] = [];
 
     expect(adapted.now()).toBe(200);
@@ -276,7 +273,7 @@ describe("createTilingFrameLoop", () => {
     expect(fake.pendingFrames).toBe(0);
     expect(fake.pendingTimers).toBe(0);
 
-    // Work scheduled through asSchedulerPort is cancelled by dispose().
+    // Work scheduled through the port is cancelled by dispose().
     adapted.requestFrame(() => log.push("leaked-frame"));
     adapted.setTimer(() => log.push("leaked-timer"), 20);
     frameLoop.dispose();
@@ -328,10 +325,10 @@ describe("createTilingFrameLoop", () => {
 });
 
 describe("createTilingFrameLoop: work requested while a frame runs", () => {
-  it("runs a self-rescheduling SchedulerPort frame once per clock frame", () => {
+  it("runs a self-rescheduling requestFrame once per clock frame", () => {
     const clock: FakeClock = createFakeClock();
     const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
-    const port: SchedulerPort = frameLoop.asSchedulerPort();
+    const port: ClockPort = frameLoop;
     let runs: number = 0;
     let handle: number = 0;
     const step = (): void => {
@@ -360,7 +357,7 @@ describe("createTilingFrameLoop: work requested while a frame runs", () => {
     for (const phase of phases) {
       const clock: FakeClock = createFakeClock();
       const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
-      const port: SchedulerPort = frameLoop.asSchedulerPort();
+      const port: ClockPort = frameLoop;
       const inner = jest.fn<() => void>();
 
       port.requestFrame(() => port.requestFrame(inner));
@@ -381,7 +378,7 @@ describe("createTilingFrameLoop: work requested while a frame runs", () => {
   it("covers a deferred frame by cancelAll, dispose, and a cancel from a sibling in the same clock frame", () => {
     const clock: FakeClock = createFakeClock();
     const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
-    const port: SchedulerPort = frameLoop.asSchedulerPort();
+    const port: ClockPort = frameLoop;
     const dropped = jest.fn<() => void>();
     const deferOne = (): void => {
       port.requestFrame(() => port.requestFrame(dropped));
@@ -428,7 +425,7 @@ describe("createTilingFrameLoop: work requested while a frame runs", () => {
     expect(reporting.hasPending()).toBe(false);
 
     const plain: TilingFrameLoop = createTilingFrameLoop(clock);
-    const port: SchedulerPort = plain.asSchedulerPort();
+    const port: ClockPort = plain;
     port.requestFrame(() => port.requestFrame(fail));
     clock.frame();
     expect(() => clock.frame()).toThrow(boom);
@@ -560,7 +557,7 @@ describe("createTilingFrameLoop: work requested while a frame runs", () => {
     for (const stop of stops) {
       const clock: FakeClock = createFakeClock();
       const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
-      const port: SchedulerPort = frameLoop.asSchedulerPort();
+      const port: ClockPort = frameLoop;
       const sibling = jest.fn<() => void>();
       const scheduleSiblings = (): void => {
         frameLoop.scheduleLatest("same-phase", sibling, "update");
@@ -590,7 +587,7 @@ describe("createTilingFrameLoop: work requested while a frame runs", () => {
     for (const method of ["cancelAll", "dispose"] as const) {
       const clock: FakeClock = createFakeClock();
       const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
-      const port: SchedulerPort = frameLoop.asSchedulerPort();
+      const port: ClockPort = frameLoop;
       const sibling = jest.fn<() => void>();
 
       port.requestFrame(() => {

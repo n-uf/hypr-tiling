@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { SchedulerPort } from "../engine/scheduler-port";
+import type { ClockPort } from "@n-uf/motion/clock";
 import { resolveSwipeConfig, type TilingWorkspaceSwipeSnapshot } from "../engine/swipe-config";
 import { createWorkspaceSwipeStore, useWorkspaceSwipeDriver, type TilingWorkspaceSwipeStore } from "../react/use-workspace-swipe";
 
@@ -17,7 +17,7 @@ afterEach((): void => {
 describe("useWorkspaceSwipeDriver: the wheel's modifier", (): void => {
   it("a wheel run with the configured modifier swipes; one without it doesn't", (): void => {
     let now = 1000;
-    const scheduler: SchedulerPort = {
+    const scheduler: ClockPort = {
       now: (): number => now,
       setTimer: (): number => 0,
       clearTimer: (): void => {},
