@@ -42,11 +42,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/hypr-tiling
       '@n-uf/motion':
-        specifier: 26.12.21
-        version: 26.12.21
+        specifier: 26.12.22
+        version: 26.12.22
       '@n-uf/phone-sim':
         specifier: 26.12.1
-        version: 26.12.1(@n-uf/motion@26.12.21)(react@19.2.7)
+        version: 26.12.1(@n-uf/motion@26.12.22)(react@19.2.7)
       '@vercel/analytics':
         specifier: 2.0.1
         version: 2.0.1(react@19.2.7)
@@ -775,9 +775,6 @@ packages:
 
   '@microsoft/tsdoc@0.16.0':
     resolution: {integrity: sha512-xgAyonlVVS+q7Vc7qLW0UrJU7rSFcETRWsqdXZtjzRU8dF+6CkozTK4V4y1LwOX7j8r/vHphjDeMeGI4tNGeGA==}
-
-  '@n-uf/motion@26.12.21':
-    resolution: {integrity: sha512-QcTZvwBwZ4S2aLJavWJi+7WQUMf73D7WKtN0StTBreVIB67v7GVHxUfvvVQEuoWv3azKlteX+w915H0yqlOUgQ==}
 
   '@n-uf/motion@26.12.22':
     resolution: {integrity: sha512-IbPu1RblzYku0nd3BxnVQiWOa4PqlbN8J+4NhdUSjjiU0COmYGc43AhqZg4z5y1a2qmHCYUoqE/ydwxkuNUGMQ==}
@@ -4309,17 +4306,13 @@ snapshots:
 
   '@microsoft/tsdoc@0.16.0': {}
 
-  '@n-uf/motion@26.12.21':
-    dependencies:
-      alien-signals: 3.2.1
-
   '@n-uf/motion@26.12.22':
     dependencies:
       alien-signals: 3.2.1
 
-  '@n-uf/phone-sim@26.12.1(@n-uf/motion@26.12.21)(react@19.2.7)':
+  '@n-uf/phone-sim@26.12.1(@n-uf/motion@26.12.22)(react@19.2.7)':
     optionalDependencies:
-      '@n-uf/motion': 26.12.21
+      '@n-uf/motion': 26.12.22
       react: 19.2.7
 
   '@n-uf/placement@26.12.22': {}
