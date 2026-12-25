@@ -173,6 +173,513 @@ export interface StyleSheetText {
     readonly id: string;
 }
 
+// @public
+export type TilingCollapseBodyMode = "keep-mounted" | "unmount";
+
+// @public
+export type TilingCommand = {
+    kind: "focus-pane";
+    leafId: string;
+} | {
+    kind: "focus-direction";
+    direction: TilingFocusDirection;
+} | {
+    kind: "focus-cycle";
+    direction: TilingPaneCycleDirection;
+} | {
+    kind: "focus-jump";
+    paneNumber: number;
+} | {
+    kind: "focus-current-or-last";
+} | {
+    kind: "toggle-maximize";
+    leafId?: string;
+} | {
+    kind: "maximize";
+    leafId?: string;
+} | {
+    kind: "restore";
+} | {
+    kind: "enter-move-mode";
+    leafId?: string;
+} | {
+    kind: "move-aim";
+    direction: TilingFocusDirection;
+} | {
+    kind: "commit-move-mode";
+} | {
+    kind: "cancel-move-mode";
+} | {
+    kind: "swap-panes";
+    sourceLeafId: string;
+    targetLeafId: string;
+} | {
+    kind: "insert-adjacent";
+    sourceLeafId: string;
+    targetLeafId: string;
+    placement: TilingMovePlacement;
+} | {
+    kind: "acquire-space";
+    leafId?: string;
+    direction: TilingFocusDirection;
+} | {
+    kind: "set-sizing";
+    leafId?: string;
+    mode: TilingTitleBarSizingMode;
+} | {
+    kind: "toggle-collapse";
+    leafId?: string;
+} | {
+    kind: "set-collapsed";
+    leafId?: string;
+    collapsed: boolean;
+} | {
+    kind: "set-split-ratio";
+    splitId: string;
+    ratio: number;
+} | {
+    kind: "toggle-split-axis";
+    splitId: string;
+} | {
+    kind: "set-layout-mode";
+    splitId?: string;
+    mode: TilingLayoutMode;
+} | {
+    kind: "cycle-layout-mode";
+    splitId?: string;
+} | {
+    kind: "set-master-count";
+    splitId?: string;
+    count: number;
+} | {
+    kind: "adjust-master-count";
+    splitId?: string;
+    delta: number;
+} | {
+    kind: "set-master-orientation";
+    splitId?: string;
+    orientation: TilingMasterOrientation;
+} | {
+    kind: "cycle-master-orientation";
+    splitId?: string;
+} | {
+    kind: "adjust-master-ratio";
+    splitId?: string;
+    delta: number;
+} | {
+    kind: "group-leaves";
+    leafIds: ReadonlyArray<string>;
+    hostLeafId?: string;
+} | {
+    kind: "group-multi-selection";
+    host?: string;
+} | {
+    kind: "clear-multi-selection";
+} | {
+    kind: "toggle-group";
+    leafId?: string;
+} | {
+    kind: "ungroup";
+    groupId?: string;
+} | {
+    kind: "add-to-group";
+    groupId: string;
+    sourceLeafId: string;
+} | {
+    kind: "remove-from-group";
+    groupId: string;
+    memberId: string;
+} | {
+    kind: "group-tab-cycle";
+    groupId?: string;
+    direction: TilingPaneCycleDirection;
+} | {
+    kind: "group-tab-jump";
+    groupId?: string;
+    memberNumber: number;
+} | {
+    kind: "switch-workspace";
+    workspaceId: string;
+}
+/**
+* Switch to the 1-based n-th workspace in tab order (`Alt+1` → `index: 1`).
+* Bindable without a set at key-binding construction time; the wrapper
+* resolves `index` against the live `workspaces` array at dispatch.
+*/
+| {
+    kind: "switch-workspace";
+    index: number;
+} | {
+    kind: "cycle-workspace";
+    direction: TilingPaneCycleDirection;
+} | {
+    kind: "move-leaf-to-workspace";
+    leafId?: string;
+    workspaceId: string;
+    placement?: TilingWorkspacePlacement;
+    follow?: boolean;
+}
+/**
+* Move the focused (or explicit) leaf to the previous / next workspace in
+* tab order. Neighbour is resolved at dispatch so the binding stays valid
+* after `activeId` changes (unlike a bind-time `workspaceId`).
+*/
+| {
+    kind: "move-leaf-to-workspace";
+    leafId?: string;
+    direction: TilingPaneCycleDirection;
+    placement?: TilingWorkspacePlacement;
+    follow?: boolean;
+} | {
+    kind: "reveal-tile";
+    tileId: string;
+}
+/**
+* Replace one workspace's `layout` (and `name`) from
+* {@link TilingRendererWorkspaceSetProps.workspaceDefaults}. `workspaceId`
+* omitted → the active workspace. `activeId` is unchanged (no switch
+* transition). No-op without `workspaceDefaults`. Host opt-in — no default
+* key binding.
+*/
+| {
+    kind: "reset-workspace";
+    workspaceId?: string;
+}
+/**
+* Replace the whole set from
+* {@link TilingRendererWorkspaceSetProps.workspaceDefaults}, keeping the
+* current `activeId` when that id exists in the seed. No-op without
+* `workspaceDefaults`. Host opt-in — no default key binding.
+*/
+| {
+    kind: "reset-workspaces";
+}
+/**
+* Set the split ratios of the whole layout from what each pane asks for
+* ({@link TilingRendererCommonProps.fitToContent}). A fit that changes no
+* ratio commits nothing. No-op without `fitToContent`. Host opt-in — no
+* default key binding.
+*/
+| {
+    kind: "fit-to-content";
+}
+/**
+* Replace the layout with {@link TilingRendererProps.defaultLayout}: the
+* single-layout twin of `reset-workspace`. No-op without `defaultLayout`,
+* in a workspace set, and when the layout already equals it. Host opt-in —
+* no default key binding.
+*/
+| {
+    kind: "reset-layout";
+};
+
+// @public
+export interface TilingControllerInputs {
+    readonly config: TilingLayoutConfig;
+    readonly defaultLayout?: TilingLayoutNode;
+    readonly fitToContent?: TilingFitToContent;
+    // (undocumented)
+    readonly focusedLeafId?: string | null;
+    // (undocumented)
+    readonly interaction?: TilingInteractionCapabilities;
+    // (undocumented)
+    readonly layout: TilingLayoutNode;
+    // (undocumented)
+    readonly maximizedLeafId?: string | null;
+    // (undocumented)
+    readonly onDragActiveChange?: (active: boolean) => void;
+    // (undocumented)
+    readonly onFocusedLeafChange?: (leafId: string | null) => void;
+    // (undocumented)
+    readonly onLayoutChange?: (layout: TilingLayoutNode) => void;
+    // (undocumented)
+    readonly onMaximizedLeafChange?: (leafId: string | null) => void;
+    // (undocumented)
+    readonly onPaneShort?: (event: TilingPaneShortEvent) => void;
+    // (undocumented)
+    readonly tiles: ReadonlyArray<TilingTileSpec> | ReadonlyMap<string, TilingTileSpec>;
+}
+
+// @public
+export type TilingDimension = "width" | "height";
+
+// @public
+export type TilingDragMode = "preview" | "live";
+
+// @public
+export interface TilingDragRecoveryCapability {
+    enable?: boolean;
+    maxDraggingIdleMs?: number;
+}
+
+// @public
+export interface TilingDragView {
+    readonly held: TilingRect;
+    readonly refused: boolean;
+    // (undocumented)
+    readonly sourceLeafId: string;
+}
+
+// @public
+export type TilingDropAction = "swap" | "edge-insert" | TilingDropActionSplitContainerInsert | "group-merge" | "none";
+
+// @public @deprecated
+export type TilingDropActionSplitContainerInsert = "split-container-insert";
+
+// @public
+export interface TilingDropHitZoneGeometryCapability {
+    centerMinPx?: number;
+    centerRatio?: number;
+    centerRatioX?: number;
+    centerRatioY?: number;
+}
+
+// @public
+export interface TilingDropView {
+    // (undocumented)
+    readonly action: TilingDropAction;
+    readonly leafId: string;
+    readonly rect: TilingRect;
+    readonly side: TilingMovePlacement | null;
+}
+
+// @public
+export type TilingFitAxes = "both" | "vertical" | "horizontal";
+
+// @public
+export interface TilingFitToContent {
+    readonly axes?: TilingFitAxes;
+    readonly grows?: (tileId: string, dimension: TilingDimension) => boolean;
+    readonly natural: (tileId: string) => {
+        readonly width: number;
+        readonly height: number;
+    };
+}
+
+// @public
+export type TilingFocusDirection = "left" | "right" | "up" | "down";
+
+// @public
+export interface TilingFoldConfig {
+    minPanePx?: number | TilingFoldMinPanePx;
+    spineSegmentMinPx?: number;
+    spineSegments?: "shrink" | "scroll";
+    spineSizePx?: number;
+    springLoad?: TilingSpringLoadCapability | null;
+}
+
+// @public
+export type TilingFoldEdge = "left" | "right" | "top" | "bottom";
+
+// @public
+export interface TilingFoldMinPanePx {
+    height: number;
+    width: number;
+}
+
+// @public
+export interface TilingFoldsCapability {
+    wheelSwipe?: boolean;
+}
+
+// @public
+export interface TilingGroupingCapability {
+    enable?: boolean;
+    groupOnDrop?: boolean;
+    groupTabStrip?: TilingGroupTabStripOptions;
+    showGroupTabStrip?: boolean;
+    swipeTabs?: boolean;
+}
+
+// @public
+export interface TilingGroupNode {
+    activeMemberId: string;
+    id: string;
+    kind: "group";
+    members: ReadonlyArray<TilingLeafNode>;
+    sizing?: TilingPaneSizing;
+}
+
+// @public
+export interface TilingGroupTabStripOptions {
+    height?: number;
+    placement?: "top" | "bottom";
+    showEject?: boolean;
+    showUngroup?: boolean;
+    theme?: TilingGroupTabStripTheme;
+}
+
+// @public
+export interface TilingGroupTabStripTheme {
+    accent?: string;
+    background?: string;
+    borderColor?: string;
+    controlColor?: string;
+    controlHoverColor?: string;
+    fontFamily?: string;
+    fontSize?: string;
+    gap?: string;
+    letterSpacing?: string;
+    nestedTabActiveBackground?: string;
+    nestedTabActiveColor?: string;
+    paddingX?: string;
+    radius?: string;
+    railBackground?: string;
+    railBorderColor?: string;
+    tabActiveBackground?: string;
+    tabActiveColor?: string;
+    tabBackground?: string;
+    tabColor?: string;
+    tabHoverColor?: string;
+}
+
+// @public
+export interface TilingHandle {
+    readonly axis: TilingSplitAxis;
+    readonly id: string;
+    readonly interactive: boolean;
+    // (undocumented)
+    readonly maxRatio: number;
+    // (undocumented)
+    readonly minRatio: number;
+    readonly ratio: number;
+    readonly rect: TilingRect;
+    // (undocumented)
+    readonly visible: boolean;
+}
+
+// @public
+export type TilingHeldLook = "auto" | "title-bar" | "thumbnail" | "fade" | "none";
+
+// @public
+export interface TilingInteractionCapabilities {
+    customCursor?: boolean;
+    dragMode?: TilingDragMode;
+    dragRecovery?: TilingDragRecoveryCapability;
+    dropHitZoneGeometry?: TilingDropHitZoneGeometryCapability;
+    focus?: boolean;
+    folds?: TilingFoldsCapability;
+    grouping?: boolean | TilingGroupingCapability;
+    keyBindings?: TilingKeyBindings;
+    keymap?: TilingKeymap;
+    masterLayout?: boolean;
+    maximize?: TilingMaximizeCapability;
+    paneSwitching?: TilingPaneSwitchingCapability;
+    paneTitleBarControls?: TilingPaneTitleBarControlsCapability;
+    rearrange?: boolean;
+    resize?: TilingResizeCapability;
+    resizeHandlesVisible?: boolean;
+    swipe?: Partial<TilingSwipeConfig>;
+    touchDrag?: TilingTouchDragCapability;
+    workspaces?: boolean | TilingWorkspacesCapability;
+}
+
+// @public
+export interface TilingKeyBinding {
+    chord: TilingKeyChord;
+    command: TilingCommand;
+}
+
+// @public
+export interface TilingKeyBindings {
+    bindings?: ReadonlyArray<TilingKeyBinding>;
+    replaceDefaults?: boolean;
+}
+
+// @public
+export interface TilingKeyChord {
+    alt?: boolean;
+    code: string;
+    ctrl?: boolean;
+    meta?: boolean;
+    shift?: boolean;
+}
+
+// @public
+export interface TilingKeyChordModifiers {
+    alt?: boolean;
+    ctrl?: boolean;
+    meta?: boolean;
+    shift?: boolean;
+}
+
+// @public
+export interface TilingKeymap {
+    cycleLayoutMode?: TilingKeyChord;
+    cycleMasterOrientation?: TilingKeyChord;
+    decrementMasterCount?: TilingKeyChord;
+    decrementMasterRatio?: TilingKeyChord;
+    enterMoveMode?: TilingKeyChord;
+    focusCurrentOrLast?: TilingKeyChord;
+    focusDown?: TilingKeyChord;
+    focusLeft?: TilingKeyChord;
+    focusRight?: TilingKeyChord;
+    focusUp?: TilingKeyChord;
+    groupTabNext?: TilingKeyChord;
+    groupTabPrevious?: TilingKeyChord;
+    incrementMasterCount?: TilingKeyChord;
+    incrementMasterRatio?: TilingKeyChord;
+    jumpToPane?: TilingKeyChordModifiers;
+    nextPane?: TilingKeyChord;
+    previousPane?: TilingKeyChord;
+    restore?: TilingKeyChord;
+    toggleGroup?: TilingKeyChord;
+    toggleMaximize?: TilingKeyChord;
+}
+
+// @public
+export interface TilingLayoutConfig {
+    collapseBodyMode?: TilingCollapseBodyMode;
+    collapsedExtentPx?: number;
+    fold?: false | TilingFoldConfig;
+    gapPx: number;
+    handleSizePx: number;
+    minPaneSizePx: number;
+    resizeFloor?: TilingResizeFloor;
+}
+
+// @public
+export type TilingLayoutMode = "dwindle" | "master";
+
+// @public
+export type TilingLayoutNode = TilingLeafNode | TilingSplitNode | TilingGroupNode;
+
+// @public
+export interface TilingLeafNode {
+    collapsed?: boolean;
+    collapsedDimension?: TilingDimension;
+    collapsedRestore?: TilingPaneSizing;
+    id: string;
+    kind: "leaf";
+    minBBoxPx?: TilingMinBBoxPx;
+    resizeFloor?: TilingResizeFloor;
+    sizing?: TilingPaneSizing;
+    tileId: string;
+}
+
+// @public
+export type TilingMasterOrientation = "left" | "right" | "top" | "bottom";
+
+// @public
+export interface TilingMaxBBoxPx {
+    heightPx?: number;
+    widthPx?: number;
+}
+
+// @public
+export interface TilingMaximizeCapability {
+    enable?: boolean;
+    keepGroupTabStrip?: boolean;
+    keymap?: Pick<TilingKeymap, "toggleMaximize" | "restore">;
+    titleBarDoubleClick?: boolean;
+}
+
+// @public
+export interface TilingMinBBoxPx {
+    heightPx?: number;
+    widthPx?: number;
+}
+
 // @public (undocumented)
 export interface TilingMount {
     readonly canRun: (command: TilingCommand) => boolean;
@@ -195,6 +702,276 @@ export interface TilingMountOptions extends Omit<TilingControllerInputs, "config
     readonly renderPane: RenderPane;
     readonly theme?: TilingThemeId;
 }
+
+// @public
+export interface TilingMoveModeState {
+    placement: TilingMovePlacement | null;
+    sourceLeafId: string;
+    targetLeafId: string | null;
+}
+
+// @public
+export type TilingMovePlacement = "left" | "right" | "top" | "bottom";
+
+// @public
+export type TilingPaneCycleDirection = "next" | "previous";
+
+// @public
+export interface TilingPaneFit {
+    readonly code: "fit";
+    readonly dimension: "width" | "height";
+    readonly gets: number;
+    readonly needs: number;
+    readonly pane: string;
+}
+
+// @public
+export interface TilingPaneShortEvent {
+    readonly applied: boolean;
+    readonly cause: "expand" | "drop" | "fit-to-content";
+    readonly leafId: string;
+    readonly short: TilingPaneFit;
+}
+
+// @public
+export interface TilingPaneSizing {
+    height?: TilingPaneSizingMode;
+    heightPx?: number;
+    width?: TilingPaneSizingMode;
+    widthPx?: number;
+}
+
+// @public
+export type TilingPaneSizingMode = "static" | "flexible";
+
+// @public
+export interface TilingPaneSwitchingCapability {
+    enable?: boolean;
+    keymap?: Pick<TilingKeymap, "previousPane" | "nextPane" | "jumpToPane">;
+    multiSelectGrouping?: boolean;
+    showContentToggle?: boolean;
+    showSwitcherOverlay?: boolean;
+    showTabStrip?: boolean | "maximized";
+    tabDoubleClickMaximize?: boolean;
+    tabStrip?: TilingPaneTabStripOptions;
+}
+
+// @public
+export interface TilingPaneTabStripOptions {
+    height?: number;
+    placement?: "top" | "bottom";
+    theme?: TilingGroupTabStripTheme;
+}
+
+// @public
+export interface TilingPaneTitleBarControlsCapability {
+    acquireSpace?: boolean;
+    collapse?: boolean;
+    sizing?: boolean;
+}
+
+// @public
+export interface TilingRect {
+    height: number;
+    width: number;
+    x: number;
+    y: number;
+}
+
+// @public
+export type TilingResizeCapability = "both" | "horizontal" | "vertical" | "none";
+
+// @public
+export type TilingResizeFloor = "body" | "chrome";
+
+// @public
+export interface TilingSeat {
+    readonly collapsed: TilingDimension | null;
+    // (undocumented)
+    readonly focused: boolean;
+    readonly groupId: string | null;
+    readonly held: boolean;
+    readonly hidden: boolean;
+    // (undocumented)
+    readonly leafId: string;
+    // (undocumented)
+    readonly maximized: boolean;
+    readonly rect: TilingRect | null;
+    // (undocumented)
+    readonly tileId: string;
+}
+
+// @public
+export interface TilingSnapshot {
+    // (undocumented)
+    readonly drag: TilingDragView | null;
+    // (undocumented)
+    readonly drop: TilingDropView | null;
+    // (undocumented)
+    readonly focusedLeafId: string | null;
+    // (undocumented)
+    readonly handles: ReadonlyArray<TilingHandle>;
+    // (undocumented)
+    readonly layout: TilingLayoutNode;
+    // (undocumented)
+    readonly maximizedLeafId: string | null;
+    // (undocumented)
+    readonly moveMode: TilingMoveModeState | null;
+    readonly resizingHandleId: string | null;
+    readonly revision: number;
+    readonly seats: ReadonlyMap<string, TilingSeat>;
+    readonly size: TilingViewSize | null;
+    // (undocumented)
+    readonly spines: ReadonlyArray<TilingSpine>;
+}
+
+// @public
+export interface TilingSpine {
+    // (undocumented)
+    readonly edge: TilingFoldEdge;
+    // (undocumented)
+    readonly leafId: string;
+    // (undocumented)
+    readonly rect: TilingRect;
+    // (undocumented)
+    readonly tileId: string;
+}
+
+// @public
+export type TilingSplitAxis = "horizontal" | "vertical";
+
+// @public
+export interface TilingSplitNode {
+    axis: TilingSplitAxis;
+    first: TilingLayoutNode;
+    gapPx?: number;
+    id: string;
+    kind: "split";
+    layoutMode?: TilingLayoutMode;
+    masterCount?: number;
+    masterOrientation?: TilingMasterOrientation;
+    minPaneSizePx?: number;
+    ratio: number;
+    second: TilingLayoutNode;
+    sizing?: TilingPaneSizing;
+}
+
+// @public
+export type TilingSpringLoadCapability = Partial<TilingSpringLoadConfig> | false;
+
+// @public
+export interface TilingSpringLoadConfig {
+    dwellMs: number;
+}
+
+// @public
+export interface TilingSwipeConfig {
+    commitFraction: number;
+    commitVelocityPxMs: number;
+    edgeZonePx: number;
+    flickRestMs: number;
+    lockoutMs: number;
+    modifier: TilingSwipeModifier;
+    thresholdPx: number;
+    wheelIdleMs: number;
+    wrap: boolean;
+}
+
+// @public
+export interface TilingSwipeCues {
+    between?: TilingSwipeCuesBetween;
+    ends?: TilingSwipeCuesEnds;
+}
+
+// @public
+export type TilingSwipeCuesBetween = "none" | "gap" | "label" | "cards";
+
+// @public
+export type TilingSwipeCuesEnds = "band" | "hatch" | "wall";
+
+// @public
+export interface TilingSwipeEndLabels {
+    first?: string | null;
+    last?: string | null;
+}
+
+// @public
+export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
+
+// @public
+export type TilingThemeId = "neon-terminal" | "clean-flat" | "mosaic";
+
+// @public
+export type TilingTileAccent = "cyan" | "sky" | "violet" | "indigo" | "emerald" | "amber" | "rose" | "pink";
+
+// @public
+export interface TilingTileSpec {
+    accent?: TilingTileAccent;
+    description?: string;
+    heldLook?: TilingHeldLook;
+    id: string;
+    maxBBoxPx?: TilingMaxBBoxPx;
+    minBBoxPx?: TilingMinBBoxPx;
+    rows?: ReadonlyArray<string>;
+    title: string;
+}
+
+// @public
+export type TilingTitleBarSizingMode = "flexible" | "static-height" | "static-width" | "static-both";
+
+// @public
+export interface TilingTouchDragCapability {
+    enable?: boolean;
+    longPressMs?: number;
+}
+
+// @public
+export interface TilingViewSize {
+    // (undocumented)
+    readonly height: number;
+    // (undocumented)
+    readonly width: number;
+}
+
+// @public
+export type TilingWorkspacePlacement = {
+    readonly kind: "root";
+    readonly side: "first" | "second";
+} | {
+    readonly kind: "adjacent";
+    readonly targetLeafId: string;
+    readonly placement: TilingMovePlacement;
+} | {
+    readonly kind: "split-container";
+    readonly splitId: string;
+    readonly side: "first" | "second";
+} | {
+    readonly kind: "group";
+    readonly groupId: string;
+} | {
+    readonly kind: "region";
+    readonly region: "start" | "end";
+};
+
+// @public
+export interface TilingWorkspacesCapability {
+    enable?: boolean;
+    followMovedLeaf?: boolean;
+    springLoad?: TilingSpringLoadCapability | null;
+    switch?: TilingWorkspaceSwitchCapability;
+}
+
+// @public
+export interface TilingWorkspaceSwitchCapability {
+    cues?: TilingSwipeCues | null;
+    endLabels?: TilingSwipeEndLabels;
+    touchSwipe?: boolean;
+    transition?: TilingWorkspaceTransitionMode;
+    wheelSwipe?: boolean;
+}
+
+// @public
+export type TilingWorkspaceTransitionMode = "none" | "slide" | "fade";
 
 // (No @packageDocumentation comment for this package)
 

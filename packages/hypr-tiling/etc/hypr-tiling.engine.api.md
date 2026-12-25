@@ -6,6 +6,7 @@
 
 import { ClockPort } from '@n-uf/motion/clock';
 import { FrameLoop } from '@n-uf/motion/clock';
+import { FrameLoopOptions } from '@n-uf/motion/clock';
 import { PlacementLayout } from '@n-uf/placement/solver';
 import { PlacementRefusal } from '@n-uf/placement/solver';
 import { PlacementSolver } from '@n-uf/placement/solver';
@@ -155,6 +156,9 @@ export interface CreateSpaceWorkspaceOptions {
 export function createTilingController(options: TilingControllerOptions): TilingController;
 
 // @public
+export function createTilingFrameLoop(clockOrOptions: ClockPort | TilingFrameLoopOptions): TilingFrameLoop;
+
+// @public
 export function createWorkspace(set: TilingWorkspaceSet, input: CreateWorkspaceInput): TilingWorkspaceSet;
 
 // @public
@@ -277,6 +281,9 @@ export interface DragRearmEvent {
 
 // @public
 export type DragResolvedTarget = TilingDropIntentState;
+
+// @public (undocumented)
+export type DragSettleOutcome = "commit" | "cancel" | "claimed";
 
 // @public
 export type DragSubject = "pane" | "group";
@@ -489,21 +496,21 @@ export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null;
 
 // @public (undocumented)
 export interface PersistedSpaceSet {
-    clear(): AnySet;
-    commit(set: AnySet): void;
+    clear(): TilingWorkspaceSet<TilingAnyWorkspace>;
+    commit(set: TilingWorkspaceSet<TilingAnyWorkspace>): void;
     load(): PersistedSpaceSetLoad;
 }
 
 // @public
 export interface PersistedSpaceSetLoad {
     readonly details: ReadonlyArray<SpaceSetRepairDetail>;
-    readonly set: AnySet;
+    readonly set: TilingWorkspaceSet<TilingAnyWorkspace>;
     readonly status: "absent" | "unreadable" | "outdated" | "sound" | "repaired";
 }
 
 // @public
 export interface PersistedSpaceSetOptions {
-    readonly defaults: AnySet;
+    readonly defaults: TilingWorkspaceSet<TilingAnyWorkspace>;
     readonly onError?: (error: unknown, operation: "commit" | "clear") => void;
     // (undocumented)
     readonly spaces: SpaceRegistry;
@@ -633,6 +640,47 @@ export interface ResolvedTilingFoldsCapability {
 }
 
 // @public
+export interface ResolvedTilingKeyChord {
+    alt: boolean;
+    code: string;
+    ctrl: boolean;
+    meta: boolean;
+    shift: boolean;
+}
+
+// @public
+export interface ResolvedTilingKeyChordModifiers {
+    alt: boolean;
+    ctrl: boolean;
+    meta: boolean;
+    shift: boolean;
+}
+
+// @public
+export interface ResolvedTilingKeymap {
+    cycleLayoutMode: ResolvedTilingKeyChord;
+    cycleMasterOrientation: ResolvedTilingKeyChord;
+    decrementMasterCount: ResolvedTilingKeyChord;
+    decrementMasterRatio: ResolvedTilingKeyChord;
+    enterMoveMode: ResolvedTilingKeyChord;
+    focusCurrentOrLast: ResolvedTilingKeyChord;
+    focusDown: ResolvedTilingKeyChord;
+    focusLeft: ResolvedTilingKeyChord;
+    focusRight: ResolvedTilingKeyChord;
+    focusUp: ResolvedTilingKeyChord;
+    groupTabNext: ResolvedTilingKeyChord;
+    groupTabPrevious: ResolvedTilingKeyChord;
+    incrementMasterCount: ResolvedTilingKeyChord;
+    incrementMasterRatio: ResolvedTilingKeyChord;
+    jumpToPane: ResolvedTilingKeyChordModifiers;
+    nextPane: ResolvedTilingKeyChord;
+    previousPane: ResolvedTilingKeyChord;
+    restore: ResolvedTilingKeyChord;
+    toggleGroup: ResolvedTilingKeyChord;
+    toggleMaximize: ResolvedTilingKeyChord;
+}
+
+// @public
 export interface ResolvedTilingSwipeCues {
     readonly between: TilingSwipeCuesBetween;
     readonly ends: TilingSwipeCuesEnds;
@@ -707,7 +755,7 @@ export function resolveWorkspaceTabKey(key: string, focusedIndex: number, count:
 export function revealTile(set: TilingWorkspaceSet, tileId: string, prefer?: TilingWorkspaceId): TilingRevealTileResult | null;
 
 // @public
-export function sameSpaceSet(spaces: SpaceRegistry, a: AnySet, b: AnySet): boolean;
+export function sameSpaceSet(spaces: SpaceRegistry, a: TilingWorkspaceSet<TilingAnyWorkspace>, b: TilingWorkspaceSet<TilingAnyWorkspace>): boolean;
 
 // @public
 export function sampleTransitionEase(t: number): number;
@@ -1011,6 +1059,9 @@ export interface TilingClientRect {
 }
 
 // @public
+export type TilingCollapseBodyMode = "keep-mounted" | "unmount";
+
+// @public
 export type TilingCommand = {
     kind: "focus-pane";
     leafId: string;
@@ -1208,6 +1259,23 @@ export type TilingCommand = {
 };
 
 // @public
+export interface TilingCommandGates {
+    acquireSpaceEnabled: boolean;
+    collapseEnabled: boolean;
+    focusEnabled: boolean;
+    groupingEnabled: boolean;
+    hasDefaultLayout?: boolean;
+    hasFitToContent?: boolean;
+    layoutEnabled: boolean;
+    maximizeEnabled: boolean;
+    paneSwitchingEnabled: boolean;
+    rearrangeEnabled: boolean;
+    resizeEnabled: boolean;
+    sizingEnabled: boolean;
+    workspacesEnabled: boolean;
+}
+
+// @public
 export type TilingControlledChangeReason = "input" | "stale" | "switch";
 
 // @public
@@ -1284,6 +1352,18 @@ export interface TilingDeleteWorkspaceResult {
 export type TilingDimension = "width" | "height";
 
 // @public
+export type TilingDragMode = "preview" | "live";
+
+// @public
+export type TilingDragPreview = "indicator" | "snap";
+
+// @public
+export interface TilingDragRecoveryCapability {
+    enable?: boolean;
+    maxDraggingIdleMs?: number;
+}
+
+// @public
 export interface TilingDragView {
     readonly held: TilingRect;
     readonly refused: boolean;
@@ -1293,6 +1373,17 @@ export interface TilingDragView {
 
 // @public
 export type TilingDropAction = "swap" | "edge-insert" | TilingDropActionSplitContainerInsert | "group-merge" | "none";
+
+// @public @deprecated
+export type TilingDropActionSplitContainerInsert = "split-container-insert";
+
+// @public
+export interface TilingDropHitZoneGeometryCapability {
+    centerMinPx?: number;
+    centerRatio?: number;
+    centerRatioX?: number;
+    centerRatioY?: number;
+}
 
 // @public
 export interface TilingDropIntentBaseConfig {
@@ -1331,6 +1422,13 @@ export interface TilingDropIntentState {
 }
 
 // @public
+export interface TilingDropIntentTuningState {
+    centerRatio: number;
+    devicePixelRatio: number;
+    edgeThresholdRatio: number;
+}
+
+// @public
 export interface TilingDropView {
     // (undocumented)
     readonly action: TilingDropAction;
@@ -1341,6 +1439,16 @@ export interface TilingDropView {
 
 // @public
 export type TilingEdgeZone = Exclude<TilingLeafDropZone, "center">;
+
+// @public
+export type TilingExternalDragHover = TilingExternalDropHover | TilingWorkspaceTabDragHover;
+
+// @public
+export interface TilingExternalDropHover {
+    readonly kind?: "external";
+    readonly point: TilingClientPoint;
+    readonly targetId: string;
+}
 
 // @public
 export type TilingFitAxes = "both" | "vertical" | "horizontal";
@@ -1442,12 +1550,73 @@ export interface TilingFrameLoop extends ClockPort {
 }
 
 // @public
+export interface TilingFrameLoopOptions {
+    // (undocumented)
+    readonly budget?: FrameLoopOptions["budget"];
+    // (undocumented)
+    readonly clock: ClockPort;
+    // (undocumented)
+    readonly frameInterval?: FrameLoopOptions["frameInterval"];
+    // (undocumented)
+    readonly maxDelta?: FrameLoopOptions["maxDelta"];
+    // (undocumented)
+    readonly maxRounds?: FrameLoopOptions["maxRounds"];
+    // (undocumented)
+    readonly onError?: FrameLoopOptions["onError"];
+}
+
+// @public
+export type TilingFramePhase = "input" | "update" | "layout" | "write";
+
+// @public
+export interface TilingGroupingCapability {
+    enable?: boolean;
+    groupOnDrop?: boolean;
+    groupTabStrip?: TilingGroupTabStripOptions;
+    showGroupTabStrip?: boolean;
+    swipeTabs?: boolean;
+}
+
+// @public
 export interface TilingGroupNode {
     activeMemberId: string;
     id: string;
     kind: "group";
     members: ReadonlyArray<TilingLeafNode>;
     sizing?: TilingPaneSizing;
+}
+
+// @public
+export interface TilingGroupTabStripOptions {
+    height?: number;
+    placement?: "top" | "bottom";
+    showEject?: boolean;
+    showUngroup?: boolean;
+    theme?: TilingGroupTabStripTheme;
+}
+
+// @public
+export interface TilingGroupTabStripTheme {
+    accent?: string;
+    background?: string;
+    borderColor?: string;
+    controlColor?: string;
+    controlHoverColor?: string;
+    fontFamily?: string;
+    fontSize?: string;
+    gap?: string;
+    letterSpacing?: string;
+    nestedTabActiveBackground?: string;
+    nestedTabActiveColor?: string;
+    paddingX?: string;
+    radius?: string;
+    railBackground?: string;
+    railBorderColor?: string;
+    tabActiveBackground?: string;
+    tabActiveColor?: string;
+    tabBackground?: string;
+    tabColor?: string;
+    tabHoverColor?: string;
 }
 
 // @public
@@ -1466,6 +1635,9 @@ export interface TilingHandle {
 }
 
 // @public
+export type TilingHeldLook = "auto" | "title-bar" | "thumbnail" | "fade" | "none";
+
+// @public
 export interface TilingHideTileResult {
     readonly orphaned: boolean;
     readonly set: TilingWorkspaceSet;
@@ -1475,16 +1647,29 @@ export interface TilingHideTileResult {
 export type TilingInactiveWorkspacesMode = "unmount" | "keep-mounted";
 
 // @public
-export interface TilingInteractionCapabilities extends Partial<InteractionValues> {
+export interface TilingInsertionOptions {
+    preserveParentSplitAxis: boolean;
+    splitRatio: number;
+}
+
+// @public
+export interface TilingInteractionCapabilities {
+    customCursor?: boolean;
+    dragMode?: TilingDragMode;
     dragRecovery?: TilingDragRecoveryCapability;
     dropHitZoneGeometry?: TilingDropHitZoneGeometryCapability;
+    focus?: boolean;
     folds?: TilingFoldsCapability;
     grouping?: boolean | TilingGroupingCapability;
     keyBindings?: TilingKeyBindings;
     keymap?: TilingKeymap;
+    masterLayout?: boolean;
     maximize?: TilingMaximizeCapability;
     paneSwitching?: TilingPaneSwitchingCapability;
     paneTitleBarControls?: TilingPaneTitleBarControlsCapability;
+    rearrange?: boolean;
+    resize?: TilingResizeCapability;
+    resizeHandlesVisible?: boolean;
     swipe?: Partial<TilingSwipeConfig>;
     touchDrag?: TilingTouchDragCapability;
     workspaces?: boolean | TilingWorkspacesCapability;
@@ -1492,6 +1677,18 @@ export interface TilingInteractionCapabilities extends Partial<InteractionValues
 
 // @public
 export type TilingInterruption = "cancel" | "lostcapture" | "visibility" | "blur" | "escape";
+
+// @public
+export interface TilingKeyBinding {
+    chord: TilingKeyChord;
+    command: TilingCommand;
+}
+
+// @public
+export interface TilingKeyBindings {
+    bindings?: ReadonlyArray<TilingKeyBinding>;
+    replaceDefaults?: boolean;
+}
 
 // @public
 export type TilingKeyboardAction = {
@@ -1548,6 +1745,47 @@ export interface TilingKeyboardModifierState {
 }
 
 // @public
+export interface TilingKeyChord {
+    alt?: boolean;
+    code: string;
+    ctrl?: boolean;
+    meta?: boolean;
+    shift?: boolean;
+}
+
+// @public
+export interface TilingKeyChordModifiers {
+    alt?: boolean;
+    ctrl?: boolean;
+    meta?: boolean;
+    shift?: boolean;
+}
+
+// @public
+export interface TilingKeymap {
+    cycleLayoutMode?: TilingKeyChord;
+    cycleMasterOrientation?: TilingKeyChord;
+    decrementMasterCount?: TilingKeyChord;
+    decrementMasterRatio?: TilingKeyChord;
+    enterMoveMode?: TilingKeyChord;
+    focusCurrentOrLast?: TilingKeyChord;
+    focusDown?: TilingKeyChord;
+    focusLeft?: TilingKeyChord;
+    focusRight?: TilingKeyChord;
+    focusUp?: TilingKeyChord;
+    groupTabNext?: TilingKeyChord;
+    groupTabPrevious?: TilingKeyChord;
+    incrementMasterCount?: TilingKeyChord;
+    incrementMasterRatio?: TilingKeyChord;
+    jumpToPane?: TilingKeyChordModifiers;
+    nextPane?: TilingKeyChord;
+    previousPane?: TilingKeyChord;
+    restore?: TilingKeyChord;
+    toggleGroup?: TilingKeyChord;
+    toggleMaximize?: TilingKeyChord;
+}
+
+// @public
 export interface TilingKeymapActionGuards {
     focusEnabled: boolean;
     maximizeEnabled: boolean;
@@ -1594,6 +1832,9 @@ export interface TilingLayoutGeometry {
 export type TilingLayoutHealMode = "structure" | "structure+size";
 
 // @public
+export type TilingLayoutMode = "dwindle" | "master";
+
+// @public
 export type TilingLayoutNode = TilingLeafNode | TilingSplitNode | TilingGroupNode;
 
 // @public
@@ -1602,6 +1843,9 @@ export interface TilingLayoutStorage {
     removeItem(key: string): void;
     setItem(key: string, value: string): void;
 }
+
+// @public
+export type TilingLeafDropZone = "center" | "left" | "right" | "top" | "bottom";
 
 // @public
 export interface TilingLeafNode {
@@ -1617,9 +1861,20 @@ export interface TilingLeafNode {
 }
 
 // @public
+export type TilingMasterOrientation = "left" | "right" | "top" | "bottom";
+
+// @public
 export interface TilingMaxBBoxPx {
     heightPx?: number;
     widthPx?: number;
+}
+
+// @public
+export interface TilingMaximizeCapability {
+    enable?: boolean;
+    keepGroupTabStrip?: boolean;
+    keymap?: Pick<TilingKeymap, "toggleMaximize" | "restore">;
+    titleBarDoubleClick?: boolean;
 }
 
 // @public
@@ -1642,12 +1897,29 @@ export type TilingMovePlacement = "left" | "right" | "top" | "bottom";
 export type TilingOrphanTilePolicy = "seat-in-active" | "ignore" | "report";
 
 // @public
+export interface TilingPaneCollapsedChangeEvent {
+    readonly collapsed: boolean;
+    readonly leafId: string;
+}
+
+// @public
+export type TilingPaneCycleDirection = "next" | "previous";
+
+// @public
 export interface TilingPaneFit {
     readonly code: "fit";
     readonly dimension: "width" | "height";
     readonly gets: number;
     readonly needs: number;
     readonly pane: string;
+}
+
+// @public
+export interface TilingPaneFootprint {
+    height: number;
+    left: number;
+    top: number;
+    width: number;
 }
 
 // @public
@@ -1667,9 +1939,38 @@ export interface TilingPaneSizing {
 }
 
 // @public
+export type TilingPaneSizingMode = "static" | "flexible";
+
+// @public
 export interface TilingPaneSwitcherState {
     holdModifiers: ResolvedTilingKeyChordModifiers;
     selectedLeafId: string;
+}
+
+// @public
+export interface TilingPaneSwitchingCapability {
+    enable?: boolean;
+    keymap?: Pick<TilingKeymap, "previousPane" | "nextPane" | "jumpToPane">;
+    multiSelectGrouping?: boolean;
+    showContentToggle?: boolean;
+    showSwitcherOverlay?: boolean;
+    showTabStrip?: boolean | "maximized";
+    tabDoubleClickMaximize?: boolean;
+    tabStrip?: TilingPaneTabStripOptions;
+}
+
+// @public
+export interface TilingPaneTabStripOptions {
+    height?: number;
+    placement?: "top" | "bottom";
+    theme?: TilingGroupTabStripTheme;
+}
+
+// @public
+export interface TilingPaneTitleBarControlsCapability {
+    acquireSpace?: boolean;
+    collapse?: boolean;
+    sizing?: boolean;
 }
 
 // @public
@@ -1691,6 +1992,9 @@ export interface TilingRect {
     x: number;
     y: number;
 }
+
+// @public
+export type TilingResizeCapability = "both" | "horizontal" | "vertical" | "none";
 
 // @public
 export type TilingResizeFloor = "body" | "chrome";
@@ -1889,6 +2193,9 @@ export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
 // @public
 export type TilingSwipePastEnd = "first" | "last";
 
+// @public
+export type TilingTileAccent = "cyan" | "sky" | "violet" | "indigo" | "emerald" | "amber" | "rose" | "pink";
+
 // @public @deprecated
 export type TilingTileMinBBoxSource = TilingTileSizingSource;
 
@@ -1905,6 +2212,15 @@ export interface TilingTileSpec {
     minBBoxPx?: TilingMinBBoxPx;
     rows?: ReadonlyArray<string>;
     title: string;
+}
+
+// @public
+export type TilingTitleBarSizingMode = "flexible" | "static-height" | "static-width" | "static-both";
+
+// @public
+export interface TilingTouchDragCapability {
+    enable?: boolean;
+    longPressMs?: number;
 }
 
 // @public
@@ -2053,6 +2369,15 @@ export interface TilingWorkspaceSwitchEvent {
 
 // @public
 export type TilingWorkspaceSwitchVia = "tab" | "tab-drop" | "key" | "command" | "swipe" | "spring-load" | "reveal";
+
+// @public
+export interface TilingWorkspaceTabDragHover {
+    readonly kind: "workspace-tab";
+    readonly placement?: TilingWorkspacePlacement;
+    readonly point: TilingClientPoint;
+    readonly targetId: string;
+    readonly workspaceId: string;
+}
 
 // @public
 export type TilingWorkspaceTabKeyAction = {

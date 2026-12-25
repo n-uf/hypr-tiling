@@ -146,8 +146,28 @@ export interface ResolvedTilingFoldsCapability {
   wheelSwipe: boolean;
 }
 
-/** The plain values of {@link TilingPaneSwitchingCapability}. */
-interface PaneSwitchingValues {
+/** Pane switching: the top-level tab strip, the switcher overlay, multi-selection and the cycle / jump keys. */
+export interface TilingPaneSwitchingCapability {
+  /** Pane switching is live. Default `true`. */
+  enable?: boolean;
+  /** The top-level tab strip: always (`true`, the default), never, or only while a pane is maximized. */
+  showTabStrip?: boolean | "maximized";
+  /** The strip's show-content checkbox. Default `false`. */
+  showContentToggle?: boolean;
+  /** The switcher overlay while cycling with a held modifier. Default `true`. */
+  showSwitcherOverlay?: boolean;
+  /** A double-click on a tab maximizes and restores its pane. Default `true`. */
+  tabDoubleClickMaximize?: boolean;
+  /** Alt/Opt+click multi-selection. Default `true`. */
+  multiSelectGrouping?: boolean;
+  /** The top-level tab strip's look. */
+  tabStrip?: TilingPaneTabStripOptions;
+  /** Key overrides; they win over the top-level `keymap`. */
+  keymap?: Pick<TilingKeymap, "previousPane" | "nextPane" | "jumpToPane">;
+}
+
+/** Resolved {@link TilingPaneSwitchingCapability}. */
+export interface ResolvedTilingPaneSwitchingCapability {
   /** Pane switching is live. Default `true`. */
   enable: boolean;
   /** The top-level tab strip: always (`true`, the default), never, or only while a pane is maximized. */
@@ -160,24 +180,26 @@ interface PaneSwitchingValues {
   tabDoubleClickMaximize: boolean;
   /** Alt/Opt+click multi-selection. Default `true`. */
   multiSelectGrouping: boolean;
-}
-
-/** Pane switching: the top-level tab strip, the switcher overlay, multi-selection and the cycle / jump keys. */
-export interface TilingPaneSwitchingCapability extends Partial<PaneSwitchingValues> {
-  /** The top-level tab strip's look. */
-  tabStrip?: TilingPaneTabStripOptions;
-  /** Key overrides; they win over the top-level `keymap`. */
-  keymap?: Pick<TilingKeymap, "previousPane" | "nextPane" | "jumpToPane">;
-}
-
-/** Resolved {@link TilingPaneSwitchingCapability}. */
-export interface ResolvedTilingPaneSwitchingCapability extends PaneSwitchingValues {
   /** The top-level tab strip's look. */
   tabStrip: ResolvedTilingPaneTabStripOptions;
 }
 
-/** The plain values of {@link TilingGroupingCapability}. */
-interface GroupingValues {
+/** Tab groups. A bare boolean in the `grouping` slot is shorthand for `{ enable }`. */
+export interface TilingGroupingCapability {
+  /** Forming and breaking groups. Default `true`. */
+  enable?: boolean;
+  /** The per-group tab strip renders. Default `true`. */
+  showGroupTabStrip?: boolean;
+  /** A drop may form or join a group. Default `true`; ignored (and resolved to `true`) while `enable` is `false`. */
+  groupOnDrop?: boolean;
+  /** A finger's swipe along a group's strip switches its tabs. Default `false`. */
+  swipeTabs?: boolean;
+  /** The per-group tab strip's look. */
+  groupTabStrip?: TilingGroupTabStripOptions;
+}
+
+/** Resolved {@link TilingGroupingCapability}. */
+export interface ResolvedTilingGroupingCapability {
   /** Forming and breaking groups. Default `true`. */
   enable: boolean;
   /** The per-group tab strip renders. Default `true`. */
@@ -186,40 +208,26 @@ interface GroupingValues {
   groupOnDrop: boolean;
   /** A finger's swipe along a group's strip switches its tabs. Default `false`. */
   swipeTabs: boolean;
-}
-
-/** Tab groups. A bare boolean in the `grouping` slot is shorthand for `{ enable }`. */
-export interface TilingGroupingCapability extends Partial<GroupingValues> {
-  /** The per-group tab strip's look. */
-  groupTabStrip?: TilingGroupTabStripOptions;
-}
-
-/** Resolved {@link TilingGroupingCapability}. */
-export interface ResolvedTilingGroupingCapability extends GroupingValues {
   /** The strip's look, present even when the strip is hidden. */
   groupTabStrip: ResolvedTilingGroupTabStripOptions;
 }
 
-/** The plain values of {@link TilingInteractionCapabilities}. */
-interface InteractionValues {
-  /** Which dividers resize. Default `"both"`. */
-  resize: TilingResizeCapability;
-  /** Dividers draw a handle. Default `true`. */
-  resizeHandlesVisible: boolean;
-  /** Panes can be dragged to another place. Default `true`. */
-  rearrange: boolean;
-  /** How a drag shows its result. Default `"live"`. */
-  dragMode: TilingDragMode;
-  /** A live drag draws its own cursor. Default `true`. */
-  customCursor: boolean;
-  /** Panes take focus. Default `true`. */
-  focus: boolean;
-  /** Master / stack commands and keys. Default `true`. */
-  masterLayout: boolean;
-}
-
 /** What a person may do on the board. An omitted field takes its default (`resolveInteractionCapabilities`). */
-export interface TilingInteractionCapabilities extends Partial<InteractionValues> {
+export interface TilingInteractionCapabilities {
+  /** Which dividers resize. Default `"both"`. */
+  resize?: TilingResizeCapability;
+  /** Dividers draw a handle. Default `true`. */
+  resizeHandlesVisible?: boolean;
+  /** Panes can be dragged to another place. Default `true`. */
+  rearrange?: boolean;
+  /** How a drag shows its result. Default `"live"`. */
+  dragMode?: TilingDragMode;
+  /** A live drag draws its own cursor. Default `true`. */
+  customCursor?: boolean;
+  /** Panes take focus. Default `true`. */
+  focus?: boolean;
+  /** Master / stack commands and keys. Default `true`. */
+  masterLayout?: boolean;
   /** Touch pickup. */
   touchDrag?: TilingTouchDragCapability;
   /** The drag's idle watchdog. */
@@ -247,7 +255,21 @@ export interface TilingInteractionCapabilities extends Partial<InteractionValues
 }
 
 /** Resolved {@link TilingInteractionCapabilities}: every field set, and it resolves to itself again. */
-export interface ResolvedTilingInteractionCapabilities extends InteractionValues {
+export interface ResolvedTilingInteractionCapabilities {
+  /** Which dividers resize. Default `"both"`. */
+  resize: TilingResizeCapability;
+  /** Dividers draw a handle. Default `true`. */
+  resizeHandlesVisible: boolean;
+  /** Panes can be dragged to another place. Default `true`. */
+  rearrange: boolean;
+  /** How a drag shows its result. Default `"live"`. */
+  dragMode: TilingDragMode;
+  /** A live drag draws its own cursor. Default `true`. */
+  customCursor: boolean;
+  /** Panes take focus. Default `true`. */
+  focus: boolean;
+  /** Master / stack commands and keys. Default `true`. */
+  masterLayout: boolean;
   /** Touch pickup. */
   touchDrag: ResolvedTilingTouchDragCapability;
   /** The drag's idle watchdog. */

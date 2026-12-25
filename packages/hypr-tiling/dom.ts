@@ -42,3 +42,88 @@ export {
 } from "./dom/dom-view-port";
 
 export type { PointerCapturePort } from "./engine/pointer-capture-port";
+
+export type {
+  TilingControllerInputs,
+  TilingDragView,
+  TilingDropView,
+  TilingHandle,
+  TilingSeat,
+  TilingSnapshot,
+  TilingSpine,
+  TilingViewSize,
+} from "./engine/headless/types";
+
+export type { TilingRect } from "./engine/leaf-geometry";
+export type { TilingFoldEdge } from "./engine/fold-plan";
+export type { TilingSwipeConfig, TilingSwipeModifier } from "./engine/swipe-config";
+export type {
+  TilingSwipeCues,
+  TilingSwipeCuesBetween,
+  TilingSwipeCuesEnds,
+  TilingSwipeEndLabels,
+} from "./engine/swipe-cues";
+export type {
+  TilingSpringLoadCapability,
+  TilingSpringLoadConfig,
+} from "./engine/workspace-spring-load";
+export type { TilingWorkspaceTransitionMode } from "./engine/workspace-transition";
+
+export type {
+  TilingCollapseBodyMode,
+  TilingCommand,
+  TilingDimension,
+  TilingDragMode,
+  TilingDragRecoveryCapability,
+  TilingDropAction,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- still exported until a major release removes it
+  TilingDropActionSplitContainerInsert,
+  TilingDropHitZoneGeometryCapability,
+  TilingFitAxes,
+  TilingFitToContent,
+  TilingFocusDirection,
+  TilingFoldConfig,
+  TilingFoldMinPanePx,
+  TilingFoldsCapability,
+  TilingGroupingCapability,
+  TilingGroupNode,
+  TilingGroupTabStripOptions,
+  TilingGroupTabStripTheme,
+  TilingHeldLook,
+  TilingInteractionCapabilities,
+  TilingKeyBinding,
+  TilingKeyBindings,
+  TilingKeyChord,
+  TilingKeyChordModifiers,
+  TilingKeymap,
+  TilingLayoutConfig,
+  TilingLayoutMode,
+  TilingLayoutNode,
+  TilingLeafNode,
+  TilingMasterOrientation,
+  TilingMaxBBoxPx,
+  TilingMaximizeCapability,
+  TilingMinBBoxPx,
+  TilingMoveModeState,
+  TilingMovePlacement,
+  TilingPaneCycleDirection,
+  TilingPaneFit,
+  TilingPaneShortEvent,
+  TilingPaneSizing,
+  TilingPaneSizingMode,
+  TilingPaneSwitchingCapability,
+  TilingPaneTabStripOptions,
+  TilingPaneTitleBarControlsCapability,
+  TilingResizeCapability,
+  TilingResizeFloor,
+  TilingSplitAxis,
+  TilingSplitNode,
+  TilingThemeId,
+  TilingTileAccent,
+  TilingTileSpec,
+  TilingTitleBarSizingMode,
+  TilingTouchDragCapability,
+  TilingWorkspacePlacement,
+  TilingWorkspacesCapability,
+  TilingWorkspaceSwitchCapability,
+} from "./engine/types";

@@ -41,8 +41,8 @@
         "addToApiReportFile": false
       },
       "ae-forgotten-export": {
-        "logLevel": "none",
-        "addToApiReportFile": false
+        "logLevel": "error",
+        "addToApiReportFile": true
       }
     },
 

@@ -153,7 +153,7 @@ export {
   type TilingWorkspaceSetRepairResult,
   type WorkspaceSetIntegrityOptions,
 } from "./engine/workspace-set";
-// H5 — tile-keyed set ops, region placement, revealTile
+// Tile-keyed workspace-set operations, region placement, and tile reveal
 export {
   hideTileFromWorkspace,
   moveTileToWorkspace,
@@ -175,7 +175,7 @@ export {
   type TilingWorkspaceTabsOrientation,
 } from "./engine/workspace-tabs";
 export type { TilingWorkspacePlacement } from "./engine/types";
-// H7 — workspace set controller helpers (framework-free; the hook lives on `.`)
+// Workspace-set controller helpers (framework-free; the hook lives on `.`)
 export {
   adoptIncomingWorkspaceTrees,
   classifyIncomingWorkspaceSet,
@@ -233,6 +233,7 @@ export {
 export {
   commandRequiredCapability,
   keyboardActionToCommand,
+  type TilingCommandGates,
 } from "./engine/commands";
 export { defaultKeyBindings, matchKeyBinding } from "./engine/keybindings";
 export {
@@ -301,7 +302,7 @@ export type {
 // reaches into the React layer.
 export { accentHue, type TilingAccentHue } from "./engine/accent-hues";
 
-// H8 — workspace commands, gate, keymap fragment
+// Workspace commands, gate, and keymap fragment
 export { isWorkspaceNavigationCommand } from "./engine/commands";
 export { WORKSPACE_KEY_BINDINGS } from "./engine/keybindings";
 export type {
@@ -314,7 +315,7 @@ export type {
   TilingWorkspaceSwitchVia,
 } from "./engine/types";
 
-// N2 — workspace transition (pure; the React stage lives on `.`)
+// Workspace transitions (pure; the React stage lives on `.`)
 export {
   DEFAULT_WORKSPACE_TRANSITION_CONFIG,
   DEFAULT_WORKSPACE_TRANSITION_DURATION_MS,
@@ -354,13 +355,13 @@ export type {
   ResolvedTilingWorkspaceSwitchCapability,
   TilingWorkspaceSwitchCapability,
 } from "./engine/types";
-// H6 — pool-aware set renderer (types only; the wrapper logic is React-side on `.`)
+// Pool-aware workspace-set renderer types (the wrapper logic is React-side on `.`)
 export type {
   TilingInactiveWorkspacesMode,
   TilingOrphanTilePolicy,
 } from "./engine/types";
 
-// N3 — spring-loaded tab drop (engine half)
+// Spring-loaded tab drop (engine half)
 export {
   TILING_SPRING_LOAD_DEFAULTS,
   TILING_SPRING_LOAD_INITIAL_STATE,
@@ -383,6 +384,7 @@ export {
   type DragMachineState,
   type DragPointerType,
   type DragRearmEvent,
+  type DragSettleOutcome,
   type DragSubject,
 } from "./engine/drag-machine";
 
@@ -409,16 +411,60 @@ export type {
   TilingViewPort,
   TilingViewSize,
 } from "./engine/headless/types";
-export type { TilingFrameLoop } from "./engine/frame-loop";
+export {
+  createTilingFrameLoop,
+  type TilingFrameLoop,
+  type TilingFrameLoopOptions,
+  type TilingFramePhase,
+} from "./engine/frame-loop";
 export type {
+  ResolvedTilingKeyChord,
+  ResolvedTilingKeyChordModifiers,
+  ResolvedTilingKeymap,
   TilingClientPoint,
+  TilingCollapseBodyMode,
   TilingCommand,
+  TilingDragMode,
+  TilingDragPreview,
+  TilingDragRecoveryCapability,
   TilingDropAction,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- still exported until a major release removes it
+  TilingDropActionSplitContainerInsert,
+  TilingDropHitZoneGeometryCapability,
+  TilingDropIntentTuningState,
+  TilingExternalDragHover,
+  TilingExternalDropHover,
+  TilingGroupingCapability,
+  TilingGroupTabStripOptions,
+  TilingGroupTabStripTheme,
+  TilingHeldLook,
+  TilingInsertionOptions,
   TilingInteractionCapabilities,
+  TilingKeyBinding,
+  TilingKeyBindings,
+  TilingKeyChord,
+  TilingKeyChordModifiers,
+  TilingKeymap,
+  TilingLayoutMode,
+  TilingLeafDropZone,
+  TilingMasterOrientation,
+  TilingMaximizeCapability,
   TilingMovePlacement,
+  TilingPaneCollapsedChangeEvent,
+  TilingPaneCycleDirection,
+  TilingPaneFootprint,
   TilingPaneShortEvent,
   TilingPaneSizing,
+  TilingPaneSizingMode,
+  TilingPaneSwitchingCapability,
+  TilingPaneTabStripOptions,
+  TilingPaneTitleBarControlsCapability,
+  TilingResizeCapability,
   TilingResizeFloor,
+  TilingTileAccent,
+  TilingTitleBarSizingMode,
+  TilingTouchDragCapability,
+  TilingWorkspaceTabDragHover,
 } from "./engine/types";
 
 // ── Extensible spaces & multi-kind workspace sets ────────────────────────────
