@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import {
   queryTilingLayout,
   resolveInteractionCapabilities,
-  WORKSPACE_KEY_BINDINGS,
   type TilingFocusDirection,
   type TilingGroupNode,
   type TilingKeyChord,
@@ -20,6 +19,7 @@ import {
   type TilingCommandHandle,
   type TilingInteractionCapabilities,
 } from "@n-uf/hypr-tiling";
+import { WORKSPACE_KEY_BINDINGS } from "@n-uf/hypr-tiling/engine";
 import type { WatchedRef } from "./watched-ref";
 
 // Clickable, context-dependent keyboard-shortcut affordances for the homepage,

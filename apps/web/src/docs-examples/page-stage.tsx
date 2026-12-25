@@ -1,13 +1,15 @@
 import { useLayoutEffect, useState, type ReactElement, type ReactNode } from "react";
+import type {
+  TilingInteractionCapabilities,
+  TilingTile,
+} from "@n-uf/hypr-tiling";
 import {
   TilingLinearView,
   TilingWorkspacePageStage,
-  type TilingInteractionCapabilities,
   type TilingLinearViewSection,
-  type TilingTile,
   type TilingWorkspace,
   type TilingWorkspaceSet,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 
 // A page of your own, scrolled by the document, that swipes between
 // workspaces and draws the swipe as the renderer does: the slide, the cues

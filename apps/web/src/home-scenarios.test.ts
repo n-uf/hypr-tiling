@@ -2,11 +2,14 @@ import { describe, expect, it } from "@jest/globals";
 import type {
   TilingCommand,
   TilingLayoutNode,
-  TilingLayoutStorage,
   TilingLeafNode,
-  TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
-import { assertLayoutIntegrity, isStructurallyValidLayout } from "@n-uf/hypr-tiling/engine";
+import {
+  assertLayoutIntegrity,
+  isStructurallyValidLayout,
+  type TilingLayoutStorage,
+  type TilingWorkspaceSet,
+} from "@n-uf/hypr-tiling/engine";
 import {
   BROKEN_ACTIVE_WORKSPACE_ID,
   corruptHomeWorkspaceSet,

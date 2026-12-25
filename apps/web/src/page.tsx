@@ -1,13 +1,7 @@
 import * as React from "react";
 import {
   TilingRenderer,
-  TilingWorkspaceSwipeScope,
-  WORKSPACE_KEY_BINDINGS,
   queryTilingLayout,
-  resetWorkspaceLayout,
-  useTilingWorkspaceSetController,
-  parseWorkspaceSet,
-  useTilingWorkspaceTabs,
   tilingStyleVariables,
   type TilingCommand,
   type TilingCommandHandle,
@@ -25,10 +19,20 @@ import {
   type TilingTile,
   type TilingWorkspace,
   type TilingWorkspaceSet,
-  type TilingWorkspaceSetController,
   type TilingWorkspaceSwitchEvent,
-  type UseTilingWorkspaceTabsResult,
 } from "@n-uf/hypr-tiling";
+import {
+  WORKSPACE_KEY_BINDINGS,
+  parseWorkspaceSet,
+  resetWorkspaceLayout,
+} from "@n-uf/hypr-tiling/engine";
+import {
+  TilingWorkspaceSwipeScope,
+  useTilingWorkspaceSetController,
+  useTilingWorkspaceTabs,
+  type TilingWorkspaceSetController,
+  type UseTilingWorkspaceTabsResult,
+} from "@n-uf/hypr-tiling/workspaces";
 import {
   buildChangelogWidgetTiles,
   CHANGELOG_WIDGET_TILE_IDS,
