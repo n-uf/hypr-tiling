@@ -8,8 +8,8 @@ import {
   type DragCursorPresentation,
 } from "../../engine/drag-cursor";
 import type { DragMachinePoint } from "../../engine/drag-machine";
-import { cn } from "../cn";
-import { resolveDragChrome, type TilingTheme, type TilingThemeDragChromeTokens, useTilingTheme } from "../theme";
+import { THEME_SHEETS, useMountedStyles } from "../mounted-styles";
+import { resolveDragChrome, themeJoin, type TilingTheme, type TilingThemeDragChromeTokens, useTilingTheme } from "../theme";
 import { OverlayPortal } from "./overlay-portal";
 
 /**
@@ -131,9 +131,21 @@ function DragCursorGlyph({
   );
 }
 
+/** Keeps the theme sheet where the cursor is, while it is drawn. After the cursor, so the ref is set when it looks. */
+function CursorStyles({
+  cursorRef,
+  injectStyles,
+}: {
+  readonly cursorRef: { readonly current: Element | null };
+  readonly injectStyles: boolean | undefined;
+}): null {
+  useMountedStyles(cursorRef, THEME_SHEETS, injectStyles);
+  return null;
+}
+
 /**
  * The custom-rendered drag cursor (interaction tier "c"). A single
- * `position: fixed`, `pointer-events-none` element that REPLACES the OS cursor
+ * `position: fixed`, `pointer-events: none` element that REPLACES the OS cursor
  * during an active live drag (the renderer sets `cursor: none` on the root). It
  * is transform-pinned to the pointer the drag machine last saw — applied inline
  * per render, with NO transition on the pin and NO second rAF loop.
@@ -159,6 +171,7 @@ export function DragCursorOverlay({
   pointer,
   presentation,
   prefersReducedMotion,
+  injectStyles,
 }: {
   /** The renderer's frame loop: the entrance starts on its next frame. */
   frames: FrameSource;
@@ -166,9 +179,12 @@ export function DragCursorOverlay({
   pointer: DragMachinePoint | null;
   presentation: DragCursorPresentation;
   prefersReducedMotion: boolean;
+  /** The renderer's `injectStyles`: the cursor can be in another document or shadow root than the renderer. */
+  injectStyles: boolean | undefined;
 }): React.ReactElement | null {
   const theme: TilingTheme = useTilingTheme();
   const dragChrome: TilingThemeDragChromeTokens = resolveDragChrome(theme);
+  const cursorRef = React.useRef<HTMLDivElement | null>(null);
   const [entered, setEntered] = React.useState<boolean>(false);
 
   // The entrance plays ONCE when the cursor appears: keyed on the STABLE "is a
@@ -213,8 +229,10 @@ export function DragCursorOverlay({
   return (
     <OverlayPortal>
       <div
-        className="pointer-events-none fixed left-0 top-0"
+        ref={cursorRef}
         style={{
+          // Outside the renderer's root, so the theme's own properties come along.
+          ...(theme.vars as React.CSSProperties | undefined),
           pointerEvents: "none",
           position: "fixed",
           left: 0,
@@ -227,8 +245,7 @@ export function DragCursorOverlay({
         aria-hidden
       >
         <div
-          className={cn(
-            "flex items-center justify-center",
+          className={themeJoin(theme)(
             dragChrome.cursorBadge,
             dragCursorToneClassName(dragChrome, presentation.tone),
           )}
@@ -247,6 +264,7 @@ export function DragCursorOverlay({
           <DragCursorGlyph kind={presentation.kind} />
         </div>
       </div>
+      <CursorStyles cursorRef={cursorRef} injectStyles={injectStyles} />
     </OverlayPortal>
   );
 }

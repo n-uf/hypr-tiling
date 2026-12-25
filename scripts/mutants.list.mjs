@@ -130,10 +130,9 @@ const FORCED_COLORS = "__tests__/forced-colors-focus.test.tsx";
 const PANE_CONTROLS_TEST = "__tests__/pane-controls.test.ts";
 const THEME_ACCENTS = `${PKG}/react/theme/accents.ts`;
 const THEME_BUILTINS = `${PKG}/react/theme/builtins.ts`;
-// The dim of a dead control as theme/accents.ts writes it: the filter chain inside the class, and the declaration around it.
-const DEAD_DIM_CHAIN =
-  "var(--tw-blur,)_var(--tw-brightness,)_var(--tw-contrast,)_var(--tw-grayscale,)_var(--tw-hue-rotate,)_var(--tw-invert,)_var(--tw-saturate,)_var(--tw-sepia,)_var(--tw-drop-shadow,)_opacity(var(--hpt-control-dim,0.38))";
-const deadDimDeclaration = (literal) => `export const DEAD_CONTROL_DIM =\n  "${literal}";\n`;
+const DEAD_DIM_CSS = "__tests__/dead-control-dim-css.test.ts";
+/** The dim of a dead control at rest, as the chrome stylesheet writes it. */
+const DEAD_DIM_AT_REST = "  filter: opacity(var(--hpt-control-dim, 0.38)) !important;\n";
 const SPLIT_SIZING = `${PKG}/engine/split/sizing.ts`;
 const SPLIT_COLLAPSE = `${PKG}/engine/split/collapse.ts`;
 const SPLIT_INTERNAL_COLLAPSE = `${PKG}/engine/split/internal-collapse.ts`;
@@ -1148,8 +1147,8 @@ export const MUTANTS = [
     name: "rail: a long label overflows its segment instead of ending in an ellipsis",
     package: PKG,
     file: FOLDED_SPLIT,
-    find: '"block overflow-hidden text-ellipsis whitespace-nowrap",',
-    replace: '"block !overflow-visible whitespace-nowrap",',
+    find: 'themeJoin(theme)("hpt-fold-spine-label", theme.paneHeader.titleText)',
+    replace: "theme.paneHeader.titleText",
     tests: [FOLD_RENDERER],
   },
   {
@@ -2871,11 +2870,11 @@ export const MUTANTS = [
     find: [
       '                  acquireSpace[button.direction] === "disabled"',
       "                    ? refusedControlClasses(theme)",
-      '                    : "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",',
+      '                    : "hpt-arrow-key-live",',
       "",
     ].join("\n"),
     replace: [
-      '                  "hover:border-cyan-200/40 hover:bg-cyan-400/15 hover:text-cyan-50",',
+      '                  "hpt-arrow-key-live",',
       '                  acquireSpace[button.direction] === "disabled" ? refusedControlClasses(theme) : "",',
       "",
     ].join("\n"),
@@ -2895,8 +2894,8 @@ export const MUTANTS = [
     name: "title bar: a refused control loses the theme's disabled token",
     package: PKG,
     file: HEADER_CLASSES,
-    find: "  return cn(resolveControlDisabled(theme), DEAD_CONTROL_DIM);\n",
-    replace: "  return cn(DEAD_CONTROL_DIM);\n",
+    find: "  return themeJoin(theme)(resolveControlDisabled(theme), DEAD_CONTROL_DIM);\n",
+    replace: "  return themeJoin(theme)(DEAD_CONTROL_DIM);\n",
     tests: [TITLE_BAR],
   },
   {
@@ -2937,48 +2936,48 @@ export const MUTANTS = [
     name: "title bar: a built-in theme moves a live-only class back into its shared token",
     package: PKG,
     file: THEME_BUILTINS,
-    find: '    controlIdleEnabled: "hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100",\n',
-    replace: '    controlIdleEnabled: "hover:border-slate-500 hover:text-slate-100",\n',
+    find: '    controlIdleEnabled: "hpt-pane-control-live",\n',
+    replace: '    controlIdleEnabled: "",\n',
     tests: ["__tests__/header-control-looks.test.tsx"],
   },
   {
     name: "title bar: a dimmed control dims through its own opacity again",
     package: PKG,
-    file: THEME_ACCENTS,
-    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
-    replace: deadDimDeclaration("opacity-[0.38]"),
-    tests: [TITLE_BAR],
+    file: CHROME_CSS,
+    find: DEAD_DIM_AT_REST,
+    replace: "  opacity: 0.38;\n",
+    tests: [TITLE_BAR, DEAD_DIM_CSS],
   },
   {
-    name: "title bar: a dimmed control loses the filter utilities of its theme",
+    name: "title bar: a theme cannot set the amount of the dim",
     package: PKG,
-    file: THEME_ACCENTS,
-    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
-    replace: deadDimDeclaration("[filter:opacity(0.38)]"),
-    tests: [TITLE_BAR],
+    file: CHROME_CSS,
+    find: DEAD_DIM_AT_REST,
+    replace: "  filter: opacity(0.38) !important;\n",
+    tests: [TITLE_BAR, DEAD_DIM_CSS],
   },
   {
-    name: "title bar: a variant filter class of the theme can undo the dim",
+    name: "title bar: a filter class of the theme can undo the dim",
     package: PKG,
-    file: THEME_ACCENTS,
-    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
-    replace: deadDimDeclaration(`[filter:${DEAD_DIM_CHAIN}]`),
-    tests: [TITLE_BAR],
+    file: CHROME_CSS,
+    find: DEAD_DIM_AT_REST,
+    replace: "  filter: opacity(var(--hpt-control-dim, 0.38));\n",
+    tests: [TITLE_BAR, DEAD_DIM_CSS],
   },
   {
-    name: "title bar: a dimmed control does not read the drop-shadow of its theme",
+    name: "title bar: the dim stays on a refused control with keyboard focus, over its ring",
     package: PKG,
-    file: THEME_ACCENTS,
-    find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
-    replace: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN.replace("_var(--tw-drop-shadow,)", "")}]`),
-    tests: [TITLE_BAR],
+    file: CHROME_CSS,
+    find: "  filter: none !important;\n",
+    replace: DEAD_DIM_AT_REST,
+    tests: [TITLE_BAR, DEAD_DIM_CSS],
   },
   {
     name: "title bar: a dead control is not dimmed by the renderer",
     package: PKG,
     file: HEADER_CLASSES,
-    find: "  return cn(resolveControlDisabled(theme), DEAD_CONTROL_DIM);\n",
-    replace: "  return cn(resolveControlDisabled(theme));\n",
+    find: "  return themeJoin(theme)(resolveControlDisabled(theme), DEAD_CONTROL_DIM);\n",
+    replace: "  return themeJoin(theme)(resolveControlDisabled(theme));\n",
     tests: [TITLE_BAR],
   },
   {
@@ -2993,7 +2992,7 @@ export const MUTANTS = [
     name: "title bar: a built-in theme's controls draw no keyboard ring",
     package: PKG,
     file: THEME_BUILTINS,
-    find: '    controlFocus: "focus-visible:ring-2 focus-visible:ring-slate-400/60",\n',
+    find: '    controlFocus: "hpt-pane-control-focus",\n',
     replace: '    controlFocus: "",\n',
     tests: [TITLE_BAR],
   },
@@ -3002,12 +3001,11 @@ export const MUTANTS = [
     package: PKG,
     file: BAR_CONTROLS,
     find: [
-      '                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",',
+      '                  compact ? "hpt-key hpt-key-compact hpt-arrow-key" : "hpt-key hpt-arrow-key",',
       "                  theme.paneHeader.controlFocus,",
       "",
     ].join("\n"),
-    replace:
-      '                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",\n',
+    replace: '                  compact ? "hpt-key hpt-key-compact hpt-arrow-key" : "hpt-key hpt-arrow-key",\n',
     tests: [TITLE_BAR],
   },
   {
@@ -3054,17 +3052,8 @@ export const MUTANTS = [
     name: "title bar: a pressed maximize draws no keyboard ring",
     package: PKG,
     file: TILE_HEADER,
-    find: [
-      '              isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
-      "              theme.paneHeader.controlFocus,",
-      "              headerControlClasses(theme, isMaximized, false),",
-      "",
-    ].join("\n"),
-    replace: [
-      '              isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
-      "              headerControlClasses(theme, isMaximized, false),",
-      "",
-    ].join("\n"),
+    find: "              theme.paneHeader.controlFocus,\n              headerControlClasses(theme, isMaximized, false),\n",
+    replace: "              headerControlClasses(theme, isMaximized, false),\n",
     tests: [TITLE_BAR],
   },
   // Forced colors (forced-colors-focus: every focusable chrome element shows keyboard focus with an outline there).
@@ -3080,8 +3069,8 @@ export const MUTANTS = [
     name: "forced colors: a divider gets no outline",
     package: PKG,
     file: CHROME_CSS,
-    find: '.hpt-root :is(button, [role="tab"], [role="separator"], a, summary, article',
-    replace: '.hpt-root :is(button, [role="tab"], a, summary, article',
+    find: ':is(button, [role="tab"], [role="separator"], a, summary, article',
+    replace: ':is(button, [role="tab"], a, summary, article',
     tests: [FORCED_COLORS],
   },
   {

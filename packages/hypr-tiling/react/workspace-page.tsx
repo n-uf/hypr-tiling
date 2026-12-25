@@ -60,6 +60,8 @@ export interface TilingWorkspacePageStageProps {
   readonly className?: string;
   /** On the stage's root, after the stage's own style. */
   readonly style?: React.CSSProperties;
+  /** `false`: put no style sheet on the page; the host loads the library's CSS itself. Default `true`. */
+  readonly injectStyles?: boolean;
 }
 
 /** The stage with the linear view's card filter (internal). */
@@ -155,6 +157,7 @@ function PageStage(props: PageStageProps): React.ReactElement {
         onProgress={bridge?.onProgress}
         className={props.className}
         style={props.style}
+        injectStyles={props.injectStyles}
         touchSwipe={inputs.touch}
         rootRef={setRoot}
       >

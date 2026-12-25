@@ -3,7 +3,7 @@
 import * as React from "react";
 import { isResizeAxisEnabled } from "../../../../engine/interaction-capabilities";
 import type { TilingSplitNode } from "../../../types";
-import { cn } from "../../../cn";
+import { themeJoin } from "../../../theme";
 import {
   TILING_DIVIDER_HIT_EXTEND_VAR,
   TILING_DIVIDER_TOUCH_TARGET_MIN_PX,
@@ -134,22 +134,15 @@ export function drawSplitDivider(
               )
           : undefined
       }
-      className={cn(
+      // The theme's paint only: the size and the cursor are the SDK-shipped
+      // stylesheets' (`data-hpt-divider`, `data-hpt-resize-cursor` above).
+      className={themeJoin(theme)(
         theme.divider.base,
-        // Cursor moved to the SDK-shipped stylesheet (see
-        // `data-hpt-resize-cursor` above); only sizing + theme paint
-        // remain as class strings here.
-        isDividerChromeVisible
-          ? cn(
-              isRenderedDividerInteractive
-                ? theme.divider.visibleInteractive
-                : theme.divider.visibleStatic,
-              isHorizontal ? "h-full" : "w-full",
-            )
-          : cn(
-              theme.divider.hidden,
-              isHorizontal ? "h-full" : "w-full",
-            ),
+        !isDividerChromeVisible
+          ? theme.divider.hidden
+          : isRenderedDividerInteractive
+            ? theme.divider.visibleInteractive
+            : theme.divider.visibleStatic,
       )}
       style={
         // Full-gutter hit target: outer box = gapPx + handleSizePx so

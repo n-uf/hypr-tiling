@@ -1,4 +1,4 @@
-import { TILING_CHROME_STRUCTURE_OVERLAY_CSS } from "./chrome-structure-overlay-css";
+import { BUTTON_RESET_CSS, TILING_CHROME_STRUCTURE_OVERLAY_CSS } from "./chrome-structure-overlay-css";
 
 /**
  * Structural layout CSS shipped BY THE SDK (not via Tailwind purge), wrapped
@@ -15,12 +15,13 @@ import { TILING_CHROME_STRUCTURE_OVERLAY_CSS } from "./chrome-structure-overlay-
  *   `theme.*` classes always override `@layer base`.
  *
  * Never sets visual/theme-varying values (colors, borders, radii, shadows,
- * fonts, theme padding) and never applies a wildcard `*` reset to user pane
- * content.
+ * fonts, theme padding; a button's reset only reads its class's own) and never
+ * applies a wildcard `*` reset to user pane content. A page stage's root is the
+ * host's page, in the document's flow: the root's box rule leaves it out.
  */
-export const TILING_CHROME_STRUCTURE_STYLE_HREF: string = "hypr-tiling-chrome-structure";
+export const TILING_CHROME_STRUCTURE_STYLE_ID: string = "hypr-tiling-chrome-structure";
 export const TILING_CHROME_STRUCTURE_CSS: string = `@layer base {
-  .hpt-root {
+  .hpt-root:where(:not([data-hpt-workspace-transition-geometry])) {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -59,15 +60,7 @@ export const TILING_CHROME_STRUCTURE_CSS: string = `@layer base {
     align-items: center;
   }
   .hpt-root [data-hpt-top-bar] button {
-    appearance: none;
-    box-sizing: border-box;
-    border-width: 0;
-    border-style: solid;
-    margin: 0;
-    padding: 0;
-    font: inherit;
-    color: inherit;
-    background: transparent;
+${BUTTON_RESET_CSS}
     cursor: pointer;
   }
   .hpt-root [data-hpt-viewport] {
@@ -178,6 +171,7 @@ export const TILING_CHROME_STRUCTURE_CSS: string = `@layer base {
     margin: 0;
     padding: 0;
     font: inherit;
+    letter-spacing: inherit;
     display: flex;
     min-width: 0;
     align-items: center;
@@ -204,6 +198,7 @@ export const TILING_CHROME_STRUCTURE_CSS: string = `@layer base {
     background: transparent;
     margin: 0;
     font: inherit;
+    letter-spacing: inherit;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -231,16 +226,9 @@ export const TILING_CHROME_STRUCTURE_CSS: string = `@layer base {
     overflow-x: auto;
     overflow-y: hidden;
   }
-  .hpt-root [data-hpt-fold-spine] {
-    appearance: none;
-    box-sizing: border-box;
-    border-width: 0;
-    border-style: solid;
-    margin: 0;
-    padding: 0;
-    font: inherit;
-    color: inherit;
-    background: transparent;
+  .hpt-root [data-hpt-fold-spine],
+  .hpt-root .hpt-fold-spine {
+${BUTTON_RESET_CSS}
     position: absolute;
     display: flex;
     align-items: center;
@@ -334,15 +322,7 @@ export const TILING_CHROME_STRUCTURE_CSS: string = `@layer base {
     justify-content: center;
   }
   .hpt-root [data-hpt-tile-controls] button {
-    appearance: none;
-    box-sizing: border-box;
-    border-width: 0;
-    border-style: solid;
-    margin: 0;
-    padding: 0;
-    font: inherit;
-    color: inherit;
-    background: transparent;
+${BUTTON_RESET_CSS}
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;

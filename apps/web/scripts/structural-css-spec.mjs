@@ -2,7 +2,7 @@
 // The callbacks handed to the page run in the browser:
 /* global window, document, getComputedStyle */
 // Browser spec: verifies that `@n-uf/hypr-tiling` lays out with exact pixel geometry both
-// WITHOUT Tailwind CSS loaded (only the SDK's hoisted `<style href="hypr-tiling-chrome-*">`
+// WITHOUT Tailwind CSS loaded (only the SDK's own `<style data-hpt-style-id="hypr-tiling…">`
 // stylesheets + inline styles) and WITH Tailwind CSS loaded, achieving `<= 1px` parity on
 // `clean-flat` (`p-0` root) while allowing consumer Tailwind utilities (`h-[320px]`) to override
 // `@layer base` cleanly.
@@ -103,7 +103,7 @@ function measureNestedScene() {
 
   const stylesheets = [...document.querySelectorAll('style, link[rel="stylesheet"]')].map((el) => ({
     tag: el.tagName.toLowerCase(),
-    dataHref: el.getAttribute("data-href"),
+    styleId: el.getAttribute("data-hpt-style-id"),
     viteId: el.getAttribute("data-vite-dev-id"),
     host: el.hasAttribute("data-spec-host"),
   }));
@@ -298,8 +298,10 @@ async function runMode(browser, baseUrl, withTailwind) {
 
   const nested = await page.evaluate(measureNestedScene);
   const tailwindSheets = nested.stylesheets.filter((s) => s.viteId != null && s.viteId.includes("index.css"));
-  const hptSheets = nested.stylesheets.filter((s) => s.dataHref != null && s.dataHref.startsWith("hypr-tiling-chrome-"));
-  check(mode, "emits hypr-tiling-chrome-structure stylesheet", hptSheets.some((s) => s.dataHref === "hypr-tiling-chrome-structure"), JSON.stringify(hptSheets));
+  const hptSheets = nested.stylesheets.filter((s) => s.styleId != null && s.styleId.startsWith("hypr-tiling"));
+  for (const id of ["hypr-tiling", "hypr-tiling-chrome-structure"]) {
+    check(mode, `one style[data-hpt-style-id="${id}"] on the page`, hptSheets.filter((s) => s.styleId === id).length === 1, JSON.stringify(hptSheets));
+  }
   if (withTailwind) {
     check(mode, "Tailwind stylesheet IS loaded", tailwindSheets.length > 0, JSON.stringify(nested.stylesheets));
   } else {

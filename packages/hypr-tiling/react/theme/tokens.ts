@@ -2,20 +2,17 @@
  * hypr-tiling theme engine.
  *
  * The renderer paints every visual surface from a single resolved
- * `TilingTheme` instead of inline Tailwind class strings. A theme is a typed
- * bundle of class-string tokens (one group per surface) plus a small set of
- * accent-composition resolvers that decide HOW a pane's per-pane accent
- * (`TilingTileAccent`) tints the themed chrome. Themes are pure data +
- * pure functions — no component owns visual constants anymore.
+ * `TilingTheme`. A theme is a typed bundle of class-string tokens (one group
+ * per surface) plus a small set of accent-composition resolvers that decide
+ * HOW a pane's per-pane accent (`TilingTileAccent`) tints the themed chrome.
+ * Themes are pure data + pure functions — no component owns visual constants.
  *
- * Why class-token strings (not CSS variables): the renderer is class-driven
- * and Tailwind's JIT must statically see every utility. Every token is a
- * literal string declared in THIS library file, so the JIT emits all of them
- * for any consumer regardless of which theme is active at runtime. CSS
- * variables would move color decisions out of the type system and defeat the
- * closed-union exhaustiveness the rest of the renderer relies on.
+ * The built-in themes' tokens name classes of the library's own style sheet
+ * (`styles/hypr-tiling.css`), which the renderer puts on the page itself. Its
+ * rules weigh nothing (`:where()` in `@layer base`) and read `--hpt-*` custom
+ * properties, so a host changes them with its own classes in the tokens
+ * (Tailwind utilities, CSS modules, anything), or with `vars`.
  *
- * That JIT constraint is independent of where the custom drag cursor mounts.
  * Host CSS that scopes tokens via CSS variables, `data-theme`, or a scoped
  * `dark` class must redirect the overlay portal container
  * (`TilingRendererProps.overlayPortalContainer`) so those inherited values
@@ -110,7 +107,7 @@ export interface TilingThemePaneHeaderTokens {
    * A header control the command router refuses (an acquire-space arrow toward an edge the pane already reaches):
    * drawn in place with `aria-disabled="true"`, with its state's token (`controlIdle`, or `controlActive` when drawn
    * pressed; the arrows draw neither), then these classes, then the renderer's dim. It never gets
-   * `controlIdleEnabled` or `controlActiveEnabled`. Optional: a theme that omits it gets `cursor-not-allowed`.
+   * `controlIdleEnabled` or `controlActiveEnabled`. Optional: a theme that omits it gets the `not-allowed` cursor.
    *
    * `aria-disabled="true"` is on a refused control and on no live one: the fact a theme can style itself, with
    * `aria-disabled:` classes or a selector of its own (`[aria-disabled="true"]`), for example to guard hover
@@ -118,25 +115,24 @@ export interface TilingThemePaneHeaderTokens {
    *
    * The dim is `filter: opacity(var(--hpt-control-dim, 0.38))`. The value 1 turns it off:
    * `[--hpt-control-dim:1]` in this token leaves the whole look of a refused control to the theme. Another value
-   * changes the amount (`[--hpt-control-dim:0.5]`). It composes with the theme's own filter utilities
-   * (`drop-shadow-*`, `grayscale`, `brightness-*`, `blur-*`, also under a variant such as `dark:` or
-   * `focus-visible:`): it reads their variables and is `!important`, so no variant undoes it. It needs Tailwind's
-   * base layer (v3) for the filter variables' reset: without it, an ancestor's `blur-*` is inherited by the dim's
-   * `var()` reads. It leaves the element's own `opacity` alone, so a refused control appears and disappears with its
-   * live siblings when a theme reveals its controls with `opacity-*` (`opacity-0 group-hover:opacity-100`). While a
+   * changes the amount (`[--hpt-control-dim:0.5]`), and so does the property in the theme's `vars`. It is `!important`,
+   * so no filter class of the theme undoes it, and it takes the place of the theme's own `filter` on a refused control
+   * (`drop-shadow-*`, `grayscale`). It leaves the element's own `opacity` alone, so a refused control appears and
+   * disappears with its live siblings when a theme reveals its controls with `opacity-*`
+   * (`opacity-0 group-hover:opacity-100`). While a
    * refused control has keyboard focus, the dim moves to its child elements, so its keyboard ring, background and
    * border are drawn at full strength (a dimmed ring would fall below 3:1 against the header). Bare text inside a
    * control has no element to dim and would be drawn at full strength while focused, so the default tile draws the
    * glyph of every control it can refuse in a `<span>`.
    *
-   * What still clashes: an `opacity-*` class in this token replaces a reveal; a class of its own that sets
-   * `filter` directly (`filter-none`, `[filter:…]`) is overridden by the dim; `backdrop-filter` is unaffected. A
+   * What still clashes: an `opacity-*` class in this token replaces a reveal; `backdrop-filter` is unaffected. A
    * `filter` makes the control the containing block of its `position: fixed` and `absolute` descendants, so such a
    * child of a refused control, a badge for example, is placed against the control; `[--hpt-control-dim:1]` turns
    * the dim's effect off but not its `filter`, so this holds with it too.
    *
-   * The renderer joins the classes with tailwind-merge, in this order: its own, `controlFocus`, the state's token,
-   * then the live-only token or this one and the dim. Where two of them set the same property, the later one wins.
+   * The renderer joins the classes in this order: its own, `controlFocus`, the state's token, then the live-only token
+   * or this one and the dim. A theme's class wins over the renderer's own. Where two of the theme's own set the same
+   * property, the style sheet decides, unless the theme's {@link TilingTheme.join} merges them.
    */
   readonly controlDisabled?: string;
   /**
@@ -162,9 +158,8 @@ export interface TilingThemePaneHeaderTokens {
  * overrides against `[data-hpt-leaf-raised]` / `[data-hpt-drop-indicator]`.
  *
  * `TilingTheme.dragChrome` is OPTIONAL and PARTIAL: `resolveDragChrome(theme)`
- * fills every omitted token from a neutral default. The built-in neon-terminal
- * look is expressed purely through this slot. Tokens stay literal class
- * strings (Tailwind JIT).
+ * fills every omitted token with a class of the library's style sheet, drawn
+ * with the built-in theme's values, or neutral ones in a theme of your own.
  */
 export interface TilingThemeDragChromeTokens {
   /**
@@ -300,6 +295,17 @@ export interface TilingTheme {
   readonly id: TilingThemeId | (string & {});
   /** Human-readable theme label (e.g. for a theme picker). */
   readonly label: string;
+  /**
+   * CSS custom properties set inline on the renderer's root (`{ "--hpt-pane-radius": "4px" }`): the `--hpt-*` values
+   * the library's style sheet reads, over the built-in theme's own, or properties of your own that your tokens read.
+   */
+  readonly vars?: Readonly<Record<string, string>>;
+  /**
+   * How the renderer joins this theme's classes with its own and each other's. Omitted: in order, with a space. Pass a
+   * merging function (`twMerge`, for Tailwind classes) when two of your tokens set one property on one element, such as a
+   * border colour in `paneShell.surface` and in `resolveFocusFrame`, and the later one should win.
+   */
+  readonly join?: (...classes: ReadonlyArray<string | false | null | undefined>) => string;
   /** Renderer-root + viewport surface tokens. */
   readonly root: TilingThemeRootTokens;
   /** Pane host shell surface + interaction-state tokens. */

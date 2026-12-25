@@ -3,6 +3,7 @@
 import * as React from "react";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { isMultiSelectModifierActive } from "../engine/multi-selection";
+import { cn } from "./cn";
 import type { TilingRenderTileProps } from "./types";
 
 // Optional, unstyled convenience primitives layered over the `renderTile`
@@ -71,7 +72,7 @@ export function TilingPaneRoot({
       {...rest}
       // Kill UA `:focus-visible` — Shift/modifiers flip keyboard modality on an
       // already-focused pane; theme `resolveFocusFrame` / host borders own focus.
-      className={["outline-none", className].filter(Boolean).join(" ")}
+      className={cn("hpt-pane-root", className)}
       data-leaf-id={pane.leafId}
       onFocus={pane.onFocus}
       onClick={pane.onFocus}
@@ -98,7 +99,10 @@ export interface TilingDragHandleProps extends Omit<
     | "isTouchRearrangeEnabled"
     | "isTitleBarDoubleClickEnabled"
   >;
-  /** Forwarded to the handle element (a host group-drop target, for example). */
+  /**
+   * Forwarded to the handle element (a host group-drop target, for example) under React 19, which passes a `ref` as a
+   * prop. React 18 passes none: put it on an element of your own inside the handle.
+   */
   ref?: React.Ref<HTMLDivElement>;
 }
 

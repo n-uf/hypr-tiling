@@ -78,7 +78,7 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
             event.stopPropagation();
             onEject(activeMember.id);
           }}
-          className="hpt-group-tab-eject shrink-0 px-1.5 outline-none"
+          className="hpt-group-tab-eject shrink-0 px-1.5"
           style={{
             color: hoveredControl === "eject" ? theme.controlHoverColor : theme.controlColor,
           }}
@@ -104,7 +104,7 @@ export function GroupTabStrip(props: GroupTabStripProps): React.ReactElement {
             event.stopPropagation();
             onUngroup();
           }}
-          className="hpt-group-tab-ungroup shrink-0 px-1.5 outline-none"
+          className="hpt-group-tab-ungroup shrink-0 px-1.5"
           style={{
             color: hoveredControl === "ungroup" ? theme.controlHoverColor : theme.controlColor,
           }}

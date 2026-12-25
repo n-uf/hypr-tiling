@@ -16,7 +16,7 @@ import type { TilingClientPoint, TilingCommand, TilingLayoutConfig, TilingThemeI
 import { createDomViewPort, type DomViewPort } from "./dom-view-port";
 import { createPaneStage, type PaneStage, type RenderPane } from "./pane-stage";
 import { bindStageInput } from "./stage-input";
-import type { StyleRoot } from "./style-injector";
+import { styleRootOf } from "./style-injector";
 import { mountHyprTilingStyles } from "./theme-styles";
 
 export interface TilingMountOptions extends Omit<TilingControllerInputs, "config"> {
@@ -56,12 +56,6 @@ export interface TilingMount {
 }
 
 const DEFAULT_CONFIG: TilingLayoutConfig = { gapPx: 6, minPaneSizePx: 96, handleSizePx: 4 };
-
-/** The document or shadow root `container` is in: where its style sheet applies. */
-function styleRootOf(container: HTMLElement): StyleRoot {
-  const root: Node = container.getRootNode();
-  return root.nodeType === 11 && "host" in root ? (root as ShadowRoot) : container.ownerDocument;
-}
 
 function tileIn(tiles: TilingControllerInputs["tiles"], tileId: string): TilingTileSpec | undefined {
   return "get" in tiles ? tiles.get(tileId) : tiles.find((tile: TilingTileSpec): boolean => tile.id === tileId);

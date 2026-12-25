@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  *
- * Structural CSS contract: `@n-uf/hypr-tiling` emits a dedicated `<style href="hypr-tiling-chrome-structure">`
+ * Structural CSS contract: `@n-uf/hypr-tiling` mounts a dedicated `<style data-hpt-style-id="hypr-tiling-chrome-structure">`
  * wrapped in `@layer base` and scoped to `.hpt-root`, covering every structural layout/positioning/clipping/
  * stacking/pointer-event/button-reset rule the renderer needs without Tailwind scanning, while leaving
  * `hypr-tiling-chrome-cursor` and `hypr-tiling-chrome-focus` unlayered and keeping portaled overlays
@@ -33,12 +33,12 @@ interface CssNode {
 const fromWeb = createRequire(resolve(__dirname, "../../../apps/web/package.json"));
 const postcss = fromWeb("postcss") as { parse(css: string): CssNode };
 
-function styleByHref(href: string): HTMLStyleElement | null {
-  return (
-    document.querySelector<HTMLStyleElement>(`style[data-href="${href}"]`) ??
-    document.querySelector<HTMLStyleElement>(`style[href="${href}"]`)
-  );
+function styleById(id: string): HTMLStyleElement | null {
+  return document.querySelector<HTMLStyleElement>(`style[data-hpt-style-id="${id}"]`);
 }
+
+/** The root's box rule: a page stage's root is the host's page and is left out. */
+const ROOT_SELECTOR: string = ".hpt-root:where(:not([data-hpt-workspace-transition-geometry]))";
 
 function splitTopLevelSelectors(selector: string): string[] {
   const parts: string[] = [];
@@ -168,7 +168,7 @@ describe("structural CSS contract", (): void => {
       />,
     );
 
-    const structureStyle: HTMLStyleElement | null = styleByHref("hypr-tiling-chrome-structure");
+    const structureStyle: HTMLStyleElement | null = styleById("hypr-tiling-chrome-structure");
     expect(structureStyle).not.toBeNull();
     const css: string = structureStyle?.textContent ?? "";
     expect(css.length).toBeGreaterThan(200);
@@ -188,11 +188,30 @@ describe("structural CSS contract", (): void => {
       expect(rule.selector).not.toContain("*");
     }
 
-    // Never ship visual/theme-varying values inside the structural stylesheet.
-    expect(css).not.toMatch(/border-radius|box-shadow|min-height:\s*42px|padding:\s*4px/);
+    // Never ship visual/theme-varying values inside the structural stylesheet: a button's radius is only read.
+    expect(css.replaceAll("border-radius: var(--hpt-button-radius, 0);", "")).not.toMatch(
+      /border-radius|box-shadow|min-height:\s*42px|padding:\s*4px/,
+    );
+
+    // The renderer's own buttons are reset to the paint their class holds, and to nothing where it holds none.
+    for (const button of [
+      ".hpt-root [data-hpt-tile-controls] button",
+      ".hpt-root [data-hpt-top-bar] button",
+      ".hpt-root [data-hpt-pane-switcher-list] button",
+      ".hpt-root [data-hpt-fold-spine]",
+    ]) {
+      const decls = declsFor(rules, button);
+      expect([button, decls.get("border"), decls.get("background"), decls.get("color"), decls.get("font")]).toEqual([
+        button,
+        "var(--hpt-button-border, 0 solid)",
+        "var(--hpt-button-bg, transparent)",
+        "var(--hpt-button-color, inherit)",
+        "var(--hpt-button-font, inherit)",
+      ]);
+    }
 
     // Verify all key structural hooks and their critical properties.
-    const rootDecls = declsFor(rules, ".hpt-root");
+    const rootDecls = declsFor(rules, ROOT_SELECTOR);
     expect(rootDecls.get("display")).toBe("flex");
     expect(rootDecls.get("flex-direction")).toBe("column");
     expect(rootDecls.get("width")).toBe("100%");
@@ -287,8 +306,8 @@ describe("structural CSS contract", (): void => {
     expect(declsFor(rules, '.hpt-root [data-hpt-overflow="visible"]').get("overflow")).toBe("visible");
 
     // Cursor and focus chrome stylesheets remain unlayered.
-    const cursorCss: string = styleByHref("hypr-tiling-chrome-cursor")?.textContent ?? "";
-    const focusCss: string = styleByHref("hypr-tiling-chrome-focus")?.textContent ?? "";
+    const cursorCss: string = styleById("hypr-tiling-chrome-cursor")?.textContent ?? "";
+    const focusCss: string = styleById("hypr-tiling-chrome-focus")?.textContent ?? "";
     expect(cursorCss).not.toContain("@layer");
     expect(cursorCss).toContain("overflow: visible !important");
     expect(focusCss).not.toContain("@layer");

@@ -16,11 +16,11 @@ export type TilingResizeCursor = "col" | "row" | "default";
  * Critical chrome CSS shipped BY THE SDK (not via Tailwind purge). Resize
  * dividers are functional affordances: their `col-resize` / `row-resize`
  * cursors must resolve regardless of whether a consumer's Tailwind content
- * config scans this package. React 19 hoists+dedupes `<style href>`, so these
- * land once per document. Scoped to `.hpt-root` so they never leak to app
- * chrome.
+ * config scans this package. Mounted once per document or shadow root
+ * (`react/mounted-styles.tsx`), under this id. Scoped to `.hpt-root` so they
+ * never leak to app chrome.
  */
-export const TILING_CHROME_CURSOR_STYLE_HREF: string = "hypr-tiling-chrome-cursor";
+export const TILING_CHROME_CURSOR_STYLE_ID: string = "hypr-tiling-chrome-cursor";
 
 /**
  * Leaf motion's overflow switch, flipped without a React render: while any
@@ -43,17 +43,23 @@ export const TILING_DIVIDER_TOUCH_TARGET_MIN_PX: number = 32;
 /** Per-divider custom property: how far the touch hit area reaches past each gutter edge. */
 export const TILING_DIVIDER_HIT_EXTEND_VAR = "--hpt-divider-hit-extend" as const;
 /**
- * The keyboard ring of a refused header control, drawn outside the dim. The dim is a `filter` on the control, and a
- * filter takes everything the element paints, its `focus-visible:ring-*` box-shadow included: a dimmed ring falls
- * below 3:1 against the header in every built-in theme. While a refused control has keyboard focus, the dim moves
- * from the control to its content: the control keeps the theme's own filter utilities, its content takes the
- * `opacity()` at the same amount, and the ring, the background and the border are drawn at full strength. At rest,
- * and under the pointer, nothing changes. Keyed on the dim's class, which only a refused header control carries.
+ * The dim of a refused header control ({@link DEAD_CONTROL_DIM}): a `filter`, so the element's own `opacity` stays the
+ * theme's to reveal its controls with, and `!important`, so no filter class of a theme (a `dark:` one included) undoes it.
  */
-const REFUSED_CONTROL_FOCUS_CSS: string = `.hpt-root [class~="${DEAD_CONTROL_DIM}"]:focus-visible {
-  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,) !important;
+const REFUSED_CONTROL_DIM_CSS: string = `.hpt-root .${DEAD_CONTROL_DIM} {
+  filter: opacity(var(--hpt-control-dim, 0.38)) !important;
 }
-.hpt-root [class~="${DEAD_CONTROL_DIM}"]:focus-visible > * {
+`;
+/**
+ * The keyboard ring of a refused header control, drawn outside the dim. A filter takes everything the element paints,
+ * its ring's box-shadow included: a dimmed ring falls below 3:1 against the header in every built-in theme. While a
+ * refused control has keyboard focus, the dim moves from the control to its content, at the same amount, and the ring,
+ * the background and the border are drawn at full strength. At rest, and under the pointer, nothing changes.
+ */
+const REFUSED_CONTROL_FOCUS_CSS: string = `.hpt-root .${DEAD_CONTROL_DIM}:focus-visible {
+  filter: none !important;
+}
+.hpt-root .${DEAD_CONTROL_DIM}:focus-visible > * {
   filter: opacity(var(--hpt-control-dim, 0.38));
 }
 `;
@@ -83,13 +89,13 @@ export const TILING_CHROME_CURSOR_CSS: string = `
   }
 }
 .hpt-root [${LEAF_MOTION_ACTIVE_ATTR}] .hpt-motion-overflow { overflow: visible !important; }
-${REFUSED_CONTROL_FOCUS_CSS}`;
+${REFUSED_CONTROL_DIM_CSS}${REFUSED_CONTROL_FOCUS_CSS}`;
 
 /**
  * Scoped focus-outline stylesheet: kill browser-native focus outlines on
  * tabs/buttons and pane roots inside the tiling root. Custom focus is
- * border/fill (`resolveFocusFrame`, active tab chips); divider
- * `focus-visible:ring-*` uses box-shadow, not outline.
+ * border/fill (`resolveFocusFrame`, active tab chips); a divider's ring is a
+ * box-shadow, not an outline.
  *
  * Pane roots (`article[data-leaf-id]`, default tile `tabIndex=0`) are focusable
  * for tiler keyboard nav. A bare Shift/modifier keypress switches the UA into
@@ -97,8 +103,7 @@ ${REFUSED_CONTROL_FOCUS_CSS}`;
  * the already-focused pane — that is not our focus frame.
  *
  * Under forced colors (Windows High Contrast and the like) the browser drops
- * every `box-shadow`, so the themes' `focus-visible:ring-*` draws nothing
- * there, and a frame drawn as a border colour is flattened to one system
+ * every `box-shadow`, so the themes' rings draw nothing there, and a frame drawn as a border colour is flattened to one system
  * colour. Every element the rule above strips (and a divider) then gets an
  * outline in the system's `Highlight` colour on keyboard focus instead: header
  * controls, tabs, dividers, pane roots, and a button or link a pane draws
@@ -109,19 +114,21 @@ ${REFUSED_CONTROL_FOCUS_CSS}`;
  *
  * SDK-controlled: emitted only when `chromeFocusOutline` resolves to
  * `"suppress"` (the default); a consumer can opt out with `"native"` to keep
- * the browser focus ring. Scoped to `.hpt-root` so app chrome is never touched.
+ * the browser focus ring. Scoped to `.hpt-root` so app chrome is never touched,
+ * and not to a page stage's root: what is in it is the host's page.
  */
-export const TILING_CHROME_FOCUS_STYLE_HREF: string = "hypr-tiling-chrome-focus";
+export const TILING_CHROME_FOCUS_STYLE_ID: string = "hypr-tiling-chrome-focus";
+const CHROME_ROOT: string = ".hpt-root:not([data-hpt-workspace-transition-geometry])";
 export const TILING_CHROME_FOCUS_CSS: string = `
-.hpt-root :is(button, [role="tab"], a, summary, article[data-leaf-id], [data-leaf-id]):focus,
-.hpt-root :is(button, [role="tab"], a, summary, article[data-leaf-id], [data-leaf-id]):focus-visible {
+${CHROME_ROOT} :is(button, [role="tab"], a, summary, article[data-leaf-id], [data-leaf-id]):focus,
+${CHROME_ROOT} :is(button, [role="tab"], a, summary, article[data-leaf-id], [data-leaf-id]):focus-visible {
   outline: none;
 }
-.hpt-root :is(button, [role="tab"], a, summary, article[data-leaf-id], [data-leaf-id]) {
+${CHROME_ROOT} :is(button, [role="tab"], a, summary, article[data-leaf-id], [data-leaf-id]) {
   -webkit-tap-highlight-color: transparent;
 }
 @media (forced-colors: active) {
-  .hpt-root :is(button, [role="tab"], [role="separator"], a, summary, article[data-leaf-id], [data-leaf-id]):focus-visible {
+  ${CHROME_ROOT} :is(button, [role="tab"], [role="separator"], a, summary, article[data-leaf-id], [data-leaf-id]):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import type { TilingEdgeZone } from "../../engine/drop-intent-resolver";
-import { cn } from "../cn";
 import type {
   TilingObservabilityColorConfig,
   TilingPaneHitZoneCandidateDebugState,
@@ -13,7 +12,6 @@ import {
   centerZoneInsetStyle,
   DROP_EDGE_ZONE_PAINT_ORDER,
   edgeZoneClipPathStyle,
-  edgeZoneLabelPositionClassName,
   edgeZoneShortLabel,
   resolveHitZoneColorHex,
 } from "./hit-zone-styles";
@@ -51,13 +49,10 @@ export function PaneHitZoneOverlay({
   return (
     <div
       data-hpt-hit-zone-overlay=""
-      className="pointer-events-none absolute inset-0 z-[9] p-1"
+      className="hpt-overlay-inset"
       aria-hidden
     >
-      <div
-        data-hpt-hit-zone-frame=""
-        className="relative h-full w-full overflow-hidden rounded-lg border border-white/15 bg-black/10"
-      >
+      <div data-hpt-hit-zone-frame="" className="hpt-zone-frame">
         {DROP_EDGE_ZONE_PAINT_ORDER.map(
           (zone: TilingEdgeZone): React.ReactElement => {
             const edgeCandidate:
@@ -82,12 +77,7 @@ export function PaneHitZoneOverlay({
                 }}
                 title={edgeCandidate?.rejectionReason ?? `${zone} valid`}
               >
-                <div
-                  className={cn(
-                    edgeZoneLabelPositionClassName(zone),
-                    "rounded border border-black/30 bg-black/45 px-1 font-mono text-[8px] uppercase tracking-[0.12em] text-white",
-                  )}
-                >
+                <div className={`hpt-zone-label hpt-zone-label-${zone}`}>
                   {edgeZoneShortLabel(zone)} {isValid ? "ok" : "blocked"}
                 </div>
               </div>
@@ -95,7 +85,7 @@ export function PaneHitZoneOverlay({
           },
         )}
         <div
-          className="rounded-md border"
+          className="hpt-drop-center hpt-overlay-outlined"
           data-hpt-hit-zone-center={paneHitZoneDebug.leafId}
           style={{
             ...centerZoneInsetStyle(centerRatioX, centerRatioY, paneHitZoneDebug.centerInsetPercent),
@@ -111,12 +101,12 @@ export function PaneHitZoneOverlay({
             ),
           }}
         >
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded border border-black/30 bg-black/45 px-1 font-mono text-[8px] uppercase tracking-[0.12em] text-white">
+          <div className="hpt-zone-label hpt-zone-label-center">
             center swap {paneHitZoneDebug.centerIsValid ? "ok" : "blocked"}
           </div>
         </div>
         {showDropIntentDebug ? (
-          <div className="absolute bottom-1 left-1 right-1 rounded border border-white/15 bg-black/55 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-slate-200">
+          <div className="hpt-zone-note">
             partition: center {Math.round(centerRatio * 100)}% | edge band{" "}
             {Math.round(
               paneHitZoneDebug.centerRatio === 0

@@ -11,7 +11,7 @@
  */
 
 /** The attribute that names a `<style>` element's sheet. */
-export const STYLE_ID_ATTRIBUTE: string = "data-hpt-style";
+export const STYLE_ID_ATTRIBUTE: string = "data-hpt-style-id";
 
 export interface StyleSheetText {
   /** Names the sheet, one per root. */
@@ -53,6 +53,12 @@ function mountsOf(root: StyleRoot): Map<string, Mounted> {
     all.set(root, mounts);
   }
   return mounts;
+}
+
+/** The document or shadow root `node` is in: where a sheet reaches it. A node in neither is its document's. */
+export function styleRootOf(node: Element): StyleRoot {
+  const root: Node = node.getRootNode();
+  return root.nodeType === 11 && "host" in root ? (root as ShadowRoot) : node.ownerDocument;
 }
 
 /** A document can lose its head, or be empty (`null`), whatever the DOM types say. */

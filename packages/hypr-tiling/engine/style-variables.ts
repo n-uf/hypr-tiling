@@ -83,21 +83,21 @@ export const TILING_STYLE_VARIABLES: {
 /**
  * The custom properties the library writes itself, inline on the element that draws with them: `--hpt-group-tab-*`
  * (21 names on each tab strip: one per strip-theme field and the strip's height), `--hpt-tab-strip-nested` and
- * `--hpt-divider-hit-extend`. A host sets the matching `theme` field instead; CSS inside a strip may read them.
+ * `--hpt-divider-hit-extend`; and `--hpt-button-*`, which the style sheet sets on its own buttons and reads where it
+ * resets them. A host sets the matching `theme` field instead; CSS inside a strip may read them.
  */
 export const TILING_LIBRARY_WRITTEN_VARIABLE_PREFIXES: ReadonlyArray<`--hpt-${string}`> = [
   "--hpt-group-tab-",
   "--hpt-tab-strip-nested",
   "--hpt-divider-hit-extend",
+  "--hpt-button-",
 ];
 
 /**
- * The custom properties the library reads in a class literal and never writes, each spelled in full: a theme sets
+ * The custom properties the library's chrome stylesheet reads and never writes, each spelled in full: a theme sets
  * them. `--hpt-control-dim` is the amount of the dim on a refused title-bar control, which a theme sets in its
- * `paneHeader.controlDisabled` token (`[--hpt-control-dim:0.5]`; the value 1 turns the dim off) and the class that
- * dims reads with a `0.38` fallback; it is spelled in that class string, in `react/theme/accents.ts`, and in the chrome
- * stylesheet's rule that moves the dim to a focused refused control's content. A name matches only exactly, not by
- * prefix.
+ * `paneHeader.controlDisabled` token (`[--hpt-control-dim:0.5]`; the value 1 turns the dim off) and the rules that dim
+ * read with a `0.38` fallback (`react/renderer/chrome-interaction-css.ts`). A name matches only exactly, not by prefix.
  */
 export const TILING_CLASS_LITERAL_VARIABLES: ReadonlyArray<`--hpt-${string}`> = ["--hpt-control-dim"];
 

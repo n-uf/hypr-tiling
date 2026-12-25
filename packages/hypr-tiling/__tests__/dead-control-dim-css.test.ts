@@ -1,54 +1,34 @@
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 
+import { TILING_CHROME_CURSOR_CSS } from "../react/renderer/chrome-interaction-css";
 import { DEAD_CONTROL_DIM } from "../react/theme";
+import { parseSheet, type SheetRule } from "./helpers/css-cascade";
 
-// The dim of a dimmed title-bar control is one class string, read by a consumer's Tailwind. The renderer tests pin that
-// string; this one compiles it, with the Tailwind the docs app builds with (3.4, a dev dependency of apps/web, resolved
-// from there), next to a theme's own filter utilities, and reads the CSS it makes.
+// The dim of a refused title-bar control is a class of the chrome stylesheet, in plain CSS. The renderer tests pin where
+// the class goes; this one reads the rules it stands for.
 
-interface PostcssResult {
-  readonly css: string;
-}
-interface Postcss {
-  (plugins: ReadonlyArray<unknown>): { process(css: string, options: { from: undefined }): Promise<PostcssResult> };
-}
+const RULES: ReadonlyArray<SheetRule> = parseSheet(TILING_CHROME_CURSOR_CSS).filter((rule: SheetRule): boolean =>
+  rule.selector.includes(DEAD_CONTROL_DIM),
+);
 
-const fromWeb = createRequire(resolve(__dirname, "../../../apps/web/package.json"));
-
-async function compile(classes: string): Promise<string> {
-  const postcss = fromWeb("postcss") as Postcss;
-  const tailwind = fromWeb("tailwindcss") as (config: unknown) => unknown;
-  const result: PostcssResult = await postcss([
-    tailwind({ content: [{ raw: `<div class="${classes}"></div>`, extension: "html" }], corePlugins: { preflight: false } }),
-  ]).process("@tailwind utilities;", { from: undefined });
-  return result.css;
-}
-
-describe("the dim, compiled with Tailwind 3.4 next to a theme's filter utilities", () => {
-  it("is Tailwind 3.4.17, the version the docs app builds with", () => {
-    const version: string = (fromWeb("tailwindcss/package.json") as { version: string }).version;
-    expect(version).toBe("3.4.17");
+describe("the dim's rules in the chrome stylesheet", () => {
+  it("is one class name, with no Tailwind in it or in its rules", () => {
+    expect(DEAD_CONTROL_DIM).toBe("hpt-control-dim");
+    expect(TILING_CHROME_CURSOR_CSS).not.toContain("--tw-");
   });
 
-  it("is an important filter that reads every filter variable, after the utilities' plain filter", async () => {
-    const css: string = await compile(`drop-shadow-lg dark:brightness-110 ${DEAD_CONTROL_DIM}`);
-    // Every `filter:` declaration in source order, with its value.
-    const filters: string[] = [...css.matchAll(/(?:^|\n)\s*filter:\s*([^\n]*)/g)].map((match): string => match[1]!.trim());
-    expect(filters).toHaveLength(3);
-    const dimAt: number = filters.findIndex((value: string): boolean => value.includes("--hpt-control-dim"));
-    expect(dimAt).toBeGreaterThan(-1);
-    expect(filters[dimAt]!.endsWith("var(--tw-drop-shadow,) opacity(var(--hpt-control-dim,0.38)) !important")).toBe(true);
-    // The utilities' own filter (`drop-shadow-lg`) is a plain declaration, written before the dim's.
-    const plainAt: number = filters.findIndex((value: string): boolean => value.endsWith("var(--tw-drop-shadow)"));
-    expect(plainAt).toBeGreaterThan(-1);
-    expect(plainAt).toBeLessThan(dimAt);
-    // The `dark:` filter comes later still and is not important, so the dim wins over it.
-    const others: string[] = filters.filter((_value: string, index: number): boolean => index !== dimAt);
-    expect(others).toHaveLength(2);
-    for (const value of others) {
-      expect(value.includes("!important")).toBe(false);
-    }
+  it("dims at rest with an important filter outside every layer, and moves to the content on keyboard focus", () => {
+    expect(RULES.map((rule: SheetRule) => [rule.selector, rule.layer, Object.fromEntries(rule.declarations)])).toEqual([
+      [".hpt-root .hpt-control-dim", null, { filter: { value: "opacity(var(--hpt-control-dim, 0.38))", important: true } }],
+      // The control itself, ring, background and border, is drawn at full strength.
+      [".hpt-root .hpt-control-dim:focus-visible", null, { filter: { value: "none", important: true } }],
+      [".hpt-root .hpt-control-dim:focus-visible > *", null, { filter: { value: "opacity(var(--hpt-control-dim, 0.38))", important: false } }],
+    ]);
+  });
+
+  it("the focus rule outweighs the dim at rest", () => {
+    const [rest, focus] = RULES;
+    expect(rest!.specificity.join()).toBe("0,2,0");
+    expect(focus!.specificity.join()).toBe("0,3,0");
   });
 });

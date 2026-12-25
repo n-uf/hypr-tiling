@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { TilingDefaultTileProps, TilingLeafNode, TilingRenderTileProps } from "../../../types";
 import { cn } from "../../../cn";
+import { themeJoin } from "../../../theme";
 import { LEAF_MOTION_OVERFLOW_CLASS } from "../../chrome-interaction-css";
 import { DefaultTilingTile } from "../../default-tile";
 import { HeldSlotReservation } from "../../held-slot-reservation";
@@ -20,7 +21,7 @@ export function drawLeaf(
   node: TilingLeafNode,
 ): React.ReactElement {
   const {
-    renderTile, observabilityColors, observabilityColorEnables, dragChrome, paneIdentityMode, mountedPoolTilesRef,
+    renderTile, observabilityColors, observabilityColorEnables, theme, dragChrome, paneIdentityMode, mountedPoolTilesRef,
     registerStablePaneSlot, liveDragModeEnabled, raisedTileId, isLiveDragging, dragSourceTileId,
     isLeafMotionOverflowWindow,
   } = inputs;
@@ -115,7 +116,9 @@ export function drawLeaf(
       ref={registerSlot}
       {...(isStablePaneSlot ? { "data-hpt-pane-slot": node.tileId } : {})}
       {...(isLeafMotionOverflowWindow ? { "data-hpt-overflow": "visible" } : {})}
-      className={cn(
+      className={themeJoin(theme)(
+        // The box again as a class: a clone of the view keeps no `data-hpt-leaf` to lay it out by.
+        "hpt-leaf",
         isLeafMotionOverflowWindow
           ? "overflow-visible"
           : LEAF_MOTION_OVERFLOW_CLASS,

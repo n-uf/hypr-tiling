@@ -12,8 +12,7 @@ import {
   type TilingWorkspaceTabKeyAction,
   type TilingWorkspaceTabsOrientation,
 } from "../../engine/workspace-tabs";
-import { cn } from "../cn";
-import type { TilingTheme } from "../theme";
+import { themeJoin, type TilingTheme } from "../theme";
 import type { TilingWorkspaceTab, UseTilingWorkspaceTabsOptions } from "./types";
 import type { WorkspaceTabActions } from "./use-tab-actions";
 
@@ -93,7 +92,7 @@ export function useTabEntries(
         const isFocused: boolean = workspace.id === resolvedFocusedId;
         const isDropTarget: boolean = workspace.id === dropTargetWorkspaceId;
         const id: string = `${idPrefix}-tab-${workspace.id}`;
-        const className: string = cn(
+        const className: string = themeJoin(theme)(
           theme.workspaceTab,
           isActive ? theme.workspaceTabActive : undefined,
           isDropTarget ? theme.workspaceTabDropTarget : undefined,
@@ -166,9 +165,7 @@ export function useTabEntries(
       onRenameRequest,
       resolvedFocusedId,
       setFocusedWorkspaceId,
-      theme.workspaceTab,
-      theme.workspaceTabActive,
-      theme.workspaceTabDropTarget,
+      theme,
       workspaces,
       workspacesRef,
     ],

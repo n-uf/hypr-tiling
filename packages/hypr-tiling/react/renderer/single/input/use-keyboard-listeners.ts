@@ -74,7 +74,7 @@ export function useKeyboardListeners(stage: RendererCommands & {
       // every other key follows the engaged rule.
       const isMultiSelectionKey: boolean = event.code === "Escape" || matchKeyChord(event, keymap.toggleGroup);
       const targetRoot: Element | null =
-        event.target instanceof Element ? event.target.closest(".hpt-root") : null;
+        event.target instanceof Element ? event.target.closest(".hpt-root:not([data-hpt-workspace-transition-geometry])") : null;
       const targetInOtherLayout: boolean = targetRoot != null && targetRoot !== rootElement;
       if (
         !engaged &&

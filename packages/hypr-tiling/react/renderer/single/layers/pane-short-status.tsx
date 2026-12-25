@@ -59,7 +59,7 @@ export function PaneShortStatus({ state }: { readonly state: RenderedPanes }): R
           {paneShortShown.caret !== "none" ? (
             <div aria-hidden="true" className={theme.topBar.switcherCard} style={paneShortCaretStyle(paneShortShown.caret)} />
           ) : null}
-          <span key={paneShortShown.note.report} className="text-slate-100">{paneShortShown.note.text}</span>
+          <span key={paneShortShown.note.report} className="hpt-pane-short-text">{paneShortShown.note.text}</span>
         </div>
       ) : null}
     </div>

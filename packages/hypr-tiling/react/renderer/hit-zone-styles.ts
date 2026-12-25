@@ -20,19 +20,6 @@ export function edgeZoneShortLabel(zone: TilingEdgeZone): string {
   return "B";
 }
 
-export function edgeZoneLabelPositionClassName(zone: TilingEdgeZone): string {
-  if (zone === "left") {
-    return "absolute left-1 top-1/2 -translate-y-1/2";
-  }
-  if (zone === "right") {
-    return "absolute right-1 top-1/2 -translate-y-1/2";
-  }
-  if (zone === "top") {
-    return "absolute top-1 left-1/2 -translate-x-1/2";
-  }
-  return "absolute bottom-1 left-1/2 -translate-x-1/2";
-}
-
 export function resolveHitZoneColorHex(
   zone: TilingEdgeZone,
   isValid: boolean,

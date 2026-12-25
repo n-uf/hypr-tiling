@@ -4,8 +4,7 @@ import * as React from "react";
 import { resolveCommandGates, type TilingCommandGates } from "../../../engine/commands";
 import type { TilingFrameLoop } from "../../../engine/frame-loop";
 import { activeWorkspace, type TilingWorkspace } from "../../../engine/workspace-set";
-import { cn } from "../../cn";
-import { resolveTilingTheme, type TilingTheme, TilingThemeProvider } from "../../theme";
+import { resolveTilingTheme, TilingThemeProvider } from "../../theme";
 import {
   type ResolvedTilingInteractionCapabilities,
   resolveInteractionCapabilities,
@@ -13,10 +12,10 @@ import {
   type TilingLayoutNode,
 } from "../../types";
 import { type TilingWorkspaceTransitionBridge, WorkspaceSwitchSentinel } from "../../workspace-swipe-stage";
-import { TilingChromeStyles } from "../chrome-styles";
 import { warnWheelSwipeObject } from "../development-warnings";
 import type { TilingSingleLayoutRendererProps } from "../inner-renderer-props";
 import { useRendererFrameLoop } from "../motion-settings";
+import { EmptyWorkspaceRoot } from "./empty-workspace-root";
 import type { WorkspaceSetRendererProps } from "./set-props";
 import { useOrphanRepair } from "./use-orphan-repair";
 import { useWorkspaceSetCommands } from "./use-set-commands";
@@ -142,20 +141,18 @@ function TilingWorkspaceSetRenderer(
   });
 
   if (layout == null) {
-    const theme: TilingTheme = themeProp ?? resolveTilingTheme(themeId);
     return (
-      <TilingThemeProvider theme={theme}>
-        <div
-          ref={observeSwipeHost}
-          tabIndex={-1}
-          style={swipeRootStyle}
-          className={cn("hpt-root", theme.root.container, className)}
-          data-hpt-workspace-id={activeId}
-          data-hpt-workspace-empty=""
+      <TilingThemeProvider theme={themeProp ?? resolveTilingTheme(themeId)}>
+        <EmptyWorkspaceRoot
+          rootRef={observeSwipeHost}
+          rootStyle={swipeRootStyle}
+          className={className}
+          workspaceId={activeId}
+          focusOutline={rest.chromeFocusOutline ?? "suppress"}
+          injectStyles={rest.injectStyles}
         >
-          <TilingChromeStyles focusOutline={rest.chromeFocusOutline ?? "suppress"} />
           {active != null ? renderEmptyWorkspace?.(active) : null}
-        </div>
+        </EmptyWorkspaceRoot>
         {workspaceTransition != null ? (
           <WorkspaceSwitchSentinel
             activeId={activeId}

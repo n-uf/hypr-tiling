@@ -1,3 +1,4 @@
+import { useChromeStyles } from "../../chrome-styles";
 import type { RendererInputs } from "./renderer-props";
 import { type CommandGates, useCommandGates } from "./use-command-gates";
 import { type HostReports, useHostReports } from "./use-host-reports";
@@ -37,6 +38,7 @@ export function useRendererBase(inputs: RendererInputs): RendererBase {
   const size: MeasuredSize = useMeasuredSize(inputs);
   const switches: InteractionSwitches = useInteractionSwitches({ ...inputs, gates, size });
   const root: RendererRoot = useRendererRoot({ ...inputs, requests, identity, stable });
+  useChromeStyles(root.rootRef, inputs.props.chromeFocusOutline, inputs.props.injectStyles);
   const elements: RendererElements = useRendererElements({ root });
   return { ...inputs, requests, paneShort, host, look, identity, stable, gates, size, switches, root, elements };
 }

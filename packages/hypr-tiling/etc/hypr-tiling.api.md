@@ -1405,6 +1405,7 @@ export interface TilingRendererCommonProps {
     fitToContent?: TilingFitToContent;
     focusedLeafId?: string | null;
     heldLook?: TilingHeldLook;
+    injectStyles?: boolean;
     interaction?: TilingInteractionCapabilities;
     maximizedLeafId?: string | null;
     onDragActiveChange?: (active: boolean) => void;
@@ -1630,6 +1631,7 @@ export interface TilingTheme {
     readonly fold?: TilingThemeFoldTokens;
     readonly group?: TilingThemeGroupTokens;
     readonly id: TilingThemeId | (string & {});
+    readonly join?: (...classes: ReadonlyArray<string | false | null | undefined>) => string;
     readonly label: string;
     readonly paneHeader: TilingThemePaneHeaderTokens;
     readonly paneShell: TilingThemePaneShellTokens;
@@ -1639,6 +1641,7 @@ export interface TilingTheme {
     readonly resolveTabActive: (accent: TilingTileAccent | undefined) => string;
     readonly root: TilingThemeRootTokens;
     readonly topBar: TilingThemeTopBarTokens;
+    readonly vars?: Readonly<Record<string, string>>;
     readonly workspaceTab?: string;
     readonly workspaceTabActive?: string;
     readonly workspaceTabDropTarget?: string;
@@ -1794,6 +1797,7 @@ export function TilingWorkspacePageStage(props: TilingWorkspacePageStageProps): 
 export interface TilingWorkspacePageStageProps {
     readonly children?: React_2.ReactNode;
     readonly className?: string;
+    readonly injectStyles?: boolean;
     readonly interaction?: Pick<TilingInteractionCapabilities, "swipe" | "workspaces">;
     readonly onWorkspacesChange: (next: TilingWorkspaceSet) => void;
     readonly style?: React_2.CSSProperties;

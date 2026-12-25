@@ -1,3 +1,5 @@
+import type { StyleSheetText } from "../../dom/style-injector";
+
 /**
  * Scoped CSS for the styled range sliders in the devtools control pane.
  * WebKit paints the filled portion via `--hypr-range-fill`; Firefox uses `::-moz-range-progress`.
@@ -96,12 +98,10 @@ export const RANGE_SLIDER_STYLE: string = `
 }
 `;
 
-export const STYLED_CHECKBOX_STYLE_HREF: string = "hypr-tiling-styled-checkbox";
-
 /**
  * Self-contained scoped raw CSS for `.hpt-checkbox*` (independent of host Tailwind content scans and global focus resets).
  */
-export const CHECKBOX_STYLE: string = `
+const CHECKBOX_STYLE: string = `
 .hpt-checkbox-box {
   position: relative;
   display: inline-flex;
@@ -164,3 +164,5 @@ export const CHECKBOX_STYLE: string = `
   }
 }
 `;
+/** The checkboxes' sheet, one array for every checkbox and render (`useMountedStyles`). */
+export const CHECKBOX_SHEETS: ReadonlyArray<StyleSheetText> = [{ id: "hypr-tiling-styled-checkbox", css: CHECKBOX_STYLE }];

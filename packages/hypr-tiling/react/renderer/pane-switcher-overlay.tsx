@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "../cn";
-import { type TilingTheme, useTilingTheme } from "../theme";
+import { themeJoin, type TilingTheme, useTilingTheme } from "../theme";
 import type { TilingTile } from "../types";
 
 export interface PaneTabDescriptor {
@@ -33,16 +32,15 @@ export function PaneSwitcherOverlay({
   return (
     <div
       data-hpt-pane-switcher=""
-      className="pointer-events-none absolute inset-0 flex items-center justify-center"
       style={{ zIndex: PANE_SWITCHER_OVERLAY_Z_INDEX }}
       role="dialog"
       aria-label="pane switcher"
     >
       <div data-hpt-pane-switcher-card="" className={theme.topBar.switcherCard}>
-        <div className="mb-2 text-center font-mono text-[9px] uppercase tracking-[0.22em] text-slate-400">
+        <div className="hpt-switcher-hint">
           switch pane — hold modifier, release to commit, esc to cancel
         </div>
-        <div data-hpt-pane-switcher-list="" className="flex flex-wrap items-stretch justify-center gap-2">
+        <div data-hpt-pane-switcher-list="">
           {tabs.map(
             (tab: PaneTabDescriptor, tabIndex: number): React.ReactElement => {
               const isSelected: boolean = tab.leafId === selectedLeafId;
@@ -53,17 +51,18 @@ export function PaneSwitcherOverlay({
                   aria-current={isSelected}
                   title={`select pane ${tab.leafId} (Alt+${tabIndex + 1})`}
                   onClick={(): void => onSelect(tab.leafId)}
-                  className={cn(
-                    "flex w-28 flex-col items-start gap-1 rounded-lg border px-2.5 py-2 text-left outline-none transition-colors",
+                  data-hpt-accent={tab.accent}
+                  className={themeJoin(theme)(
+                    "hpt-switcher-key",
                     isSelected
                       ? theme.resolveTabActive(tab.accent)
                       : theme.topBar.switcherCardInactive,
                   )}
                 >
-                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] opacity-70">
+                  <span className="hpt-switcher-number">
                     {tabIndex + 1}
                   </span>
-                  <span className="w-full truncate font-mono text-[11px] uppercase tracking-[0.1em]">
+                  <span className="hpt-switcher-title">
                     {tab.title}
                   </span>
                 </button>

@@ -30,6 +30,7 @@ import { layoutsEqual } from "../engine/workspace-set";
 import { DEAD_CONTROL_DIM, TILING_THEME_REGISTRY } from "../react/theme";
 import type { TilingTheme } from "../react/theme";
 import { CONFIGS, randomTree, seeded, tilesOf } from "./golden/cases";
+import { classDeclaration, parseSheet, type SheetRule, themeToken } from "./helpers/css-cascade";
 import type {
   TilingCommand,
   TilingCommandHandle,
@@ -42,6 +43,17 @@ import type {
   TilingTile,
   TilingTitleBarSizingMode,
 } from "../react/types";
+
+/** The refused look the library gives where a theme names none: the `not-allowed` cursor. */
+const REFUSED: string = "hpt-pane-control-refused";
+/** A class that lights a control up under the pointer: a host's variant, or the library's own live classes. */
+const LIGHTS_UP: RegExp = /(^|\s)(hover:|hpt-(arrow-key|pane-control)-live(\s|$))/;
+
+/** The dim's rules, in the chrome stylesheet the renderer mounted. */
+function dimRules(): ReadonlyArray<SheetRule> {
+  const css: string | null | undefined = document.querySelector('style[data-hpt-style-id="hypr-tiling-chrome-cursor"]')?.textContent;
+  return parseSheet(css ?? "").filter(({ selector }: SheetRule): boolean => selector.includes(DEAD_CONTROL_DIM));
+}
 
 const VIEWPORT = { width: 1000, height: 800 };
 const PANE = 300;
@@ -721,7 +733,7 @@ describe("the default tile draws each control as the router answers for its comm
             tally[runs ? "live" : "disabled"] += 1;
             if (!runs) {
               // A dead control never lights up: no hover class, and the dimmed look instead.
-              expect([control.name, button.className.includes("hover:")]).toEqual([control.name, false]);
+              expect([control.name, LIGHTS_UP.test(button.className)]).toEqual([control.name, false]);
               expect([control.name, button.className.includes(DEAD_CONTROL_DIM)]).toEqual([control.name, true]);
               if (control.command.kind === "toggle-collapse") {
                 tally.collapseDisabled += 1;
@@ -815,10 +827,10 @@ describe("the three approved cases of the default tile", () => {
       expect(host.handle().canRun({ kind: "acquire-space", leafId: "A", direction: direction as TilingFocusDirection })).toBe(!dead);
       expect(button.getAttribute("aria-disabled")).toBe(dead ? "true" : null);
       expect(button.disabled).toBe(false);
-      expect(button.className.includes("cursor-not-allowed")).toBe(dead);
+      expect(button.classList.contains(REFUSED)).toBe(dead);
       expect(button.className.includes(DEAD_CONTROL_DIM)).toBe(dead);
       // The dimmed look stands in for the hover classes: a dead arrow never lights up.
-      expect(button.className.includes("hover:")).toBe(!dead);
+      expect(LIGHTS_UP.test(button.className)).toBe(!dead);
     }
   });
 
@@ -848,7 +860,7 @@ describe("the three approved cases of the default tile", () => {
     });
     expect(host.handle().canRun({ kind: "acquire-space", leafId: "A", direction: "right" })).toBe(false);
     expect(right().getAttribute("aria-disabled")).toBe("true");
-    expect(right().className).toContain("cursor-not-allowed");
+    expect(right().className).toContain(REFUSED);
   });
 
   it("acquire-space off: all four arrows and their group are gone, none left dimmed", () => {
@@ -1066,15 +1078,16 @@ describe("the disabled look is the theme's token, with a fallback", () => {
     const dead: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
     expect(dead.getAttribute("aria-disabled")).toBe("true");
     expect(dead.className).toContain("own-dead-arrow");
-    expect(dead.className).not.toContain("cursor-not-allowed");
-    expect(dead.className).not.toContain("hover:");
+    expect(dead.className).not.toContain(REFUSED);
+    expect(dead.className).not.toMatch(LIGHTS_UP);
     expect(headerButton(host.container, "A", ARROWS[3]!.label)!.className).not.toContain("own-dead-arrow");
   });
 
-  it("a theme without the token gets cursor-not-allowed and the dim, which leaves the element's own opacity alone", () => {
+  it("a theme without the token gets the not-allowed cursor and the dim, which leaves the element's own opacity alone", () => {
     const host: Host = mount({ custom: false, theme: withToken(undefined) });
     const dead: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;
-    expect(dead.className).toContain(`cursor-not-allowed ${DEAD_CONTROL_DIM}`);
+    expect(dead.className).toContain(`${REFUSED} ${DEAD_CONTROL_DIM}`);
+    expect(classDeclaration(REFUSED, "cursor")).toBe("not-allowed");
     expect(dead.className).not.toMatch(/(^|\s)opacity-/);
   });
 });
@@ -1115,13 +1128,13 @@ describe("a collapse beside a pinned pane is live", () => {
     const dimmed: HTMLButtonElement = collapseOf(host, "L-C");
     expect(dimmed.getAttribute("aria-disabled")).toBe("true");
     expect(dimmed.disabled).toBe(false);
-    expect(dimmed.className).toContain(`cursor-not-allowed ${DEAD_CONTROL_DIM}`);
-    expect(dimmed.className).not.toContain("hover:");
+    expect(dimmed.className).toContain(`${REFUSED} ${DEAD_CONTROL_DIM}`);
+    expect(dimmed.className).not.toMatch(LIGHTS_UP);
     // L-C is drawn collapsed, so its resting classes are the theme's active ones.
-    expect(dimmed.className).toContain("border-cyan-100/60");
+    expect(dimmed.className).toContain("hpt-pane-control-active");
     const live: HTMLButtonElement = collapseOf(host, "L-B");
     expect(live.getAttribute("aria-disabled")).toBeNull();
-    expect(live.className).toContain("hover:");
+    expect(live.className).toMatch(LIGHTS_UP);
     expect(live.className).not.toContain(DEAD_CONTROL_DIM);
   });
 });
@@ -1314,8 +1327,6 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
     const LIVE = "hover:bg-red-500 active:bg-red-500";
     /** Filter utilities of a theme, one in each place the dim could be lost: plain, behind `dark:` and a breakpoint, behind a state. */
     const FILTERS: ReadonlyArray<string> = ["drop-shadow-lg", "grayscale", "dark:brightness-110", "md:blur-sm", "focus-visible:brightness-110"];
-    /** What the dim reads, written out: every variable the filter utilities set, in the order they apply. */
-    const FILTER_VARIABLES: ReadonlyArray<string> = ["blur", "brightness", "contrast", "grayscale", "hue-rotate", "invert", "saturate", "sepia", "drop-shadow"];
     /** The class sets that decide how much of a control shows: each `opacity-*` layer (the last wins), the layer behind a
      * header hover, and the dim of a `filter: opacity()` that multiplies whatever the element's own opacity is. */
     const shownOf = (button: HTMLButtonElement, headerHovered: boolean): number => {
@@ -1362,10 +1373,11 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
       [`${id}, a theme that changes nothing`, withReveal(TILING_THEME_REGISTRY[id], undefined, false, false), 0.38, false, false],
     ]);
 
-    it("the dim composes with the theme's filters: it reads every filter variable, in order, and is important", () => {
-      expect(DEAD_CONTROL_DIM.startsWith("![filter:")).toBe(true);
-      const chain: string = FILTER_VARIABLES.map((name: string): string => `var(--tw-${name},)`).join("_");
-      expect(DEAD_CONTROL_DIM).toBe(`![filter:${chain}_opacity(var(--hpt-control-dim,0.38))]`);
+    it("the dim is one class, whose rule reads the theme's amount and no filter class of the theme undoes", () => {
+      mount({ custom: false });
+      const rule: SheetRule | undefined = dimRules().find(({ selector }: SheetRule): boolean => selector === `.hpt-root .${DEAD_CONTROL_DIM}`);
+      expect(rule?.declarations.size).toBe(1);
+      expect(rule?.declarations.get("filter")).toEqual({ value: "opacity(var(--hpt-control-dim, 0.38))", important: true });
     });
 
     it.each(THEMES)("%s", (_name: string, theme: TilingTheme, amount: number, filters: boolean, split: boolean): void => {
@@ -1390,7 +1402,7 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
         const classes: string[] = button.className.split(/\s+/);
         expect(classes).toEqual(expect.arrayContaining(["pointer-events-none", "group-hover:pointer-events-auto"]));
       }
-      // The dim is the last class and the theme's filter classes are all still there, with their variables to be read.
+      // The dim is the last class and the theme's filter classes are all still there: the renderer takes none out.
       expect(dead.className.endsWith(DEAD_CONTROL_DIM)).toBe(true);
       expect(live.className).not.toContain(DEAD_CONTROL_DIM);
       if (filters) {
@@ -1438,32 +1450,35 @@ describe("the renderer chooses between a theme's looks; it never edits one", () 
       for (const token of ["group-hover/x:bg-red-500", "[&:hover]:bg-red-500", "active:bg-red-500"]) {
         expect([token, dead.classList.contains(token)]).toEqual([token, false]);
       }
-      expect(dead.className).not.toMatch(/hover:|active:/);
+      expect(dead.className).not.toMatch(/hover:|active:|-live(\s|$)/);
       const live: HTMLButtonElement = headerButton(host.container, "A", ARROWS[3]!.label)!;
       expect(live.getAttribute("aria-disabled")).toBeNull();
       expect(live.classList.contains("own-dead-look")).toBe(false);
-      expect(live.className).toContain("hover:");
+      expect(live.className).toMatch(LIGHTS_UP);
     });
   });
 });
 
 describe("every header control shows keyboard focus with its theme's ring, dimmed or live", () => {
   // The ring each built-in theme's divider draws on keyboard focus, written out: the header controls share its width and
-  // colour. The chrome stylesheet removes the browser's outline, so without a `focus-visible:` ring a control shows nothing.
-  const RINGS: Readonly<Record<"neon-terminal" | "clean-flat" | "mosaic", ReadonlyArray<string>>> = {
-    "neon-terminal": ["focus-visible:ring-2", "focus-visible:ring-cyan-300/60"],
-    "clean-flat": ["focus-visible:ring-2", "focus-visible:ring-slate-400/60"],
-    mosaic: ["focus-visible:ring-2", "focus-visible:ring-amber-300/55"],
+  // colour. The chrome stylesheet removes the browser's outline, so without a ring a control shows nothing.
+  const RINGS: Readonly<Record<"neon-terminal" | "clean-flat" | "mosaic", string>> = {
+    "neon-terminal": "0 0 0 2px rgba(103, 232, 249, 0.6)",
+    "clean-flat": "0 0 0 2px rgba(148, 163, 184, 0.6)",
+    mosaic: "0 0 0 2px rgba(252, 211, 77, 0.55)",
   };
   const IDS = ["neon-terminal", "clean-flat", "mosaic"] as const;
-  const focusVisibleOf = (classes: string): string[] => classes.split(/\s+/).filter((token: string): boolean => token.startsWith("focus-visible:"));
+  /** The class whose `:focus-visible` rule draws the ring. */
+  const FOCUS: string = "hpt-pane-control-focus";
 
   it.each(IDS)("%s: the divider draws the ring written above; the header controls' focus token is that ring, and no other token has one", (id): void => {
     const header: TilingTheme["paneHeader"] = TILING_THEME_REGISTRY[id].paneHeader;
-    expect(focusVisibleOf(TILING_THEME_REGISTRY[id].divider.base)).toEqual(RINGS[id]);
-    expect(header.controlFocus).toBe(RINGS[id].join(" "));
+    expect([themeToken(id, "--hpt-divider-focus-ring"), themeToken(id, "--hpt-control-focus-ring")]).toEqual([RINGS[id], RINGS[id]]);
+    expect(classDeclaration("hpt-divider", "box-shadow", ":focus-visible")).toBe("var(--hpt-divider-focus-ring)");
+    expect(header.controlFocus).toBe(FOCUS);
+    expect(classDeclaration(FOCUS, "box-shadow", ":focus-visible")).toBe("var(--hpt-control-focus-ring)");
     for (const token of [header.controlIdle, header.controlIdleEnabled, header.controlActive, header.controlActiveEnabled, header.controlDisabled]) {
-      expect(token ?? "").not.toContain("focus-visible:");
+      expect((token ?? "").split(" ").map((name: string) => classDeclaration(name, "box-shadow", ":focus-visible")).filter(Boolean)).toEqual([]);
     }
   });
 
@@ -1484,29 +1499,21 @@ describe("every header control shows keyboard focus with its theme's ring, dimme
       expect([name, button!.getAttribute("aria-disabled") === "true"]).toEqual([name, dimmed]);
       expect([name, button!.className.includes(DEAD_CONTROL_DIM)]).toEqual([name, dimmed]);
       // The classes the renderer put on the element, not the theme's strings.
-      const classes: string[] = button!.className.split(/\s+/);
-      expect([name, RINGS[id].filter((token: string): boolean => !classes.includes(token))]).toEqual([name, []]);
+      expect([name, button!.classList.contains(FOCUS)]).toEqual([name, true]);
     }
   });
 
-  it("a refused control with keyboard focus draws its ring outside the dim: the dim moves to its content, the theme's filters stay", () => {
-    // jsdom applies no stylesheet: the rule is read from the stylesheet the renderer emits, and matched against the
+  it("a refused control with keyboard focus draws its ring outside the dim: the dim moves to its content", () => {
+    // jsdom applies no stylesheet: the rule is read from the stylesheet the renderer mounts, and matched against the
     // elements it draws (without `:focus-visible`, which jsdom does not track).
     const host: Host = mount({ custom: false });
-    const sheets: string[] = [...document.querySelectorAll("style")]
-      .map((style: HTMLStyleElement): string => style.textContent ?? "")
-      .filter((css: string): boolean => css.includes(DEAD_CONTROL_DIM));
-    expect(sheets).toHaveLength(1);
-    const chain: string = ["blur", "brightness", "contrast", "grayscale", "hue-rotate", "invert", "saturate", "sepia", "drop-shadow"]
-      .map((name: string): string => `var(--tw-${name},)`)
-      .join(" ");
-    const control = `.hpt-root [class~="${DEAD_CONTROL_DIM}"]:focus-visible`;
-    const rules: Array<[string, string]> = [...sheets[0]!.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .map((match): [string, string] => [match[1]!.trim(), match[2]!.trim()])
-      .filter(([selector]): boolean => selector.startsWith(control));
+    const control = `.hpt-root .${DEAD_CONTROL_DIM}:focus-visible`;
+    const rules = dimRules()
+      .filter(({ selector }: SheetRule): boolean => selector.startsWith(control))
+      .map(({ selector, declarations }: SheetRule) => [selector, declarations.get("filter")]);
     expect(rules).toEqual([
-      [control, `filter: ${chain} !important;`],
-      [`${control} > *`, "filter: opacity(var(--hpt-control-dim, 0.38));"],
+      [control, { value: "none", important: true }],
+      [`${control} > *`, { value: "opacity(var(--hpt-control-dim, 0.38))", important: false }],
     ]);
     const atRest: string = control.replace(":focus-visible", "");
     const refused: HTMLButtonElement = headerButton(host.container, "A", ARROWS[0]!.label)!;

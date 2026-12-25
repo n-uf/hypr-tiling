@@ -9,7 +9,9 @@ import {
   WORKSPACE_TRANSITION_LAYER_ATTR,
   WORKSPACE_TRANSITION_VIEWPORT_ATTR,
 } from "../dom-view-capture";
-import { useTilingTheme } from "../theme";
+import { cn } from "../cn";
+import { THEME_SHEETS, useMountedStyles } from "../mounted-styles";
+import { themeRootAttributes, themeRootStyle, useTilingTheme } from "../theme";
 import { usePageFrameEffects, usePageFrameRefs } from "./page-frame";
 import { useStageDomEffects } from "./stage-dom-effects";
 import { WorkspaceCard, type TilingWorkspaceTransitionCard } from "./swipe-cards";
@@ -67,6 +69,8 @@ export interface WorkspaceTransitionStageViewProps extends Omit<WorkspaceTransit
   readonly touchSwipe?: boolean;
   /** `"page"`: the root element, for the swipe that runs on it. */
   readonly rootRef?: React.Ref<HTMLDivElement>;
+  /** `"page"`: `false` leaves the theme's style sheet to the host. A `"box"` is drawn in a renderer, which has it. */
+  readonly injectStyles?: boolean;
 }
 
 /** The handle of a {@link WorkspaceTransitionStageView} (internal). */
@@ -161,6 +165,7 @@ export const WorkspaceTransitionStageView = React.forwardRef<
     props.rootRef,
     transition.begin,
   );
+  useMountedStyles(pageRootRef, THEME_SHEETS, page && props.injectStyles !== false);
 
   // A page's frame is as wide as its root, whatever the root's padding; a box's pages are its own content's width.
   React.useImperativeHandle(
@@ -249,14 +254,16 @@ export const WorkspaceTransitionStageView = React.forwardRef<
     return (
       <div
         ref={setPageRoot}
-        className={props.className}
+        // The root carries the theme for the card; it is the host's page, so no rule of a renderer's root lays it out.
+        className={cn("hpt-root", props.className)}
+        {...themeRootAttributes(theme)}
         data-hpt-workspace-transition=""
         data-hpt-workspace-transition-geometry="page"
-        style={{
+        style={themeRootStyle(theme, {
           ...PAGE_ROOT_STYLE,
           ...(props.touchSwipe === true ? { touchAction: "pan-y pinch-zoom" } : null),
           ...props.style,
-        }}
+        })}
       >
         <div
           ref={incomingRef}

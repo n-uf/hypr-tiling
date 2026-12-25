@@ -131,9 +131,9 @@ const postcss = fromWeb("postcss") as { parse(css: string): CssNode };
 
 /** The rules of the chrome focus stylesheet in source order, each with the media query it sits in. */
 function chromeFocusRules(): ReadonlyArray<{ readonly media: string | null; readonly rule: CssNode }> {
-  const sheets: string[] = [...document.querySelectorAll("style")]
-    .map((style: HTMLStyleElement): string => style.textContent ?? "")
-    .filter((css: string): boolean => css.includes(":focus-visible") && css.includes("outline"));
+  const sheets: string[] = [...document.querySelectorAll('style[data-hpt-style-id="hypr-tiling-chrome-focus"]')].map(
+    (style: Element): string => style.textContent ?? "",
+  );
   expect(sheets).toHaveLength(1);
   const rules: Array<{ media: string | null; rule: CssNode }> = [];
   const walk = (nodes: ReadonlyArray<CssNode>, media: string | null): void => {
