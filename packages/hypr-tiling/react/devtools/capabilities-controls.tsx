@@ -7,7 +7,7 @@ import type {
   ResolvedTilingKeyChordModifiers,
   TilingDragMode,
   TilingResizeCapability,
-} from "../../engine/types";
+} from "../types";
 import {
   RangeSlider,
   SEGMENT_BUTTON_BASE_CLASS,
