@@ -359,6 +359,39 @@ describe("a pane drag", () => {
     expect(h.layouts).toEqual([]);
   });
 
+  it("ends an armed press when its pane is gone, and keeps it through any other layout", () => {
+    for (const pointerType of ["mouse", "touch"] as const) {
+      const h = harness();
+      h.controller.pointerDownPane("a", { ...h.over("a"), pointerType });
+      h.controller.setInputs({ layout: split("root", "horizontal", leaf("b"), split("right", "vertical", leaf("a"), leaf("c"))) });
+      expect(h.controller.isGestureLive()).toBe(true);
+      h.controller.setInputs({ layout: split("right", "vertical", leaf("b"), leaf("c")), tiles: TILES.slice(1) });
+      expectIdle(h);
+      expect(h.dragActive).toEqual([]);
+    }
+  });
+
+  it("ends, armed or lifted, when a pane is maximized", () => {
+    const starts: ReadonlyArray<(h: Harness) => void> = [
+      (h) => h.controller.pointerDownPane("a", h.over("a")),
+      (h) => void dragOver(h, "a", "b"),
+    ];
+    const maximizes: ReadonlyArray<(h: Harness) => void> = [
+      (h) => h.controller.dispatch({ kind: "maximize", leafId: "b" }),
+      (h) => h.controller.setInputs({ maximizedLeafId: "b" }),
+    ];
+    for (const start of starts) {
+      for (const maximize of maximizes) {
+        const h = harness();
+        start(h);
+        maximize(h);
+        expect(h.snapshot().maximizedLeafId).toBe("b");
+        expectIdle(h);
+        expect(h.layouts).toEqual([]);
+      }
+    }
+  });
+
   it("lifts no pane with rearrange off, none while one is maximized, and no pinned one", () => {
     const pinned: TilingLayoutNode = split("root", "horizontal", { ...leaf("a"), sizing: { width: "static", widthPx: 300 } }, leaf("b"));
     for (const inputs of [
@@ -433,6 +466,52 @@ describe("a divider drag", () => {
     expect(h.controller.setHandleRatio("right", 0.7)).toBe(true);
     expect(h.handle("right").ratio).toBeCloseTo(0.7);
     expect(h.controller.setHandleRatio("right", 0.7)).toBe(false);
+  });
+
+  it("ends when its divider leaves the layout, and stays while it is there", () => {
+    const h = harness();
+    const at = pressHandle(h, "right");
+    h.controller.setInputs({ layout: split("other", "horizontal", leaf("a"), split("right", "vertical", leaf("c"), leaf("b"))) });
+    expect(h.snapshot().resizingHandleId).toBe("right");
+    h.controller.pointerMove({ ...at, y: at.y + 40 });
+    h.controller.setInputs({ layout: split("root", "horizontal", leaf("a"), leaf("b")), tiles: TILES.slice(0, 2) });
+    expectIdle(h);
+    expect(h.layouts).toEqual([]);
+  });
+
+  it("mends a layout that comes without its divider and without a tile", () => {
+    const h = harness();
+    pressHandle(h, "right");
+    h.controller.setInputs({ layout: split("root", "horizontal", leaf("a"), leaf("b")) });
+    expectIdle(h);
+    expect(h.layouts).toHaveLength(1);
+    expect([...h.snapshot().seats.values()].map(({ tileId }) => tileId).sort()).toEqual(["tile-a", "tile-b", "tile-c"]);
+  });
+
+  it("ends when its divider folds away, by a new size or by the config", () => {
+    const fold = { minPanePx: 400 };
+    const resized = harness({ config: { ...CONFIG, fold } });
+    pressHandle(resized, "root");
+    resized.controller.resized({ width: 500, height: 900 });
+    expect(resized.snapshot().spines).not.toEqual([]);
+    expectIdle(resized);
+
+    const configured = harness({}, { width: 500, height: 900 });
+    pressHandle(configured, "root");
+    configured.controller.setInputs({ config: { ...CONFIG, fold } });
+    expect(configured.snapshot().spines).not.toEqual([]);
+    expectIdle(configured);
+  });
+
+  it("ends when a pane is maximized, and keeps the ratio the last frame showed", () => {
+    const h = harness();
+    const at = pressHandle(h, "root");
+    h.controller.pointerMove({ ...at, x: at.x + 40 });
+    h.clock.frame();
+    h.controller.dispatch({ kind: "maximize", leafId: "b" });
+    expectIdle(h);
+    h.controller.dispatch({ kind: "restore" });
+    expect(h.seat("a").rect!.width).toBeCloseTo(535);
   });
 });
 
@@ -647,6 +726,27 @@ describe("commands", () => {
     expect(heard).toHaveBeenCalledTimes(1);
     expect(h.snapshot().maximizedLeafId).toBe("a");
   });
+
+  it("a report that cancels the drag is followed by the report of its end", () => {
+    const lifted = harness();
+    lifted.controller.setInputs({
+      onDragActiveChange: (active) => {
+        lifted.dragActive.push(active);
+        if (active) lifted.controller.interrupted("cancel");
+      },
+    });
+    lifted.controller.pointerDownPane("a", lifted.over("a"));
+    lifted.controller.pointerMove(lifted.over("a", 20));
+    lifted.clock.frame();
+    expect(lifted.dragActive).toEqual([true, false]);
+    expectIdle(lifted);
+
+    const focused = harness({ onFocusedLeafChange: (id) => id === "c" && focused.controller.interrupted("cancel") });
+    dragOver(focused, "a", "b");
+    focused.controller.dispatch({ kind: "focus-pane", leafId: "c" });
+    expect(focused.dragActive).toEqual([true, false]);
+    expectIdle(focused);
+  });
 });
 
 describe("fit-to-content and reset-layout", () => {
@@ -699,6 +799,78 @@ describe("fit-to-content and reset-layout", () => {
     expect(resizing.layouts).toEqual([]);
     resizing.controller.interrupted("lostcapture");
     expect(resizing.layouts).toHaveLength(1);
+  });
+
+  it("holds a fit through a press that has not lifted yet, until the gesture ends", () => {
+    const ends: ReadonlyArray<(h: Harness, at: TilingPointerInput) => void> = [
+      (h, at) => h.controller.pointerUp(at),
+      (h) => h.controller.interrupted("cancel"),
+    ];
+    for (const pointerType of ["mouse", "touch"] as const) {
+      for (const end of ends) {
+        const h = harness({ fitToContent });
+        const at: TilingPointerInput = { ...h.over("a"), pointerType };
+        h.controller.pointerDownPane("a", at);
+        h.controller.dispatch({ kind: "fit-to-content" });
+        expect(h.snapshot().drag).toBeNull();
+        expect(h.layouts).toEqual([]);
+        end(h, at);
+        expect(h.layouts).toHaveLength(1);
+        expect(h.seat("a").rect!.width).toBeLessThan(300);
+        expectIdle(h);
+      }
+    }
+
+    // Lifted after the fit was asked for, it still waits.
+    const lifted = harness({ fitToContent });
+    const at: TilingPointerInput = { ...lifted.over("a"), pointerType: "touch" };
+    lifted.controller.pointerDownPane("a", at);
+    lifted.controller.dispatch({ kind: "fit-to-content" });
+    lifted.clock.tick(300);
+    expect(lifted.snapshot().drag).not.toBeNull();
+    expect(lifted.layouts).toEqual([]);
+    lifted.controller.pointerUp(at);
+    expect(lifted.layouts).toHaveLength(1);
+  });
+
+  it("a reset asked for in a report lands with the change that was reported", () => {
+    const h = harness({ defaultLayout: LAYOUT });
+    const heard = jest.fn();
+    h.controller.subscribe(heard);
+    h.controller.setInputs({ onMaximizedLeafChange: () => h.controller.dispatch({ kind: "reset-layout" }) });
+    h.controller.dispatch({ kind: "swap-panes", sourceLeafId: "a", targetLeafId: "b" });
+    heard.mockClear();
+    h.controller.dispatch({ kind: "maximize", leafId: "a" });
+    expect(h.snapshot().layout).toBe(LAYOUT);
+    expect(h.layouts).toHaveLength(2);
+    expect(h.layouts[1]).toBe(LAYOUT);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("a fit asked for in the report of a pane with no room runs at once where no view is attached", () => {
+    const layouts: TilingLayoutNode[] = [];
+    const shorts: TilingPaneShortEvent[] = [];
+    const controller = createTilingController({
+      clock: createFakeClock(),
+      inputs: {
+        layout: split("root", "vertical", { ...leaf("a"), collapsed: true }, split("row", "horizontal", leaf("b"), leaf("c"))),
+        tiles: TILES,
+        config: CONFIG,
+        interaction: { paneTitleBarControls: { collapse: true } },
+        fitToContent,
+        onLayoutChange: (next) => layouts.push(next),
+        onPaneShort: (event) => {
+          shorts.push(event);
+          if (event.cause === "expand") controller.dispatch({ kind: "fit-to-content" });
+        },
+      },
+    });
+    controller.resized({ width: 1000, height: 70 });
+    controller.dispatch({ kind: "set-collapsed", leafId: "a", collapsed: false });
+    expect(shorts[0]).toMatchObject({ cause: "expand", leafId: "a", applied: false, short: { pane: "tile-a", dimension: "height" } });
+    expect(layouts).toHaveLength(1);
+    expect(controller.getSnapshot().layout).toBe(layouts[0]);
+    expect(controller.getSnapshot().seats.get("b")!.rect!.width).toBeLessThan(400);
   });
 
   it("waits for the view to draw a new layout before it fits it", () => {

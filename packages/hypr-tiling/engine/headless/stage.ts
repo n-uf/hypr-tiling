@@ -41,9 +41,10 @@ export interface Stage {
 
 /** `config` as the headless controller draws it: a rail never scrolls, so every segment is where the layout has it. */
 export function stageConfigOf(config: TilingLayoutConfig): TilingLayoutConfig {
-  return config.fold && config.fold.spineSegments === "scroll"
-    ? { ...config, fold: { ...config.fold, spineSegments: "shrink" } }
-    : config;
+  if (!config.fold || config.fold.spineSegments !== "scroll") return config;
+  // Left out, the segments share the rail.
+  const { spineSegments: _scroll, ...fold } = config.fold;
+  return { ...config, fold };
 }
 
 /** Lay `layout` out at `size`, keeping the panes of `foldOrder` (tile ids) open first where it folds. */
