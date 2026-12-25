@@ -12,7 +12,10 @@ export interface Batch {
   readonly close: () => void;
 }
 
-/** `whole` runs once per outermost change, before its reports: what waited for the change to end. */
+/**
+ * `whole` runs what waited for the change to end: before the reports of an outermost change, and again after them, for
+ * what they asked for in turn, until there is nothing left to report.
+ */
 export function createBatch(host: { readonly whole: () => void; readonly publish: () => void }): Batch {
   const reports: Array<() => void> = [];
   const drawn: Array<() => void> = [];
@@ -20,9 +23,11 @@ export function createBatch(host: { readonly whole: () => void; readonly publish
   let closed: boolean = false;
 
   const deliver = (): void => {
-    if (closed) return;
-    host.whole();
-    for (let tell = reports.shift(); tell != null; tell = reports.shift()) tell();
+    while (!closed) {
+      host.whole();
+      if (reports.length === 0) break;
+      for (let tell = reports.shift(); tell != null && !closed; tell = reports.shift()) tell();
+    }
   };
 
   const publish = (): void => {

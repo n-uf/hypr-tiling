@@ -22,6 +22,8 @@ export interface HandleDrag {
   readonly move: (event: TilingPointerInput) => void;
   /** Every end is the same: the ratio the last frame showed stays, and a move still waiting is dropped. */
   readonly end: () => void;
+  /** Something changed under the drag: it ends where its divider is gone or folded away. The layout stays as it is. */
+  readonly rebase: () => void;
   /** Drop the drag, telling nobody. */
   readonly dispose: () => void;
 }
@@ -76,6 +78,9 @@ export function createHandleDrag(host: HandleDragHost): HandleDrag {
       host.batch((): void => {
         if (letGo()?.moved === true) host.settled();
       });
+    },
+    rebase(): void {
+      if (grip != null && host.divider(grip.handleId) == null) letGo();
     },
     dispose(): void {
       letGo();

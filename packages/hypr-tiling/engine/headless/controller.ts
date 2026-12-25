@@ -94,6 +94,8 @@ export function createTilingController(options: TilingControllerOptions): Tiling
 
   const { run: batch, report, onceDrawn, close } = createBatch({
     whole(): void {
+      if (maximizedLeafId() != null) interrupted("cancel");
+      handleDrag.rebase();
       fit.flush();
       if (dragging() === dragWasActive) return;
       const active: boolean = (dragWasActive = dragging());
@@ -117,28 +119,27 @@ export function createTilingController(options: TilingControllerOptions): Tiling
   };
 
   const setFocus = (leafId: string | null, tell: boolean = true): void => {
-    const { store } = paneDrag;
     const tileId: string | undefined = leafId == null ? undefined : findLeafById(layout, leafId)?.tileId;
     if (state().focus === leafId || (leafId != null && tileId == null)) return;
-    store.setFocus(leafId);
-    if (leafId != null) store.updateFocusHistory((history: FocusHistory): FocusHistory => pushFocusHistory(history, leafId));
-    if (tileId != null) store.setFoldOrder((order: ReadonlyArray<string>): ReadonlyArray<string> => foldOrderToFront(order, tileId));
+    paneDrag.store.setFocus(leafId);
+    if (leafId != null) paneDrag.store.updateFocusHistory((history: FocusHistory): FocusHistory => pushFocusHistory(history, leafId));
+    if (tileId != null) paneDrag.store.setFoldOrder((order: ReadonlyArray<string>): ReadonlyArray<string> => foldOrderToFront(order, tileId));
     if (tell) report((): void => inputs.onFocusedLeafChange?.(leafId));
   };
 
   /** The layout is `next` now: what named a pane it no longer has lets go of it, and a drag reads it afresh. */
   const adoptLayout = (next: TilingLayoutNode): void => {
     layout = next;
-    const { store } = paneDrag;
     const { focus, maximize, moveMode } = state();
     const gone = (leafId: string | null | undefined): boolean => leafId != null && findLeafById(next, leafId) == null;
     if (gone(focus)) setFocus(null);
     if (gone(maximize)) setMaximized(null);
-    if (gone(moveMode?.sourceLeafId) || gone(moveMode?.targetLeafId)) store.setMoveMode(null);
-    store.updateFocusHistory((history: FocusHistory): FocusHistory =>
+    if (gone(moveMode?.sourceLeafId) || gone(moveMode?.targetLeafId)) paneDrag.store.setMoveMode(null);
+    paneDrag.store.updateFocusHistory((history: FocusHistory): FocusHistory =>
       pruneFocusHistory(history, history.entries.filter((leafId: string): boolean => !gone(leafId))),
     );
     paneDrag.rebase();
+    handleDrag.rebase();
   };
 
   const commitLayout = (next: TilingLayoutNode): void => {
@@ -224,7 +225,7 @@ export function createTilingController(options: TilingControllerOptions): Tiling
     // A fit waits for a measured viewport, the end of a gesture, and the view to have drawn the layout it would change.
     gate: (): FitGate => ({
       measured,
-      paneDrag: dragging(),
+      paneDrag: paneDrag.pointerId() != null,
       springLoadRearming: false,
       dividerDrag: handleDrag.pointerId() != null,
       settled: port == null || (layout === snapshot.layout && drawnRevision >= layoutRevision),
