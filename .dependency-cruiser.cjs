@@ -21,6 +21,21 @@ module.exports = {
       from: { path: "^packages/hypr-tiling/dom/" },
       to: { path: "(^packages/hypr-tiling/react/|(^|/)node_modules/(@types/)?react(-dom)?/|^(@types/)?react(-dom)?(/|$))" },
     },
+    {
+      // The workspace set asks a kind's driver through the registry and knows no kind: of `engine/spaces/` it may import
+      // only the contract, so a new kind's module is out of bounds without a change here.
+      name: "set-names-no-kind",
+      severity: "error",
+      from: { path: "^packages/hypr-tiling/engine/set/" },
+      to: { path: "^packages/hypr-tiling/engine/spaces/", pathNot: "/spaces/(driver|registry|seat|workspace)[.]ts$" },
+    },
+    {
+      // The same, through any module in between.
+      name: "set-names-no-kind",
+      severity: "error",
+      from: { path: "^packages/hypr-tiling/engine/set/" },
+      to: { path: "^packages/hypr-tiling/engine/spaces/", pathNot: "/spaces/(driver|registry|seat|workspace)[.]ts$", reachable: true },
+    },
   ],
   options: {
     tsPreCompilationDeps: true,
