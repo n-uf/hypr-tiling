@@ -11,7 +11,8 @@ import {
 } from "@n-uf/hypr-tiling";
 
 // Your own look, through the three channels the renderer takes:
-//   1. a theme: Tailwind class strings for panes, headers, dividers and focus;
+//   1. a theme: class strings (Tailwind's here) for panes, headers, dividers
+//      and focus;
 //   2. a strip theme: CSS values for the group and pane tab strips;
 //   3. CSS custom properties, typed by tilingStyleVariables, for what the
 //      library draws with no pane or tab of yours to borrow from: the swap

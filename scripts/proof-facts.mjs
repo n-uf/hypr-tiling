@@ -158,7 +158,7 @@ export interface ProofFacts {
   readonly tests: number;
   /** dist/index.mjs plus every chunk it loads, gzip bytes (no dependency code). */
   readonly gzipIndexBytes: number;
-  /** The same plus the whole @n-uf/motion and @n-uf/placement modules it imports, gzip bytes (no React, clsx, tailwind-merge). */
+  /** The same plus the whole @n-uf/motion and @n-uf/placement modules it imports, gzip bytes (no React). */
   readonly gzipIndexWithLibrariesBytes: number;
   /** dist/engine.mjs plus every chunk it loads, gzip bytes (no dependency code). */
   readonly gzipEngineBytes: number;

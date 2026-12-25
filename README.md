@@ -78,34 +78,17 @@ compositor and tiling workflow design.
 pnpm add @n-uf/hypr-tiling react react-dom
 ```
 
-`react` and `react-dom` are peer dependencies (version `^19`), optional: `./engine` alone needs neither.
+React 18.2 and later, or 19. `react` and `react-dom` are optional peers:
+`./engine` alone needs neither. The package has no dependencies of its own; its
+other two peers, `@n-uf/motion` and `@n-uf/placement`, npm and pnpm install with
+it (with Yarn, add them yourself).
 
-Tailwind scanning is **optional for layout**. The structural layout CSS (root
-sizing, splits, leaf wrappers, tab groups and strips, fold rails, resize
-dividers, overlays) ships with the package as a stylesheet scoped to `.hpt-root`
-inside `@layer base`, so the renderer lays out with exact geometry even when
-your app does not use Tailwind or does not scan this package.
-
-Tailwind scanning is required **only** for the built-in visual themes
-(`neon-terminal`, `clean-flat`, `mosaic`) or Tailwind utility classes in custom
-`theme` tokens. Their colors, borders, radii, shadows, focus rings and drop
-indicator paint are Tailwind utility class strings, which resolve to styles only
-if Tailwind scans the package's built output. The default theme, used when you
-pass no `theme` or `themeId`, is `neon-terminal`, one of the built-in ones. Without
-a Tailwind scan, pass a theme of your own written without Tailwind classes, or the
-pane chrome (colors, borders, focus ring) stays unstyled. To use the built-in themes, add the package to your
-Tailwind `content` glob:
-
-```js
-// tailwind.config.js
-content: [
-  "./src/**/*.{js,ts,jsx,tsx}",
-  "./node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}",
-];
-```
-
-See the [package README](packages/hypr-tiling/README.md) for the Tailwind v4
-`@source` form and the full programmatic layout API.
+The CSS is built in, themes included (`neon-terminal`, the default, `clean-flat`
+and `mosaic`): there is no file to import and nothing for Tailwind to scan. Your
+own classes, Tailwind's or any other, win over the library's. With Tailwind 3,
+put its preflight in a CSS layer first; the
+[package README](packages/hypr-tiling/README.md#styles) shows how, and has the
+full programmatic layout API.
 
 ## Integrate
 

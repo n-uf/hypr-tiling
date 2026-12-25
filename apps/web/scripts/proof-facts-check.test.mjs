@@ -55,7 +55,7 @@ test("one test more or less fails, however small the share", () => {
 });
 
 test("a dependency added or removed fails", () => {
-  const added = FACTS.replace('    "clsx",\n', '    "clsx",\n    "left-pad",\n');
+  const added = FACTS.replace("  runtimeDependencies: [\n", '  runtimeDependencies: [\n    "left-pad",\n');
   assert.notEqual(added, FACTS);
   assert.notDeepEqual(staleFacts(FACTS, added), []);
   assert.notDeepEqual(staleFacts(added, FACTS), []);

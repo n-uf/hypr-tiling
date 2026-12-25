@@ -134,10 +134,10 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
     navLabel: "Quickstart",
     title: "Quickstart: a React tiling layout in one paste",
     description:
-      "Install hypr-tiling and render a controlled TilingRenderer: a working React tiling layout in minutes. Layout needs no Tailwind; the default theme does.",
+      "Install hypr-tiling and render a controlled TilingRenderer: a working React tiling layout in minutes, with its CSS built in and no Tailwind needed.",
     h1: "Render a tiling layout in React in one paste",
     summary:
-      "The golden path in numbered, runnable steps: pnpm add @n-uf/hypr-tiling react react-dom, let Tailwind scan the package dist for the built-in themes, then render a minimal controlled TilingRenderer with a layout config and a renderTile callback — a working, resizable tiling layout in about 30 seconds.",
+      "The golden path in numbered, runnable steps: pnpm add @n-uf/hypr-tiling react react-dom (the CSS comes with the package), then render a minimal controlled TilingRenderer with a layout config and a renderTile callback — a working, resizable tiling layout in about 30 seconds.",
     oldIds: ["quickstart"],
   },
   guide("initial-layout", "howto-initial-layout", {
@@ -184,7 +184,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPageEntry> = [
       "Restyle panes, headers, dividers and tab strips of a React tiling layout with your own TilingTheme, a tab-strip theme and typed CSS custom properties.",
     h1: "Give the renderer your own look",
     summary:
-      "Your own look through the renderer's three styling channels: a TilingTheme made by spreading a built-in one (resolveTilingTheme) and replacing its Tailwind class strings for panes, headers, dividers and focus; a TilingGroupTabStripTheme with CSS values for the group and pane tab strips; and tilingStyleVariables for the CSS custom properties of the swap mark and the workspace swipe's band, name pill and card.",
+      "Your own look through the renderer's three styling channels: a TilingTheme made by spreading a built-in one (resolveTilingTheme) and replacing its class strings for panes, headers, dividers and focus; a TilingGroupTabStripTheme with CSS values for the group and pane tab strips; and tilingStyleVariables for the CSS custom properties of the swap mark and the workspace swipe's band, name pill and card.",
   }),
   guide("styling-contract", "howto-styling-contract", {
     navLabel: "Colour what the library draws",
