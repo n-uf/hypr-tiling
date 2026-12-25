@@ -65,7 +65,7 @@ function draw(theme: TilingTheme): HTMLElement {
 
 /** What the host changes: where the element is, the class it adds there, the property, and the built-in class under it. */
 const CHANGES: ReadonlyArray<readonly [selector: string, utility: string, property: string, under: string]> = [
-  [".hpt-root", "bg-red-500", "background-color", "hpt-root-surface"],
+  [".hpt-root", "p-4", "padding", "hpt-root-surface"],
   ["[data-hpt-viewport]", "rounded-none", "border-radius", "hpt-viewport"],
   ['article[data-leaf-id="a"]', "rounded-sm", "border-radius", "hpt-pane"],
   ['article[data-leaf-id="a"]', "border-lime-500", "border-color", "hpt-pane-focused"],
@@ -80,7 +80,7 @@ function hostTheme(base: TilingTheme, first: boolean): TilingTheme {
   return {
     ...base,
     id: "host",
-    root: { container: add(base.root.container, "bg-red-500"), viewport: add(base.root.viewport, "rounded-none") },
+    root: { container: add(base.root.container, "p-4"), viewport: add(base.root.viewport, "rounded-none") },
     paneShell: {
       ...base.paneShell,
       surface: add(base.paneShell.surface, "rounded-sm"),
@@ -102,8 +102,9 @@ describe("a host's class draws over the built-in one, with nothing merged", () =
       const container: HTMLElement = draw(hostTheme(base, first));
       for (const [selector, utility, property, under] of CHANGES) {
         const element: Element = container.querySelector(selector)!;
-        // Both are on the element: nothing took the built-in class out.
+        // Both are on the element: nothing took the built-in class out, and the theme sheet declares the property.
         expect([selector, element.classList.contains(under), element.classList.contains(utility)]).toEqual([selector, true, true]);
+        expect(winning(element, property, THEME_RULES, ["base"])).not.toBeNull();
         for (const [where, rules] of [
           ["Tailwind 3, after the library", [...THEME_RULES, ...plain]],
           ["Tailwind 3, before the library", [...plain, ...THEME_RULES]],
@@ -157,6 +158,62 @@ describe("a theme's own values and joining", () => {
   it("sets the theme's `vars` inline on the root", () => {
     const root: HTMLElement = draw({ ...TILING_THEMES[1]!, vars: { "--hpt-pane-radius": "3px", "--mine": "1" } }).querySelector<HTMLElement>(".hpt-root")!;
     expect([root.style.getPropertyValue("--hpt-pane-radius"), root.style.getPropertyValue("--mine")]).toEqual(["3px", "1"]);
+  });
+
+  it("lets theme.vars['--hpt-header-title-color'] win on unaccented .hpt-accent-text headers while keeping accent composition on accented tiles", () => {
+    const tiles: ReadonlyArray<TilingTile> = [
+      { id: "a", title: "alpha", accent: "rose" },
+      { id: "b", title: "beta" },
+    ];
+    resizeContainer(1000, 600);
+    const { container } = render(
+      <TilingRenderer
+        layout={LAYOUT}
+        tiles={tiles}
+        config={{ gapPx: 8, minPaneSizePx: 100, handleSizePx: 6 }}
+        onLayoutChange={(): void => {}}
+        focusedLeafId="a"
+        theme={{ ...TILING_THEMES[0]!, vars: { "--hpt-header-title-color": "#ff00ff" } }}
+      />,
+    );
+    const root = container.querySelector<HTMLElement>(".hpt-root")!;
+    expect(root.style.getPropertyValue("--hpt-header-title-color")).toBe("#ff00ff");
+
+    const unaccentedTitle: Element = container.querySelector('article[data-leaf-id="b"] header .hpt-accent-text')!;
+    expect(unaccentedTitle).not.toBeNull();
+    // No stylesheet rule redeclares --hpt-header-title-color on the unaccented title, so it inherits theme.vars from .hpt-root.
+    expect(winning(unaccentedTitle, "--hpt-header-title-color", THEME_RULES, ["base"])).toBeNull();
+    expect(winning(unaccentedTitle, "color", THEME_RULES, ["base"])?.value).toBe("var(--hpt-header-title-color)");
+
+    const accentedTitle: Element = container.querySelector('article[data-leaf-id="a"] header .hpt-accent-text.hpt-accent-rose')!;
+    expect(accentedTitle).not.toBeNull();
+    expect(winning(accentedTitle, "--hpt-header-title-color", THEME_RULES, ["base"])?.value).toBe("var(--hpt-accent-text)");
+    expect(winning(accentedTitle, "--hpt-accent-text", THEME_RULES, ["base"])?.value).toBe("#fecdd3");
+
+    const dataAccented = document.createElement("div");
+    dataAccented.setAttribute("data-hpt-accent", "rose");
+    root.appendChild(dataAccented);
+    expect(winning(dataAccented, "--hpt-header-title-color", THEME_RULES, ["base"])?.value).toBe("var(--hpt-accent-text)");
+    expect(winning(dataAccented, "--hpt-accent-text", THEME_RULES, ["base"])?.value).toBe("#fecdd3");
+  });
+
+  it("keeps top-bar tab button paint via --hpt-button-* under a host @layer base button reset", () => {
+    const theme: TilingTheme = TILING_THEMES[0]!;
+    const { container } = render(
+      <div className="hpt-root" data-hpt-theme={theme.id}>
+        <div data-hpt-top-bar="" className={theme.topBar.container}>
+          <button type="button" className={theme.topBar.tabBase}>
+            Workspace 1
+          </button>
+        </div>
+      </div>,
+    );
+    const tabButton: Element = container.querySelector("button.hpt-tab")!;
+    const tw4ButtonReset: ReadonlyArray<SheetRule> = parseSheet("@layer base { button { border: 0 solid; background-color: transparent; color: inherit; } }");
+    const combined: ReadonlyArray<SheetRule> = [...THEME_RULES, ...tw4ButtonReset];
+    expect(winning(tabButton, "--hpt-button-border", combined, ["base"])?.value).toBe("1px solid var(--hpt-tab-border)");
+    expect(winning(tabButton, "--hpt-button-bg", combined, ["base"])?.value).toBe("var(--hpt-tab-bg)");
+    expect(winning(tabButton, "--hpt-button-color", combined, ["base"])?.value).toBe("var(--hpt-tab-color)");
   });
 
   it("joins every themed element's classes with the theme's `join`", () => {

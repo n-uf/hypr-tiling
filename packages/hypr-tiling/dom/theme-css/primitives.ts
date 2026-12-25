@@ -142,11 +142,15 @@ export const HYPR_TILING_PRIMITIVES_CSS: string = `  /* ── Core chrome primi
     border: 1px solid var(--hpt-topbar-group-border); background: var(--hpt-topbar-group-bg); padding: 0.25rem 0.375rem;
   }
   :where(.hpt-root .hpt-tab) {
-    display: flex; flex-shrink: 0; align-items: center; gap: 0.375rem; border-radius: 0.375rem; border: 1px solid var(--hpt-tab-border); background: var(--hpt-tab-bg);
+    --hpt-button-border: 1px solid var(--hpt-tab-border); --hpt-button-bg: var(--hpt-tab-bg); --hpt-button-color: var(--hpt-tab-color);
+    display: flex; flex-shrink: 0; align-items: center; gap: 0.375rem; border-radius: 0.375rem; border: var(--hpt-button-border); background: var(--hpt-button-bg);
     padding: var(--hpt-tab-padding); font-family: var(--hpt-font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: var(--hpt-tab-tracking);
-    color: var(--hpt-tab-color); outline: none; transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+    color: var(--hpt-button-color); outline: none; transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
   }
-  :where(.hpt-root .hpt-tab:hover), :where(.hpt-root .hpt-tab-inactive:hover) { border-color: var(--hpt-tab-hover-border); color: var(--hpt-tab-hover-color); }
+  :where(.hpt-root .hpt-tab:hover), :where(.hpt-root .hpt-tab-inactive:hover) {
+    --hpt-button-border: 1px solid var(--hpt-tab-hover-border); --hpt-button-color: var(--hpt-tab-hover-color);
+    border-color: var(--hpt-tab-hover-border); color: var(--hpt-tab-hover-color);
+  }
   :where(.hpt-root .hpt-switcher-card) {
     pointer-events: auto; max-width: 90%; border-radius: var(--hpt-switcher-radius); border: 1px solid var(--hpt-switcher-border);
     background: var(--hpt-switcher-bg); padding: var(--hpt-switcher-padding); box-shadow: var(--hpt-switcher-shadow);

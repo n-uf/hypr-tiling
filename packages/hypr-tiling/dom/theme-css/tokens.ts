@@ -199,7 +199,9 @@ export const HYPR_TILING_TOKENS_CSS: string = `/*
 
   /* ── Theme-specific accent composition on accented elements ─────────────── */
   /* The nearest themed root supplies the --hpt-compose-* recipe by inheritance. */
-  :where(.hpt-root[data-hpt-accent]), :where(.hpt-root [data-hpt-accent]), :where(.hpt-root [class*="hpt-accent-"]) {
+  :where(.hpt-root[data-hpt-accent]), :where(.hpt-root [data-hpt-accent]),
+  :where(.hpt-root .hpt-accent-cyan), :where(.hpt-root .hpt-accent-sky), :where(.hpt-root .hpt-accent-violet), :where(.hpt-root .hpt-accent-indigo),
+  :where(.hpt-root .hpt-accent-emerald), :where(.hpt-root .hpt-accent-amber), :where(.hpt-root .hpt-accent-rose), :where(.hpt-root .hpt-accent-pink) {
     --hpt-header-title-color: var(--hpt-accent-text);
     --hpt-pane-border-color: color-mix(in srgb, var(--hpt-accent-surface-border) var(--hpt-compose-pane-border-mix), var(--hpt-compose-pane-border));
     --hpt-pane-focus-border-color: color-mix(in srgb, color-mix(in srgb, var(--hpt-accent-focus-border) var(--hpt-compose-focus-solid-mix), var(--hpt-accent-surface-border)) var(--hpt-compose-focus-border-mix), var(--hpt-compose-focus-border));
