@@ -1,4 +1,4 @@
-import type * as React from "react";
+import * as React from "react";
 import type { UseTilingWorkspaceTabsOptions, UseTilingWorkspaceTabsResult } from "./types";
 import { useTilingWorkspaceTabs } from "./use-tiling-workspace-tabs";
 
