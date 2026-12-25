@@ -10,7 +10,7 @@
  * This entry is framework-free (no React, no DOM) — in SOURCE and in the BUILT
  * artifact. Every module reachable from here lives under `engine/`; the React
  * renderer lives on `.` and plain-DOM mounting lives on `./dom`.
- * `dist/engine.{mjs,cjs}` is built as a standalone bundle that shares no chunk
+ * `dist/engine.mjs` is built as a standalone ESM bundle that shares no chunk
  * with the React entries, so importing it from server code or react-server
  * layers (Next.js route handlers, Server Components, Node scripts) never
  * evaluates `react.createContext` or any hook. Guarded by

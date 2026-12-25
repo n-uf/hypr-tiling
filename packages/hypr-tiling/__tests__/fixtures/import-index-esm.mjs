@@ -1,19 +1,20 @@
-// Probe for `__tests__/dist-cjs-require.test.ts`: run with
-// `node --no-experimental-require-module` (what a Node without require(esm)
-// does — < 20.19 and 22.0–22.11 — and what CJS jest does). Requires the built
-// CommonJS entries and server-renders a two-pane layout through them. Prints one
-// JSON line: { ok, error, leaves, frames }.
-"use strict";
+// Probe for `__tests__/dist-esm-entries.test.ts`: imports the built ESM
+// entries directly under Node and server-renders a two-pane layout through
+// them. Prints one JSON line: { ok, error, leaves, frames }.
 
-const { resolve } = require("node:path");
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import * as React from "react";
+import { renderToString } from "react-dom/server";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const dist = resolve(here, "..", "..", "dist");
 
 const report = { ok: false, error: null, leaves: 0, frames: 0 };
 try {
-  const dist = resolve(__dirname, "..", "..", "dist");
-  const tiling = require(resolve(dist, "index.cjs"));
-  require(resolve(dist, "devtools.cjs"));
-  const React = require("react");
-  const { renderToString } = require("react-dom/server");
+  const tiling = await import(pathToFileURL(resolve(dist, "index.mjs")).href);
+  await import(pathToFileURL(resolve(dist, "devtools.mjs")).href);
+  await import(pathToFileURL(resolve(dist, "workspaces.mjs")).href);
   const html = renderToString(
     React.createElement(tiling.TilingRenderer, {
       layout: {

@@ -30,39 +30,33 @@
   "bugs": {
     "url": "https://github.com/n-uf/hypr-tiling/issues"
   },
-  "main": "./dist/index.cjs",
+  "type": "module",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": "./dist/index.mjs"
     },
     "./devtools": {
       "types": "./dist/devtools.d.ts",
-      "import": "./dist/devtools.mjs",
-      "require": "./dist/devtools.cjs"
+      "import": "./dist/devtools.mjs"
     },
     "./engine": {
       "types": "./dist/engine.d.ts",
-      "import": "./dist/engine.mjs",
-      "require": "./dist/engine.cjs"
+      "import": "./dist/engine.mjs"
     },
     "./dom": {
       "types": "./dist/dom.d.ts",
-      "import": "./dist/dom.mjs",
-      "require": "./dist/dom.cjs"
+      "import": "./dist/dom.mjs"
     },
     "./workspaces": {
       "types": "./dist/workspaces.d.ts",
-      "import": "./dist/workspaces.mjs",
-      "require": "./dist/workspaces.cjs"
+      "import": "./dist/workspaces.mjs"
     },
     "./themes": {
       "types": "./dist/themes.d.ts",
-      "import": "./dist/themes.mjs",
-      "require": "./dist/themes.cjs"
+      "import": "./dist/themes.mjs"
     },
     "./styles.css": "./dist/styles.css",
     "./package.json": "./package.json"
@@ -86,7 +80,7 @@
     "prepublishOnly": "pnpm build && pnpm test:dist",
     "typecheck": "tsc --project tsconfig.json",
     "test": "jest",
-    "test:dist": "jest --config jest.dist.config.js",
+    "test:dist": "jest --config jest.dist.config.cjs",
     "release:next-version": "node ./scripts/calendar-version-bump.mjs --dry-run"
   },
   "dependencies": {},

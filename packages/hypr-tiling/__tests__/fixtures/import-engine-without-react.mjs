@@ -1,13 +1,13 @@
 // Child-process probe for __tests__/engine-entry-react-free.test.ts.
 //
-// Loads the BUILT engine entry (`dist/engine.mjs` via import, `dist/engine.cjs`
-// via require) in a bare Node process where `react` / `react-dom` cannot be
-// resolved (ESM: module-customization hooks; CJS: a `Module._resolveFilename`
+// Loads the BUILT React-free ESM entries (`dist/engine.mjs`, `dist/dom.mjs`,
+// `dist/themes.mjs`) in a bare Node process where `react` / `react-dom` cannot
+// be resolved (ESM: module-customization hooks; CJS: a `Module._resolveFilename`
 // guard). Prints a single JSON line the test asserts on. Any React edge in the
-// engine bundle surfaces here as a resolution error instead of the consumer's
+// bundle surfaces here as a resolution error instead of the consumer's
 // `createContext is not a function`.
 
-import Module, { createRequire, register } from "node:module";
+import Module, { register } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -21,7 +21,7 @@ const originalResolveFilename = Module._resolveFilename;
 Module._resolveFilename = function guardedResolveFilename(request, parent, ...rest) {
   if (REACT_SPECIFIER.test(request)) {
     throw new Error(
-      `engine-entry-react-free: "${request}" was required from ${parent?.filename ?? "<unknown>"} — the ./engine entry must not require React.`,
+      `engine-entry-react-free: "${request}" was required from ${parent?.filename ?? "<unknown>"} — React-free entries must not require React.`,
     );
   }
   return originalResolveFilename.call(this, request, parent, ...rest);
@@ -32,11 +32,8 @@ const report = {
   ok: false,
   error: null,
   esm: null,
-  cjs: null,
   domEsm: null,
-  domCjs: null,
   themesEsm: null,
-  themesCjs: null,
 };
 
 function probe(namespace) {
@@ -81,13 +78,6 @@ try {
   report.domEsm = probeDom(domEsm);
   const themesEsm = await import(pathToFileURL(resolve(distDir, "themes.mjs")).href);
   report.themesEsm = probeThemes(themesEsm);
-  const require = createRequire(import.meta.url);
-  const cjs = require(resolve(distDir, "engine.cjs"));
-  report.cjs = probe(cjs);
-  const domCjs = require(resolve(distDir, "dom.cjs"));
-  report.domCjs = probeDom(domCjs);
-  const themesCjs = require(resolve(distDir, "themes.cjs"));
-  report.themesCjs = probeThemes(themesCjs);
   report.ok = true;
 } catch (error) {
   report.error = error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
