@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs"],
+      "project": ["scripts/**/*.mjs"],
+      "ignoreDependencies": ["dependency-cruiser", "jscpd"],
+      "ignoreBinaries": ["jest"]
+    },
+    "packages/hypr-tiling": {
+      "entry": ["__tests__/**/*.{ts,tsx,mjs,cjs}", "scripts/*.mjs"],
+      "project": ["{engine,react}/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["@microsoft/api-documenter"]
+    },
+    "apps/web": {
+      "entry": ["src/entry-server.tsx", "src/*-spec/main.tsx", "src/**/*.test.{ts,tsx}", "scripts/**/*.mjs"],
+      "project": ["src/**/*.{ts,tsx,css}"],
+      "ignoreDependencies": ["@jest/globals", "jest-environment-jsdom"],
+      "ignoreUnresolved": ["./content-index.generated"]
+    }
+  }
+}

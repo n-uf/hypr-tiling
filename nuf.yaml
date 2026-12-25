@@ -14,11 +14,11 @@ env:
 checks:
   full:
     - { name: install, run: [pnpm, install, --frozen-lockfile], timeout: 2m, proving: false }
-    - { name: gates, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm --filter hypr-tiling-web content:check && pnpm lint && pnpm build && pnpm --filter @n-uf/hypr-tiling api:check && pnpm --filter @n-uf/hypr-tiling check:guardrails && pnpm --filter @n-uf/hypr-tiling test:dist && git diff --exit-code -- apps/web/src/proof-facts.generated.ts && pnpm --filter @n-uf/hypr-tiling api:docs && git diff --exit-code -- apps/web/src/api-reference/generated.ts && pnpm typecheck && pnpm test && pnpm --filter hypr-tiling-web test'], timeout: 16m, proving: true }
+    - { name: gates, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm --filter hypr-tiling-web content:check && pnpm lint && pnpm public-words && pnpm dirt && pnpm build && pnpm --filter @n-uf/hypr-tiling api:check && pnpm --filter @n-uf/hypr-tiling check:guardrails && pnpm --filter @n-uf/hypr-tiling test:dist && git diff --exit-code -- apps/web/src/proof-facts.generated.ts && pnpm --filter @n-uf/hypr-tiling api:docs && git diff --exit-code -- apps/web/src/api-reference/generated.ts && pnpm typecheck && pnpm test && pnpm --filter hypr-tiling-web test'], timeout: 16m, proving: true }
   gates: [install, gates]
   gates-static:
     - install
-    - { name: gates-static, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm --filter hypr-tiling-web content:check && pnpm lint && pnpm build && pnpm --filter @n-uf/hypr-tiling api:check && pnpm --filter @n-uf/hypr-tiling check:guardrails && pnpm --filter @n-uf/hypr-tiling test:dist && git diff --exit-code -- apps/web/src/proof-facts.generated.ts && pnpm --filter @n-uf/hypr-tiling api:docs && git diff --exit-code -- apps/web/src/api-reference/generated.ts && pnpm typecheck'], timeout: 16m, proving: true }
+    - { name: gates-static, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm --filter hypr-tiling-web content:check && pnpm lint && pnpm public-words && pnpm dirt && pnpm build && pnpm --filter @n-uf/hypr-tiling api:check && pnpm --filter @n-uf/hypr-tiling check:guardrails && pnpm --filter @n-uf/hypr-tiling test:dist && git diff --exit-code -- apps/web/src/proof-facts.generated.ts && pnpm --filter @n-uf/hypr-tiling api:docs && git diff --exit-code -- apps/web/src/api-reference/generated.ts && pnpm typecheck'], timeout: 16m, proving: true }
   gates-test:
     - install
     - { name: gates-test, run: [sh, -c, 'set -eu; unset LIVE_LIBS; pnpm test && pnpm --filter hypr-tiling-web test'], timeout: 16m, proving: true }

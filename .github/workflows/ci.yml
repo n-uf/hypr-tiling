@@ -36,6 +36,17 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # No private names and no process words in any tracked text file
+      # (scripts/public-words.mjs keeps the names as hashes only).
+      - name: Public words
+        run: pnpm public-words
+
+      # Import cycles and layering, copied code and unused code, each against
+      # its ceiling in dirt-baseline.json, which only ever goes down. After the
+      # lint, which writes the content index the site's sources import.
+      - name: Structure ratchet (dirt)
+        run: pnpm dirt
+
       # Build first so api:check has the emitted dist/index.d.ts to analyze,
       # and so the web prerender step runs.
       - name: Build (packages + web, incl. prerender)
