@@ -42,7 +42,6 @@ import {
   activeDragSourceLeafId,
   activeResolvedTarget,
   canRearmDrag,
-  createFrameCoalescer,
   detachDragSubject,
   dragLiftsMaximized,
   dragOwnsFrame,
@@ -56,7 +55,6 @@ import {
   type DragMachineState,
   type DragPointerType,
   type DragSubject,
-  type FrameCoalescer,
 } from "../engine/drag-machine";
 import {
   resolveDragPresentation,
@@ -108,7 +106,9 @@ import {
   type TilingRefusal,
 } from "@n-uf/placement/tiling";
 import { SETTLE_TEMPO } from "@n-uf/motion";
-import { prefersReducedMotion as readPrefersReducedMotion } from "@n-uf/motion/browser";
+import { createBrowserClock, prefersReducedMotion as readPrefersReducedMotion } from "@n-uf/motion/browser";
+import type { FrameSource } from "@n-uf/motion/clock";
+import { createTilingFrameLoop, type TilingFrameLoop } from "../engine/frame-loop";
 import {
   createLeafMotion,
   type LeafMotion,
@@ -254,7 +254,6 @@ import {
 } from "../engine/pane-controls";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
 import { resolveProjectedLandingOverlays } from "../engine/drag-landing";
-import type { SchedulerPort } from "../engine/scheduler-port";
 import {
   collectStaticGatedLeafIds,
   createLayoutTilingDrag,
@@ -445,7 +444,6 @@ import {
 } from "./viewport-frame";
 import { useLatestRef } from "./use-latest-ref";
 import { useMirroredState } from "./use-mirrored-state";
-import { createWindowSchedulerPort } from "./window-scheduler-port";
 import {
   WorkspaceTransitionStageView,
   type TilingWorkspaceTransitionCard,
@@ -582,18 +580,31 @@ export const DRAG_ANIMATION_SPEED_MIN_PERCENT: number = 10;
 /** Fastest (ceiling) drag animation speed percent the slider + clamp allow. */
 export const DRAG_ANIMATION_SPEED_MAX_PERCENT: number = 400;
 
+/** The key of a drag's pointer samples on the frame loop: a burst of moves is read once per frame, the latest one. */
+const DRAG_SAMPLE_KEY: string = "drag-sample";
+
 /**
- * The single `window`-backed {@link SchedulerPort} the renderer drives every
- * frame/timer/clock through (M1 rAF-with-timeout race, M2/M3 timer watchdog +
- * transition-settle, the rAF coalescer, the idle-watchdog clock). Created at
- * module scope (stable identity) so it never re-arms an effect; `window` is
- * referenced only inside the port closures, so it is SSR-safe (the closures run
- * only in a browser, inside effects). A `SchedulerPort` is structurally
- * assignable to `FrameOrTimeoutScheduler` and `TimerScheduler`, so it is passed
- * directly to the drag-recovery primitives; `FrameScheduler`'s `request`/`cancel`
- * are bridged to `requestFrame`/`cancelFrame` at the coalescer call-site.
+ * The one frame loop a mounted renderer runs every frame, timer and clock read of its own on, over the browser's
+ * clock. The outermost renderer owns it: the set-mode wrapper hands its loop to the inner renderer (`shared`, the same
+ * one for the inner renderer's life), and a single layout makes its own. Made per mount, so it takes the page's
+ * animation frames, not a server's.
+ *
+ * The owner's unmount cancels whatever is still queued. It does not call `dispose()`: StrictMode and a renderer
+ * hidden and shown again run the effects a second time on the same loop, and a disposed one would run nothing.
  */
-const WINDOW_SCHEDULER_PORT: SchedulerPort = createWindowSchedulerPort();
+function useRendererFrameLoop(shared?: TilingFrameLoop): TilingFrameLoop {
+  const [frameLoop] = React.useState<TilingFrameLoop>(
+    (): TilingFrameLoop => shared ?? createTilingFrameLoop(createBrowserClock()),
+  );
+  const isOwner: boolean = shared == null;
+  React.useEffect((): (() => void) | undefined => {
+    if (!isOwner) {
+      return undefined;
+    }
+    return (): void => frameLoop.cancelAll();
+  }, [frameLoop, isOwner]);
+  return frameLoop;
+}
 
 /**
  * The leaf-motion tempo (ω, 1/s) for a `survivorReflowSpeedPercent`: `100` is
@@ -1382,9 +1393,10 @@ export function nextDragHitSession(
 /**
  * One pointer sample (viewport layout px) through the session's intent, read by its hit, as the drop state the drag
  * machine keeps. A refused place keeps its refusal on the session (`refusedFit`) only where it is for want of room.
+ * `now` is the renderer's clock at the sample: the intent measures the pointer by it.
  * @internal
  */
-export function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePixelRatio: number): TilingDropState | null {
+export function readDragHit(session: DragHitSession, point: DragMachinePoint, devicePixelRatio: number, now: number): TilingDropState | null {
   // After an open nothing counts until the pointer leaves the segment it parked on: nothing held, the rebuilt
   // basis's frame drawn (the opened pane open: the base under snap, the lift under the indicator). The strip painted
   // there is still named, for the viewport's mark only.
@@ -1399,7 +1411,7 @@ export function readDragHit(session: DragHitSession, point: DragMachinePoint, de
     }
     session.settle = null;
   }
-  const frame = session.intent.update(point, performance.now(), session.hit.targets);
+  const frame = session.intent.update(point, now, session.hit.targets);
   const read: TilingHitRead<string> = session.hit.read(frame, point);
   session.atHome = read.held?.kind === "home";
   session.folded = read.folded?.pane ?? null;
@@ -2624,10 +2636,13 @@ function DragCursorGlyph({
  * root/viewport-scoped measurement).
  */
 function DragCursorOverlay({
+  frames,
   pointer,
   presentation,
   prefersReducedMotion,
 }: {
+  /** The renderer's frame loop: the entrance starts on its next frame. */
+  frames: FrameSource;
   /** The pointer while a live drag is held (window-client px), else `null`. */
   pointer: DragMachinePoint | null;
   presentation: DragCursorPresentation;
@@ -2647,14 +2662,14 @@ function DragCursorOverlay({
       setEntered(isActive);
       return;
     }
-    const frame: number = window.requestAnimationFrame((): void => {
+    const frame: number = frames.requestFrame((): void => {
       setEntered(true);
     });
     return (): void => {
-      window.cancelAnimationFrame(frame);
+      frames.cancelFrame(frame);
       setEntered(false);
     };
-  }, [isActive, prefersReducedMotion]);
+  }, [frames, isActive, prefersReducedMotion]);
 
   if (pointer == null) {
     return null;
@@ -4952,6 +4967,11 @@ interface TilingWorkspaceCommandBridge {
    */
   commandNotice?: TilingCommandNotice;
   /**
+   * The frame loop of the outermost renderer (the set-mode wrapper owns it): every frame and timer of both runs on
+   * it. Absent: the renderer owns one itself.
+   */
+  frameLoop?: TilingFrameLoop;
+  /**
    * H6 — coverage override. The tile ids this tree is expected to seat; the
    * inner renderer heals / refuses commits against THESE instead of
    * `expectedTileIdsFromHostTiles(tiles)`. The set-mode wrapper passes the
@@ -5215,6 +5235,7 @@ const TilingRendererComponent = React.forwardRef<
     requestedState: requestedStateProp,
     onWorkspaceStep,
     commandNotice: commandNoticeProp,
+    frameLoop: frameLoopProp,
     onRootElementChange,
     onDragGestureActiveChange,
     workspaceWheeledAt,
@@ -5232,12 +5253,13 @@ const TilingRendererComponent = React.forwardRef<
   }: TilingSingleLayoutRendererProps,
   ref: React.ForwardedRef<TilingCommandHandle>,
 ): React.ReactElement {
+  const frameLoop: TilingFrameLoop = useRendererFrameLoop(frameLoopProp);
   // A fold that turns, or a pane that appears, after a workspace arrival and
   // before its first painted frame does not slide or pop in
   // (`./unpainted-arrival`). The panes' glides keep the same rule in the leaf
   // motion.
   const [unpaintedArrival] = React.useState<UnpaintedArrival>(
-    (): UnpaintedArrival => createUnpaintedArrival(),
+    (): UnpaintedArrival => createUnpaintedArrival(frameLoop),
   );
   const seenArrivalRef = React.useRef<TilingWorkspaceArrival | undefined>(undefined);
   React.useEffect((): (() => void) => {
@@ -5811,14 +5833,11 @@ const TilingRendererComponent = React.forwardRef<
       return;
     }
     switchFocusRef.current = { tileId, element: active };
-    if (typeof requestAnimationFrame !== "function") {
-      return;
-    }
-    const frame: number = requestAnimationFrame((): void => {
+    const frame: number = frameLoop.requestFrame((): void => {
       switchFocusRef.current = null;
     });
     return (): void => {
-      cancelAnimationFrame(frame);
+      frameLoop.cancelFrame(frame);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, in the first commit: only the hydration commit switches
   }, []);
@@ -8149,10 +8168,10 @@ const TilingRendererComponent = React.forwardRef<
   const cancelLayoutIdleSettle = React.useCallback((): void => {
     isLayoutIdleSettleOwedRef.current = false;
     if (layoutIdleSettleHandleRef.current != null) {
-      WINDOW_SCHEDULER_PORT.clearTimer(layoutIdleSettleHandleRef.current);
+      frameLoop.clearTimer(layoutIdleSettleHandleRef.current);
       layoutIdleSettleHandleRef.current = null;
     }
-  }, []);
+  }, [frameLoop]);
 
   /**
    * Commit-time layout reconciliation — demote unfit pins, clamp ratios, ensure
@@ -8179,7 +8198,7 @@ const TilingRendererComponent = React.forwardRef<
 
   const armLayoutIdleSettle = React.useCallback((): void => {
     cancelLayoutIdleSettle();
-    layoutIdleSettleHandleRef.current = WINDOW_SCHEDULER_PORT.setTimer(
+    layoutIdleSettleHandleRef.current = frameLoop.setTimer(
       (): void => {
         layoutIdleSettleHandleRef.current = null;
         // Skip while a resize gesture is live — commit-time normalize on pointerup
@@ -8206,7 +8225,7 @@ const TilingRendererComponent = React.forwardRef<
       },
       LAYOUT_RECONCILE_IDLE_MS,
     );
-  }, [cancelLayoutIdleSettle, commitNormalizedLayout, committedLayoutRef, requested, resizeStateRef]);
+  }, [cancelLayoutIdleSettle, commitNormalizedLayout, committedLayoutRef, frameLoop, requested, resizeStateRef]);
 
   // A host that held the last report only after the idle time (a busy page is
   // enough): its settle was skipped, and is armed again now. A host that never
@@ -8289,7 +8308,7 @@ const TilingRendererComponent = React.forwardRef<
 
     const takePendingResizeTree = (): TilingLayoutNode => {
       if (resizeRafHandleRef.current != null) {
-        WINDOW_SCHEDULER_PORT.cancelFrame(resizeRafHandleRef.current);
+        frameLoop.cancelFrame(resizeRafHandleRef.current);
         resizeRafHandleRef.current = null;
       }
       const pendingRatio: number | null = pendingResizeRatioRef.current;
@@ -8308,7 +8327,7 @@ const TilingRendererComponent = React.forwardRef<
       if (resizeRafHandleRef.current != null) {
         return;
       }
-      resizeRafHandleRef.current = WINDOW_SCHEDULER_PORT.requestFrame(
+      resizeRafHandleRef.current = frameLoop.requestFrame(
         (): void => {
           resizeRafHandleRef.current = null;
           const pendingRatio: number | null = pendingResizeRatioRef.current;
@@ -8402,21 +8421,21 @@ const TilingRendererComponent = React.forwardRef<
       // longer rebind this effect). Cancel only a stray coalesced frame so a
       // torn-down subscription cannot leak a rAF into the next gesture.
       if (resizeRafHandleRef.current != null) {
-        WINDOW_SCHEDULER_PORT.cancelFrame(resizeRafHandleRef.current);
+        frameLoop.cancelFrame(resizeRafHandleRef.current);
         resizeRafHandleRef.current = null;
       }
     };
-  }, [activeTileSizingRef, armLayoutIdleSettle, commitLayoutChange, configRef, expectedTileIdsRef, readLayout, resizeState, viewportSizeRef]);
+  }, [activeTileSizingRef, armLayoutIdleSettle, commitLayoutChange, configRef, expectedTileIdsRef, frameLoop, readLayout, resizeState, viewportSizeRef]);
 
   React.useEffect((): (() => void) => {
     return (): void => {
       cancelLayoutIdleSettle();
       if (resizeRafHandleRef.current != null) {
-        WINDOW_SCHEDULER_PORT.cancelFrame(resizeRafHandleRef.current);
+        frameLoop.cancelFrame(resizeRafHandleRef.current);
         resizeRafHandleRef.current = null;
       }
     };
-  }, [cancelLayoutIdleSettle]);
+  }, [cancelLayoutIdleSettle, frameLoop]);
 
   // Both-collapsed-siblings void escape: the divider
   // between two collapsed siblings stays interactive (see `isBoundaryResizable`
@@ -9587,14 +9606,14 @@ const TilingRendererComponent = React.forwardRef<
   const stopSpineScroll = (): void => {
     const running = spineScrollRef.current;
     if (running != null) {
-      WINDOW_SCHEDULER_PORT.cancelFrame(running.handle);
+      frameLoop.cancelFrame(running.handle);
       spineScrollRef.current = null;
     }
   };
   const stopSpineDwell = (): void => {
     spineDwellRef.current = SPINE_DWELL_IDLE;
     if (spineDwellTimerRef.current != null) {
-      WINDOW_SCHEDULER_PORT.clearTimer(spineDwellTimerRef.current);
+      frameLoop.clearTimer(spineDwellTimerRef.current);
       spineDwellTimerRef.current = null;
     }
     stopSpineScroll();
@@ -9605,15 +9624,15 @@ const TilingRendererComponent = React.forwardRef<
     const scroll = spineScrollRef;
     return (): void => {
       if (timer.current != null) {
-        WINDOW_SCHEDULER_PORT.clearTimer(timer.current);
+        frameLoop.clearTimer(timer.current);
         timer.current = null;
       }
       if (scroll.current != null) {
-        WINDOW_SCHEDULER_PORT.cancelFrame(scroll.current.handle);
+        frameLoop.cancelFrame(scroll.current.handle);
         scroll.current = null;
       }
     };
-  }, []);
+  }, [frameLoop]);
   /** The running drag's session (its lift's own), else null. */
   const liveSpineSession = (): DragHitHold | null => {
     const live: DragMachineState = controller.getState().drag;
@@ -9638,7 +9657,7 @@ const TilingRendererComponent = React.forwardRef<
   };
   const armSpineDwellTimer = (state: SpineDwellState): void => {
     if (spineDwellTimerRef.current != null) {
-      WINDOW_SCHEDULER_PORT.clearTimer(spineDwellTimerRef.current);
+      frameLoop.clearTimer(spineDwellTimerRef.current);
       spineDwellTimerRef.current = null;
     }
     const hold: DragHitHold | null = dragHitRef.current;
@@ -9647,9 +9666,9 @@ const TilingRendererComponent = React.forwardRef<
     if (config == null || fireAt == null) {
       return;
     }
-    spineDwellTimerRef.current = WINDOW_SCHEDULER_PORT.setTimer((): void => {
+    spineDwellTimerRef.current = frameLoop.setTimer((): void => {
       spineDwellTimerRef.current = null;
-      const fired: SpineDwellState = spineDwellTick(spineDwellRef.current, WINDOW_SCHEDULER_PORT.now(), config);
+      const fired: SpineDwellState = spineDwellTick(spineDwellRef.current, frameLoop.now(), config);
       if (fired.phase !== "fired") {
         spineDwellRef.current = fired;
         armSpineDwellTimer(fired);
@@ -9661,7 +9680,7 @@ const TilingRendererComponent = React.forwardRef<
       if (!openParkedSpine(fired.key)) {
         spineDwellRef.current = SPINE_DWELL_IDLE;
       }
-    }, Math.max(0, fireAt - WINDOW_SCHEDULER_PORT.now()));
+    }, Math.max(0, fireAt - frameLoop.now()));
   };
   const stepSpineScroll = (): void => {
     const running = spineScrollRef.current;
@@ -9676,11 +9695,11 @@ const TilingRendererComponent = React.forwardRef<
     if (zone == null || !zone.room) {
       return;
     }
-    const now: number = WINDOW_SCHEDULER_PORT.now();
+    const now: number = frameLoop.now();
     const offset: number = edgeScrollStep(zone.fold.rail, zone.along, point, zone.offset, zone.max, now - running.last);
     writeRailScrollOffset(zone.element, zone.fold.axis, offset);
     // The next frame first: the read below may stop it (a zone with no room left).
-    spineScrollRef.current = { handle: WINDOW_SCHEDULER_PORT.requestFrame(stepSpineScroll), last: now };
+    spineScrollRef.current = { handle: frameLoop.requestFrame(stepSpineScroll), last: now };
     readSpineAgain();
   };
   /** After each read: the dwell on the spine painted under the pointer, and the rail's end zones. */
@@ -9699,14 +9718,14 @@ const TilingRendererComponent = React.forwardRef<
     const spent: SpineDwellState = spineDwellRef.current;
     // The settle is over: a dwell may start again.
     const before: SpineDwellState = settling == null && spent.phase === "fired" ? SPINE_DWELL_IDLE : spent;
-    const next: SpineDwellState = spineDwellHover(before, key, WINDOW_SCHEDULER_PORT.now(), config);
+    const next: SpineDwellState = spineDwellHover(before, key, frameLoop.now(), config);
     spineDwellRef.current = next;
     if (next !== spent) {
       armSpineDwellTimer(next);
     }
     if (settling == null && zone?.room === true) {
       if (spineScrollRef.current == null) {
-        spineScrollRef.current = { handle: WINDOW_SCHEDULER_PORT.requestFrame(stepSpineScroll), last: WINDOW_SCHEDULER_PORT.now() };
+        spineScrollRef.current = { handle: frameLoop.requestFrame(stepSpineScroll), last: frameLoop.now() };
       }
     } else {
       stopSpineScroll();
@@ -9753,6 +9772,7 @@ const TilingRendererComponent = React.forwardRef<
         session,
         point,
         currentGeometryConfig(interactionCapabilities.dropHitZoneGeometry).devicePixelRatio,
+        frameLoop.now(),
       );
       markDragSpine(viewportRef.current, session.folded);
       feedSpineDwell(session, point);
@@ -9857,30 +9877,22 @@ const TilingRendererComponent = React.forwardRef<
       }
     };
 
-    // rAF coalescer: raw `pointermove` coords are buffered and processed at most
+    // Raw `pointermove` coords are coalesced on the frame loop: processed at most
     // once per frame (latest wins), decoupling the input frame from the render
     // frame so multiple moves cannot trigger multiple target-resolution +
-    // candidate-tree recomputes within one frame. `.cancel()` on teardown drops
-    // any pending frame so it can never fire after the drag has settled.
-    const coalescer: FrameCoalescer<DragMachinePoint> =
-      createFrameCoalescer<DragMachinePoint>(
-        (payload: DragMachinePoint): void => {
-          unreadMove = null;
-          inputDriver.processPointerSample(payload);
-          updateSnap(payload);
-          const phase: DragMachineState = dragStateRef.current;
-          applyResolvedExternalDragHover(
-            payload,
-            phase.phase === "dragging" ? phase.sourceLeafId : null,
-          );
-        },
-        {
-          // eslint-disable-next-line @typescript-eslint/unbound-method -- the window port's methods are arrow functions
-          request: WINDOW_SCHEDULER_PORT.requestFrame,
-          // eslint-disable-next-line @typescript-eslint/unbound-method -- as above
-          cancel: WINDOW_SCHEDULER_PORT.cancelFrame,
-        },
-      );
+    // candidate-tree recomputes within one frame. `cancelLatest` on teardown
+    // drops a pending sample so it can never run after the drag has settled.
+    const scheduleDragSample = (point: DragMachinePoint): void => {
+      frameLoop.scheduleLatest(DRAG_SAMPLE_KEY, (): void => {
+        inputDriver.processPointerSample(point);
+        updateSnap(point);
+        const phase: DragMachineState = dragStateRef.current;
+        applyResolvedExternalDragHover(
+          point,
+          phase.phase === "dragging" ? phase.sourceLeafId : null,
+        );
+      });
+    };
 
     // Touch long-press pickup timer. Armed once when a TOUCH press enters
     // `armed`; the held finger becomes a drag when it fires (mouse/pen never arm
@@ -9893,16 +9905,12 @@ const TilingRendererComponent = React.forwardRef<
     // not double-fire.
     const armedAtSetup: DragMachineState = dragStateRef.current;
 
-    /** The last move, until its frame reads it. */
-    let unreadMove: DragMachinePoint | null = null;
     let longPressTimerId: number | null = null;
     if (armedAtSetup.phase === "armed" && armedAtSetup.touchDrag) {
-      longPressTimerId = window.setTimeout((): void => {
+      longPressTimerId = frameLoop.setTimer((): void => {
         longPressTimerId = null;
         // A move still waiting for its frame counts first: a finger that has already left is a swipe, not a hold.
-        if (unreadMove != null) {
-          inputDriver.processPointerSample(unreadMove);
-        }
+        frameLoop.endTouchLongPress(DRAG_SAMPLE_KEY);
         const held: DragMachineState = controller.getState().drag;
         if (
           held.phase !== "armed" ||
@@ -9951,8 +9959,7 @@ const TilingRendererComponent = React.forwardRef<
       // The lifted pane follows the pointer in the same task as the event
       // (held 1:1, drawn before the next paint), not on the coalesced frame.
       placeHeldPane({ x: event.clientX, y: event.clientY }, true);
-      unreadMove = { x: event.clientX, y: event.clientY };
-      coalescer.schedule(unreadMove);
+      scheduleDragSample({ x: event.clientX, y: event.clientY });
     };
     const handlePointerUp = (event: PointerEvent): void => {
       if (event.pointerId !== owningPointerId) {
@@ -9961,10 +9968,11 @@ const TilingRendererComponent = React.forwardRef<
       // Fix A — commit latch (core). SYNCHRONOUSLY, before any dispatch /
       // microtask / animation frame can run, disarm BOTH timing sources that
       // could otherwise fire a competing POINTER_CANCEL after we have committed
-      // to this release: the rAF coalescer (a buffered move that would re-resolve
-      // post-settle) and the M3 watchdog (its `onExpire` dispatches a cancel).
-      // Cancels first, so nothing races the latch.
-      coalescer.cancel();
+      // to this release: the coalesced sample (a buffered move that would
+      // re-resolve post-settle) and the M3 watchdog (its `onExpire` dispatches a
+      // cancel). Cancels first, so nothing races the latch. The sample is dropped,
+      // never flushed: a release commits what the last painted frame showed.
+      frameLoop.endDragPointerUp(DRAG_SAMPLE_KEY);
       watchdogRef.current?.cancel();
       // Latch the seat the release will commit (the driver folds the final
       // processed sample with the decaying last-committable-seat fallback, so a
@@ -9975,13 +9983,12 @@ const TilingRendererComponent = React.forwardRef<
       // cancel no-ops via `shouldSuppressCompetingCancel`).
       inputDriver.latchRelease();
       // Release-time synchronous resolve. A fast drag-release fires its
-      // `pointermove`s and this `pointerup` within a single task, before the rAF
-      // coalescer has a chance to flush — so the buffered sample (which both
-      // promotes `armed → dragging` AND resolves the drop target) would be
-      // dropped by `coalescer.cancel()` on teardown, leaving the FSM in `armed`
+      // `pointermove`s and this `pointerup` within a single task, before the next
+      // frame — so the buffered sample (which both promotes `armed → dragging`
+      // AND resolves the drop target) never runs, leaving the FSM in `armed`
       // (or holding a stale target). POINTER_UP would then settle as a
       // click/cancel and the pane snaps back to its origin. Process the RELEASE
-      // pointer position inline (the coalescer is already cancelled above) so the
+      // pointer position inline (the sample is already dropped above) so the
       // reducer queue becomes POINTER_MOVE → TARGET_RESOLVED(latched seat) →
       // POINTER_UP and the drop commits to the latched slot. Touch is exempt: a
       // finger never reaches `dragging` without the long-press timer, so a
@@ -10084,7 +10091,7 @@ const TilingRendererComponent = React.forwardRef<
       }
       placeLiftedLayer();
       placeHeldPane(pointer, true);
-      coalescer.schedule(pointer);
+      scheduleDragSample(pointer);
     };
     const handleLostPointerCapture = (event: PointerEvent): void => {
       if (event.pointerId !== owningPointerId) {
@@ -10174,12 +10181,12 @@ const TilingRendererComponent = React.forwardRef<
       // Drop any pending long-press timer so a released/scrolled gesture never
       // fires a stale pickup after the FSM has left `armed`.
       if (longPressTimerId != null) {
-        window.clearTimeout(longPressTimerId);
+        frameLoop.clearTimer(longPressTimerId);
         longPressTimerId = null;
       }
-      // Drop any frame buffered this drag BEFORE removing listeners, so a
+      // Drop any sample buffered this drag BEFORE removing listeners, so a
       // coalesced move can never resolve a target after settle/teardown.
-      coalescer.cancel();
+      frameLoop.cancelLatest(DRAG_SAMPLE_KEY);
       window.removeEventListener("pointerdown", handlePointerDown, { capture: true });
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
@@ -10197,6 +10204,7 @@ const TilingRendererComponent = React.forwardRef<
   }, [
     activeDragPointerId,
     applyResolvedExternalDragHover,
+    frameLoop,
     onLiveHitLogChange,
     placeHeldPane,
     placeLiftedLayer,
@@ -10545,9 +10553,8 @@ const TilingRendererComponent = React.forwardRef<
     }
     const watchdog: DragWatchdog = createDragWatchdog({
       maxIdleMs: dragRecoveryMaxIdleMs,
-      // eslint-disable-next-line @typescript-eslint/unbound-method -- the window port's methods are arrow functions
-      now: WINDOW_SCHEDULER_PORT.now,
-      scheduler: WINDOW_SCHEDULER_PORT,
+      now: (): number => frameLoop.now(),
+      scheduler: frameLoop,
       onExpire: (): void => {
         // A timer is not an end of a drag. While the root still holds pointer
         // capture the button is down (the browser drops capture after any
@@ -10581,6 +10588,7 @@ const TilingRendererComponent = React.forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps -- controller, dispatchDrag, inputDriver and pointerCapturePort are stable for the renderer's life
   }, [
     dragState,
+    frameLoop,
     isDragRecoveryEnabled,
     dragRecoveryMaxIdleMs,
   ]);
@@ -13087,15 +13095,15 @@ const TilingRendererComponent = React.forwardRef<
     const clear = (): void => {
       setPaneShortNote(null);
     };
-    const timer: ReturnType<typeof setTimeout> = setTimeout(clear, TILING_PANE_SHORT_MESSAGE_MS);
+    const timer: number = frameLoop.setTimer(clear, TILING_PANE_SHORT_MESSAGE_MS);
     document.addEventListener("pointerdown", clear, true);
     document.addEventListener("keydown", clear, true);
     return (): void => {
-      clearTimeout(timer);
+      frameLoop.clearTimer(timer);
       document.removeEventListener("pointerdown", clear, true);
       document.removeEventListener("keydown", clear, true);
     };
-  }, [paneShortNote]);
+  }, [frameLoop, paneShortNote]);
   const paneShortShown: PaneShortPlace | null = paneShortNote != null && paneShortAt?.note === paneShortNote ? paneShortAt : null;
   // The host's element for the status line (`statusContainer`), read on every render so one mounted later is used.
   // On the server and in the hydration render (so the markup matches), and where it resolves to `null`, the line is
@@ -13219,6 +13227,7 @@ const TilingRendererComponent = React.forwardRef<
           {swapWashElement}
           {dragCursorEnabled ? (
             <DragCursorOverlay
+              frames={frameLoop}
               pointer={dragPointer}
               presentation={dragCursorPresentation}
               prefersReducedMotion={prefersReducedMotion}
@@ -13520,6 +13529,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const active: TilingWorkspace | null = activeWorkspace(workspaces);
   const activeId: string = active?.id ?? workspaces.activeId;
   const layout: TilingLayoutNode | null = active?.layout ?? null;
+  const frameLoop: TilingFrameLoop = useRendererFrameLoop();
 
   // H6 — `tiles` is the WHOLE pool. Coverage is judged set-wide here; the
   // inner renderer only heals the tiles the ACTIVE tree seats itself, so a
@@ -14209,8 +14219,8 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   );
   const workspaceWheeledAt = React.useRef<number | null>(null);
   const noteWheelSwitch = React.useCallback((): void => {
-    workspaceWheeledAt.current = WINDOW_SCHEDULER_PORT.now();
-  }, []);
+    workspaceWheeledAt.current = frameLoop.now();
+  }, [frameLoop]);
   // The band past an end, the settle gate and the stage's scrub are the
   // swipe-stage wiring's (`swipeStage`).
   useWorkspaceSwipeDriver({
@@ -14273,10 +14283,10 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
   const hostOnExternalDragHoverChangeRef = useLatestRef(rest.onExternalDragHoverChange);
   const clearSpringLoadTimer = React.useCallback((): void => {
     if (springLoadTimerRef.current != null) {
-      WINDOW_SCHEDULER_PORT.clearTimer(springLoadTimerRef.current);
+      frameLoop.clearTimer(springLoadTimerRef.current);
       springLoadTimerRef.current = null;
     }
-  }, []);
+  }, [frameLoop]);
   const runSpringLoadCommitRef = React.useRef<(intent: TilingSpringLoadIntent) => void>(
     (): void => {},
   );
@@ -14298,11 +14308,11 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       const armTick = (state: TilingSpringLoadState): void => {
         clearSpringLoadTimer();
         const fireAt: number | null = springLoadFireAt(state, config ?? TILING_SPRING_LOAD_DEFAULTS);
-        const delay: number = Math.max(0, (fireAt ?? 0) - WINDOW_SCHEDULER_PORT.now());
-        springLoadTimerRef.current = WINDOW_SCHEDULER_PORT.setTimer((): void => {
+        const delay: number = Math.max(0, (fireAt ?? 0) - frameLoop.now());
+        springLoadTimerRef.current = frameLoop.setTimer((): void => {
           springLoadTimerRef.current = null;
           // eslint-disable-next-line react-hooks/immutability -- the timer fires after the declaration below has run
-          sendSpringLoad({ type: "TICK", ts: WINDOW_SCHEDULER_PORT.now() });
+          sendSpringLoad({ type: "TICK", ts: frameLoop.now() });
         }, delay);
       };
       if (next === before) {
@@ -14332,7 +14342,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         runSpringLoadCommitRef.current(next.intent);
       }
     },
-    [clearSpringLoadTimer, springLoadConfigRef],
+    [clearSpringLoadTimer, frameLoop, springLoadConfigRef],
   );
   const runSpringLoadCommit = (intent: TilingSpringLoadIntent): void => {
     const channel: TilingSpringLoadChannel | null = springLoadChannelRef.current;
@@ -14425,9 +14435,9 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
       hover: externalDragHoverPropRef.current ?? springLoadResolvedHoverRef.current,
       leafId: identity.phase === "dragging" ? identity.sourceLeafId : null,
       activeWorkspaceId: readSet().activeId,
-      ts: WINDOW_SCHEDULER_PORT.now(),
+      ts: frameLoop.now(),
     });
-  }, [externalDragHoverPropRef, readSet, sendSpringLoad]);
+  }, [externalDragHoverPropRef, frameLoop, readSet, sendSpringLoad]);
   const handleDragIdentityChange = React.useCallback(
     (identity: TilingDragIdentity): void => {
       const previous: TilingDragIdentity = dragIdentityRef.current;
@@ -14526,6 +14536,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
         requestedState={requestedState}
         onWorkspaceStep={applyWorkspaceStep}
         commandNotice={commandNotice}
+        frameLoop={frameLoop}
         onRootElementChange={observeSwipeHost}
         onDragGestureActiveChange={observeDragGesture}
         workspaceWheeledAt={workspaceWheeledAt}

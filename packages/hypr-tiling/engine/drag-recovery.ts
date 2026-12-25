@@ -1,3 +1,5 @@
+import type { ClockPort } from "@n-uf/motion/clock";
+
 /**
  * Drag self-healing recovery layer — the PURE (DOM-less) primitives that
  * harden the live drag against frame starvation (background-tab
@@ -21,9 +23,9 @@
  * harden either.
  *
  * Design constraints:
- * - DOM-less + injected clock / scheduler, exactly like `createFrameCoalescer`
- *   + `FrameScheduler` in `drag-machine.ts`, so every primitive is unit-testable
- *   in the `node` jest environment with fake timers + an injected `now`.
+ * - DOM-less + an injected clock (`@n-uf/motion/clock`'s `ClockPort`; the
+ *   renderer passes its one frame loop), so every primitive is unit-testable in
+ *   the `node` jest environment with a fake clock.
  *
  * The recovery layer composes AROUND the existing machine: M3 feeds the existing
  * `POINTER_CANCEL` edge (no new FSM phase / event).
@@ -38,12 +40,6 @@
  * drag whose pointer was lost self-heals within a few seconds.
  */
 export const DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS: number = 5100;
-
-/** Injected timer scheduler for M3. */
-export interface TimerScheduler {
-  setTimer: (callback: () => void, ms: number) => number;
-  clearTimer: (handle: number) => void;
-}
 
 /**
  * M3 — drag idle watchdog (fixes V4, the central self-healing gap). The
@@ -76,7 +72,7 @@ export interface DragWatchdog {
 export function createDragWatchdog(params: {
   maxIdleMs: number;
   now: () => number;
-  scheduler: TimerScheduler;
+  scheduler: Pick<ClockPort, "setTimer" | "clearTimer">;
   onExpire: () => void;
 }): DragWatchdog {
   let timerHandle: number | null = null;

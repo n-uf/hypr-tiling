@@ -7,17 +7,16 @@ import {
   type DragResolvedTarget,
 } from "../engine/drag-machine";
 import type { ElementRef } from "../engine/element-ref";
-import type { SchedulerPort } from "../engine/scheduler-port";
 import type { MeasurementPort } from "../engine/measurement-port";
 import type { PointerCapturePort } from "../engine/pointer-capture-port";
 import { createLeafMotion, type LeafMotionFrame } from "../engine/leaf-motion";
-import { createFakeClock, createFrameLoop } from "@n-uf/motion";
+import { createFakeClock, createFrameLoop, type ClockPort } from "@n-uf/motion";
+import { createBrowserClock } from "@n-uf/motion/browser";
 import {
   type TilingController,
   type TilingControllerHost,
   createTilingController,
 } from "../engine/controller";
-import { createWindowSchedulerPort } from "../react/window-scheduler-port";
 import { createDomPointerCapturePort } from "../react/dom-pointer-capture-port";
 import { writeLeafMotionFrame } from "../react/leaf-motion-dom";
 import { createDomMeasurementPort } from "../react/dom-measurement-port";
@@ -78,7 +77,7 @@ function elementRef<T>(current: T): ElementRef<T> {
 interface VanillaHarness {
   readonly root: HTMLDivElement;
   readonly viewport: HTMLDivElement;
-  readonly scheduler: SchedulerPort;
+  readonly clock: ClockPort;
   readonly measurement: MeasurementPort;
   readonly pointerCapture: PointerCapturePort;
 }
@@ -96,7 +95,7 @@ function createVanillaHarness(): VanillaHarness {
   return {
     root,
     viewport,
-    scheduler: createWindowSchedulerPort(),
+    clock: createBrowserClock(),
     measurement: createDomMeasurementPort({
       rootRef: elementRef<HTMLDivElement | null>(root),
       viewportRef: elementRef<HTMLDivElement | null>(viewport),
@@ -117,10 +116,10 @@ describe("vanilla DOM adapter — the four ports run headlessly with no React", 
   it("constructs + exercises all four ports against plain jsdom DOM", (): void => {
     const h: VanillaHarness = createVanillaHarness();
 
-    // SchedulerPort: real clock + timers (no React).
-    expect(typeof h.scheduler.now()).toBe("number");
-    const timer: number = h.scheduler.setTimer((): void => undefined, 0);
-    h.scheduler.clearTimer(timer);
+    // ClockPort: motion's browser clock, real time + timers (no React).
+    expect(typeof h.clock.now()).toBe("number");
+    const timer: number = h.clock.setTimer((): void => undefined, 0);
+    h.clock.clearTimer(timer);
 
     // MeasurementPort: real getBoundingClientRect / querySelector reads.
     expect(h.measurement.measureViewportRect()).not.toBeNull();

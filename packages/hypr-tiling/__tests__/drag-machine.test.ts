@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { createFakeClock, type FakeClock } from "@n-uf/motion/clock";
 import {
   DRAG_MACHINE_INITIAL_STATE,
   activeDragSourceLeafId,
@@ -10,9 +11,7 @@ import {
   type DragMachineState,
   type DragPointerType,
   type DragResolvedTarget,
-  type FrameScheduler,
   type TouchArmedMoveResolution,
-  createFrameCoalescer,
   dragMachineReducer,
   heldFootprintAt,
   hasCrossedPickupThreshold,
@@ -28,6 +27,7 @@ import {
   type DragRearmEvent,
 } from "../engine/drag-machine";
 import { createDragWatchdog } from "../engine/drag-recovery";
+import { createTilingFrameLoop, type TilingFrameLoop } from "../engine/frame-loop";
 import { findLeafById, readLeafNodeIds, swapLeafTiles } from "../engine/state";
 import type {
   TilingDropAction,
@@ -653,98 +653,6 @@ describe("drag-machine — touch lifecycle (long-press, scroll-escape, multi-tou
   });
 });
 
-interface FakeFrameScheduler extends FrameScheduler {
-  /** Run every currently-queued frame callback (in request order). */
-  runFrames: () => void;
-  /** Count of frames requested but not yet cancelled (pending). */
-  pendingCount: () => number;
-}
-
-/** A deterministic, manually-pumped rAF stand-in for DOM-less coalescer tests. */
-function makeFakeScheduler(): FakeFrameScheduler {
-  const callbacks = new Map<number, () => void>();
-  let nextHandle = 1;
-  return {
-    request: (callback: () => void): number => {
-      const handle: number = nextHandle++;
-      callbacks.set(handle, callback);
-      return handle;
-    },
-    cancel: (handle: number): void => {
-      callbacks.delete(handle);
-    },
-    runFrames: (): void => {
-      const queued: ReadonlyArray<() => void> = [...callbacks.values()];
-      callbacks.clear();
-      for (const callback of queued) {
-        callback();
-      }
-    },
-    pendingCount: (): number => callbacks.size,
-  };
-}
-
-describe("createFrameCoalescer — rAF coalescing + teardown cleanup", (): void => {
-  it("coalesces a burst of schedules into ONE frame carrying the LATEST payload", (): void => {
-    const scheduler: FakeFrameScheduler = makeFakeScheduler();
-    const onFrame = jest.fn<(payload: { x: number; y: number }) => void>();
-    const coalescer = createFrameCoalescer(onFrame, scheduler);
-
-    coalescer.schedule({ x: 1, y: 1 });
-    coalescer.schedule({ x: 2, y: 2 });
-    coalescer.schedule({ x: 3, y: 3 });
-    // Only one frame should be armed for the whole burst.
-    expect(scheduler.pendingCount()).toBe(1);
-    expect(onFrame).not.toHaveBeenCalled();
-
-    scheduler.runFrames();
-    expect(onFrame).toHaveBeenCalledTimes(1);
-    expect(onFrame).toHaveBeenCalledWith({ x: 3, y: 3 });
-  });
-
-  it("re-arms a fresh frame for the next burst after a flush", (): void => {
-    const scheduler: FakeFrameScheduler = makeFakeScheduler();
-    const onFrame = jest.fn<(payload: { x: number; y: number }) => void>();
-    const coalescer = createFrameCoalescer(onFrame, scheduler);
-
-    coalescer.schedule({ x: 1, y: 1 });
-    scheduler.runFrames();
-    coalescer.schedule({ x: 9, y: 9 });
-    expect(scheduler.pendingCount()).toBe(1);
-    scheduler.runFrames();
-
-    expect(onFrame).toHaveBeenCalledTimes(2);
-    expect(onFrame).toHaveBeenNthCalledWith(2, { x: 9, y: 9 });
-  });
-
-  it("teardown cancel() drops the pending frame AND the buffered payload (never fires post-settle)", (): void => {
-    const scheduler: FakeFrameScheduler = makeFakeScheduler();
-    const onFrame = jest.fn<(payload: { x: number; y: number }) => void>();
-    const coalescer = createFrameCoalescer(onFrame, scheduler);
-
-    coalescer.schedule({ x: 5, y: 5 });
-    expect(scheduler.pendingCount()).toBe(1);
-
-    coalescer.cancel();
-    expect(scheduler.pendingCount()).toBe(0);
-
-    // Even if a stray frame were pumped, the buffered payload is gone.
-    scheduler.runFrames();
-    expect(onFrame).not.toHaveBeenCalled();
-  });
-
-  it("cancel() is idempotent and safe with no pending frame", (): void => {
-    const scheduler: FakeFrameScheduler = makeFakeScheduler();
-    const onFrame = jest.fn<(payload: number) => void>();
-    const coalescer = createFrameCoalescer(onFrame, scheduler);
-    expect((): void => coalescer.cancel()).not.toThrow();
-    coalescer.schedule(1);
-    coalescer.cancel();
-    coalescer.cancel();
-    expect(scheduler.pendingCount()).toBe(0);
-  });
-});
-
 describe("drag-machine — fast drag-release commits at the release position (coalescer-race regression)", (): void => {
   // Failure reproduced empirically (CDP probe, headless Chrome against the dev
   // server): a SLOW drag (a frame between each move, so the rAF coalescer
@@ -764,16 +672,16 @@ describe("drag-machine — fast drag-release commits at the release position (co
   // that produces the reducer event sequence asserted below.
 
   it("the buggy path: a buffered move that never flushes leaves the target unresolved (dropped frame)", (): void => {
-    const scheduler: FakeFrameScheduler = makeFakeScheduler();
+    const clock: FakeClock = createFakeClock();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
     const onFrame = jest.fn<(payload: { x: number; y: number }) => void>();
-    const coalescer = createFrameCoalescer(onFrame, scheduler);
     // Fast flick: a burst of moves arms ONE frame …
-    coalescer.schedule({ x: 200, y: 200 });
-    coalescer.schedule({ x: 300, y: 300 });
-    expect(scheduler.pendingCount()).toBe(1);
+    frameLoop.scheduleLatest("drag", (): void => onFrame({ x: 200, y: 200 }));
+    frameLoop.scheduleLatest("drag", (): void => onFrame({ x: 300, y: 300 }));
+    expect(clock.pendingFrames).toBe(1);
     // … but the release tears the drag down before the frame runs.
-    coalescer.cancel();
-    scheduler.runFrames();
+    frameLoop.endDragPointerUp("drag");
+    clock.frame();
     // The sample that would have promoted + resolved the target NEVER ran.
     expect(onFrame).not.toHaveBeenCalled();
   });

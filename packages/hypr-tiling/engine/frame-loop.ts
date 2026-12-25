@@ -7,17 +7,13 @@ import {
   type FrameLoopOptions,
   type FrameSource,
 } from "@n-uf/motion/clock";
-import type { SchedulerPort } from "./scheduler-port";
 
 /** Ordered phases of a single frame, matching `@n-uf/motion/clock`. */
 export type TilingFramePhase = "input" | "update" | "layout" | "write";
 
-/** Clock capability accepted by {@link createTilingFrameLoop}. */
-export type TilingFrameClock = ClockPort | SchedulerPort;
-
 /** Configuration for {@link createTilingFrameLoop}. */
 export interface TilingFrameLoopOptions {
-  readonly clock: TilingFrameClock;
+  readonly clock: ClockPort;
   readonly budget?: FrameLoopOptions["budget"];
   readonly frameInterval?: FrameLoopOptions["frameInterval"];
   readonly maxDelta?: FrameLoopOptions["maxDelta"];
@@ -30,8 +26,11 @@ export interface TilingFrameLoopOptions {
  * {@link FrameLoop}. `endDragPointerUp()` cancels pending coalesced frames
  * without flushing (so release commits what the last painted frame showed);
  * `endTouchLongPress()` / `flush()` flushes synchronously for touch long-press only.
+ *
+ * It is a `ClockPort` itself, so it can be handed to anything that takes a
+ * clock; what that schedules is tracked here too.
  */
-export interface TilingFrameLoop {
+export interface TilingFrameLoop extends ClockPort {
   /**
    * The underlying loop. Work scheduled directly on it is not tracked here:
    * `hasPending()` does not report it and `cancelAll()` leaves it queued; only
@@ -41,11 +40,17 @@ export interface TilingFrameLoop {
   readonly disposed: boolean;
   now(): number;
   /**
+   * Run `callback` on the next frame. As with `requestAnimationFrame`, a
+   * callback requested during a frame runs on the next one, at its start.
+   */
+  requestFrame(callback: () => void): number;
+  /**
    * Run `callback` once in `phase`. Called during a frame, it joins that frame
    * while `phase` is running or still ahead; use
-   * {@link TilingFrameLoop.asSchedulerPort} for work that must wait for the next.
+   * {@link TilingFrameLoop.requestFrame} for work that must wait for the next.
    */
   scheduleFrame(callback: () => void, phase?: TilingFramePhase): number;
+  /** Cancel a frame from `requestFrame` or `scheduleFrame`. */
   cancelFrame(handle: number): void;
   setTimer(callback: () => void, ms: number): number;
   clearTimer(handle: number): void;
@@ -70,11 +75,6 @@ export interface TilingFrameLoop {
    */
   cancelAll(): void;
   dispose(): void;
-  /**
-   * This loop as a {@link SchedulerPort}. As with `requestAnimationFrame`, a
-   * callback requested during a frame runs on the next one, at its start.
-   */
-  asSchedulerPort(): SchedulerPort;
 }
 
 /** A key waiting for delivery; the entry goes away once it is delivered or cancelled. */
@@ -86,14 +86,14 @@ interface KeyedCoalescer {
 }
 
 function isLoopOptions(
-  input: TilingFrameClock | TilingFrameLoopOptions,
+  input: ClockPort | TilingFrameLoopOptions,
 ): input is TilingFrameLoopOptions {
   return "clock" in input;
 }
 
 /** Create a unified {@link TilingFrameLoop} on `@n-uf/motion/clock`. */
 export function createTilingFrameLoop(
-  clockOrOptions: TilingFrameClock | TilingFrameLoopOptions,
+  clockOrOptions: ClockPort | TilingFrameLoopOptions,
 ): TilingFrameLoop {
   const options: TilingFrameLoopOptions = isLoopOptions(clockOrOptions)
     ? clockOrOptions
@@ -195,7 +195,7 @@ export function createTilingFrameLoop(
   const scheduleFrame = (callback: () => void, phase: TilingFramePhase = "update"): number =>
     requestTracked(callback, phaseSources[phase]);
 
-  const requestNextFrame = (callback: () => void): number =>
+  const requestFrame = (callback: () => void): number =>
     requestTracked(
       callback,
       loop.phase !== null || isRunningDeferred ? deferredSource("update") : phaseSources.update,
@@ -277,20 +277,13 @@ export function createTilingFrameLoop(
     loop.dispose();
   };
 
-  const asSchedulerPort = (): SchedulerPort => ({
-    requestFrame: requestNextFrame,
-    cancelFrame,
-    setTimer,
-    clearTimer,
-    now: (): number => clock.now(),
-  });
-
   return {
     loop,
     get disposed(): boolean {
       return isDisposed;
     },
     now: (): number => clock.now(),
+    requestFrame,
     scheduleFrame,
     cancelFrame,
     setTimer,
@@ -303,6 +296,5 @@ export function createTilingFrameLoop(
     hasPending,
     cancelAll,
     dispose,
-    asSchedulerPort,
   };
 }

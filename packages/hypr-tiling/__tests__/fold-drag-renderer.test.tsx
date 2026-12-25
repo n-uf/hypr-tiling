@@ -15,10 +15,12 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as React from "react";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, type RenderResult } from "@testing-library/react";
 import { SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
 import { paintedSpines, type RailOffset } from "@n-uf/placement/tiling";
 import type * as FoldLayoutModule from "../engine/fold-layout";
+import type * as FrameLoopModule from "../engine/frame-loop";
+import type { TilingFrameLoop } from "../engine/frame-loop";
 
 interface Laid {
   readonly layout: unknown;
@@ -39,6 +41,25 @@ jest.mock("../engine/fold-layout", () => {
     resolveFoldLayoutInOrder: (...args: Parameters<typeof actual.resolveFoldLayoutInOrder>) => {
       laidOrders().push({ layout: args[0], order: args[3] });
       return actual.resolveFoldLayoutInOrder(...args);
+    },
+  };
+});
+
+/** Each frame loop a renderer made, last one last (a passthrough). */
+function frameLoops(): TilingFrameLoop[] {
+  const scope = globalThis as unknown as { __frameLoops?: TilingFrameLoop[] };
+  scope.__frameLoops ??= [];
+  return scope.__frameLoops;
+}
+
+jest.mock("../engine/frame-loop", () => {
+  const actual: typeof FrameLoopModule = jest.requireActual<typeof FrameLoopModule>("../engine/frame-loop");
+  return {
+    ...actual,
+    createTilingFrameLoop: (...args: Parameters<typeof actual.createTilingFrameLoop>): TilingFrameLoop => {
+      const loop: TilingFrameLoop = actual.createTilingFrameLoop(...args);
+      frameLoops().push(loop);
+      return loop;
     },
   };
 });
@@ -1458,7 +1479,7 @@ describe("a held pane parked on a spine", (): void => {
   });
 
   it("switches: springLoad false or null opens nothing and arms no dwell; {} fires at 500 ms; dwellMs 0 and a negative one on the first tick", (): void => {
-    // The dwell's timer is the window's (the scheduler port's `setTimer`): none is armed for the dwell's length.
+    // The dwell's timer is the window's (through the renderer's frame loop): none is armed for the dwell's length.
     const timers = jest.spyOn(window, "setTimeout");
     try {
       for (const springLoad of [false, null] as const) {
@@ -2047,9 +2068,29 @@ describe("a held pane parked on a spine", (): void => {
       );
     }
 
+    /** The same tree in a workspace set, or (`empty`) that set showing a workspace with no tree. */
+    function SideInSet({ config, preview, empty = false }: { config: TilingLayoutConfig; preview: "snap" | "indicator"; empty?: boolean }): React.ReactElement {
+      return (
+        <TilingRenderer
+          workspaces={{
+            workspaces: [
+              { id: "side", name: "Side", layout: SIDE },
+              { id: "none", name: "None", layout: null },
+            ],
+            activeId: empty ? "none" : "side",
+          }}
+          onWorkspacesChange={(): void => undefined}
+          tiles={["a", "b", "c", "d", "e", "f"].map((id): TilingTile => ({ id, title: `Pane ${id}` }))}
+          config={config}
+          dragPreview={preview}
+          interaction={{ dragRecovery: { enable: false }, customCursor: false }}
+        />
+      );
+    }
+
     /** Renders the side rail, picks up the open pane; the rail element, its fold as the lift draws it, and the painted strips at an offset. */
-    function sideRail(preview: "snap" | "indicator" = "indicator", config: TilingLayoutConfig = SCROLLING) {
-      render(<Side config={config} preview={preview} />);
+    function sideRail(preview: "snap" | "indicator" = "indicator", config: TilingLayoutConfig = SCROLLING, inSet: boolean = false) {
+      const view: RenderResult = render(inSet ? <SideInSet config={config} preview={preview} /> : <Side config={config} preview={preview} />);
       advance(40);
       const rail: HTMLElement = [...document.querySelectorAll<HTMLElement>("[data-hpt-fold-rail]")].find(isDrawn)!;
       held = open()[0]!;
@@ -2066,7 +2107,7 @@ describe("a held pane parked on a spine", (): void => {
       moveTo({ x: press.x + 15, y: press.y + 30 });
       moveTo({ x: press.x + 20, y: press.y + 45 });
       expect(document.querySelector(`[data-hpt-lifted] [data-hpt-leaf="${held}"]`)).not.toBeNull();
-      return { rail, drag, fold, paintedAt, max: fold.railContentLength - fold.rail.height };
+      return { view, rail, drag, fold, paintedAt, max: fold.railContentLength - fold.rail.height };
     }
 
     function onSide(body: () => void): void {
@@ -2213,52 +2254,37 @@ describe("a held pane parked on a spine", (): void => {
       });
     });
 
-    it("an unmount in the middle of a dwell, or of the rail's steps: no dwell timer fires and no rail step runs afterwards", (): void => {
-      onSide((): void => {
-        // Each callback the renderer hands the window, wrapped to record a run after the unmount.
-        let unmounted = false;
-        const late: string[] = [];
-        const setTimer = window.setTimeout.bind(window);
-        const requestFrame = window.requestAnimationFrame.bind(window);
-        const timers = jest.spyOn(window, "setTimeout").mockImplementation(((callback: () => void, ms?: number) =>
-          setTimer((): void => {
-            // The dwell's timer: armed for the rest of the 500 ms wait.
-            if (unmounted && ms != null && ms > 100 && ms <= FIRE) late.push(`timer ${ms}`);
-            callback();
-          }, ms)) as unknown as typeof window.setTimeout);
-        const frames = jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback: FrameRequestCallback): number =>
-          requestFrame((t: number): void => {
-            if (unmounted && callback.name === "stepSpineScroll") late.push("rail step");
-            callback(t);
-          }),
-        );
-        try {
+    // Every timer and frame of the renderer is on its one frame loop. In a workspace set that loop is the wrapper's and
+    // outlives the tree's renderer (an empty workspace has none), so what the tree's renderer queued goes with it.
+    for (const inSet of [false, true]) {
+      it(`an unmount in the middle of a dwell, or of the rail's steps, leaves no dwell timer and no rail step queued (${inSet ? "the tree's renderer alone, for an empty workspace" : "the whole renderer"})`, (): void => {
+        onSide((): void => {
+          const leave = (view: RenderResult): void => {
+            const loop: TilingFrameLoop = frameLoops().at(-1)!;
+            expect(loop.hasPending()).toBe(true);
+            if (inSet) view.rerender(<SideInSet config={SCROLLING} preview="indicator" empty />);
+            else view.unmount();
+            expect(document.querySelector("[data-hpt-leaf]")).toBeNull();
+            expect(loop.hasPending()).toBe(false);
+            cleanup();
+          };
           // Mid-dwell: 300 ms on a segment, then the renderer goes.
-          const { paintedAt } = sideRail();
+          const { view, paintedAt } = sideRail("indicator", SCROLLING, inSet);
           const [, first] = [...paintedAt(0)].sort(([, a], [, b]) => a.y - b.y)[0]!;
           park(centre(first), 300);
-          cleanup();
-          unmounted = true;
-          advance(2 * FIRE);
+          leave(view);
           // Mid-steps: the pointer in the rail's end zone, a step a frame, then the renderer goes.
-          unmounted = false;
           RAIL_SCROLL.clear();
-          const { fold, max } = sideRail();
+          const { view: next, fold, max } = sideRail("indicator", SCROLLING, inSet);
           expect(max).toBeGreaterThan(0);
           sample(downIn(fold.rail, fold.rail.height - 6));
           act((): void => {
             jest.advanceTimersToNextFrame();
           });
-          cleanup();
-          unmounted = true;
-          advance(200);
-          expect(late).toEqual([]);
-        } finally {
-          timers.mockRestore();
-          frames.mockRestore();
-        }
+          leave(next);
+        });
       });
-    });
+    }
 
     it("nowhere else: the middle of the rail and off the rail leave the offset where it is; a rail that shrinks never scrolls", (): void => {
       onSide((): void => {

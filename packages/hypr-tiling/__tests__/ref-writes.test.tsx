@@ -26,7 +26,7 @@ import {
   useWorkspaceSwipeStore,
 } from "../react/use-workspace-swipe";
 import { resolveSwipeConfig, type TilingSwipeConfig } from "../engine/swipe-config";
-import type { SchedulerPort } from "../engine/scheduler-port";
+import type { ClockPort } from "@n-uf/motion/clock";
 import { useWorkspaceSwipeStage, workspaceCardOf, WorkspaceSwitchSentinel } from "../react/workspace-swipe-stage";
 import type { WorkspaceTransitionStageHandle } from "../react/workspace-transition";
 import type { TilingWorkspaceTransitionDirection } from "../engine/workspace-transition";
@@ -164,7 +164,7 @@ describe("a read in render takes the render's own values", (): void => {
 
 describe("a value kept across renders changes only with a render that commits", (): void => {
   it("a swipe config set in a discarded render does not rebuild the swipe's listeners", async (): Promise<void> => {
-    const scheduler: SchedulerPort = {
+    const scheduler: ClockPort = {
       now: (): number => 0,
       setTimer: (): number => 0,
       clearTimer: (): void => {},
