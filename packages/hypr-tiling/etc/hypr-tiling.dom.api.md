@@ -421,10 +421,7 @@ export interface TilingDragView {
 }
 
 // @public
-export type TilingDropAction = "swap" | "edge-insert" | TilingDropActionSplitContainerInsert | "group-merge" | "none";
-
-// @public @deprecated
-export type TilingDropActionSplitContainerInsert = "split-container-insert";
+export type TilingDropAction = "swap" | "edge-insert" | "group-merge" | "none";
 
 // @public
 export interface TilingDropHitZoneGeometryCapability {
