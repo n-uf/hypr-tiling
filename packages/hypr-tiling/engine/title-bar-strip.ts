@@ -7,10 +7,10 @@ export interface TitleBarRect {
 }
 
 /** How far below the top edge (of a frame, or of the pane in it) a title bar may start, px. */
-export const TITLE_BAR_TOP_SLACK_PX: number = 4;
+const TITLE_BAR_TOP_SLACK_PX: number = 4;
 
 /** The least share of the frame's width a title bar spans. */
-export const TITLE_BAR_MIN_WIDTH_SHARE: number = 0.6;
+const TITLE_BAR_MIN_WIDTH_SHARE: number = 0.6;
 
 /**
  * The one definition of "a title bar": a strip across the top of a frame. It starts within

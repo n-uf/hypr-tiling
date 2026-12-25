@@ -60,7 +60,7 @@ export interface TilingRequestedState {
 }
 
 /** The requested values of a state: the fields a host answers, nothing read live. @internal */
-export function requestedPatchOf(next: TilingCommandState): TilingRequestedPatch {
+function requestedPatchOf(next: TilingCommandState): TilingRequestedPatch {
   return {
     layout: next.layout,
     focusedLeafId: next.focusedLeafId,

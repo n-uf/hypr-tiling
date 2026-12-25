@@ -6,7 +6,7 @@ import { isMultiSelectModifierActive } from "../../../../engine/multi-selection"
 import { findGroupContainingLeaf } from "../../../../engine/state";
 import type { TilingLeafNode } from "../../../types";
 import { paneRootFromElement } from "../../../pane-root";
-import { resolveDragPointerType, type TilingClientRectLike } from "../../drag-pointer";
+import { armDragPointerDown, type TilingClientRectLike } from "../../drag-pointer";
 import type { BranchInputs } from "./branch-types";
 
 /** A focus that lands in a pane: the user's choice, unless the renderer made it or it went to a header control. */
@@ -137,30 +137,16 @@ export function pressLeafHandle(
   const sourcePaneRect: TilingClientRectLike = isGroupedPane
     ? groupFrameClientRect(paneRect)
     : paneRect;
-  lastDragClientPointRef.current = { x: event.clientX, y: event.clientY };
-  pressHandleRef.current = {
-    element: event.currentTarget,
-    rect: event.currentTarget.getBoundingClientRect(),
-  };
-  dispatchDrag({
-    type: "POINTER_DOWN",
-    pointerId: event.nativeEvent.pointerId,
-    pointerType: resolveDragPointerType(event.pointerType),
+  armDragPointerDown({
+    event,
+    anchor: sourcePaneRect,
+    sourceLeafId: node.id,
+    ...(isGroupedPane ? { subject: "group" as const } : {}),
     // While the layout folds only a held touch picks up: a travel
     // before that is the fold swipe's gesture, or a scroll.
     holdOnly: event.pointerType === "touch" && isLayoutFolded,
-    sourceLeafId: node.id,
-    ...(isGroupedPane ? { subject: "group" as const } : {}),
-    anchorFootprint: {
-      left: sourcePaneRect.left,
-      top: sourcePaneRect.top,
-      width: sourcePaneRect.width,
-      height: sourcePaneRect.height,
-    },
-    pointerAnchorOffset: {
-      x: event.clientX - sourcePaneRect.left,
-      y: event.clientY - sourcePaneRect.top,
-    },
-    originClient: { x: event.clientX, y: event.clientY },
+    lastDragClientPointRef,
+    pressHandleRef,
+    dispatchDrag,
   });
 }

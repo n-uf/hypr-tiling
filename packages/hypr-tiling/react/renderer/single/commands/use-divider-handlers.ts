@@ -83,9 +83,7 @@ export function useDividerHandlers(stage: HeldAndMoving): DividerHandlers {
       sides: { a: SplitSide; b: SplitSide },
       bothCollapsedVoidLeafIds: readonly [string, string] | null,
     ): void => {
-      if (!isResizeAxisEnabled(interactionCapabilities.resize, node.axis)) {
-        return;
-      }
+      if (!isResizeAxisEnabled(interactionCapabilities.resize, node.axis)) return;
       event.preventDefault();
       // Both-collapsed-siblings void: pressing the
       // divider un-collapses both instead of starting a ratio drag — see
@@ -156,11 +154,12 @@ export function useDividerHandlers(stage: HeldAndMoving): DividerHandlers {
       containerSizePx: number,
       gutterPx: number,
       sides: { a: SplitSide; b: SplitSide },
-      bothCollapsedVoidLeafIds: readonly [string, string] | null,
+      voidPair: readonly [string, string] | null,
     ): void => {
       if (!isResizeAxisEnabled(interactionCapabilities.resize, node.axis)) {
         return;
       }
+      const bothCollapsedVoidLeafIds = voidPair;
       const isHorizontalDivider: boolean = node.axis === "horizontal";
       const decreaseKey: string = isHorizontalDivider ? "ArrowLeft" : "ArrowUp";
       const increaseKey: string = isHorizontalDivider

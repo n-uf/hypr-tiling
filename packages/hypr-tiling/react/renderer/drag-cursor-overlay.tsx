@@ -50,6 +50,32 @@ export function dragCursorToneClassName(
  * - `invalid` — a `not-allowed` circle-with-slash.
  * - `grab` — a neutral drag-grip (the free-drag "carrying" look).
  */
+function CursorStrokeSvg({
+  children,
+  round,
+}: {
+  children: React.ReactNode;
+  round?: boolean;
+}): React.ReactElement {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={14}
+      height={14}
+      className="h-3.5 w-3.5"
+      style={{ width: 14, height: 14 }}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap={round ? "round" : undefined}
+      strokeLinejoin={round ? "round" : undefined}
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
 function DragCursorGlyph({
   kind,
 }: {
@@ -57,58 +83,26 @@ function DragCursorGlyph({
 }): React.ReactElement {
   if (kind === "insert") {
     return (
-      <svg
-        viewBox="0 0 16 16"
-        width={14}
-        height={14}
-        className="h-3.5 w-3.5"
-        style={{ width: 14, height: 14 }}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        aria-hidden
-      >
+      <CursorStrokeSvg>
         <circle cx="8" cy="8" r="5.5" />
         <circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none" />
-      </svg>
+      </CursorStrokeSvg>
     );
   }
   if (kind === "swap") {
     return (
-      <svg
-        viewBox="0 0 16 16"
-        width={14}
-        height={14}
-        className="h-3.5 w-3.5"
-        style={{ width: 14, height: 14 }}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
+      <CursorStrokeSvg round>
         <path d="M3 6 H11 M11 6 L8.5 3.5 M11 6 L8.5 8.5" />
         <path d="M13 10 H5 M5 10 L7.5 7.5 M5 10 L7.5 12.5" />
-      </svg>
+      </CursorStrokeSvg>
     );
   }
   if (kind === "invalid") {
     return (
-      <svg
-        viewBox="0 0 16 16"
-        width={14}
-        height={14}
-        className="h-3.5 w-3.5"
-        style={{ width: 14, height: 14 }}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        aria-hidden
-      >
+      <CursorStrokeSvg>
         <circle cx="8" cy="8" r="5.5" />
         <path d="M4.1 4.1 L11.9 11.9" strokeLinecap="round" />
-      </svg>
+      </CursorStrokeSvg>
     );
   }
   return (

@@ -62,6 +62,25 @@ function withLoose(released: TilingDragTree): { readonly tree: TilingLayoutNode;
   };
 }
 
+function placeLooseOnTarget(
+  released: TilingDragTree,
+  subject: TilingSubject<string>,
+  at: string,
+  onGroup: (tree: TilingLayoutNode, groupId: string, targetId: string) => TilingLayoutNode,
+  onLeaf: (tree: TilingLayoutNode, leafId: string, targetId: string) => TilingLayoutNode,
+): TilingDragTree {
+  const back = withLoose(released);
+  const target: TilingLeafNode | null = leafOfTile(released.layout, at);
+  if (back == null || target == null) {
+    return released;
+  }
+  const layout: TilingLayoutNode =
+    subject.kind === "stack" && back.loose.kind === "group"
+      ? onGroup(back.tree, back.loose.id, target.id)
+      : onLeaf(back.tree, back.loose.id, target.id);
+  return layout === back.tree ? released : { layout };
+}
+
 /** What {@link createTilingDragOps} takes. */
 export interface TilingDragOpsOptions {
   /**
@@ -183,16 +202,13 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
       };
     },
     beside(released: TilingDragTree, subject: TilingSubject<string>, at: string, side): TilingDragTree {
-      const back = withLoose(released);
-      const target: TilingLeafNode | null = leafOfTile(released.layout, at);
-      if (back == null || target == null) {
-        return released;
-      }
-      const layout: TilingLayoutNode =
-        subject.kind === "stack" && back.loose.kind === "group"
-          ? insertGroupAdjacent(back.tree, back.loose.id, target.id, side, placeOptions)
-          : insertLeafAdjacent(back.tree, back.loose.id, target.id, side, placeOptions);
-      return layout === back.tree ? released : { layout };
+      return placeLooseOnTarget(
+        released,
+        subject,
+        at,
+        (tree, groupId, targetId) => insertGroupAdjacent(tree, groupId, targetId, side, placeOptions),
+        (tree, leafId, targetId) => insertLeafAdjacent(tree, leafId, targetId, side, placeOptions),
+      );
     },
     swap(tree: TilingDragTree, subject: TilingSubject<string>, at: string): TilingDragTree | null {
       const layout: TilingLayoutNode | null = tree.layout;
@@ -215,16 +231,13 @@ export function createTilingDragOps(options: TilingDragOpsOptions = {}): TilingT
       return { layout: swapLeafTiles(layout, leaf.id, target.id) };
     },
     join(released: TilingDragTree, subject: TilingSubject<string>, at: string, index?: number): TilingDragTree {
-      const back = withLoose(released);
-      const target: TilingLeafNode | null = leafOfTile(released.layout, at);
-      if (back == null || target == null) {
-        return released;
-      }
-      const layout: TilingLayoutNode =
-        subject.kind === "stack" && back.loose.kind === "group"
-          ? mergeGroupIntoTarget(back.tree, back.loose.id, target.id, index)
-          : mergeDraggedLeafIntoTarget(back.tree, back.loose.id, target.id, index);
-      return layout === back.tree ? released : { layout };
+      return placeLooseOnTarget(
+        released,
+        subject,
+        at,
+        (tree, groupId, targetId) => mergeGroupIntoTarget(tree, groupId, targetId, index),
+        (tree, leafId, targetId) => mergeDraggedLeafIntoTarget(tree, leafId, targetId, index),
+      );
     },
   };
   ops.normalize = (tree: TilingDragTree): TilingDragTree => {

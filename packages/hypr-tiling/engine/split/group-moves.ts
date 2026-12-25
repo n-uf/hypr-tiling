@@ -6,14 +6,11 @@ import type {
   TilingMovePlacement,
 } from "../types";
 import { extractLeafNode, type ExtractedLeafResult } from "./extract";
-import { addLeafToGroup } from "./groups";
+import { addLeafToGroup, spliceMembersAt } from "./groups";
 import { asGroupMember } from "./internal-slot";
 import {
-  hasSeatBeside,
-  insertLeafAroundTarget,
   normalizedInsertionOptions,
   replaceNodeById,
-  resolveInsertionAxis,
 } from "./internal-tree";
 import {
   findGroupById,
@@ -22,6 +19,7 @@ import {
   slotNodeOfLeaf,
 } from "./queries";
 import { normalizeStaticAxisFill } from "./sizing";
+import { insertNodeAroundSeat } from "./swap-insert";
 
 /**
  * Drag-to-group commit shared by the built-in group tab strip and a host
@@ -151,6 +149,22 @@ export function swapGroupWithSlot(
   return exchange(layout);
 }
 
+function extractMovableGroup(
+  layout: TilingLayoutNode,
+  groupId: string,
+  targetLeafId: string,
+): { readonly group: TilingGroupNode; readonly remaining: TilingLayoutNode } | null {
+  const group: TilingGroupNode | null = findGroupById(layout, groupId);
+  if (group == null || group.members.some((member: TilingLeafNode): boolean => member.id === targetLeafId)) {
+    return null;
+  }
+  const extraction = extractSlotNode(layout, group);
+  if (!extraction.extracted || extraction.nextNode == null) {
+    return null;
+  }
+  return { group, remaining: extraction.nextNode };
+}
+
 /**
  * Move the group `groupId` beside the slot carrying `targetLeafId`, wrapping
  * them in a new split with the group on the `placement` side —
@@ -163,34 +177,18 @@ export function insertGroupAdjacent(
   placement: TilingMovePlacement,
   options?: Partial<TilingInsertionOptions>,
 ): TilingLayoutNode {
-  const group: TilingGroupNode | null = findGroupById(layout, groupId);
-  if (group == null || group.members.some((member: TilingLeafNode): boolean => member.id === targetLeafId)) {
+  const extracted = extractMovableGroup(layout, groupId, targetLeafId);
+  if (extracted == null) {
     return layout;
   }
-  const normalizedOptions: TilingInsertionOptions = normalizedInsertionOptions(options);
-  const extraction = extractSlotNode(layout, group);
-  if (!extraction.extracted || extraction.nextNode == null) {
-    return layout;
-  }
-  if (!hasSeatBeside(extraction.nextNode, targetLeafId)) {
-    return layout;
-  }
-  const axis: "horizontal" | "vertical" = resolveInsertionAxis(
-    extraction.nextNode,
+  return insertNodeAroundSeat(
+    layout,
+    extracted.remaining,
+    extracted.group,
     targetLeafId,
+    `split-${groupId}-${targetLeafId}-${placement}`,
     placement,
-    normalizedOptions,
-  );
-  return normalizeStaticAxisFill(
-    insertLeafAroundTarget(
-      extraction.nextNode,
-      targetLeafId,
-      group,
-      `split-${groupId}-${targetLeafId}-${placement}`,
-      axis,
-      placement,
-      normalizedOptions.splitRatio,
-    ),
+    normalizedInsertionOptions(options),
   );
 }
 
@@ -207,24 +205,15 @@ export function mergeGroupIntoTarget(
   targetLeafId: string,
   insertIndex?: number,
 ): TilingLayoutNode {
-  const group: TilingGroupNode | null = findGroupById(layout, groupId);
-  if (group == null || group.members.some((member: TilingLeafNode): boolean => member.id === targetLeafId)) {
+  const extracted = extractMovableGroup(layout, groupId, targetLeafId);
+  if (extracted == null) {
     return layout;
   }
-  const extraction = extractSlotNode(layout, group);
-  if (!extraction.extracted || extraction.nextNode == null) {
-    return layout;
-  }
-  const remaining: TilingLayoutNode = extraction.nextNode;
+  const { group, remaining } = extracted;
   const moved: ReadonlyArray<TilingLeafNode> = group.members.map(asGroupMember);
   const targetGroup: TilingGroupNode | null = findGroupContainingLeaf(remaining, targetLeafId);
   if (targetGroup != null) {
-    const members: TilingLeafNode[] = targetGroup.members.slice();
-    const at: number =
-      insertIndex == null || !Number.isFinite(insertIndex)
-        ? members.length
-        : Math.max(0, Math.min(Math.trunc(insertIndex), members.length));
-    members.splice(at, 0, ...moved);
+    const members: TilingLeafNode[] = spliceMembersAt(targetGroup.members, moved, insertIndex);
     return normalizeStaticAxisFill(
       replaceNodeById(remaining, targetGroup.id, {
         ...targetGroup,

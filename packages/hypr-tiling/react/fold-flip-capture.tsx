@@ -27,8 +27,8 @@ import { restoreScrollOffsetsWithin, scrollOffsetsWithin } from "./scroll-offset
  */
 
 /** The full slide's length (ms). */
-export const FOLD_FLIP_SLIDE_MS: number = 300;
-export const FOLD_FLIP_SLIDE_EASING: string = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const FOLD_FLIP_SLIDE_MS: number = 300;
+const FOLD_FLIP_SLIDE_EASING: string = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 const OPEN_SIDE_SELECTOR: string = ':scope > [data-hpt-fold-side="open"]';
 

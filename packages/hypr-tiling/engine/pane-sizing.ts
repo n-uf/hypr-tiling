@@ -81,7 +81,7 @@ export function pinPx(node: TilingLayoutNode, dimension: TilingDimension): numbe
  * it), so it neither lowers a floor nor, in the fold plan, stops a rail.
  * @internal
  */
-export function countedPinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
+function countedPinPx(node: TilingLayoutNode, dimension: TilingDimension): number | null {
   const pin: number | null = pinPx(node, dimension);
   return pin != null && pin >= 1 ? pin : null;
 }

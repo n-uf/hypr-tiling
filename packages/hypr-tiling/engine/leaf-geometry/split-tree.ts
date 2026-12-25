@@ -92,6 +92,32 @@ function geometryConfigOf(config: TilingLayoutConfig): TilingLayoutConfig {
  * mapped node and the layout node it stands for, so a host can answer placement's per-child callbacks from it.
  * @internal
  */
+/** Build a placement `Split` node for one `TilingSplitNode` with its mapped children `a` and `b`. @internal */
+export function buildPlacementSplit<K>(
+  node: TilingSplitNode,
+  id: string,
+  a: Split<K>,
+  b: Split<K>,
+): Split<K> {
+  const master: boolean = node.layoutMode === "master";
+  const split: { id: string; a: Split<K>; b: Split<K>; axis: "x" | "y"; ratio: number; gap?: number; master?: MasterOptions } = {
+    id,
+    a,
+    b,
+    axis: node.axis === "horizontal" ? "x" : "y",
+    ratio: master ? node.ratio : storedRatio(node.ratio),
+  };
+  if (master) {
+    const options: { count?: number; side?: TilingMasterOrientation } = {};
+    if (node.masterCount !== undefined) options.count = node.masterCount;
+    if (node.masterOrientation !== undefined) options.side = node.masterOrientation;
+    split.master = options;
+  } else if (node.gapPx != null) {
+    split.gap = node.gapPx;
+  }
+  return split;
+}
+
 export function mapLayoutToSplit<K>(
   layout: TilingLayoutNode,
   keyOf: (slot: TilingLeafNode | TilingGroupNode) => K,
@@ -104,23 +130,7 @@ export function mapLayoutToSplit<K>(
       seen?.(pane, node);
       return pane;
     }
-    const id: string = splitIdOf(node);
-    const master: boolean = node.layoutMode === "master";
-    const split: { id: string; a: Split<K>; b: Split<K>; axis: "x" | "y"; ratio: number; gap?: number; master?: MasterOptions } = {
-      id,
-      a: map(node.first),
-      b: map(node.second),
-      axis: node.axis === "horizontal" ? "x" : "y",
-      ratio: master ? node.ratio : storedRatio(node.ratio),
-    };
-    if (master) {
-      const options: { count?: number; side?: TilingMasterOrientation } = {};
-      if (node.masterCount !== undefined) options.count = node.masterCount;
-      if (node.masterOrientation !== undefined) options.side = node.masterOrientation;
-      split.master = options;
-    } else if (node.gapPx != null) {
-      split.gap = node.gapPx;
-    }
+    const split: Split<K> = buildPlacementSplit(node, splitIdOf(node), map(node.first), map(node.second));
     seen?.(split, node);
     return split;
   };

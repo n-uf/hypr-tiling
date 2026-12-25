@@ -8,11 +8,6 @@ import { TilingWorkspaceSetRendererComponent } from "./renderer/workspace-set/wo
 import type { TilingCommandHandle, TilingRendererModeProps, TilingRendererObservabilityProps } from "./types";
 
 export {
-  resolveDragPresentation,
-  resolveInitialPaneContentVisible,
-  resolvePaneBodyRenderMode,
-} from "../engine/drag-presentation";
-export {
   DEFAULT_TILING_LAYOUT_CONFIG,
   TILING_OBSERVABILITY_COLOR_DEFAULTS,
   TILING_OBSERVABILITY_COLOR_ENABLE_DEFAULTS,
@@ -23,11 +18,8 @@ export { nextDragHitSession } from "./renderer/drag-hit-session";
 export type * from "./renderer/drag-hit-types";
 export { measureDragPartGeometry } from "./renderer/drag-part-geometry";
 export { resolveRearmHandle } from "./renderer/drag-pointer";
-export { DRAG_SPINE_ATTRIBUTE } from "./renderer/drag-spine-attribute";
-export { railScrollOffsetOf, type SpineEdgeZone } from "./renderer/drag-spine-rail";
+export { railScrollOffsetOf } from "./renderer/drag-spine-rail";
 export { resolveLeafDropPreview, resolveLeafDropPreviewForMode } from "./renderer/drop-preview";
-export { headerControlClasses, refusedControlClasses } from "./renderer/header-control-classes";
-export * from "./renderer/is-leaf-node";
 export {
   DEFAULT_DRAG_ANIMATION_SPEED_PERCENT,
   DRAG_ANIMATION_SPEED_MAX_PERCENT,
@@ -35,19 +27,8 @@ export {
   resolveLeafMotionOmega,
   usePrefersReducedMotion,
 } from "./renderer/motion-settings";
-export {
-  resolvePaneIdentityMode,
-  restingRetainedPaneEntry,
-  type StablePaneEntry,
-  type TilingRetainedPane,
-} from "./renderer/pane-identity";
-export * from "./renderer/pane-seat";
+export { resolvePaneIdentityMode } from "./renderer/pane-identity";
 export { resolveSplitDividerRenderMode } from "./renderer/split-divider";
-export {
-  resolveWorkspaceSeatCensus,
-  workspaceSetIssueFingerprint,
-  type TilingWorkspaceSeatCensus,
-} from "./renderer/workspace-set/seat-census";
 
 /** The single-layout renderer, typed to also accept the observability props. */
 const TilingSingleLayoutRenderer =

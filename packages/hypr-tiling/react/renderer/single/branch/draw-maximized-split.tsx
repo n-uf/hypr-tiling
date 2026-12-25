@@ -9,6 +9,29 @@ import { MAXIMIZE_PATH_FILL_STYLE, UNDRAWN_PLACE_ATTRIBUTE } from "../../pane-vi
 import type { BranchInputs, BranchPlace } from "./branch-types";
 import type { SplitBox } from "./split-box";
 
+/** Shared `<section>` props for a rendered split container (normal or maximize-path). @internal */
+export function splitSectionProps(
+  splitId: string,
+  isHorizontal: boolean,
+  isLeafMotionOverflowWindow: boolean,
+  setSplitContainerRef: (splitId: string, element: HTMLDivElement | null) => void,
+): React.ComponentPropsWithoutRef<"section"> & {
+  readonly ref: (element: HTMLDivElement | null) => void;
+  readonly "data-hpt-split": "horizontal" | "vertical";
+  readonly "data-hpt-overflow"?: "visible";
+} {
+  return {
+    ref: (element: HTMLDivElement | null): void => setSplitContainerRef(splitId, element),
+    "data-hpt-split": isHorizontal ? "horizontal" : "vertical",
+    ...(isLeafMotionOverflowWindow ? { "data-hpt-overflow": "visible" as const } : {}),
+    className: cn(
+      "relative flex h-full max-h-full min-h-0 w-full min-w-0",
+      isLeafMotionOverflowWindow ? "overflow-visible" : LEAF_MOTION_OVERFLOW_CLASS,
+      isHorizontal ? "flex-row" : "flex-col",
+    ),
+  };
+}
+
 /**
  * Holding the maximized pane: the side that holds it takes the whole box
  * and the other is hidden in its place, at the size it has at rest. The
@@ -71,18 +94,7 @@ export function drawMaximizedSplit(
     );
   };
   return (
-    <section
-      ref={(element: HTMLDivElement | null): void =>
-        setSplitContainerRef(node.id, element)
-      }
-      data-hpt-split={isHorizontal ? "horizontal" : "vertical"}
-      {...(isLeafMotionOverflowWindow ? { "data-hpt-overflow": "visible" } : {})}
-      className={cn(
-        "relative flex h-full max-h-full min-h-0 w-full min-w-0",
-        overflowClass,
-        isHorizontal ? "flex-row" : "flex-col",
-      )}
-    >
+    <section {...splitSectionProps(node.id, isHorizontal, isLeafMotionOverflowWindow, setSplitContainerRef)}>
       {sideBox("first", node.first, first.widthPx, first.heightPx)}
       {null}
       {sideBox("second", node.second, second.widthPx, second.heightPx)}
