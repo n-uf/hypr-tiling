@@ -188,7 +188,8 @@ describe("on a server, with no page", () => {
     const source: string = readFileSync(join(__dirname, "../dom", file), "utf8");
     const { outputText } = transpileModule(source, { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } });
     const exports: Record<string, unknown> = {};
-    runInNewContext(outputText, { exports });
+    const require = (id: string): Record<string, unknown> => loadWithoutPage(`${id}.ts`);
+    runInNewContext(outputText, { exports, require });
     return exports;
   }
 

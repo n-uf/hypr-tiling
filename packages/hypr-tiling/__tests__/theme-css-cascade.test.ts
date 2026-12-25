@@ -384,7 +384,7 @@ describe("mountHyprTilingStyles and SSR style helpers", () => {
       return exports;
     };
 
-    const injector = loadModule("style-injector.ts", {});
+    const injector = loadModule("style-injector.ts", { "./style-layers": loadModule("style-layers.ts", {}) });
     const themeStyles = loadModule("theme-styles.ts", {
       "./style-injector": injector,
       "./theme-css/tokens": loadModule("theme-css/tokens.ts", {}),

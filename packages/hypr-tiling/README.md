@@ -119,7 +119,9 @@ HTML carries the same CSS inline, so it paints styled before any script runs.
 theme's weigh nothing (`:where(…)`), so a class of yours from an unlayered
 sheet or a later layer beats them: Tailwind utilities, CSS modules or plain CSS,
 in a theme token or on the renderer's `className`. Tailwind only has to scan
-your own source.
+your own source. If you layer your CSS and none of your sheets names `base`, an
+extra `<style data-hpt-style-layers="base">` ahead of them declares it first, so
+your layers still win.
 
 **Tailwind 3.** Its preflight (`@tailwind base`) is written outside any layer,
 so it beats every layered rule and takes the borders and button colours off the
@@ -135,7 +137,10 @@ panes. Put it in a layer that comes first:
 ```
 
 Tailwind 4 layers its preflight itself and needs nothing. Another unlayered
-reset, such as a `* { border: 0 }` of your own, needs the same treatment.
+reset, such as a `* { border: 0 }` of your own, needs the same treatment. When
+the sheet with that `@layer reset, base;` comes from another origin (a CDN)
+without CORS, the library can't read it: put the same line in an inline
+`<style>` ahead of it too.
 
 **Your own loading.** `injectStyles={false}` on `TilingRenderer`,
 `TilingLinearView`, `TilingWorkspacePageStage`, or `mountTiling` puts no sheet
