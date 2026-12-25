@@ -8,9 +8,9 @@
 //
 // Without --url it starts the web app's vite dev server itself, on a free port, and stops it at the end. With
 // LIVE_LIBS set (a folder holding packages/placement) the page reads @n-uf/placement from that source. It needs the
-// Chromium playwright-core finds in ~/Library/Caches/ms-playwright. NOT wired into CI: CI has no browser. Run it after
-// touching the divider's touch area, the fold rail or its stacking. Its red controls:
-// packages/hypr-tiling/scripts/fold-spine-touch-mutants.mjs.
+// Chromium playwright-core finds in PLAYWRIGHT_BROWSERS_PATH, ~/Library/Caches/ms-playwright, or ~/.cache/ms-playwright
+// (or MOTION_SPEC_CHROMIUM). NOT wired into CI: CI has no browser. Run it after touching the divider's touch area, the
+// fold rail or its stacking. Its red controls: packages/hypr-tiling/scripts/fold-spine-touch-mutants.mjs.
 //
 // Over seeded layouts at 390 × 844 and 844 × 390, for every spine segment beside a divider whose touch area reaches
 // over it:
@@ -41,19 +41,30 @@ const FLOOR = Math.min(20, Math.max(1, Math.floor((20 * seeds) / DEFAULT_SEEDS))
 
 function findChromium() {
   if (process.env.MOTION_SPEC_CHROMIUM) return process.env.MOTION_SPEC_CHROMIUM;
-  const cache = resolve(homedir(), "Library/Caches/ms-playwright");
-  if (!existsSync(cache)) return undefined;
+  const caches = [
+    ...(process.env.PLAYWRIGHT_BROWSERS_PATH ? [process.env.PLAYWRIGHT_BROWSERS_PATH] : []),
+    resolve(homedir(), "Library/Caches/ms-playwright"),
+    resolve(homedir(), ".cache/ms-playwright"),
+  ];
   const candidates = [
     ["chromium_headless_shell-", "chrome-headless-shell-mac-arm64/chrome-headless-shell"],
     ["chromium_headless_shell-", "chrome-headless-shell-mac-x64/chrome-headless-shell"],
+    ["chromium_headless_shell-", "chrome-headless-shell-linux64/chrome-headless-shell"],
+    ["chromium_headless_shell-", "chrome-headless-shell-linux-arm64/chrome-headless-shell"],
+    ["chromium_headless_shell-", "chrome-linux/headless_shell"],
     ["chromium-", "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium"],
     ["chromium-", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"],
+    ["chromium-", "chrome-linux64/chrome"],
+    ["chromium-", "chrome-linux/chrome"],
   ];
-  const dirs = readdirSync(cache).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop()));
-  for (const [prefix, binary] of candidates) {
-    for (const dir of dirs) {
-      const path = resolve(cache, dir, binary);
-      if (dir.startsWith(prefix) && existsSync(path)) return path;
+  for (const cache of caches) {
+    if (!existsSync(cache)) continue;
+    const dirs = readdirSync(cache).sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop()));
+    for (const [prefix, binary] of candidates) {
+      for (const dir of dirs) {
+        const path = resolve(cache, dir, binary);
+        if (dir.startsWith(prefix) && existsSync(path)) return path;
+      }
     }
   }
   return undefined;

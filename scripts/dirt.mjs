@@ -26,7 +26,7 @@ const counts = {};
 // dependency-cruiser: violations per rule.
 const PACKAGE = "packages/hypr-tiling";
 const cruise = JSON.parse(
-  run("depcruise", ["-c", ".dependency-cruiser.cjs", "-T", "json", `${PACKAGE}/engine`, `${PACKAGE}/react`, `${PACKAGE}/index.ts`, `${PACKAGE}/engine.ts`, `${PACKAGE}/devtools.ts`, "apps/web/src"]),
+  run("depcruise", ["-c", ".dependency-cruiser.cjs", "-T", "json", `${PACKAGE}/engine`, `${PACKAGE}/dom`, `${PACKAGE}/react`, `${PACKAGE}/index.ts`, `${PACKAGE}/engine.ts`, `${PACKAGE}/devtools.ts`, "apps/web/src"]),
 );
 for (const v of cruise.summary.violations) counts[`depcruise:${v.rule.name}`] = (counts[`depcruise:${v.rule.name}`] ?? 0) + 1;
 

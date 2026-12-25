@@ -9,7 +9,7 @@
     },
     "packages/hypr-tiling": {
       "entry": ["__tests__/**/*.{ts,tsx,mjs,cjs}", "scripts/*.mjs"],
-      "project": ["{engine,react}/**/*.{ts,tsx}"],
+      "project": ["{engine,react,dom}/**/*.{ts,tsx}"],
       "ignoreDependencies": ["@microsoft/api-documenter"]
     },
     "apps/web": {
