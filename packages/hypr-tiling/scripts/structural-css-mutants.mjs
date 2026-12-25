@@ -12,7 +12,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const DRAW_DIVIDER = `${PKG}/react/renderer/single/branch/draw-split-divider.tsx`;
 const CHROME_STYLES = `${PKG}/react/renderer/chrome-styles.tsx`;
 const STRUCTURE_CSS = `${PKG}/react/renderer/chrome-structure-css.ts`;
 const DRAG_CURSOR = `${PKG}/react/renderer/drag-cursor-overlay.tsx`;
@@ -82,8 +82,8 @@ export const MUTANTS = [
   {
     name: "drop data-hpt-divider hook from rendered split separator",
     package: PKG,
-    file: RENDERER,
-    find: '              data-hpt-divider={isHorizontal ? "col" : "row"}\n',
+    file: DRAW_DIVIDER,
+    find: '      data-hpt-divider={isHorizontal ? "col" : "row"}\n',
     replace: "",
     tests: TESTS,
   },

@@ -5,7 +5,49 @@
 // is asserted to fail there; it is listed so the list is complete, and the control run runs its test.
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const SINGLE = `${PKG}/react/renderer/single`;
+const HOST_REPORTS = `${SINGLE}/base/use-host-reports.ts`;
+const REQUESTED = `${SINGLE}/base/use-requested-layout.ts`;
+const SHORT_REPORTS = `${SINGLE}/base/use-pane-short-reports.ts`;
+const SWITCHES = `${SINGLE}/base/use-interaction-switches.ts`;
+const DRAG_HIT = `${SINGLE}/drawn/use-drag-hit.ts`;
+const DRAWN_MAXIMIZE = `${SINGLE}/drawn/use-drawn-maximize.ts`;
+const FOLD_FOCUS = `${SINGLE}/drawn/use-fold-focus.ts`;
+const LIVE_DISPLAY = `${SINGLE}/drawn/use-live-drag-display.ts`;
+const ARRIVAL_REPORTS = `${SINGLE}/held/use-arrival-reports.ts`;
+const MOTION_SYNC = `${SINGLE}/held/use-leaf-motion-sync.ts`;
+const COMMANDS = `${SINGLE}/commands/use-renderer-commands.ts`;
+const COMMAND_HANDLE = `${SINGLE}/commands/use-command-handle.ts`;
+const CONTROL_VERDICTS = `${SINGLE}/commands/use-pane-controls.ts`;
+const DISPATCH = `${SINGLE}/commands/use-command-dispatch.ts`;
+const FOCUS_COMMANDS = `${SINGLE}/commands/use-focus-commands.ts`;
+const IDLE_SETTLE = `${SINGLE}/commands/use-idle-settle.ts`;
+const MAXIMIZE_LIFT = `${SINGLE}/commands/use-maximize-lift.ts`;
+const RESIZE_GESTURE = `${SINGLE}/commands/use-resize-gesture.ts`;
+const DRAG_HOST = `${SINGLE}/input/use-drag-host.ts`;
+const DRAG_INPUT = `${SINGLE}/input/use-drag-input.ts`;
+const DRAG_SETTLE = `${SINGLE}/input/use-drag-settle.ts`;
+const GROUP_PRESS = `${SINGLE}/input/use-group-press.ts`;
+const HOVER_LOG = `${SINGLE}/input/use-live-hit-log.ts`;
+const KEY_DOWN = `${SINGLE}/input/use-key-down.ts`;
+const KEY_LISTENERS = `${SINGLE}/input/use-keyboard-listeners.ts`;
+const REARM = `${SINGLE}/input/use-spring-load-rearm.ts`;
+const SPINE_DWELL = `${SINGLE}/input/use-spine-dwell.ts`;
+const WATCHDOG = `${SINGLE}/input/use-drag-watchdog.ts`;
+const DRAW_DIVIDER = `${SINGLE}/branch/draw-split-divider.tsx`;
+const DRAW_GROUP = `${SINGLE}/branch/draw-group.tsx`;
+const DRAW_LEAF = `${SINGLE}/branch/draw-leaf.tsx`;
+const DRAW_MASTER = `${SINGLE}/branch/draw-master.tsx`;
+const DRAW_MAXIMIZED = `${SINGLE}/branch/draw-maximized-split.tsx`;
+const DRAW_PANES = `${SINGLE}/branch/draw-panes.tsx`;
+const DRAW_SPLIT = `${SINGLE}/branch/draw-split.tsx`;
+const FOLDED_SPLIT = `${SINGLE}/branch/use-render-folded-split.tsx`;
+const POOL_ENTRIES = `${SINGLE}/branch/use-stable-pane-entries.ts`;
+const RENDER_BRANCH = `${SINGLE}/branch/use-render-branch.ts`;
+const SPLIT_BOX = `${SINGLE}/branch/split-box.ts`;
+const TILE_ARGS = `${SINGLE}/branch/leaf-tile-args.ts`;
+const PANE_BARS = `${SINGLE}/layers/pane-bars.tsx`;
+const HIT_OPEN = `${PKG}/react/renderer/drag-spine-open.ts`;
 const SPLIT_DIVIDER = `${PKG}/react/renderer/split-divider.ts`;
 const SPINE_RAIL = `${PKG}/react/renderer/drag-spine-rail.ts`;
 const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
@@ -114,6 +156,18 @@ const IDLE_SETTLE_ARM = [
   "        layoutIdleSettleHandleRef.current = null;",
   "",
 ];
+/** The dispatch the branch renderer hands every title bar (one command kind goes elsewhere in each mutant). */
+const BRANCH_DISPATCH = "        dispatchCommandRef,\n";
+const branchDispatches = (kind, body) =>
+  [
+    "        dispatchCommandRef: {",
+    "          current: (command, via): boolean => {",
+    `            if (command.kind !== "${kind}") return dispatchCommandRef.current(command, via);`,
+    ...body,
+    "          },",
+    "        },",
+    "",
+  ].join("\n");
 /** The renderer's focus report point: the request, then the report (the mutant swaps them). */
 const REQUEST_THEN_REPORT_FOCUS = [
   "      requested.request({ focusedLeafId: leafId });",
@@ -232,7 +286,7 @@ export const MUTANTS = [
   {
     name: "renderer: a pin across is not cut to its box",
     package: PKG,
-    file: RENDERER,
+    file: SPLIT_BOX,
     find: "return pin != null && pin < crossContainerSizePx ? pin : null;",
     replace: "return pin != null ? pin : null;",
     tests: [DRAWN],
@@ -240,7 +294,7 @@ export const MUTANTS = [
   {
     name: "renderer: a leaf's own pin set inline on its wrapper",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_LEAF,
     find: "const leafWrapperStyle: React.CSSProperties = {};",
     replace: "const leafWrapperStyle: React.CSSProperties = { width: node.sizing?.widthPx, height: node.sizing?.heightPx };",
     tests: [DRAWN],
@@ -248,7 +302,7 @@ export const MUTANTS = [
   {
     name: "renderer: a full divider in a box under its gutter",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_DIVIDER,
     find: "? Math.min(boundaryGutterPx, Math.max(0, axisContainerSizePx))",
     replace: "? boundaryGutterPx",
     tests: [DRAWN],
@@ -258,7 +312,7 @@ export const MUTANTS = [
   {
     name: "renderer: the first side drawn without its need",
     package: PKG,
-    file: RENDERER,
+    file: SPLIT_BOX,
     find: "const sides: { a: SplitSide; b: SplitSide } = kept ?? splitDecisionSides(node, config, drawnTileSizing);",
     replace:
       "const sides: { a: SplitSide; b: SplitSide } = { a: { ...(kept ?? splitDecisionSides(node, config, drawnTileSizing)).a, need: undefined }, b: (kept ?? splitDecisionSides(node, config, drawnTileSizing)).b };",
@@ -269,7 +323,7 @@ export const MUTANTS = [
   {
     name: "renderer: a drawing path passes no least size (an unfolded split decided again from its sides)",
     package: PKG,
-    file: RENDERER,
+    file: SPLIT_BOX,
     find: "? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config, drawnTileSizing).get(node.id)",
     replace: '? layoutSplitDecisions(displayLayout, { x: 0, y: 0, width: viewportSize.width, height: viewportSize.height }, config, drawnTileSizing).get("")',
     tests: [DRAWN],
@@ -278,7 +332,7 @@ export const MUTANTS = [
   {
     name: "renderer: a pinned side drawn content-sized",
     package: PKG,
-    file: RENDERER,
+    file: SPLIT_BOX,
     find: "return pxBasis(decidedPx);",
     replace: 'return { flexGrow: 0, flexShrink: 0, flexBasis: "auto" };',
     tests: [DRAWN],
@@ -449,7 +503,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the drop commits another fold order than its preview",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_SETTLE,
     find: "controller.setFoldOrder(foldOrderOf(committed.order));",
     replace: "void committed;",
     tests: [FOLD_DRAG],
@@ -457,7 +511,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the fold order list reset on a focus change",
     package: PKG,
-    file: RENDERER,
+    file: FOLD_FOCUS,
     find: "order === foldOrder ? drawnFoldOrder : foldOrderToFront(order, foldFocusTileId),",
     replace: "order[0] === foldFocusTileId && order.length === 1 ? order : [foldFocusTileId],",
     tests: [FOLD_DRAG],
@@ -465,7 +519,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a focus change stores another order array than the one drawn",
     package: PKG,
-    file: RENDERER,
+    file: FOLD_FOCUS,
     find: "order === foldOrder ? drawnFoldOrder : foldOrderToFront(order, foldFocusTileId),",
     replace: "foldOrderToFront(order, foldFocusTileId),",
     tests: ["__tests__/workspace-memory-fold.test.tsx"],
@@ -473,7 +527,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the renderer passes no rail offset to the drag",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_HIT,
     find: "      railOffset: readRailOffset,\n",
     replace: "",
     tests: [FOLD_DRAG],
@@ -497,7 +551,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a scrolling rail across keeps the page's direction",
     package: PKG,
-    file: RENDERER,
+    file: FOLDED_SPLIT,
     find: '...(railScrolls ? { direction: "ltr" as const } : {}),',
     replace: "",
     tests: [FOLD_DRAG],
@@ -505,7 +559,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a label on a scrolling rail across takes the rail's direction",
     package: PKG,
-    file: RENDERER,
+    file: FOLDED_SPLIT,
     find: '{...(railScrolls && !isHorizontal ? { dir: "auto" } : {})}',
     replace: "",
     tests: [FOLD_DRAG],
@@ -513,7 +567,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a cancelled carry stores no fold order",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_SETTLE,
     find: "      controller.setFoldOrder(carriedEnd);",
     replace: "      void carriedEnd;",
     tests: [FOLD_DRAG],
@@ -521,7 +575,7 @@ export const MUTANTS = [
   {
     name: "folded drag: move mode keeps running when the layout folds",
     package: PKG,
-    file: RENDERER,
+    file: KEY_LISTENERS,
     find: "      !isLeafRearrangeEligible(moveModeState.sourceLeafId) ||\n      isLayoutFolded ||\n",
     replace: "      !isLeafRearrangeEligible(moveModeState.sourceLeafId) ||\n",
     tests: [FOLD_DRAG],
@@ -529,7 +583,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a custom tile told a touch picks up while folded",
     package: PKG,
-    file: RENDERER,
+    file: TILE_ARGS,
     find: "isTouchRearrangeEnabled: isLeafRearrangeEligible(node.id) && isTouchRearrangeEnabled,",
     replace: "isTouchRearrangeEnabled: isLeafRearrangeEligible(node.id),",
     tests: [FOLD_DRAG],
@@ -537,7 +591,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a custom tile told a touch never picks up",
     package: PKG,
-    file: RENDERER,
+    file: TILE_ARGS,
     find: "isTouchRearrangeEnabled: isLeafRearrangeEligible(node.id) && isTouchRearrangeEnabled,",
     replace: "isTouchRearrangeEnabled: false,",
     tests: [FOLD_DRAG],
@@ -556,16 +610,17 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the open puts the pane after the held one",
     package: PKG,
-    file: RENDERER,
+    file: HIT_OPEN,
     find: "      foldOrder: spineOpenOrder(known.drag.lift.order, pane),",
-    replace: "      foldOrder: foldOrderToFront(spineOpenOrder(known.drag.lift.order, pane), known.sourceLeafId),",
+    replace:
+      "      foldOrder: [known.sourceLeafId, ...spineOpenOrder(known.drag.lift.order, pane).filter((k: string): boolean => k !== known.sourceLeafId)],",
     tests: [FOLD_DRAG],
     grep: PARKED,
   },
   {
     name: "parking on a spine: the order stored, the drag not laid out again",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "    setDragHit({ session: next, lift: hold.lift });",
     replace: "    controller.setFoldOrder(next.foldOrder);",
     tests: [FOLD_DRAG],
@@ -584,7 +639,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: leaving the opened pane folds it again",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "    const spent: SpineDwellState = spineDwellRef.current;",
     replace: [
       "    if (key === null && session.opens > 0 && session.drag.lift.order[0] !== session.arrival.order[0]) {",
@@ -607,7 +662,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: a drop stores the lift's order",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_SETTLE,
     find: "controller.setFoldOrder(foldOrderOf(committed.order));",
     replace: "controller.setFoldOrder(foldOrderOf(dragHitRef.current?.session.drag.lift.order ?? committed.order));",
     tests: [FOLD_DRAG],
@@ -624,7 +679,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the dwell not reset when a drag ends",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "  const stopSpineDwell = (): void => {\n    spineDwellRef.current = SPINE_DWELL_IDLE;\n",
     replace: "  const stopSpineDwell = (): void => {\n",
     tests: [FOLD_DRAG],
@@ -641,7 +696,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the rail steps past its content",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "    const offset: number = edgeScrollStep(zone.fold.rail, zone.along, point, zone.offset, zone.max, now - running.last);",
     replace: "    const offset: number = edgeScrollStep(zone.fold.rail, zone.along, point, zone.offset, Infinity, now - running.last);",
     tests: [FOLD_DRAG],
@@ -650,7 +705,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the hit not read again after a rail step",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "    spineScrollRef.current = { handle: frameLoop.requestFrame(stepSpineScroll), last: now };\n    readSpineAgain();\n",
     replace: "    spineScrollRef.current = { handle: frameLoop.requestFrame(stepSpineScroll), last: now };\n",
     tests: [FOLD_DRAG],
@@ -667,7 +722,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the open builds its order itself, not with the click's function",
     package: PKG,
-    file: RENDERER,
+    file: HIT_OPEN,
     find: "      foldOrder: spineOpenOrder(known.drag.lift.order, pane),",
     replace: "      foldOrder: [pane, ...known.drag.lift.order.filter((k: string): boolean => k !== pane)],",
     tests: [SPINE_OPEN_TEST],
@@ -702,7 +757,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the dwell not reset when the settle ends",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: '    const before: SpineDwellState = settling == null && spent.phase === "fired" ? SPINE_DWELL_IDLE : spent;',
     replace: "    const before: SpineDwellState = spent;",
     tests: [FOLD_DRAG],
@@ -729,7 +784,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: an unmount leaves the dwell's timer armed",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "      if (timer.current != null) {\n        frameLoop.clearTimer(timer.current);\n        timer.current = null;\n      }\n",
     replace: "",
     tests: [FOLD_DRAG],
@@ -738,7 +793,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: an unmount leaves the rail's next step queued",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "        frameLoop.cancelFrame(scroll.current.handle);\n        scroll.current = null;\n",
     replace: "",
     tests: [FOLD_DRAG],
@@ -757,7 +812,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the dwell not stopped when its drag ends",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_SETTLE,
     find: "    // The drag is over: no dwell or rail step outlives it.\n    stopSpineDwell();\n",
     replace: "    // The drag is over: no dwell or rail step outlives it.\n",
     tests: [FOLD_DRAG],
@@ -786,7 +841,7 @@ export const MUTANTS = [
   {
     name: "a rebuild waits for the next sample",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_HIT,
     find: "      setDragHit(dragHitShown);\n      readSpineAgain();\n",
     replace: "      setDragHit(dragHitShown);\n",
     tests: [FOLD_DRAG],
@@ -797,7 +852,7 @@ export const MUTANTS = [
   {
     name: "an arrival waits for the next sample",
     package: PKG,
-    file: RENDERER,
+    file: REARM,
     find: "    inputDriver.captureInitialTarget(request.leafId, request.client, request.pointerId);\n",
     replace: "",
     tests: [FOLD_DRAG],
@@ -824,7 +879,7 @@ export const MUTANTS = [
   {
     name: "after an open: a dwell runs during the settle",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "    const settling: DragSettle | null = session.settle;",
     replace: "    const settling: DragSettle | null = null;",
     tests: [FOLD_DRAG],
@@ -842,7 +897,7 @@ export const MUTANTS = [
   {
     name: "after an open: the box is the whole rail",
     package: PKG,
-    file: RENDERER,
+    file: HIT_OPEN,
     find: "      settle: box == null ? null : { key: pane, box },",
     replace: [
       "      settle:",
@@ -894,7 +949,7 @@ export const MUTANTS = [
   {
     name: "after an open: snap draws the lift during the settle",
     package: PKG,
-    file: RENDERER,
+    file: LIVE_DISPLAY,
     find: '      if (shownBasis === "lift" || heldPlace?.kind === "home") {',
     replace: '      if (shownBasis === "lift" || heldPlace?.kind === "home" || heldPlace == null) {',
     tests: [FOLD_DRAG],
@@ -903,7 +958,7 @@ export const MUTANTS = [
   {
     name: "after an open: the indicator draws the base during the settle",
     package: PKG,
-    file: RENDERER,
+    file: LIVE_DISPLAY,
     find: '      if (shownBasis === "lift" || heldPlace?.kind === "home") {',
     replace: '      if ((shownBasis === "lift" && heldPlace != null) || heldPlace?.kind === "home") {',
     tests: [FOLD_DRAG],
@@ -913,7 +968,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: the rail moves at one speed, not by the ramp",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_DWELL,
     find: "    const offset: number = edgeScrollStep(zone.fold.rail, zone.along, point, zone.offset, zone.max, now - running.last);",
     replace: "    const offset: number = Math.min(zone.max, Math.max(0, zone.offset + (Math.sign(zone.depth) * 800 * (now - running.last)) / 1000));",
     tests: [FOLD_DRAG],
@@ -922,7 +977,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: a second open starts from the order at pick-up",
     package: PKG,
-    file: RENDERER,
+    file: HIT_OPEN,
     find: "      foldOrder: spineOpenOrder(known.drag.lift.order, pane),",
     replace: "      foldOrder: spineOpenOrder(known.arrival.order, pane),",
     tests: [FOLD_DRAG],
@@ -939,7 +994,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the fold order stored where nothing folds",
     package: PKG,
-    file: RENDERER,
+    file: FOLD_FOCUS,
     find: "    if (isFoldConfigured && foldFocusTileId != null) {",
     replace: "    if (foldFocusTileId != null) {",
     tests: [SCROLL],
@@ -947,7 +1002,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a held drag over a fold resolves nothing",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_HOST,
     find: [
       "      if (!isRearrangeEnabled) {",
       "        // No hit is read, so a refusal kept from an earlier sample no longer applies: the release must not report it.",
@@ -961,7 +1016,7 @@ export const MUTANTS = [
       "      const live: DragMachineState",
     ].join("\n"),
     replace: [
-      "      if (!isRearrangeEnabled || isLayoutFolded) {",
+      "      if (!isRearrangeEnabled || stage.size.isLayoutFolded) {",
       "        // No hit is read, so a refusal kept from an earlier sample no longer applies: the release must not report it.",
       "        if (dragHitRef.current != null) {",
       "          dragHitRef.current.session.refusedFit = null;",
@@ -977,7 +1032,7 @@ export const MUTANTS = [
   {
     name: "folded drag: pickup gated while folded for mouse",
     package: PKG,
-    file: RENDERER,
+    file: SWITCHES,
     find: "const isRearrangeEnabled: boolean = commandGates.rearrangeEnabled;",
     replace: "const isRearrangeEnabled: boolean = commandGates.rearrangeEnabled && !isLayoutFolded;",
     tests: [FOLD_DRAG],
@@ -985,7 +1040,7 @@ export const MUTANTS = [
   {
     name: "folded drag: touch pickup allowed while folded",
     package: PKG,
-    file: RENDERER,
+    file: SWITCHES,
     find: "  const isTouchRearrangeEnabled: boolean =\n    isRearrangeEnabled && (!isLayoutFolded || interactionCapabilities.touchDrag.enable);",
     replace: "  const isTouchRearrangeEnabled: boolean = isRearrangeEnabled;",
     tests: [FOLD_DRAG],
@@ -1001,7 +1056,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the scroll container drawn without the content length",
     package: PKG,
-    file: RENDERER,
+    file: FOLDED_SPLIT,
     find: "? { width: 1, height: railContentPx }",
     replace: "? { width: 1, height: railLengthPx }",
     tests: [FOLD_DRAG],
@@ -1084,7 +1139,7 @@ export const MUTANTS = [
   {
     name: "rail: a segment drawn at the rail's start, not at its own rect",
     package: PKG,
-    file: RENDERER,
+    file: FOLDED_SPLIT,
     find: "top: segment.y - fold.railRect.y,",
     replace: "top: 0,",
     tests: [FOLD_RENDERER],
@@ -1092,7 +1147,7 @@ export const MUTANTS = [
   {
     name: "rail: a long label overflows its segment instead of ending in an ellipsis",
     package: PKG,
-    file: RENDERER,
+    file: FOLDED_SPLIT,
     find: '"block overflow-hidden text-ellipsis whitespace-nowrap",',
     replace: '"block !overflow-visible whitespace-nowrap",',
     tests: [FOLD_RENDERER],
@@ -1100,7 +1155,7 @@ export const MUTANTS = [
   {
     name: "renderer: a split drawn open for a maximize reported missing from the plan",
     package: PKG,
-    file: RENDERER,
+    file: SPLIT_BOX,
     find: "kept == null && maximizePathIds.size === 0 && hidden",
     replace: "kept == null && hidden",
     tests: [MAXIMIZE],
@@ -1108,7 +1163,7 @@ export const MUTANTS = [
   {
     name: "divider: a press that never moves writes a tree",
     package: PKG,
-    file: RENDERER,
+    file: RESIZE_GESTURE,
     find: "      if (!moved) {\n        setResizeState(null);\n        return;\n      }\n",
     replace: "",
     tests: [DRAWN],
@@ -1183,7 +1238,7 @@ export const MUTANTS = [
   {
     name: "renderer: a resized container glides",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "} else if (!known || firstSync || resized) {",
     replace: "} else if (!known || firstSync) {",
     tests: [LEAF_RENDERER],
@@ -1203,7 +1258,7 @@ export const MUTANTS = [
   {
     name: "maximize glide: no carry",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "      motion.rebase(change.moveX, change.moveY);",
     replace: "      void 0;",
     tests: [MAX_GLIDE],
@@ -1230,7 +1285,7 @@ export const MUTANTS = [
   {
     name: "maximize glide: carry sign flipped",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "      motion.rebase(change.moveX, change.moveY);",
     replace: "      motion.rebase(-change.moveX, -change.moveY);",
     tests: [MAX_GLIDE],
@@ -1239,7 +1294,7 @@ export const MUTANTS = [
   {
     name: "maximize glide: carried by a hold, which says the rect was seen",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "      motion.rebase(change.moveX, change.moveY);",
     replace:
       "      for (const id of motion.ids()) {\n        const drawn = motion.drawn(id);\n        if (drawn != null) motion.hold(id, { ...drawn, x: drawn.x - change.moveX, y: drawn.y - change.moveY });\n      }",
@@ -1258,7 +1313,7 @@ export const MUTANTS = [
   {
     name: "maximize glide: the root's size not stored on a snapping sync",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "    leafMotionFrameRef.current = frame;",
     replace:
       "    leafMotionFrameRef.current =\n      change.snap && previousFrame != null\n        ? { ...frame, rootWidth: previousFrame.rootWidth, rootHeight: previousFrame.rootHeight }\n        : frame;",
@@ -1277,7 +1332,7 @@ export const MUTANTS = [
   {
     name: "maximize glide: the handover rect left in the old frame",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "        handover.rect.x -= change.moveX;\n        handover.rect.y -= change.moveY;\n",
     replace: "",
     tests: [MAX_GLIDE],
@@ -1296,7 +1351,7 @@ export const MUTANTS = [
   {
     name: "unpainted window: never opens (fold flip)",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "unpaintedArrival.begin();",
     replace: "void 0;",
     tests: [FOLD_FLIP],
@@ -1305,7 +1360,7 @@ export const MUTANTS = [
   {
     name: "unpainted window: never opens (pop-in beside a pane moved in)",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "unpaintedArrival.begin();",
     replace: "void 0;",
     tests: [ARRIVAL],
@@ -1314,7 +1369,7 @@ export const MUTANTS = [
   {
     name: "renderer: a pane pops in before the arrival's first paint",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "          anyKnownStays &&\n          !unpaintedArrival.isOpen() &&",
     replace: "          anyKnownStays &&",
     tests: [ARRIVAL],
@@ -1323,7 +1378,7 @@ export const MUTANTS = [
   {
     name: "unpainted window: the arrival stays seen through StrictMode's second effect run",
     package: PKG,
-    file: RENDERER,
+    file: REQUESTED,
     find: "seenArrivalRef.current = undefined;",
     replace: "void 0;",
     tests: [FOLD_FLIP],
@@ -1357,16 +1412,16 @@ export const MUTANTS = [
   {
     name: "maximize: a split on the way drawn as at rest",
     package: PKG,
-    file: RENDERER,
-    find: "      if (isOnMaximizePath) {\n        const maximizedSide",
-    replace: "      if (false as boolean) {\n        const maximizedSide",
+    file: DRAW_SPLIT,
+    find: "  if (isOnMaximizePath) {\n    return drawMaximizedSplit(",
+    replace: "  if (false as boolean) {\n    return drawMaximizedSplit(",
     tests: [MAXIMIZE],
     grep: "a maximize moves no pane",
   },
   {
     name: "maximize: a pane it covers sized against the whole box",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_MAXIMIZED,
     find: '? renderBranch(paneEntries, child, rest.width, rest.height, false, rest.lookup, "undrawn")',
     replace: '? renderBranch(paneEntries, child, containerWidthPx, containerHeightPx, false, rest.lookup, "undrawn")',
     tests: [MAXIMIZE],
@@ -1375,16 +1430,17 @@ export const MUTANTS = [
   {
     name: "maximize: a split on the way sized by the box it is drawn in, not its box at rest",
     package: PKG,
-    file: RENDERER,
-    find: "      const axisContainerSizePx: number = isHorizontal\n        ? restWidthPx\n        : restHeightPx;",
-    replace: "      const axisContainerSizePx: number = isHorizontal\n        ? containerWidthPx\n        : containerHeightPx;",
+    file: DRAW_SPLIT,
+    find: "splitBoxOf(inputs, place, node, isOnMaximizePath)",
+    replace:
+      'splitBoxOf(inputs, node.axis === "horizontal" ? { ...place, restWidthPx: place.containerWidthPx } : { ...place, restHeightPx: place.containerHeightPx }, node, isOnMaximizePath)',
     tests: [MAXIMIZE],
     grep: "a maximize moves no pane",
   },
   {
     name: "maximize: the master-stack slot holding it given its footprint's width",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_MASTER,
     find: "holdsMaximized ? containerWidthPx : slotFootprint.width,",
     replace: "slotFootprint.width,",
     tests: [MAXIMIZE],
@@ -1393,7 +1449,7 @@ export const MUTANTS = [
   {
     name: "maximize: a master-stack slot holding it drawn at its footprint",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_MASTER,
     find: "const holdsMaximized: boolean = isOnMaximizePath && maximizePathIds.has(slot.id);",
     replace: "const holdsMaximized: boolean = false;",
     tests: [MAXIMIZE],
@@ -1402,16 +1458,17 @@ export const MUTANTS = [
   {
     name: "maximize: a split on the way sized across by the box it is drawn in",
     package: PKG,
-    file: RENDERER,
-    find: "      const crossContainerSizePx: number = isHorizontal\n        ? restHeightPx\n        : restWidthPx;",
-    replace: "      const crossContainerSizePx: number = isHorizontal\n        ? containerHeightPx\n        : containerWidthPx;",
+    file: DRAW_SPLIT,
+    find: "splitBoxOf(inputs, place, node, isOnMaximizePath)",
+    replace:
+      'splitBoxOf(inputs, node.axis === "horizontal" ? { ...place, restHeightPx: place.containerHeightPx } : { ...place, restWidthPx: place.containerWidthPx }, node, isOnMaximizePath)',
     tests: [MAXIMIZE],
     grep: "a maximize moves no pane",
   },
   {
     name: "maximize: the master-stack slot holding it given no box at rest",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_MASTER,
     find: "holdsMaximized ? { width: slotFootprint.width, height: slotFootprint.height } : null,",
     replace: "null,",
     tests: [MAXIMIZE],
@@ -1420,7 +1477,7 @@ export const MUTANTS = [
   {
     name: "maximize: the tree drawn from the plan with nothing folded",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_PANES,
     find: "maximizeRestFoldLookup ?? displayFoldLookup,",
     replace: "displayFoldLookup,",
     tests: [MAXIMIZE],
@@ -1429,7 +1486,7 @@ export const MUTANTS = [
   {
     name: "maximize: a folded split on the way sizes its sides by its ratio",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_MAXIMIZED,
     find: "if (fold == null) return { width: widthPx, height: heightPx, lookup };",
     replace: "if (true as boolean) return { width: widthPx, height: heightPx, lookup };",
     tests: [MAXIMIZE],
@@ -1438,7 +1495,7 @@ export const MUTANTS = [
   {
     name: "maximize: a group shows its own active tab",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_GROUP,
     find: "!isLiftedPane && maximizePathIds.has(node.id) ? activeMaximizedLeafId : null;",
     replace: "null;",
     tests: [MAXIMIZE],
@@ -1447,7 +1504,7 @@ export const MUTANTS = [
   {
     name: "maximize: the group strip kept whatever keepGroupTabStrip says",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_GROUP,
     find: "(maximizedMemberId == null || keepGroupTabStrip);",
     replace: "true;",
     tests: [MAXIMIZE],
@@ -1488,7 +1545,7 @@ export const MUTANTS = [
   {
     name: "slot keys: recorded by split id, not by place",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_MASTER,
     find: "keptOrderPlaces.get(node.id) ?? `id:${node.id}`;",
     replace: "`id:${node.id}`;",
     tests: [MAXIMIZE],
@@ -1497,7 +1554,7 @@ export const MUTANTS = [
   {
     name: "slot keys: slot mode records nothing",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_MASTER,
     find: "keptOrderKeys.recordIds(masterPlace, masterSlotIds);",
     replace: "void masterSlotIds;",
     tests: [MAXIMIZE],
@@ -1538,7 +1595,7 @@ export const MUTANTS = [
   {
     name: "member order: recorded by group id, not by place",
     package: PKG,
-    file: RENDERER,
+    file: DRAW_GROUP,
     find: "(keptOrderPlaces.get(groupNode.id) ?? `id:${groupNode.id}/members`)",
     replace: "`id:${groupNode.id}/members`",
     tests: [UNDRAWN],
@@ -1556,7 +1613,7 @@ export const MUTANTS = [
   {
     name: "pool order: the record is not read",
     package: PKG,
-    file: RENDERER,
+    file: POOL_ENTRIES,
     find: "keptOrderKeys.firstDrawnOrder(STABLE_PANE_POOL_PLACE, [...stablePaneEntries.keys()])",
     replace: "[...stablePaneEntries.keys()]",
     tests: [UNDRAWN],
@@ -1670,7 +1727,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: the held drag draws the maximize",
     package: PKG,
-    file: RENDERER,
+    file: DRAWN_MAXIMIZE,
     find: "    liftEndGiveBack ?? (isFrameOwnedByDrag ? null : controlledMaximizedLeafId);",
     replace: "    liftEndGiveBack ?? (false ? null : controlledMaximizedLeafId);",
     tests: [MAX_DRAG, SPRING_MAX],
@@ -1678,7 +1735,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: the lift reports no restore",
     package: PKG,
-    file: RENDERER,
+    file: MAXIMIZE_LIFT,
     find: "carriedLeafIds: EMPTY_LEAF_IDS });\n        setMaximizedLeaf(null);",
     replace: "carriedLeafIds: EMPTY_LEAF_IDS });",
     tests: [MAX_DRAG],
@@ -1686,7 +1743,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: the restore is reported on every render while held",
     package: PKG,
-    file: RENDERER,
+    file: MAXIMIZE_LIFT,
     find: "        isLiftOfMaximized &&\n        liftRestoredLeafId == null &&\n        isMaximizeEnabled &&",
     replace: "        isLiftOfMaximized &&\n        isMaximizeEnabled &&",
     tests: [MAX_DRAG],
@@ -1710,7 +1767,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: a cancel gives no maximize back",
     package: PKG,
-    file: RENDERER,
+    file: MAXIMIZE_LIFT,
     find: "          setMaximizedLeaf(liftEndGiveBack);",
     replace: "          void liftEndGiveBack;",
     tests: [MAX_DRAG],
@@ -1742,7 +1799,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: a cancel's settle draws the restored tree until the report lands",
     package: PKG,
-    file: RENDERER,
+    file: DRAWN_MAXIMIZE,
     find: "    liftEndGiveBack ?? (isFrameOwnedByDrag ? null : controlledMaximizedLeafId);",
     replace: "    isFrameOwnedByDrag ? null : controlledMaximizedLeafId;",
     tests: [MAX_DRAG],
@@ -1799,7 +1856,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: a settle with no lift hides the maximize it arrives with",
     package: PKG,
-    file: RENDERER,
+    file: DRAWN_MAXIMIZE,
     find: "(liftMaximizedLeafId != null || (isPaneHeldHere && controlledMaximizedLeafId != null));",
     replace: "(liftMaximizedLeafId != null || controlledMaximizedLeafId != null);",
     tests: [SPRING_MAX],
@@ -1847,7 +1904,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: a group stops showing the tab the maximize showed while held",
     package: PKG,
-    file: RENDERER,
+    file: DRAWN_MAXIMIZE,
     find: "layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId ?? dragShownTabLeafId)",
     replace: "layoutWithMaximizedGroupMember(layout, activeMaximizedLeafId)",
     tests: [MAX_DRAG],
@@ -1855,7 +1912,7 @@ export const MUTANTS = [
   {
     name: "current props: the tree keeps the seat counts it was built with",
     package: PKG,
-    file: RENDERER,
+    file: RENDER_BRANCH,
     find: "      tileSeatCounts,\n      paneWorkspaceId,\n      isCollapseEnabled,",
     replace: "      paneWorkspaceId,\n      isCollapseEnabled,",
     tests: [CURRENT_PROPS],
@@ -1863,7 +1920,7 @@ export const MUTANTS = [
   {
     name: "current props: the hover diagnostics keep the hit-zone geometry they were built with",
     package: PKG,
-    file: RENDERER,
+    file: HOVER_LOG,
     find: "      measurementPort,\n      interactionCapabilities.dropHitZoneGeometry,\n    ],",
     replace: "      measurementPort,\n    ],",
     tests: [CURRENT_PROPS],
@@ -2017,7 +2074,7 @@ export const MUTANTS = [
   {
     name: "command predicate: a key is consumed whether or not its command runs",
     package: PKG,
-    file: RENDERER,
+    file: KEY_DOWN,
     find: '      if (dispatchCommand(keyboardActionToCommand(action), "key")) {\n        preventDefault();\n      }',
     replace: '      dispatchCommand(keyboardActionToCommand(action), "key");\n      preventDefault();',
     tests: [PREDICATE],
@@ -2025,7 +2082,7 @@ export const MUTANTS = [
   {
     name: "command predicate: subscribers are not told when move mode opens",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      seen.moveModeState !== moveModeState ||\n",
     replace: "",
     tests: [PREDICATE],
@@ -2033,7 +2090,7 @@ export const MUTANTS = [
   {
     name: "command notice: the config is not an input",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      !sameData(seen.config, config) ||\n",
     replace: "",
     tests: [PREDICATE],
@@ -2041,7 +2098,7 @@ export const MUTANTS = [
   {
     name: "command notice: the config is compared by identity",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      !sameData(seen.config, config) ||\n",
     replace: "      seen.config !== config ||\n",
     tests: [PREDICATE],
@@ -2049,7 +2106,7 @@ export const MUTANTS = [
   {
     name: "command notice: the expected tiles are not an input",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      !sameData(seen.expectedTileIds, expectedTileIds)\n",
     replace: "      false\n",
     tests: [PREDICATE],
@@ -2057,7 +2114,7 @@ export const MUTANTS = [
   {
     name: "command notice: the expected tiles are compared by identity",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      !sameData(seen.expectedTileIds, expectedTileIds)\n",
     replace: "      seen.expectedTileIds !== expectedTileIds\n",
     tests: [PREDICATE],
@@ -2089,7 +2146,7 @@ export const MUTANTS = [
   {
     name: "command notice: the inner renderer asks a notice of its own beside the wrapper",
     package: PKG,
-    file: RENDERER,
+    file: REQUESTED,
     find: "const commandNotice: TilingCommandNotice = commandNoticeProp ?? ownCommandNotice;",
     replace: "const commandNotice: TilingCommandNotice = ownCommandNotice;",
     tests: [PREDICATE],
@@ -2097,7 +2154,7 @@ export const MUTANTS = [
   {
     name: "command notice: the inner renderer asks before its handle is refreshed",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "  React.useLayoutEffect((): void => {\n    const seen = seenCommandInputsRef.current;",
     replace: "  React.useInsertionEffect((): void => {\n    const seen = seenCommandInputsRef.current;",
     tests: [PREDICATE],
@@ -2163,7 +2220,7 @@ export const MUTANTS = [
   {
     name: "latest ref: the renderer's layout callback written during render again",
     package: PKG,
-    file: RENDERER,
+    file: SHORT_REPORTS,
     find: "  const onLayoutChangeRef = useLatestRef(onLayoutChange);",
     replace: "  const onLayoutChangeRef = React.useRef(onLayoutChange);\n  onLayoutChangeRef.current = onLayoutChange;",
     tests: [LATEST_REF_TEST],
@@ -2181,7 +2238,7 @@ export const MUTANTS = [
   {
     name: "drag hit: a session outlives its lift",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_HIT,
     find: "anchor == null || mirrored?.lift.anchor === anchor ? mirrored : null",
     replace: "mirrored",
     tests: ["__tests__/held-drag-renderer.test.tsx"],
@@ -2255,7 +2312,7 @@ export const MUTANTS = [
   {
     name: "stable pool: last renders recorded during render",
     package: PKG,
-    file: RENDERER,
+    file: POOL_ENTRIES,
     find: "    const lastEntries: ReadonlyMap<string, StablePaneEntry> = lastStablePaneEntriesRef.current;\n",
     replace:
       "    const lastEntries: ReadonlyMap<string, StablePaneEntry> = lastStablePaneEntriesRef.current;\n" +
@@ -2266,7 +2323,7 @@ export const MUTANTS = [
   {
     name: "stale focus record: not cleared once the focus is live",
     package: PKG,
-    file: RENDERER,
+    file: ARRIVAL_REPORTS,
     find: "    } else {\n      recordStaleFocus(null);\n    }\n",
     replace: "    }\n",
     tests: ["__tests__/stale-controlled-state.test.tsx"],
@@ -2363,7 +2420,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: dispatch reads the commit only",
     package: PKG,
-    file: RENDERER,
+    file: DISPATCH,
     find:
       "      const state: TilingCommandState = requested.read(readCommandState());\n" +
       "      const verdict: TilingCommandVerdict = routeTilingCommandVerdict(state, command);\n",
@@ -2375,7 +2432,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the focus reported before it is requested",
     package: PKG,
-    file: RENDERER,
+    file: FOCUS_COMMANDS,
     find: REQUEST_THEN_REPORT_FOCUS.join("\n"),
     replace: [...REQUEST_THEN_REPORT_FOCUS.slice(1, -1), REQUEST_THEN_REPORT_FOCUS[0], ""].join("\n"),
     tests: [CHAIN_RENDERER],
@@ -2383,7 +2440,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the renderer's commit leaves the requested state",
     package: PKG,
-    file: RENDERER,
+    file: REQUESTED,
     find: "    requested.clear(); // the renderer's commit clears what was requested\n",
     replace: "",
     tests: [CHAIN_RENDERER],
@@ -2391,7 +2448,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a focus compared with the commit, not the request",
     package: PKG,
-    file: RENDERER,
+    file: FOCUS_COMMANDS,
     find: "      const before: string | null = requestedFocus !== undefined ? requestedFocus : activeFocusedLeafId;\n",
     replace: "      const before: string | null = activeFocusedLeafId;\n",
     tests: [CHAIN_RENDERER],
@@ -2399,7 +2456,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a maximize reported is not requested",
     package: PKG,
-    file: RENDERER,
+    file: FOCUS_COMMANDS,
     find: "      requested.request({ maximizedLeafId: nextLeafId });\n",
     replace: "",
     tests: [CHAIN_RENDERER],
@@ -2407,7 +2464,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a layout edit reported is not requested",
     package: PKG,
-    file: RENDERER,
+    file: HOST_REPORTS,
     find: "      requested.request({ layout: next });\n",
     replace: "",
     tests: [CHAIN_RENDERER],
@@ -2415,9 +2472,9 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a maximize compared with the commit, not only with a request",
     package: PKG,
-    file: RENDERER,
+    file: FOCUS_COMMANDS,
     find: "      if (requestedMaximize !== undefined && requestedMaximize === nextLeafId) {\n",
-    replace: "      if ((requestedMaximize !== undefined ? requestedMaximize : activeMaximizedLeafId) === nextLeafId) {\n",
+    replace: "      if ((requestedMaximize !== undefined ? requestedMaximize : stage.maximize.activeMaximizedLeafId) === nextLeafId) {\n",
     tests: [MAX_DRAG],
   },
   {
@@ -2457,7 +2514,7 @@ export const MUTANTS = [
   {
     name: "resize end: reports the tree its last frame already reported",
     package: PKG,
-    file: RENDERER,
+    file: RESIZE_GESTURE,
     find: "      if (reportedTree == null || !layoutsEqual(normalized, reportedTree)) {\n",
     replace: "      if (true) {\n",
     tests: [RESIZE_END],
@@ -2465,7 +2522,7 @@ export const MUTANTS = [
   {
     name: "resize end: builds on the host's commit alone, not on the gesture's last ratio",
     package: PKG,
-    file: RENDERER,
+    file: RESIZE_GESTURE,
     find: "      const ratio: number | null = pendingRatio ?? reportedRatio;\n",
     replace: "      const ratio: number | null = pendingRatio;\n",
     tests: [RESIZE_END],
@@ -2473,7 +2530,7 @@ export const MUTANTS = [
   {
     name: "resize end: a frame does not keep the tree it reported",
     package: PKG,
-    file: RENDERER,
+    file: RESIZE_GESTURE,
     find: "          reportedTree = frameTree;\n",
     replace: "",
     tests: [RESIZE_END],
@@ -2483,7 +2540,7 @@ export const MUTANTS = [
   {
     name: "idle settle: normalizes a layout older than the last report",
     package: PKG,
-    file: RENDERER,
+    file: IDLE_SETTLE,
     find: "        if (lastReported != null && !layoutsEqual(lastReported, committedLayoutRef.current)) {\n",
     replace: "        if (false) {\n",
     tests: [IDLE_LATE],
@@ -2491,7 +2548,7 @@ export const MUTANTS = [
   {
     name: "idle settle: a layout edit reported is not noted as the last report",
     package: PKG,
-    file: RENDERER,
+    file: HOST_REPORTS,
     find: "      requested.noteReportedLayout(next);\n",
     replace: "",
     tests: [IDLE_LATE],
@@ -2499,7 +2556,7 @@ export const MUTANTS = [
   {
     name: "idle settle: the last report is noted after the host has heard it",
     package: PKG,
-    file: RENDERER,
+    file: HOST_REPORTS,
     find: "      requested.noteReportedLayout(next);\n      onLayoutChangeRef.current(next);\n",
     replace: "      onLayoutChangeRef.current(next);\n      requested.noteReportedLayout(next);\n",
     tests: [IDLE_LATE],
@@ -2592,7 +2649,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the commit reports a switch's arrival again",
     package: PKG,
-    file: RENDERER,
+    file: ARRIVAL_REPORTS,
     find: "    const reportArrival: boolean = workspaceArrival?.reported !== true;\n",
     replace: "    const reportArrival: boolean = true;\n",
     tests: [CHAIN_RENDERER],
@@ -2632,11 +2689,11 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the idle settle sends a layout the host ignored again",
     package: PKG,
-    file: RENDERER,
+    file: IDLE_SETTLE,
     find: IDLE_SETTLE_ARM.join("\n"),
     replace: [
       IDLE_SETTLE_ARM[0],
-      "    const asked: TilingLayoutNode = readLayout();",
+      "    const asked: TilingLayoutNode = stage.requests.readLayout();",
       ...IDLE_SETTLE_ARM.slice(1, -1),
       "        if (asked !== committedLayoutRef.current) {",
       "          commitLayoutChange(asked);",
@@ -2650,45 +2707,51 @@ export const MUTANTS = [
   {
     name: "title bar: maximize toggles from the maximize of its render",
     package: PKG,
-    file: RENDERER,
-    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "maximize" }));\n',
-    replace: "            setMaximizedLeaf(activeMaximizedLeafId === node.id ? null : node.id);\n",
+    file: RENDER_BRANCH,
+    find: BRANCH_DISPATCH,
+    replace: branchDispatches("toggle-maximize", [
+      "            const leafId: string | null = command.leafId ?? null;",
+      "            stage.focus.setMaximizedLeaf(activeMaximizedLeafId === leafId ? null : leafId);",
+      "            return true;",
+    ]),
     tests: [TITLE_BAR],
   },
   {
     name: "title bar: collapse commits without the router",
     package: PKG,
-    file: RENDERER,
-    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "collapse" }));\n',
-    replace: "            commitLayoutChange(readLayout());\n",
+    file: RENDER_BRANCH,
+    find: BRANCH_DISPATCH,
+    replace: branchDispatches("toggle-collapse", [
+      "            stage.host.commitLayoutChange(stage.requests.readLayout());",
+      "            return true;",
+    ]),
     tests: [TITLE_BAR],
   },
   {
     name: "title bar: a sizing press that changes nothing still reports the layout",
     package: PKG,
-    file: RENDERER,
-    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "sizing", mode }));\n',
-    replace: [
-      '            if (!dispatchCommandRef.current(paneControlCommand(node.id, { kind: "sizing", mode }))) {',
-      "              commitLayoutChange(readLayout());",
-      "            }",
-      "",
-    ].join("\n"),
+    file: RENDER_BRANCH,
+    find: BRANCH_DISPATCH,
+    replace: branchDispatches("set-sizing", [
+      "            if (dispatchCommandRef.current(command, via)) return true;",
+      "            stage.host.commitLayoutChange(stage.requests.readLayout());",
+      "            return false;",
+    ]),
     tests: [TITLE_BAR],
   },
   {
     name: "title bar: a sizing callback dispatches through the dispatch of its render",
     package: PKG,
-    file: RENDERER,
-    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "sizing", mode }));\n',
-    replace: '            dispatchCommand(paneControlCommand(node.id, { kind: "sizing", mode }));\n',
+    file: RENDER_BRANCH,
+    find: BRANCH_DISPATCH,
+    replace: branchDispatches("set-sizing", ["            return stage.dispatch.dispatchCommand(command, via);"]),
     tests: [TITLE_BAR],
   },
   {
     name: "title bar: acquire space skips its capability",
     package: PKG,
-    file: RENDERER,
-    find: '            dispatchCommandRef.current(paneControlCommand(node.id, { kind: "acquire-space", direction }));\n',
+    file: TILE_ARGS,
+    find: '      dispatchCommandRef.current(paneControlCommand(node.id, { kind: "acquire-space", direction }));\n',
     replace: [
       "            applyCommandStep(",
       "              routeTilingCommand(",
@@ -2780,7 +2843,7 @@ export const MUTANTS = [
   {
     name: "title bar: the availability map is not keyed on the gates",
     package: PKG,
-    file: RENDERER,
+    file: CONTROL_VERDICTS,
     find: "      activeTileSizing,\n      commandGates,\n      paneControlsConfig,\n",
     replace: "      activeTileSizing,\n      paneControlsConfig,\n",
     tests: [TITLE_BAR],
@@ -2796,7 +2859,7 @@ export const MUTANTS = [
   {
     name: "title bar: the availability map is not keyed on the layout",
     package: PKG,
-    file: RENDERER,
+    file: CONTROL_VERDICTS,
     find: "      isViewportMeasured,\n      layout,\n      resolvedCollapsedExtentPx,\n      viewportSize.height,\n",
     replace: "      isViewportMeasured,\n      resolvedCollapsedExtentPx,\n      viewportSize.height,\n",
     tests: [TITLE_BAR],
@@ -3098,20 +3161,20 @@ export const MUTANTS = [
   {
     name: "pane numbers: the tabs number from the layout's leaves",
     package: PKG,
-    file: RENDERER,
+    file: DRAWN_MAXIMIZE,
     find: "    (): ReadonlyArray<string> => readNumberedPaneIds(layout, activeMaximizedLeafId ?? dragShownTabLeafId),\n",
-    replace: "    (): ReadonlyArray<string> => readLeafNodeIds(layout),\n",
+    replace: "    (): ReadonlyArray<string> => stage.slices.leafIds,\n",
     tests: [PANE_NUMBERS, PANE_TABS],
   },
   {
     name: "pane numbers: folded panes get no tab",
     package: PKG,
-    file: RENDERER,
-    find: '          <div data-hpt-bar-slot="top" className="mb-1.5 shrink-0">\n            <PaneTabStrip\n              tabs={paneStripTabs}\n',
+    file: PANE_BARS,
+    find: '        <div data-hpt-bar-slot="top" className="mb-1.5 shrink-0">\n          <PaneTabStrip\n            tabs={paneStripTabs}\n',
     replace: [
-      '          <div data-hpt-bar-slot="top" className="mb-1.5 shrink-0">',
-      "            <PaneTabStrip",
-      "              tabs={paneStripTabs.filter((tab: TilingPaneTab): boolean => layoutFoldPlan == null || layoutFoldPlan.leaves.has(tab.leafId))}",
+      '        <div data-hpt-bar-slot="top" className="mb-1.5 shrink-0">',
+      "          <PaneTabStrip",
+      "            tabs={paneStripTabs.filter((tab): boolean => state.folds.layoutFoldPlan == null || state.folds.layoutFoldPlan.leaves.has(tab.leafId))}",
       "",
     ].join("\n"),
     tests: [PANE_NUMBERS],
@@ -3119,11 +3182,11 @@ export const MUTANTS = [
   {
     name: "pane numbers: a jump to the current pane still reports its maximize",
     package: PKG,
-    file: RENDERER,
+    file: DISPATCH,
     find: '        dispatchCommandRef.current({ kind: "focus-jump", paneNumber });\n',
     replace: [
       '        if (!dispatchCommandRef.current({ kind: "focus-jump", paneNumber })) {',
-      "          setMaximizedLeaf(state.maximizedLeafId);",
+      '          stage.props.onMaximizedLeafChange?.(state.maximizedLeafId, "input");',
       "        }",
       "",
     ].join("\n"),
@@ -3132,15 +3195,25 @@ export const MUTANTS = [
   {
     name: "pane tabs: a tab activates without the router",
     package: PKG,
-    file: RENDERER,
-    find: '        dispatchCommandRef.current({ kind: "focus-jump", paneNumber });\n',
-    replace: "        setFocusedLeaf(leafId);\n        setMaximizedLeaf(leafId);\n",
+    file: COMMANDS,
+    find: "  const dispatch: CommandDispatch = useCommandDispatch({ ...stage, state, flush });\n",
+    replace: [
+      "  const routed: CommandDispatch = useCommandDispatch({ ...stage, state, flush });",
+      "  const dispatch: CommandDispatch = {",
+      "    ...routed,",
+      "    activatePaneTab: (leafId: string): void => {",
+      "      focus.setFocusedLeaf(leafId);",
+      "      focus.setMaximizedLeaf(leafId);",
+      "    },",
+      "  };",
+      "",
+    ].join("\n"),
     tests: [PANE_TABS, PANE_NUMBERS],
   },
   {
     name: "pane tabs: the tab reads the maximize of the last commit, not the one asked for",
     package: PKG,
-    file: RENDERER,
+    file: DISPATCH,
     find: "      const state: TilingCommandState = requested.read(readCommandState());\n      const paneNumber",
     replace: "      const state: TilingCommandState = readCommandState();\n      const paneNumber",
     tests: [PANE_TABS],
@@ -3148,17 +3221,23 @@ export const MUTANTS = [
   {
     name: "pane tabs: the switcher's commit sets focus directly",
     package: PKG,
-    file: RENDERER,
+    file: DISPATCH,
     find: "      activatePaneTab(commitPaneSwitcher(switcherState));\n",
-    replace: "      setFocusedLeaf(commitPaneSwitcher(switcherState));\n",
+    replace: [
+      "      const leafId = commitPaneSwitcher(switcherState);",
+      "      requested.request({ focusedLeafId: leafId });",
+      "      controller.setFocus(leafId);",
+      '      stage.props.onFocusedLeafChange?.(leafId, "input");',
+      "",
+    ].join("\n"),
     tests: [PANE_TABS],
   },
   {
     name: "pane tabs: the switcher opens over the layout's leaves",
     package: PKG,
-    file: RENDERER,
+    file: KEY_DOWN,
     find: "            const opened: TilingPaneSwitcherState | null = openPaneSwitcher(\n              paneTabLeafIds,\n",
-    replace: "            const opened: TilingPaneSwitcherState | null = openPaneSwitcher(\n              leafIds,\n",
+    replace: "            const opened: TilingPaneSwitcherState | null = openPaneSwitcher(\n              stage.slices.leafIds,\n",
     tests: [PANE_TABS],
   },
   {
@@ -3172,17 +3251,17 @@ export const MUTANTS = [
   {
     name: "pane tabs: paneOrdinal counts the layout's leaves",
     package: PKG,
-    file: RENDERER,
-    find: "          paneOrdinal: Math.max(1, paneTabLeafIds.indexOf(node.id) + 1),\n",
-    replace: "          paneOrdinal: Math.max(1, leafIds.indexOf(node.id) + 1),\n",
+    file: RENDER_BRANCH,
+    find: "        paneTabLeafIds,\n",
+    replace: "        paneTabLeafIds: stage.slices.leafIds,\n",
     tests: [PANE_TABS],
   },
   {
     name: "group tabs: a custom tile's activateMember holds the dispatch of its render",
     package: PKG,
-    file: RENDERER,
+    file: GROUP_PRESS,
     find: '          dispatchCommandRef.current({\n            kind: "group-tab-jump",\n',
-    replace: '          dispatchCommand({\n            kind: "group-tab-jump",\n',
+    replace: '          stage.dispatch.dispatchCommand({\n            kind: "group-tab-jump",\n',
     tests: [PANE_TABS],
   },
 
@@ -3199,7 +3278,7 @@ export const MUTANTS = [
   {
     name: "held drag: the watchdog reads no pointer capture",
     package: PKG,
-    file: RENDERER,
+    file: WATCHDOG,
     find: "&& pointerCapturePort.has(live.pointerId),",
     replace: "&& false,",
     tests: [HELD_ENDS, SPRING_LOAD],
@@ -3207,7 +3286,7 @@ export const MUTANTS = [
   {
     name: "held drag: an expiry that keeps the drag does not arm the watchdog again",
     package: PKG,
-    file: RENDERER,
+    file: WATCHDOG,
     find: 'if (verdict === "rearm") {',
     replace: 'if (String(verdict) === "never") {',
     tests: [HELD_ENDS, SPRING_LOAD],
@@ -3215,7 +3294,7 @@ export const MUTANTS = [
   {
     name: "held drag: the watchdog ignores a seated drop",
     package: PKG,
-    file: RENDERER,
+    file: WATCHDOG,
     find: "competingCancelAllowed: inputDriver.shouldDispatchCompetingCancel(),",
     replace: "competingCancelAllowed: true,",
     tests: [HELD_ENDS],
@@ -3263,7 +3342,7 @@ export const MUTANTS = [
   {
     name: "held drag: a move does not allow another take-back",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_INPUT,
     find: "      captureRetakenSinceMove = false;\n",
     replace: "",
     tests: [HELD_ENDS],
@@ -3271,7 +3350,7 @@ export const MUTANTS = [
   {
     name: "held drag: a lost capture is not taken back",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_INPUT,
     find: "if (pointerCapturePort.capture(owningPointerId)) { // lost capture",
     replace: "if (true) { // lost capture",
     tests: [HELD_ENDS],
@@ -3279,7 +3358,7 @@ export const MUTANTS = [
   {
     name: "held drag: a take-back that throws leaves the drag hanging",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_INPUT,
     find: 'dispatchDrag({ type: "POINTER_CANCEL", pointerId: owningPointerId }); // pointer gone',
     replace: "void 0; // pointer gone",
     tests: [HELD_ENDS],

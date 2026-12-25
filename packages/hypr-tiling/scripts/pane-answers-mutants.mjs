@@ -43,7 +43,7 @@ export const MUTANTS = [
   {
     name: "the answers are keyed on the config's identity",
     package: PKG,
-    file: `${PKG}/react/tiling-renderer.tsx`,
+    file: `${PKG}/react/renderer/single/commands/use-pane-controls.ts`,
     find: "    (): TilingLayoutConfig => config,\n    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the values, so an equal config keeps its object\n    [paneControlsConfigKey],\n",
     replace: "    (): TilingLayoutConfig => config,\n    [config],\n",
     tests: [ANSWERS],

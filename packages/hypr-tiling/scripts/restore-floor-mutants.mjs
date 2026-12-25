@@ -17,14 +17,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const MOTION_SYNC = `${PKG}/react/renderer/single/held/use-leaf-motion-sync.ts`;
 const RESTORE_TEST = "__tests__/restore-floor.test.tsx";
 
 export const MUTANTS = [
   {
     name: "a pane the maximize covered pops in on the restore, as if it had opened",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "          !layoutHeldBefore.has(leafId)\n",
     replace: "          true\n",
     tests: [RESTORE_TEST],
@@ -33,7 +33,7 @@ export const MUTANTS = [
   {
     name: "a group's inactive tab pops in when it becomes drawn, as if it had opened",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "          !layoutHeldBefore.has(leafId)\n",
     replace: "          true\n",
     tests: [RESTORE_TEST],
@@ -42,7 +42,7 @@ export const MUTANTS = [
   {
     name: "a folded side pops in when it opens again, as if it had opened",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "          !layoutHeldBefore.has(leafId)\n",
     replace: "          true\n",
     tests: [RESTORE_TEST],
@@ -51,7 +51,7 @@ export const MUTANTS = [
   {
     name: "a pane opened while another is maximized pops in on the restore",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "          !layoutHeldBefore.has(leafId)\n",
     replace: "          true\n",
     tests: [RESTORE_TEST],
@@ -60,7 +60,7 @@ export const MUTANTS = [
   {
     name: "the held panes are read once, from the first layout, and never follow the tree",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "    if (layoutTileIdsRef.current.layout !== displayLayout) {\n",
     replace: "    if (layoutTileIdsRef.current.layout === null) {\n",
     tests: [RESTORE_TEST],
@@ -69,7 +69,7 @@ export const MUTANTS = [
   {
     name: "no pane pops in, not even one that opens",
     package: PKG,
-    file: RENDERER,
+    file: MOTION_SYNC,
     find: "          !layoutHeldBefore.has(leafId)\n",
     replace: "          false\n",
     tests: [RESTORE_TEST],

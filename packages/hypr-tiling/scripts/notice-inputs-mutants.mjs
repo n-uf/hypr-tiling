@@ -13,7 +13,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const COMMAND_HANDLE = `${PKG}/react/renderer/single/commands/use-command-handle.ts`;
+const COMMAND_STATE = `${PKG}/react/renderer/single/commands/use-command-state.ts`;
 const NOTICE = `${PKG}/engine/command-notice.ts`;
 
 const INPUTS = "__tests__/command-notice-inputs.test.tsx";
@@ -25,16 +26,16 @@ export const MUTANTS = [
   {
     name: "the notice is asked on every frame of a pane drag",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      seen == null ||\n      seen.readCommandState !== readCommandState ||\n",
-    replace: '      seen == null ||\n      controller.getState().drag.phase === "dragging" ||\n      seen.readCommandState !== readCommandState ||\n',
+    replace: '      seen == null ||\n      stage.machine.controller.getState().drag.phase === "dragging" ||\n      seen.readCommandState !== readCommandState ||\n',
     tests: [INPUTS],
     grep: "N2",
   },
   {
     name: "the viewport size is dropped from the notice compare (N1)",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: SIZE_COMPARE,
     replace: "",
     tests: [INPUTS],
@@ -43,7 +44,7 @@ export const MUTANTS = [
   {
     name: "the viewport size is dropped from the notice compare (C2, C3)",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: SIZE_COMPARE,
     replace: "",
     tests: [ANSWERS],
@@ -61,7 +62,7 @@ export const MUTANTS = [
   {
     name: "canRun reads the page's viewport rect, not the committed size",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_STATE,
     find:
       "        const size: { readonly width: number; readonly height: number } = viewportSizeRef.current;\n        return size.width > 1 && size.height > 1 ? { width: size.width, height: size.height } : null;\n",
     replace:
