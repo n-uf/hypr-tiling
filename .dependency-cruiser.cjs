@@ -7,15 +7,12 @@ module.exports = {
     // Type-only cycles count too (`tsPreCompilationDeps` below).
     { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
     {
-      // The engine is framework-free at run time: no React, and nothing of the renderer above it. Type-only imports
-      // are erased at the build and allowed, as in rule 1 of packages/hypr-tiling/scripts/check-guardrails.mjs.
-      name: "engine-no-react-value",
+      // The engine names no view: no React, and nothing of the renderer above it, `import type` included. That is
+      // stricter than rule 1 of packages/hypr-tiling/scripts/check-guardrails.mjs, which reads value imports only.
+      name: "engine-no-react",
       severity: "error",
       from: { path: "^packages/hypr-tiling/(engine/|engine[.]ts$)" },
-      to: {
-        path: "(^packages/hypr-tiling/react/|(^|/)node_modules/(@types/)?react(-dom)?/|^react(-dom)?(/|$))",
-        dependencyTypesNot: ["type-only"],
-      },
+      to: { path: "(^packages/hypr-tiling/react/|(^|/)node_modules/(@types/)?react(-dom)?/|^(@types/)?react(-dom)?(/|$))" },
     },
   ],
   options: {

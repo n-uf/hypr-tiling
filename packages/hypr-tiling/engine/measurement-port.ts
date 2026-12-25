@@ -1,3 +1,16 @@
+/** A client rect in CSS px: the DOM's `DOMRect` member for member, declared here so the engine needs no DOM library. */
+interface MeasuredClientRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  toJSON(): unknown;
+}
+
 /**
  * `MeasurementPort` — the read-only DOM-geometry capability the tiling core needs
  * from its host. It is the seam that lets the pointer-target resolution run
@@ -16,11 +29,11 @@
  */
 export interface MeasurementPort {
   /** The drag viewport's client rect, or `null` if the viewport is unmounted. */
-  measureViewportRect(): DOMRect | null;
+  measureViewportRect(): MeasuredClientRect | null;
   /** A leaf's pane root's client rect (the first drawn `[data-leaf-id="<leafId>"]`), or `null` if absent. */
-  measureLeafRect(leafId: string): DOMRect | null;
+  measureLeafRect(leafId: string): MeasuredClientRect | null;
   /** A group's tab-strip client rect, or `null` if the strip is unmounted. */
-  measureGroupTabStripRect(groupId: string): DOMRect | null;
+  measureGroupTabStripRect(groupId: string): MeasuredClientRect | null;
   /**
    * Client bounds of each `[role="tab"]` in the group's built-in strip, in
    * DOM order. `index` is the tab's `data-member-index` (the insert slot).
@@ -38,7 +51,7 @@ export interface MeasurementPort {
    * (every element the pane's `groupDropTargetRef` currently holds). Empty
    * when the pane registered none.
    */
-  measureGroupDropTargetRects(leafId: string): ReadonlyArray<DOMRect>;
+  measureGroupDropTargetRects(leafId: string): ReadonlyArray<MeasuredClientRect>;
   /**
    * A leaf pane's COMPUTED `transform` string (for the stuck-transition / residual
    * transform recovery checks), or `null` if the element is absent.

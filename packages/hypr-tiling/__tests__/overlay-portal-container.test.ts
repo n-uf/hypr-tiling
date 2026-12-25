@@ -16,7 +16,7 @@ import type {
   TilingLayoutNode,
   TilingOverlayPortalContainer,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 const TILES: ReadonlyArray<TilingTile> = [
   { id: "a", title: "alpha", accent: "amber" },

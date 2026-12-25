@@ -17,7 +17,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { SWIPE_LIFT_WAIT_MS, SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
 import { findFoldToward, resolveFoldPlan, type TilingFoldPlan } from "../engine/fold-plan";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingGroupNode, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 const VIEWPORT = { width: 390, height: 844 };

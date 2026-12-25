@@ -14,7 +14,7 @@ import { renderToString } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingTile } from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 /** Scroll and client heights by element; an element not listed is 0 / 0 (it cannot scroll). */

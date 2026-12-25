@@ -13,7 +13,7 @@ import type {
   TilingMaxBBoxPx,
   TilingMinBBoxPx,
   TilingSplitNode,
-  TilingTile,
+  TilingTileSpec,
   TilingTileSizingSource,
 } from "./types";
 
@@ -46,9 +46,6 @@ export interface FrozenTileSizing {
  */
 export type FrozenTileSizingMap = ReadonlyMap<string, FrozenTileSizing>;
 
-/** Backwards-compatible internal alias for {@link FrozenTileSizingMap}. @internal */
-export type FrozenTileMinBBoxMap = FrozenTileSizingMap;
-
 /**
  * Canonical value fingerprint paired with the active-layout normalized live
  * tile sizing map (`key === ""`, `map === undefined`, `hasCaps === false` on
@@ -68,7 +65,7 @@ const EMPTY_TILE_SIZING: TileSizingEntry = { key: "", map: undefined, hasCaps: f
 
 function isTileSizingArray(
   tiles: TilingTileSizingSource,
-): tiles is ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> {
+): tiles is ReadonlyArray<Pick<TilingTileSpec, "id" | "minBBoxPx" | "maxBBoxPx">> {
   return Array.isArray(tiles);
 }
 
@@ -102,7 +99,7 @@ function normalizedPositiveMaxBBox(maxBBox: TilingMaxBBoxPx | undefined): Tiling
 }
 
 function normalizedTileSizing(
-  tile: Pick<TilingTile, "minBBoxPx" | "maxBBoxPx"> | undefined,
+  tile: Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx"> | undefined,
 ): FrozenTileSizing | undefined {
   if (tile == null) return undefined;
   const minBBoxPx: TilingMinBBoxPx | undefined = normalizedPositiveMinBBox(tile.minBBoxPx);
@@ -171,7 +168,7 @@ export function tileSizingEntryForLayout(
 ): TileSizingEntry {
   if (layout == null || tiles == null) return EMPTY_TILE_SIZING;
   let arrayMap: Map<string, FrozenTileSizing> | undefined;
-  let sourceMap: ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">> | undefined;
+  let sourceMap: ReadonlyMap<string, Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx">> | undefined;
   if (isTileSizingArray(tiles)) {
     const raw = rawPositiveMapFromSource(tiles);
     if (raw == null) return EMPTY_TILE_SIZING;
@@ -350,7 +347,7 @@ function leafLeastPx(
   leaf: TilingLeafNode,
   boundaries: Boundaries,
   config: TilingLayoutConfig,
-  tileMins?: FrozenTileMinBBoxMap,
+  tileMins?: FrozenTileSizingMap,
 ): LeastPx {
   if (leaf.collapsed === true) {
     const bar: number = collapsedBarPx(leaf, config);
@@ -367,7 +364,7 @@ function groupLeastPx(
   group: TilingGroupNode,
   boundaries: Boundaries,
   config: TilingLayoutConfig,
-  tileMins?: FrozenTileMinBBoxMap,
+  tileMins?: FrozenTileSizingMap,
 ): LeastPx {
   let width = 0;
   let height = 0;

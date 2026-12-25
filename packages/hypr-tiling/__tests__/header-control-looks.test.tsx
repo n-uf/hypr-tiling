@@ -23,7 +23,7 @@ import type { TilingPaneControlsAvailability, TilingPaneControlsInputs } from ".
 import { setLeafCollapsed } from "../engine/state";
 import { TILING_THEME_REGISTRY } from "../react/theme";
 import type { TilingTheme } from "../react/theme";
-import type { TilingInteractionCapabilities, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingInteractionCapabilities, TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../react/types";
 
 /**
  * The site's theme, from its source: compiled here (the site imports the package by name, which a test of the package

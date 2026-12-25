@@ -31,7 +31,7 @@ import type {
   TilingMovePlacement,
   TilingRenderTileProps,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import { installKeepingMove, type KeepingMoveRecorder } from "./helpers/keeping-move";
 
 beforeAll((): void => {

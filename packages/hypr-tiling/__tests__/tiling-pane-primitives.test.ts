@@ -23,7 +23,7 @@ import {
   TilingPaneBody,
   TilingPaneTitleBarContent,
 } from "../react/tiling-pane-primitives";
-import type { TilingRenderTileProps } from "../engine/types";
+import type { TilingRenderTileProps } from "../react/types";
 
 function paneArgs(
   overrides: Partial<Pick<TilingRenderTileProps, "paneBodyRenderMode" | "isCollapsed">>,

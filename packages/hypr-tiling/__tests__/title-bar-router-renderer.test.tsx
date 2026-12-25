@@ -41,7 +41,7 @@ import type {
   TilingRenderTileProps,
   TilingTile,
   TilingTitleBarSizingMode,
-} from "../engine/types";
+} from "../react/types";
 
 const VIEWPORT = { width: 1000, height: 800 };
 const PANE = 300;

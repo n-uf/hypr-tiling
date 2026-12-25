@@ -21,7 +21,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/glob
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingTile } from "../react/types";
 import { createOffsetGeometry, type Box, type OffsetGeometry } from "./helpers/offset-geometry";
 
 const geometry: OffsetGeometry = createOffsetGeometry();

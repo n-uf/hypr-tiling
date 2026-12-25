@@ -20,7 +20,7 @@ import type {
   TilingLeafNode,
   TilingRenderTileProps,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { installScrollBoxModel, type ScrollBoxModel } from "./helpers/scroll-box-model";
 

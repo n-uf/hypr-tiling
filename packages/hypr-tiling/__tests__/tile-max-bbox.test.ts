@@ -63,7 +63,7 @@ import type {
   TilingTile,
   TilingTileMinBBoxSource,
   TilingTileSizingSource,
-} from "../engine/types";
+} from "../react/types";
 import { seeded } from "./golden/cases";
 
 type Random = () => number;

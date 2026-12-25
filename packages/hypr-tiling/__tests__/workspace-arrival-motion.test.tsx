@@ -21,7 +21,7 @@ import type {
   TilingTile,
   TilingWorkspaceSwitchEvent,
   TilingWorkspaceTabDragHover,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 interface Box {

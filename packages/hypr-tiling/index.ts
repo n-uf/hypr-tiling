@@ -79,23 +79,19 @@ export {
 } from "./react/theme";
 
 // ── Interaction capabilities ─────────────────────────────────────────────────
+export { TILING_PANE_TAB_STRIP_THEME_DEFAULTS } from "./engine/interaction-capabilities";
 export {
   TILING_DASHBOARD_PRESET,
   TILING_INTERACTION_CAPABILITY_DEFAULTS,
-  TILING_PANE_TAB_STRIP_THEME_DEFAULTS,
   resolveInteractionCapabilities,
-} from "./engine/interaction-capabilities";
+} from "./react/types";
 
 // ── Consumer-grade helpers ───────────────────────────────────────────────────
 // Small pure helpers an app needs to drive layout-aware UI on top of the
 // renderer (a host's command bar or shortcut chips, pane counters,
 // directional focus, multi-select).
-export {
-  isCommandEnabled,
-  resolveCommandGates,
-  type TilingCommandGates,
-} from "./engine/commands";
-export type { TilingRendererMode } from "./engine/types";
+export { isCommandEnabled, type TilingCommandGates } from "./engine/commands";
+export { resolveCommandGates, type TilingRendererMode } from "./react/types";
 export { readNumberedPaneIds, resolveJumpedPaneId } from "./engine/pane-switching";
 export {
   isMultiSelectModifierActive,
@@ -274,6 +270,7 @@ export type {
   TilingWorkspacePlacement,
   // Tiles & accents
   TilingTile,
+  TilingTileSpec,
   TilingTileMinBBoxSource,
   TilingTileSizingSource,
   TilingTileAccent,
@@ -353,7 +350,7 @@ export type {
   TilingDropAction,
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- still exported until a major release removes it
   TilingDropActionSplitContainerInsert,
-} from "./engine/types";
+} from "./react/types";
 
 // The default words for a pane that comes up short (where `paneShortLabel` is omitted).
 export { defaultPaneShortLabel } from "./engine/pane-short";

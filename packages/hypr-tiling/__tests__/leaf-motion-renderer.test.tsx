@@ -17,7 +17,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import { swapLeafTiles } from "../engine/state";
-import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../react/types";
 
 interface Box {
   x: number;

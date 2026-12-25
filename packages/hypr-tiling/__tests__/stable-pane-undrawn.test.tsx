@@ -31,7 +31,7 @@ import type {
   TilingRenderTileProps,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import { installScrollBoxModel, type ScrollBoxModel } from "./helpers/scroll-box-model";
 import { installKeepingMove, type KeepingMoveRecorder } from "./helpers/keeping-move";
 

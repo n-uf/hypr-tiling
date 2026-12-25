@@ -23,11 +23,11 @@ import {
   type ExtractedLeafResult,
 } from "./state";
 import { assertLayoutIntegrity, fitSavedLayout } from "./layout-normalize";
-import type { TilingLayoutContainerSize } from "./persisted-layout";
 import { readStoredLayoutNode } from "./persisted-shared";
 import type {
   TilingGroupNode,
   TilingLayoutConfig,
+  TilingLayoutContainerSize,
   TilingLayoutNode,
   TilingLeafNode,
   TilingMinBBoxPx,

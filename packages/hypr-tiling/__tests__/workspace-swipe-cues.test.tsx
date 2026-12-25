@@ -31,7 +31,7 @@ import type {
   TilingRenderTileProps,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 const WIDTH = 800;
 /** The page the stage slides: narrower than the root when a theme pads it. */

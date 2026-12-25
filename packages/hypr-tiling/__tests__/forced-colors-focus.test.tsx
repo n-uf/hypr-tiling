@@ -21,7 +21,7 @@ import type {
   TilingLayoutNode,
   TilingLeafNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 const VIEWPORT: { width: number; height: number } = { width: 1440, height: 900 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];

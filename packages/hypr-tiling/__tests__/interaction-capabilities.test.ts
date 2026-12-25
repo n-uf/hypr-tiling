@@ -8,15 +8,15 @@ import {
   TILING_PANE_TAB_STRIP_THEME_DEFAULTS,
   isResizeAxisEnabled,
   resolveGroupTabStripTheme,
-  resolveInteractionCapabilities,
 } from "../engine/interaction-capabilities";
 import { TILING_KEYMAP_DEFAULTS } from "../engine/pane-switching";
-import type {
-  TilingSplitAxis,
-  ResolvedTilingGroupTabStripTheme,
-  ResolvedTilingInteractionCapabilities,
-  TilingResizeCapability,
-} from "../engine/types";
+import {
+  resolveInteractionCapabilities,
+  type TilingSplitAxis,
+  type ResolvedTilingGroupTabStripTheme,
+  type ResolvedTilingInteractionCapabilities,
+  type TilingResizeCapability,
+} from "../react/types";
 
 const RESOLVED_DEFAULTS: ResolvedTilingInteractionCapabilities = {
   resize: "both",

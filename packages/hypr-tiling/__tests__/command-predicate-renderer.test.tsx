@@ -30,7 +30,7 @@ import type {
   TilingRenderTileProps,
   TilingRendererMode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { ALL_COMMANDS, ALL_ON, CAPABILITY_KNOBS, withKnobOff } from "./command-gates-fixture";
 import { seeded } from "./golden/cases";

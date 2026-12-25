@@ -7,7 +7,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TilingLinearView, TilingWorkspacePageStage } from "../react/workspace-page";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
-import type { TilingTile } from "../engine/types";
+import type { TilingTile } from "../react/types";
 
 const TILES: ReadonlyArray<TilingTile> = ["a", "b", "c"].map(
   (id: string): TilingTile => ({ id, title: `tile-${id}`, content: React.createElement("p", null, `body ${id}`) }),

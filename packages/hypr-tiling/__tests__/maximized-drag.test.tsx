@@ -26,7 +26,7 @@ import type {
   TilingLeafNode,
   TilingRenderTileProps,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import { randomTree, seeded, tilesOf } from "./golden/cases";
 
 interface Box {

@@ -20,7 +20,7 @@ import type {
   TilingLayoutNode,
   TilingLeafNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 interface Box {
   x: number;

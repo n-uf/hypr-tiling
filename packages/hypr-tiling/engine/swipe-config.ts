@@ -1,5 +1,5 @@
 import type { PagedSwipeConfig, PagedSwipeState } from "@n-uf/motion/gestures";
-import type { TilingCommand } from "./types";
+import type { TilingCommand } from "./types/commands";
 
 /**
  * The swipe's numbers and its read side. One config serves every swipe the renderer runs (opening a folded pane,

@@ -19,7 +19,7 @@ import type {
   TilingRenderTileProps,
   TilingRendererProps,
   TilingTile,
-} from "../../engine/types";
+} from "../../react/types";
 
 export const QUIET: TilingInteractionCapabilities = {
   customCursor: false,

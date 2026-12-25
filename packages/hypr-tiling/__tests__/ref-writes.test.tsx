@@ -32,7 +32,7 @@ import type { WorkspaceTransitionStageHandle } from "../react/workspace-transiti
 import type { TilingWorkspaceTransitionDirection } from "../engine/workspace-transition";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingRenderTileProps, TilingTile } from "../engine/types";
+import type { TilingRenderTileProps, TilingTile } from "../react/types";
 
 const actFlag = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const savedActFlag: boolean | undefined = actFlag.IS_REACT_ACT_ENVIRONMENT;

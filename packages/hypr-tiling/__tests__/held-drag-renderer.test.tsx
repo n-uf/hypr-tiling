@@ -25,7 +25,7 @@ import type {
   TilingLeafNode,
   TilingOnExternalDrop,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 interface Box {
   x: number;

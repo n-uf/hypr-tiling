@@ -23,7 +23,7 @@ import type {
   TilingLayoutNode,
   TilingLeafNode,
   TilingSplitAxis,
-  TilingTile,
+  TilingTileSpec,
   TilingTileSizingSource,
 } from "./types";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "./types";
@@ -588,12 +588,12 @@ export function assertLayoutIntegrity(
  * order, or `Map` insertion order.
  */
 export function expectedTileIdsFromHostTiles(
-  tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>,
+  tiles: ReadonlyArray<TilingTileSpec> | ReadonlyMap<string, TilingTileSpec>,
 ): ReadonlyArray<string> {
   if (!(tiles instanceof Map) && Array.isArray(tiles)) {
-    return tiles.map((tile: TilingTile): string => tile.id);
+    return tiles.map((tile: TilingTileSpec): string => tile.id);
   }
-  const byId = tiles as ReadonlyMap<string, TilingTile>;
+  const byId = tiles as ReadonlyMap<string, TilingTileSpec>;
   return [...byId.keys()];
 }
 

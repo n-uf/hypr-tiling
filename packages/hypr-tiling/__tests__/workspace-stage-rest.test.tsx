@@ -11,7 +11,7 @@ import * as React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { TilingRenderer } from "../react/tiling-renderer";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
-import type { TilingLayoutNode, TilingLeafNode, TilingRenderTileProps, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingLeafNode, TilingRenderTileProps, TilingSplitNode, TilingTile } from "../react/types";
 import { withoutLayoutWrappers } from "./helpers/layout-wrappers";
 
 beforeAll((): void => {

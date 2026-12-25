@@ -10,7 +10,7 @@ import {
   type SplitLayout,
   type SplitOptions,
 } from "@n-uf/placement/tiling";
-import type { TilingFold, TilingFoldEdge, TilingFoldPlan, TilingKeptSplit } from "./fold-plan";
+import type { TilingFold, TilingFoldEdge, TilingFoldPlan, TilingKeptSplit } from "./fold-types";
 import {
   resolveLayoutGeometry,
   sizingSplitOptions,

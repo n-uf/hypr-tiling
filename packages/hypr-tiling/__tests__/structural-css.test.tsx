@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 import { act, fireEvent, render } from "@testing-library/react";
 import { DEFAULT_TILING_LAYOUT_CONFIG, TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingTile } from "../react/types";
 import { installProbeDom, resizeContainer } from "./helpers/probe-dom";
 
 installProbeDom();

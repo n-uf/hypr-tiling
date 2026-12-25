@@ -31,7 +31,7 @@ import type {
   TilingLayoutConfig,
   TilingLayoutNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import { TILING_THEMES } from "../react/theme";
 import { ALL_COMMANDS } from "./command-gates-fixture";
 import { seeded } from "./golden/cases";
