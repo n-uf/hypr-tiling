@@ -8,7 +8,7 @@ import type {
   TilingLiveHitLogState,
   TilingPaneFootprint,
   TilingSplitAxis,
-} from "../../engine/types";
+} from "../types";
 import {
   CONTROL_PANE_INTENT_BADGE_RESERVED_HEIGHT_PX,
   CONTROL_PANE_REASON_RESERVED_HEIGHT_PX,

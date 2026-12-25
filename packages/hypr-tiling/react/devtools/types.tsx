@@ -9,7 +9,7 @@ import type {
   TilingObservabilityColorConfig,
   TilingObservabilityColorEnableConfig,
   TilingSplitNode,
-} from "../../engine/types";
+} from "../types";
 
 /**
  * ANIMATION control-group defaults — the single source of truth shared by the

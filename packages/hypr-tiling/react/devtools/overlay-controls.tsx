@@ -5,7 +5,7 @@ import type {
   ResolvedTilingInteractionCapabilities,
   TilingObservabilityColorConfig,
   TilingObservabilityColorEnableConfig,
-} from "../../engine/types";
+} from "../types";
 import {
   DRAG_ANIMATION_SPEED_MAX_PERCENT,
   DRAG_ANIMATION_SPEED_MIN_PERCENT,
