@@ -1,8 +1,7 @@
 /**
  * @jest-environment jsdom
  *
- * Native workspace-tab drop target (`_agent/workspace-set-concept.md` §5.5,
- * H3): a `kind: "workspace-tab"` `externalDragHover` settles the drag through
+ * Native workspace-tab drop target: a `kind: "workspace-tab"` `externalDragHover` settles the drag through
  * the 26.9.2 claim-before-settle path with the ENGINE applying
  * `moveLeafToWorkspace` — the host neither hit-tests nor claims. jsdom
  * geometry is stubbed so a pointer-driven pickup crosses the 6px threshold and

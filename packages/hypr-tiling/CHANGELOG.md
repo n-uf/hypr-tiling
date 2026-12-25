@@ -3003,9 +3003,8 @@ a debounced `useTilingWorkspaceSetController` for persisted sets, pool-aware set
 rendering with explicit orphan policy, trackpad/touch swipe and slide/fade switch
 transitions, and spring-loaded tab drop with drag `REARM`. The set-mode wrapper
 dispatches every gesture through `TilingCommand` and reports the next
-`TilingWorkspaceSet` on `onWorkspacesChange`. DashAI (`starpay-app/packages/dashai`)
-is the first consumer cut-over target (S4/S5 after publish). **Three breaking
-changes** — read the first three bullets.
+`TilingWorkspaceSet` on `onWorkspacesChange`. **Three breaking changes** — read
+the first three bullets.
 
 - **BREAKING (type): `TilingCommand` gains four kinds — exhaustive switches with a `never` guard fail typecheck**: `switch-workspace` (`workspaceId` or 1-based `index`), `cycle-workspace`, `move-leaf-to-workspace` (`workspaceId` or neighbour `direction`; omitted `leafId` → focused leaf; `follow` defaults from `interaction.workspaces.followMovedLeaf`), `reveal-tile`.
 - **BREAKING (type): `TilingCommandGates` gains `workspacesEnabled`**: `false` in single-layout mode and when `interaction.workspaces.enable` is `false`; those commands are then a no-op.
@@ -3033,7 +3032,7 @@ changes** — read the first three bullets.
 
 ### Set controller
 
-- **`useTilingWorkspaceSetController`** — host-agnostic session over a persisted `TilingWorkspaceSet`: tree edits (divider, rearrange, tab activation, in-tree drop) coalesce for `treeDebounceMs` (default 400) and commit once with reason `"tree"`; `create` / `rename` / `remove` / `switch` commit immediately as `"lifecycle"`; `moveTile` as `"move"`; `reveal` as `"reveal"` when `changed !== "none"`. Every mutation folds pending trees first so a lifecycle commit never drops an in-flight tree edit. `readOnly` keeps switches local and commits nothing. Pending trees flush synchronously on unmount. Replaces the `localTrees` / `pendingRef` / `lastPersistedRef` block a set host (DashAI `dashboard-renderer.tsx`) keeps by hand.
+- **`useTilingWorkspaceSetController`** — host-agnostic session over a persisted `TilingWorkspaceSet`: tree edits (divider, rearrange, tab activation, in-tree drop) coalesce for `treeDebounceMs` (default 400) and commit once with reason `"tree"`; `create` / `rename` / `remove` / `switch` commit immediately as `"lifecycle"`; `moveTile` as `"move"`; `reveal` as `"reveal"` when `changed !== "none"`. Every mutation folds pending trees first so a lifecycle commit never drops an in-flight tree edit. `readOnly` keeps switches local and commits nothing. Pending trees flush synchronously on unmount. Replaces the `localTrees` / `pendingRef` / `lastPersistedRef` block a set host otherwise keeps by hand.
 - **`TilingWorkspaceSetCommitReason`** — `"tree" | "lifecycle" | "move" | "reveal"`.
 - **`foldPendingTrees` / `viewedWorkspaceSet` / `diffWorkspaceTreeLayouts` / `adoptIncomingWorkspaceTrees` / `classifyIncomingWorkspaceSet`** — framework-free helpers the hook uses (also on `./engine`).
 
@@ -3075,9 +3074,8 @@ changes** — read the first three bullets.
 
 ## 26.9.3 — 2026-09-22
 
-Engine-native workspace set (`_agent/workspace-set-concept.md`, library half
-H1–H4), plus the titlebar-only pane collapse that was pending as
-"Unreleased", plus the React-free `./engine` entry fix. Additive minor for the
+Engine-native workspace set, plus the titlebar-only pane collapse that was
+pending as "Unreleased", plus the React-free `./engine` entry fix. Additive minor for the
 workspace set; the collapse work carries **two default-only breakages** — read
 its first two bullets.
 
@@ -3295,8 +3293,7 @@ bullet.
   second render of the tile through `renderTile` (the overlay portal
   container, default `document.body`, see `overlayPortalContainer` / 26.9.1)
   so `position: fixed` stays window-relative AND the ghost stays outside the
-  React root's event-delegation scope — see `_agent/drag-subsystem-audit.md`
-  §11.
+  React root's event-delegation scope.
 - **Leaf wrapper drag attributes.** `data-drag-source-pane` (preview-mode
   dimmed source) and `data-drop-target-pane` (resolved drop target) on the leaf
   wrapper for host CSS hooks; the ghost wrapper carries `data-drag-ghost-wrapper`.

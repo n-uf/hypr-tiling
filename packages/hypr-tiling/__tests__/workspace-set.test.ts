@@ -1,6 +1,6 @@
 /**
  * Workspace set — pure ops, integrity walker, deterministic repair
- * (`engine/workspace-set.ts`; `_agent/workspace-set-concept.md` §2–§3, H1).
+ * (`engine/workspace-set.ts`).
  * Fixture-driven rows for every op edge plus property-style sweeps: random
  * sound sets → random op sequences → `workspaceSetIssues` stays empty; random
  * broken sets → `repairWorkspaceSet` → issues empty and reasons non-empty.

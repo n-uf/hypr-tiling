@@ -2839,9 +2839,7 @@ export function selectEvictionSet(
  * Re-accommodate evicted SLOTS (a slot is a bare leaf OR a whole group — annex is
  * group-aware) via the 3-rung OFF-AXIS ladder, anchored on the active pane. The
  * evicted relocate PERPENDICULAR to the annex axis instead of being dumped at the
- * opposite end of the same band (the corrected behavior — see
- * `_agent/annex-reaccommodation-ladder-design.md`). Stops at the first
- * satisfiable rung:
+ * opposite end of the same band. Stops at the first satisfiable rung:
  *
  * - **L1 off-axis sink** — the active has an existing perpendicular region
  *   (`findPerpSink`): the evicted stack grafts into that region adjacent to the

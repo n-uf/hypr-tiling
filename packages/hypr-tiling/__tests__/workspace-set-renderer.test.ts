@@ -1,9 +1,8 @@
 /**
  * @jest-environment jsdom
  *
- * `TilingRenderer` workspace-set mode (`workspaces` + `onWorkspacesChange`,
- * `_agent/workspace-set-concept.md` §5): the ACTIVE workspace's tree is
- * painted; switching `activeId` re-renders WITHOUT remounting a pane whose
+ * `TilingRenderer` workspace-set mode (`workspaces` +
+ * `onWorkspacesChange`): the ACTIVE workspace's tree is painted; switching `activeId` re-renders WITHOUT remounting a pane whose
  * leaf exists in both workspaces (stable pane identity keys on the leaf);
  * tree edits come back as a whole next set; uncontrolled maximize is scoped
  * per workspace; a drag in flight is cancelled when the active workspace

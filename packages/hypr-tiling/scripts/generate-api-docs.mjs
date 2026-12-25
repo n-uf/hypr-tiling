@@ -75,8 +75,8 @@ function isTopLevelSymbolFile(fileName) {
   if (!fileName.endsWith(".md")) {
     return false;
   }
-  const stem = fileName.slice(0, -".md".length);
-  const parts = stem.split(".");
+  const baseName = fileName.slice(0, -".md".length);
+  const parts = baseName.split(".");
   return parts.length === 2 && parts[0] === PACKAGE_FILE_PREFIX;
 }
 

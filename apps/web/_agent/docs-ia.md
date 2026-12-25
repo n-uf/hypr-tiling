@@ -32,10 +32,10 @@ has failed.
 The public docs (and `llms.txt`) contain **only consumer material**. No
 architecture or internals, no `_agent/*` prose. Contributor material is
 discoverable in-repo but **off** the public site:
-- `CONTRIBUTING.md` (repo root) — contributor entry point; points to `_agent/*`
-  and the dev/test/build/`api:check`/`api:docs` workflow.
-- `_agent/*` and `packages/hypr-tiling/_agent/*` — architecture notes and
-  subsystem deep-dives.
+- `CONTRIBUTING.md` (repo root) — contributor entry point; the
+  dev/test/build/`api:check`/`api:docs` workflow.
+- The opening comments of the modules under `packages/hypr-tiling/engine` and
+  `react` — architecture and internals.
 
 ## The page map
 
@@ -387,7 +387,7 @@ drag-animation defaults/bounds that back real `TilingRendererProps` knobs
 | Generated per-symbol reference | `apps/web/src/api-reference/generated.ts` (via `pnpm api:docs`) | Yes (`/docs/api`, `/docs/api/<subject>`) |
 | `llms.txt` mirror | `apps/web/src/llms.ts` (`buildLlmsTxt`) | Yes |
 | Contributor entry point | `CONTRIBUTING.md` (repo root) | No |
-| Architecture / internals notes | `_agent/*`, `packages/hypr-tiling/_agent/*` | No |
+| Architecture / internals notes | Module opening comments, `packages/hypr-tiling/{engine,react}` | No |
 
 ## Generation & prerender chain
 

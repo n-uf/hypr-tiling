@@ -9997,7 +9997,7 @@ const TilingRendererComponent = React.forwardRef<
           true,
         );
       }
-      // §5.5 claim-before-settle: if the host has an external hover AND a
+      // Claim-before-settle: if the host has an external hover AND a
       // claim callback, fire it synchronously then settle `claimed` (the pane
       // leaves this tree; nothing settles home). Absent callback → existing cancel.
       const claimState: DragMachineState = dragStateRef.current;
@@ -10514,8 +10514,7 @@ const TilingRendererComponent = React.forwardRef<
   // drag (a workspace switch in set mode, an external removal). The live
   // candidate is derived from `layout` + `sourceLeafId`, so carrying on would
   // hold a leaf that no longer exists; cancel through the
-  // existing `POINTER_CANCEL` edge instead (`_agent/workspace-set-concept.md`
-  // §5.3: drag state is cleared on switch). A claimed / committed settle is
+  // existing `POINTER_CANCEL` edge instead (drag state is cleared on switch). A claimed / committed settle is
   // untouched: the host's synchronous removal lands while the FSM is already
   // `settling`.
   React.useEffect((): void => {
@@ -14047,7 +14046,7 @@ const TilingWorkspaceSetRendererComponent = React.forwardRef<
     ],
   );
 
-  // Native workspace-tab settle (§5.5 claim-before-settle): the inner renderer
+  // Native workspace-tab settle (claim-before-settle): the inner renderer
   // fires this synchronously on release BEFORE the FSM settles `claimed`, so
   // the moved set lands in the same tick and nothing settles home. Any
   // other external hover is the host's to claim through its own callback.

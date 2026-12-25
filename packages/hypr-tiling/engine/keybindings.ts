@@ -12,8 +12,7 @@
  * default keymap bindings (unless `replaceDefaults`) → the jump-to-pane Alt+1..9
  * family (kept in the keymap path since the digit is dynamic) → capability gate.
  *
- * Cross-ref: `_agent/command-keyboard-api-design.md` §3; `commands.ts`
- * (`keyboardActionToCommand` + `isCommandEnabled`); `pane-switching.ts`
+ * Cross-ref: `commands.ts` (`keyboardActionToCommand` + `isCommandEnabled`); `pane-switching.ts`
  * (`matchKeyChord` + `matchKeymapAction`).
  */
 

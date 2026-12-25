@@ -143,7 +143,7 @@ interface ResizeCapabilityOption {
 }
 
 /**
- * Segmented-control options for divider resize. The label uses the operator's
+ * Segmented-control options for divider resize. The label uses the user's
  * shorthand ("entire | hor | ver | none"); the value uses the precise domain
  * token (`both | horizontal | vertical | none`) per the documented axis
  * convention (horizontal = width dividers, vertical = height dividers).

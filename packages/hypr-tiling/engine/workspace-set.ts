@@ -1,6 +1,6 @@
 /**
- * Workspace set — several layout trees over ONE pool of tiles, one active
- * (`_agent/workspace-set-concept.md`). A workspace is a host-named tree
+ * Workspace set — several layout trees over ONE pool of tiles, one active.
+ * A workspace is a host-named tree
  * (`TilingLayoutNode | null`; `null` = an empty workspace). Leaves are the
  * shared item space: a leaf `{ id, tileId }` may be seated in several
  * workspaces (shown in each), at most once per workspace, and its `id` ↔
@@ -280,7 +280,7 @@ export interface TilingDeleteWorkspaceResult {
   /**
    * Tile ids that were shown ONLY in the deleted workspace, in that tree's
    * reading order — they are now seated nowhere, so a host with a tile
-   * registry reconciles (DashAI: items shown nowhere leave `items`). Empty
+   * registry reconciles it (for example, drops the tiles shown nowhere). Empty
    * when refused.
    */
   readonly removedTileIds: ReadonlyArray<string>;
@@ -511,9 +511,8 @@ export function resetWorkspaceSet(
 
 /**
  * Move a leaf to workspace `to` at `placement`: it leaves EVERY workspace that
- * shows it and is seated once in `to` (the drag-onto-a-tab commit; DashAI
- * `moveItem`). The node payload (`sizing`, `collapsed`, `minBBoxPx`) travels
- * from the active workspace's seat when it has one, else the first seat in
+ * shows it and is seated once in `to` (the drag-onto-a-tab commit). The node
+ * payload (`sizing`, `collapsed`, `minBBoxPx`) travels from the active workspace's seat when it has one, else the first seat in
  * tab order; the collapse pin is re-asserted on the destination axis by
  * `insertLeafInto`. When `to` is the leaf's only workspace this is a
  * same-tree re-seat (extract + insert). Unchanged when the leaf or `to` is
@@ -585,7 +584,7 @@ export function moveGroupToWorkspace(
 
 /**
  * Seat a leaf that is already in the set in ANOTHER workspace too (shown in
- * both; DashAI `showItem`). The new seat is a fresh `{ id, tileId }` node —
+ * both). The new seat is a fresh `{ id, tileId }` node —
  * `sizing` / `collapsed` are per workspace. Unchanged when the leaf is
  * unknown, `to` is unknown, or `to` already shows it.
  */
@@ -611,7 +610,7 @@ export function showInWorkspace(
 }
 
 /**
- * Remove a leaf's seat from workspace `from` (DashAI `hideItem`). When that
+ * Remove a leaf's seat from workspace `from`. When that
  * was its only seat the leaf leaves the set — consult
  * {@link queryWorkspaceSet}.`workspacesOfLeaf` first if the host must keep
  * every item shown somewhere. Unchanged when `from` does not show the leaf.

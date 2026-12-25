@@ -15,7 +15,7 @@
 //      bypass the curated surface and the `use client` banner.
 //   3. `use client` PRESERVED: the built ESM facade `dist/index.mjs` must still
 //      begin with a `use client` directive. Next.js App Router consumers
-//      (e.g. starpay-app) resolve the `import` condition to this file; losing
+//      (e.g. Next.js App Router apps) resolve the `import` condition to this file; losing
 //      the banner silently breaks Server-Component boundaries at the consumer.
 //
 // Exit non-zero (with a per-violation report) on any breach. Run via

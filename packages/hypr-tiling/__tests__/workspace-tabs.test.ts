@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * Headless workspace tab strip (`useTilingWorkspaceTabs` /
- * `TilingWorkspaceTabs`, `_agent/workspace-set-concept.md` §5.4): WAI-ARIA
+ * `TilingWorkspaceTabs`): WAI-ARIA
  * `tablist` / `tab` semantics, roving focus, the keyboard model (arrows /
  * Home / End / Enter / F2 / Delete), rename + close affordances, theme
  * `workspaceTab*` tokens, and the drop-target wiring — the renderer's
