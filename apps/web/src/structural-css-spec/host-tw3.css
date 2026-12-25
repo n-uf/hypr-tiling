@@ -1,0 +1,16 @@
+/* What Tailwind 3 writes, cut down, set up as the package's README says: its reset in a layer below `base`. */
+@layer reset, base;
+
+@layer reset {
+  *,
+  ::before,
+  ::after {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+
+  button {
+    background: transparent;
+  }
+}

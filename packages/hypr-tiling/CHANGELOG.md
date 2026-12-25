@@ -7,6 +7,14 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## 26.12.15 — 2026-12-25
+
+A patch on `26.12.14`: the built-in styles no longer outrank a host's own cascade layers. No API, peer or bundling changes.
+
+- **Fixed: a host that layers its CSS without a layer named `base` wins over the built-in styles again.** The library's sheets go in after the host's, so in such a host their `@layer base` was declared last and beat every layer of the host's: a theme's classes lost their spine paint, and `overflow: visible` on the root, the viewport or a pane was clipped. `mountStyle` (and so the renderer, `mountTiling` and `mountHyprTilingStyles`) now declares such a layer ahead of the host's first sheet with a one-line `<style data-hpt-style-layers="base">`, in the document or the shadow root, and takes it out with the last sheet that uses it.
+- **Unchanged where the host names `base` itself** (Tailwind 4, or Tailwind 3 set up as the README says): the host's order stands, nothing is added, and the built-in rules still come after its reset.
+- **Tailwind 3 from another origin:** the library can't read a style sheet that a CDN serves without CORS, and takes it for one that doesn't name `base`. If yours holds `@layer reset, base;`, put that line in an inline `<style>` ahead of it too. Tailwind 4 needs nothing.
+
 ## 26.12.14 — 2026-12-25
 
 Zero runtime dependencies, required peer dependencies `@n-uf/motion >=26.12.22` and `@n-uf/placement >=26.12.22`, and React 18.2+ and 19 support (`react` and `react-dom` remain optional peers). Built-in themes now ship zero-dependency CSS (plus a static `@n-uf/hypr-tiling/styles.css` export), declarative `fitToContent` and `reset-layout` work in the renderer, the headless controller and plain-DOM `mountTiling` ship on `./engine` and `./dom`, extensible `SpaceDriver` workspaces (`bspSpaceDriver`, `stripSpaceDriver`, `workspaceSetOps`) land on `./engine` with the 12-workspace cap removed from the engine and parser, and focused additive subpath entries (`./dom`, `./workspaces`, `./themes`, `./styles.css`) join the stabilized `./engine` surface with zero breaking changes to existing `.`, `./engine`, or `./devtools` imports.

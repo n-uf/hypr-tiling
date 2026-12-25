@@ -1,4 +1,6 @@
-/**
+/*
+ * (No doc comment: the bundled types would put it on the first interface below.)
+ *
  * Style sheets put on the page while something uses them: `mountStyle` inserts a sheet with its first user in a root
  * and takes it out with its last. Plain DOM, so it works the same under React 18, React 19 and no framework: call it
  * in an insertion or layout effect and return its release as the cleanup.
@@ -8,19 +10,21 @@
  *
  * A sheet the page already has (written by a server with `serverStyleTags`) is used as it is and left in place at the
  * end: whoever wrote it owns it.
+ *
+ * Sheets go in after the host's, in the order they are mounted. The cascade layers they use rank below the host's
+ * (`./style-layers.ts`).
  */
 
-/** The attribute that names a `<style>` element's sheet. */
-export const STYLE_ID_ATTRIBUTE: string = "data-hpt-style-id";
+import { acquireLayerAnchors, extractTopLevelLayers, heldIn, STYLE_ID_ATTRIBUTE, type StyleRoot } from "./style-layers";
+
+export { STYLE_ID_ATTRIBUTE };
+export type { StyleRoot };
 
 export interface StyleSheetText {
   /** Names the sheet, one per root. */
   readonly id: string;
   readonly css: string;
 }
-
-/** Where a sheet applies: a document (its head), or a shadow root. */
-export type StyleRoot = Document | ShadowRoot;
 
 export interface MountStyleOptions {
   /** `false` inserts nothing: the host loads the sheet itself. Default `true`. */
@@ -34,26 +38,11 @@ interface Mounted {
   /** False for a sheet found on the page. */
   readonly inserted: boolean;
   users: number;
+  /** Lets go of the anchors of the layers it uses. Absent on a sheet mounted by a copy of the package without them. */
+  anchorReleases?: ReadonlyArray<() => void>;
 }
 
-type Mounts = WeakMap<StyleRoot, Map<string, Mounted>>;
-
-/**
- * The counts live on the global object, not in this module: a page can load two copies of the package (its ESM and CJS
- * builds), and one copy's last release must not take out a sheet the other still uses.
- */
 const MOUNTS_KEY: symbol = Symbol.for("@n-uf/hypr-tiling/style-mounts@1");
-
-function mountsOf(root: StyleRoot): Map<string, Mounted> {
-  const holder: Record<symbol, Mounts | undefined> = globalThis as unknown as Record<symbol, Mounts | undefined>;
-  const all: Mounts = (holder[MOUNTS_KEY] ??= new WeakMap<StyleRoot, Map<string, Mounted>>());
-  let mounts: Map<string, Mounted> | undefined = all.get(root);
-  if (mounts == null) {
-    mounts = new Map<string, Mounted>();
-    all.set(root, mounts);
-  }
-  return mounts;
-}
 
 /** The document or shadow root `node` is in: where a sheet reaches it. A node in neither is its document's. */
 export function styleRootOf(node: Element): StyleRoot {
@@ -80,6 +69,10 @@ function insertStyle(root: StyleRoot, parent: HTMLElement | ShadowRoot, sheet: S
   return element;
 }
 
+function releaseAnchors(mounted: Mounted): void {
+  for (const release of mounted.anchorReleases ?? []) release();
+}
+
 /** Puts a sheet on the page for one user. Returns that user's release; calling it again does nothing. */
 export function mountStyle(sheet: StyleSheetText, options: MountStyleOptions = {}): () => void {
   const root: StyleRoot | undefined = options.root ?? (typeof document === "undefined" ? undefined : document);
@@ -87,15 +80,19 @@ export function mountStyle(sheet: StyleSheetText, options: MountStyleOptions = {
   const parent: HTMLElement | ShadowRoot | null = parentIn(root);
   if (parent == null) return (): void => {};
 
-  const mounts: Map<string, Mounted> = mountsOf(root);
+  const mounts: Map<string, Mounted> = heldIn<Mounted>(MOUNTS_KEY, root);
   let mounted: Mounted | undefined = mounts.get(sheet.id);
   if (mounted == null) {
     const found: HTMLStyleElement | undefined = findStyle(root, sheet.id);
-    mounted = { element: found ?? insertStyle(root, parent, sheet), inserted: found == null, users: 0 };
+    const anchorReleases: ReadonlyArray<() => void> = acquireLayerAnchors(root, parent, extractTopLevelLayers(sheet.css), found ?? null);
+    mounted = { element: found ?? insertStyle(root, parent, sheet), inserted: found == null, users: 0, anchorReleases };
     mounts.set(sheet.id, mounted);
   } else if (!root.contains(mounted.element)) {
-    // Something else emptied the head (a page swap): the sheet goes back in. Asked of the root, not of the page: a
-    // sheet in a shadow root that is out of the page is in its place, and moving it would change the cascade.
+    // Something else emptied the head (a page swap): the sheet goes back in, and its layers are placed anew among the
+    // sheets there now. Asked of the root, not of the page: a sheet in a shadow root that is out of the page is in its
+    // place, and moving it would change the cascade.
+    releaseAnchors(mounted);
+    mounted.anchorReleases = acquireLayerAnchors(root, parent, extractTopLevelLayers(mounted.element.textContent ?? ""), null);
     parent.appendChild(mounted.element);
   }
   mounted.users += 1;
@@ -109,6 +106,7 @@ export function mountStyle(sheet: StyleSheetText, options: MountStyleOptions = {
     if (held.users > 0) return;
     mounts.delete(sheet.id);
     if (held.inserted) held.element.remove();
+    releaseAnchors(held);
   };
 }
 

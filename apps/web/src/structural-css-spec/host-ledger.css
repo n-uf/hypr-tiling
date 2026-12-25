@@ -1,0 +1,23 @@
+/* A UI kit's sheet: every rule in a layer of its own, and no `base` among them. */
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;
+
+@layer ledger.chrome {
+  .lu-t-root {
+    overflow: visible;
+  }
+
+  .lu-t-viewport {
+    overflow: visible;
+  }
+
+  .lu-t-surf {
+    box-sizing: border-box;
+    border: 1px solid rgb(215, 207, 187);
+    border-radius: 6px;
+    background: rgb(255, 253, 248);
+  }
+
+  .lu-t-pane.lu-t-bare {
+    overflow: visible;
+  }
+}

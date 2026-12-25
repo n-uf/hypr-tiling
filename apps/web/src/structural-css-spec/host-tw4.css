@@ -1,0 +1,23 @@
+/* What Tailwind 4 writes, cut down: its layer order, its reset in `base` and one utility. */
+@layer theme, base, components, utilities;
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+
+  button {
+    background: transparent;
+    border: 0 solid;
+  }
+}
+
+@layer utilities {
+  .tw4-h-320 {
+    height: 320px;
+  }
+}

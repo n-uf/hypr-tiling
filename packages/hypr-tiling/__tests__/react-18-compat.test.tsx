@@ -197,6 +197,21 @@ describe("on React 18", () => {
     expect(container.textContent).toContain("row b");
   });
 
+  it("hydrates among a host's cascade layers with its own declared first, whatever its server HTML's inline sheets say", () => {
+    const host: HTMLStyleElement = document.createElement("style");
+    host.textContent = "@layer host.tokens, host.chrome;";
+    document.head.prepend(host);
+    const container: HTMLElement = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(<Tiling />);
+    let root: Root | null = null;
+    act((): void => void roots.push((root = hydrateRoot(container, <Tiling />))));
+    expect(host.previousElementSibling?.outerHTML).toBe('<style data-hpt-style-layers="base">@layer base;</style>');
+    expect(sheets()).toEqual(STYLE_IDS);
+    act((): void => root?.unmount());
+    expect(host.previousElementSibling).toBeNull();
+    host.remove();
+  });
+
   it("uses a sheet the host's server wrote, and leaves it there", () => {
     const own: HTMLStyleElement = document.head.appendChild(document.createElement("style"));
     own.setAttribute("data-hpt-style-id", "hypr-tiling");

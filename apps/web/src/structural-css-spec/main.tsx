@@ -7,13 +7,29 @@ import {
   type TilingTile,
 } from "@n-uf/hypr-tiling";
 import { resolveFoldPlan, resolveLayoutGeometry, type TilingRect } from "@n-uf/hypr-tiling/engine";
+import { resolveTilingTheme, type TilingTheme } from "@n-uf/hypr-tiling/themes";
+import ledgerCss from "./host-ledger.css?raw";
+import tailwind3Css from "./host-tw3.css?raw";
+import tailwind4Css from "./host-tw4.css?raw";
 
 /**
  * Dev-only page for scripts/structural-css-spec.mjs (see structural-css-spec.html).
  * Query parameters:
  *   - `tailwind=0|1` (default 0): whether to load Tailwind (`../index.css`)
  *   - `scene=nested|fold|maximized|override` (default `nested`)
+ *   - `hostCss=ledger|tw4|tw4-cors|tw3|tw3-cors`: a host's `<link rel="stylesheet">`, loaded before the renderer mounts.
+ *     The `-cors` ones come from another origin that sends no CORS headers (the script answers for it), so the page
+ *     can't read their rules; `tw3-cors` also states its layer order inline, as the package's README says.
  */
+
+const OTHER_ORIGIN = "https://cdn.example.invalid";
+const HOST_CSS: Readonly<Record<string, { readonly css?: string; readonly href?: string; readonly inline?: string }>> = {
+  ledger: { css: ledgerCss },
+  tw4: { css: tailwind4Css },
+  "tw4-cors": { href: `${OTHER_ORIGIN}/host-tw4.css` },
+  tw3: { css: tailwind3Css },
+  "tw3-cors": { href: `${OTHER_ORIGIN}/host-tw3.css`, inline: "@layer reset, base;" },
+};
 
 interface StructureSpecState {
   ready: boolean;
@@ -108,6 +124,42 @@ const TILES: ReadonlyArray<TilingTile> = [
 const params = new URLSearchParams(window.location.search);
 const loadTailwind: boolean = params.get("tailwind") === "1";
 const scene: string = params.get("scene") ?? "nested";
+const hostCss: string | null = params.get("hostCss");
+
+/** A theme whose looks are the classes of `host-ledger.css`. */
+const LEDGER_THEME: TilingTheme = {
+  ...resolveTilingTheme("clean-flat"),
+  id: "ledger",
+  root: { container: "lu-t-root", viewport: "lu-t-viewport" },
+  paneShell: { ...resolveTilingTheme("clean-flat").paneShell, surface: "lu-t-pane lu-t-bare" },
+  fold: { spine: "lu-t-surf" },
+};
+
+/** Puts the host's sheet on the page, and waits until its rules apply. */
+async function loadHostCss(name: string): Promise<void> {
+  const host = HOST_CSS[name];
+  if (host == null) throw new Error(`structural-css-spec: no host style sheet "${name}"`);
+  if (host.inline != null) {
+    const order: HTMLStyleElement = document.createElement("style");
+    order.textContent = host.inline;
+    document.head.append(order);
+  }
+  const link: HTMLLinkElement = document.createElement("link");
+  link.rel = "stylesheet";
+  link.setAttribute("data-spec-host-css", name);
+  link.href = host.href ?? URL.createObjectURL(new Blob([host.css ?? ""], { type: "text/css" }));
+  const loaded = new Promise<void>((resolve, reject): void => {
+    link.onload = (): void => resolve();
+    link.onerror = (): void => reject(new Error(`structural-css-spec: "${name}" did not load`));
+  });
+  document.head.append(link);
+  await loaded;
+}
+
+function rootClassName(): string | undefined {
+  if (scene !== "override") return undefined;
+  return hostCss?.startsWith("tw4") === true ? "tw4-h-320" : "h-[320px]";
+}
 
 function computeExpected(): Omit<StructureSpecState, "ready" | "tailwindLoaded"> {
   if (scene === "fold") {
@@ -197,8 +249,9 @@ function SceneApp({ tailwindLoaded }: { tailwindLoaded: boolean }): React.ReactE
         tiles={tiles}
         config={config}
         themeId="clean-flat"
+        theme={hostCss === "ledger" ? LEDGER_THEME : undefined}
         dragPreview="indicator"
-        className={scene === "override" ? "h-[320px]" : undefined}
+        className={rootClassName()}
         focusedLeafId={focused}
         onFocusedLeafChange={setFocused}
         maximizedLeafId={maximized}
@@ -233,6 +286,9 @@ function SceneApp({ tailwindLoaded }: { tailwindLoaded: boolean }): React.ReactE
 async function boot(): Promise<void> {
   if (loadTailwind) {
     await import("../index.css");
+  }
+  if (hostCss != null) {
+    await loadHostCss(hostCss);
   }
   window.__structureSpec = {
     ...computeExpected(),
