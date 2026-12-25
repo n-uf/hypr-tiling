@@ -16,6 +16,9 @@ import {
   type RevealFrame,
 } from "@n-uf/motion";
 
+/** Every host has it; the engine compiles without the library that declares it. */
+declare const queueMicrotask: (run: () => void) => void;
+
 /**
  * Leaf motion: how every pane moves between layouts, DOM-free.
  *

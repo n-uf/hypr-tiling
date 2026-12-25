@@ -19,6 +19,9 @@ import type { TilingLayoutNode } from "./types";
 import type { TilingWorkspaceMemory } from "./workspace-memory";
 import type { TilingWorkspaceSet } from "./workspace-set";
 
+/** Every host has it; the engine compiles without the library that declares it. */
+declare const queueMicrotask: (run: () => void) => void;
+
 /** The values a host has been asked for and has not answered; each absent until asked. @internal */
 export interface TilingRequestedPatch {
   readonly layout?: TilingLayoutNode;

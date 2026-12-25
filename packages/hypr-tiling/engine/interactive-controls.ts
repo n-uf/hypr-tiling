@@ -19,6 +19,9 @@
 export const INTERACTIVE_CONTROL_SELECTOR: string =
   'button, a, input, textarea, select, [role="button"], [contenteditable="true"]';
 
+/** The browser's `Element`, as far as it is read here: the engine compiles without the DOM library. */
+declare const Element: abstract new () => { closest(selector: string): unknown };
+
 /**
  * `true` when `target` is (or is nested inside) a genuine interactive control
  * — a real click/focus/type surface — rather than decorative titlebar chrome.
@@ -26,7 +29,7 @@ export const INTERACTIVE_CONTROL_SELECTOR: string =
  * non-interactive.
  * @internal
  */
-export function isInteractiveControlTarget(target: EventTarget | null): boolean {
+export function isInteractiveControlTarget(target: object | null): boolean {
   return (
     target instanceof Element && target.closest(INTERACTIVE_CONTROL_SELECTOR) != null
   );
