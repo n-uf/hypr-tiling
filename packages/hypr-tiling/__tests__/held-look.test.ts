@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
-import { SETTLE_TEMPO, createFakeClock, createFrameLoop, type FakeClock, type FrameLoop } from "@n-uf/motion";
+import { SETTLE_TEMPO, createFrameLoop, type FrameLoop } from "@n-uf/motion";
+import { createFakeClock, type FakeClock } from "@n-uf/motion/testing";
 import {
   HELD_FADE_OPACITY,
   HELD_THUMBNAIL_SCALE,

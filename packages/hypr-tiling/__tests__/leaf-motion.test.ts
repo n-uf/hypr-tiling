@@ -1,11 +1,13 @@
 import { describe, expect, it } from "@jest/globals";
-import { SETTLE_TEMPO, createFakeClock, createFrameLoop, type FakeClock, type FrameLoop, type Rect } from "@n-uf/motion";
+import { SETTLE_TEMPO, createFrameLoop, type FrameLoop, type Rect } from "@n-uf/motion";
 import {
   checkContentScale,
   checkMonotonic,
   checkNoJumps,
   checkNoOvershoot,
   checkTempo,
+  createFakeClock,
+  type FakeClock,
   type ScaleSample,
   type TargetSample,
 } from "@n-uf/motion/testing";

@@ -19,8 +19,9 @@
  * `drag-forward-column` and the keyboard rows of `edits` (`move/…`): a refused place commits nothing there now,
  * where the reducers' tree used to be recorded, and a keyboard move is the drag's `after(beside)`.
  */
-import { createFakeClock, createFrameLoop, type FakeClock, type FrameLoop, type Rect } from "@n-uf/motion";
+import { createFrameLoop, type FrameLoop, type Rect } from "@n-uf/motion";
 import { createDragIntent } from "@n-uf/motion/drag";
+import { createFakeClock, type FakeClock } from "@n-uf/motion/testing";
 import { paneRegion, type TilingBasis, type TilingDrag, type TilingHeld, type TilingHit, type TilingHitRead, type TilingHitTarget } from "@n-uf/placement/tiling";
 import { resolvePaneCenterGeometry, TILING_DROP_INTENT_CONFIG } from "../../engine/drop-intent-resolver";
 import type { DragMachinePoint, DragResolvedTarget } from "../../engine/drag-machine";
