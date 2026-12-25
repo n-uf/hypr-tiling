@@ -6,7 +6,6 @@
 
 import { ClockPort } from '@n-uf/motion/clock';
 import { FrameLoop } from '@n-uf/motion/clock';
-import { FrameLoopOptions } from '@n-uf/motion/clock';
 import { PlacementLayout } from '@n-uf/placement/solver';
 import { PlacementRefusal } from '@n-uf/placement/solver';
 import { PlacementSolver } from '@n-uf/placement/solver';
@@ -1552,17 +1551,17 @@ export interface TilingFrameLoop extends ClockPort {
 // @public
 export interface TilingFrameLoopOptions {
     // (undocumented)
-    readonly budget?: FrameLoopOptions["budget"];
+    readonly budget?: number;
     // (undocumented)
     readonly clock: ClockPort;
     // (undocumented)
-    readonly frameInterval?: FrameLoopOptions["frameInterval"];
+    readonly frameInterval?: number;
     // (undocumented)
-    readonly maxDelta?: FrameLoopOptions["maxDelta"];
+    readonly maxDelta?: number;
     // (undocumented)
-    readonly maxRounds?: FrameLoopOptions["maxRounds"];
+    readonly maxRounds?: number;
     // (undocumented)
-    readonly onError?: FrameLoopOptions["onError"];
+    readonly onError?: (error: unknown, phase: TilingFramePhase) => void;
 }
 
 // @public
