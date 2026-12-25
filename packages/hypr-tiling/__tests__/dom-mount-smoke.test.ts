@@ -263,6 +263,64 @@ describe("mountTiling", () => {
     expect(clock.pendingFrames + clock.pendingTimers).toBe(0);
   });
 
+  it("draws nothing after the host takes the tiling down in the last pane it fills, and clears that pane too", () => {
+    const cleared: string[] = [];
+    const filled: string[] = [];
+    const down = (tileId: string): TilingMount => {
+      const tiling = mount({
+        renderPane: (node, slot) => {
+          filled.push(node.tileId);
+          slot.textContent = node.tileId;
+          if (node.tileId === tileId) tiling.dispose();
+          return () => void cleared.push(node.tileId);
+        },
+      });
+      return tiling;
+    };
+    const tiles = [...TILES, { id: "tile-e", title: "Pane e" }];
+
+    // A pane that comes, last in reading order, with a divider of its own.
+    const coming = down("tile-e");
+    coming.update({ layout: split("top", "vertical", LAYOUT, leaf("e")), tiles });
+    expect(cleared.sort()).toEqual(["tile-a", "tile-b", "tile-c", "tile-e"]);
+    expect(coming.element.querySelector('[data-split-id="root"]')).not.toBeNull();
+    expect(coming.element.querySelector('[data-split-id="top"]')).toBeNull();
+    expect(coming.element.querySelector('[data-leaf-id="e"]')!.hasAttribute("aria-label")).toBe(false);
+    expect(coming.element.textContent).not.toContain("tile-e");
+
+    // A pane that takes another tile.
+    cleared.length = 0;
+    const refilled = down("tile-e");
+    refilled.update({
+      layout: split("root", "horizontal", leaf("a"), split("right", "vertical", leaf("b"), { ...leaf("c"), tileId: "tile-e" })),
+      tiles: tiles.filter(({ id }) => id !== "tile-c"),
+    });
+    expect(cleared.sort()).toEqual(["tile-a", "tile-b", "tile-c", "tile-e"]);
+    expect(refilled.element.querySelector('[data-leaf-id="c"]')!.getAttribute("aria-label")).toBe("Pane c");
+    expect(filled).toHaveLength(8);
+    expect(clock.pendingFrames + clock.pendingTimers).toBe(0);
+  });
+
+  it("leaves focus on a control inside a pane it focuses, in a shadow root as on the page", () => {
+    const shadow = container.attachShadow({ mode: "open" });
+    for (const root of [document, shadow]) {
+      const within = (root === document ? document.body : shadow).appendChild(document.createElement("div"));
+      const tiling = mountTiling(within, { layout: LAYOUT, tiles: TILES, renderPane: renderText, clock });
+      mounts.push(tiling);
+      const input = within.querySelector<HTMLElement>('[data-leaf-id="b"] input')!;
+      // The host picks its own control as soon as it hears of the change, before the pane would take focus.
+      tiling.subscribe(() => {
+        if (tiling.getSnapshot().focusedLeafId === "b") input.focus();
+      });
+      tiling.dispatch({ kind: "focus-pane", leafId: "a" });
+      expect(root.activeElement).toBe(within.querySelector('[data-leaf-id="a"]'));
+      tiling.dispatch({ kind: "focus-pane", leafId: "b" });
+      expect(root.activeElement).toBe(input);
+      tiling.dispose();
+      within.remove();
+    }
+  });
+
   it("focuses by press, by key and by document focus", () => {
     const focused: Array<string | null> = [];
     const tiling = mount({ onFocusedLeafChange: (id) => focused.push(id) });
