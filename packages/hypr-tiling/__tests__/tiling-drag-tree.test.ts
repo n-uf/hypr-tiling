@@ -9,7 +9,8 @@
  * - the case of a held swap: a swap reopens the subject's old place and the partner lands there.
  */
 import { describe, expect, it } from "@jest/globals";
-import { splitTreeOps, tilingConformance, tilingDrag, type Rect, type TilingDragOptions } from "@n-uf/placement/tiling";
+import { tilingConformance } from "@n-uf/placement/testing";
+import { splitTreeOps, tilingDrag, type Rect, type TilingDragOptions } from "@n-uf/placement/tiling";
 import type { DragResolvedTarget, DragSubject } from "../engine/drag-machine";
 import { resolveLeafRects } from "../engine/leaf-geometry";
 import { paneLeastSize } from "../engine/least-size";
