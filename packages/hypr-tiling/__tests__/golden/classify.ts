@@ -68,6 +68,14 @@
  *   once split ratios are stripped (with at least one ratio differing), and where re-laying out both parsed trees
  *   through `resolveLayoutGeometry` proves identical drawn pane rects (`<= 1e-6` px). `layOutChange` now skips writing
  *   ratios on splits whose `decideSplit` result is already unchanged, keeping the stored ratio.
+ * - `corner tie`: a `drag-home` case of a tab lifted out of its stack, whose first point, the exact bottom-right corner
+ *   of the slot, was held as `bottom` of the stack that stays and is now held as `right` of it, on both bases
+ *   ({@link cornerTie}). The corner is as deep in the one side as in the other. Placement used to compare the depths of
+ *   the point's offset from the pane's origin, where float error (`(y + height) - y` a hair over the height, or
+ *   `(x + width) - x` a hair under the width) put `bottom` ahead; it now reads the zones' own vertices, which meet
+ *   exactly there, and a tie goes to the first side in its order (top, right, bottom, left). The next point, 1 px past
+ *   the right edge, then keeps `right` by the hold rule, where it had left `bottom`. Both whole answers, old and new,
+ *   are worked out again from the drag's own layouts and must match field for field.
  *
  * How strong the match is depends on what the fixture records, and every case says which it got (`basis`):
  * - `rects`: the old fixture holds rects (`layouts`; `drag-stage` through the `layouts` entry of the same tree and
@@ -122,7 +130,8 @@ export type GoldenTag =
   | "swap carries"
   | "breaks no pane"
   | "facing band"
-  | "ratio kept";
+  | "ratio kept"
+  | "corner tie";
 
 export const GOLDEN_TAGS: readonly GoldenTag[] = [
   "squeezed",
@@ -141,6 +150,7 @@ export const GOLDEN_TAGS: readonly GoldenTag[] = [
   "breaks no pane",
   "facing band",
   "ratio kept",
+  "corner tie",
 ];
 
 /** How a case was matched; see the header. */
@@ -1095,6 +1105,43 @@ export function tagFacingBand(tree: TilingLayoutNode, leafId: string, fixture: "
   return moved > 0 ? `${moved} step${moved === 1 ? "" : "s"} now home, each in a run neighbor's facing band (or within the 6 px edge measure of it)` : null;
 }
 
+/**
+ * A `drag-home` case of a tab torn out of its stack whose every change is a pointer on the exact bottom-right corner of
+ * the stack's slot that now reads the `right` of the stack that stays where it read its `bottom`, and the hold that
+ * follows 1 px past the right edge (it read nothing there). Both answers are worked out from the drag: what each side
+ * of that stack commits, and the drag's base where nothing is held. Null when the stack does not stand in the lifted
+ * tab's slot, or any field is something else.
+ */
+function cornerTie(fixture: string, key: string, old: Json, next: Json): string | null {
+  if (fixture !== "drag-home") return null;
+  const [name, leafId] = key.split("/");
+  const tree = goldenTree(name ?? "");
+  if (tree == null || leafId == null) return null;
+  const area = AREAS[0]!;
+  const r = resolveLayoutGeometry(tree, area, CONFIGS.default!).leaves.get(leafId);
+  const drag = layoutDrag(tree, leafId, area, CONFIGS.default!);
+  if (r == null || drag == null) return null;
+  const o = old as Record<string, string[] | null>;
+  const n = next as Record<string, string[] | null>;
+  const panes = new Set<string>();
+  for (const basis of ["lift", "base"] as const) {
+    const [was, now] = [o[basis], n[basis]];
+    const at = /^bottom of (\S+) \/ /.exec(was?.[0] ?? "")?.[1];
+    // The lift draws the lifted tab in the slot; the base draws the tab that takes its place there.
+    const rect = at == null ? undefined : drag.base.layout.get(at);
+    if (was == null || now == null || at == null || rect == null) return null;
+    if (Math.abs(rect.x + rect.width - (r.x + r.width)) > EPS || Math.abs(rect.y + rect.height - (r.y + r.height)) > EPS) return null;
+    // Indicator's basis draws the lift whatever is held; Snap's draws the held place's own layout.
+    const drawn = (held: { readonly tree: { readonly layout: TilingLayoutNode | null } }): string => (basis === "lift" ? "lift" : shape(held.tree.layout));
+    const bottom = `bottom of ${at} / ${drawn(drag.after({ kind: "beside", at, side: "bottom" }))}`;
+    const right = `right of ${at} / ${drawn(drag.after({ kind: "beside", at, side: "right" }))}`;
+    const rest = was.slice(2);
+    if (differs(was, [bottom, `- / ${drawn(drag.base)}`, ...rest]) || differs(now, [right, right, ...rest])) return null;
+    panes.add(at);
+  }
+  return `the bottom-right corner of ${[...panes].join(" and ")}: a tie between its bottom and its right, which right now takes and holds 1 px past the edge`;
+}
+
 function classifyDragHome(key: string): Verdict | null {
   const [name, leafId] = key.split("/");
   const tree = goldenTree(name ?? "");
@@ -1577,6 +1624,11 @@ export function classifyGolden(old: Sections, next: Sections): GoldenClassificat
       const band = o[key] !== undefined && n[key] !== undefined ? facingBandHome(fixture, key, o[key], n[key]) : null;
       if (band != null) {
         cases.push({ fixture, key, tags: ["facing band"], basis: "facts only", facts: band });
+        continue;
+      }
+      const tie = o[key] !== undefined && n[key] !== undefined ? cornerTie(fixture, key, o[key], n[key]) : null;
+      if (tie != null) {
+        cases.push({ fixture, key, tags: ["corner tie"], basis: "facts only", facts: tie });
         continue;
       }
       const keptRatio = o[key] !== undefined && n[key] !== undefined ? tagRatioKept(fixture, o[key], n[key]) : null;
