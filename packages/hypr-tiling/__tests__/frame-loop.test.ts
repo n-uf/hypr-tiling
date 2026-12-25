@@ -326,3 +326,336 @@ describe("createTilingFrameLoop", () => {
     expect(clock.pendingFrames).toBe(0);
   });
 });
+
+describe("createTilingFrameLoop: work requested while a frame runs", () => {
+  it("runs a self-rescheduling SchedulerPort frame once per clock frame", () => {
+    const clock: FakeClock = createFakeClock();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+    const port: SchedulerPort = frameLoop.asSchedulerPort();
+    let runs: number = 0;
+    let handle: number = 0;
+    const step = (): void => {
+      runs += 1;
+      handle = port.requestFrame(step);
+      // Keeps the loop itself busy, so both frame sources are live in every frame.
+      frameLoop.scheduleFrame(() => {}, "write");
+    };
+
+    handle = port.requestFrame(step);
+    for (let frame: number = 1; frame <= 5; frame += 1) {
+      clock.frame();
+      expect(runs).toBe(frame);
+      expect(frameLoop.hasPending()).toBe(true);
+    }
+
+    port.cancelFrame(handle);
+    clock.frames(3);
+    expect(runs).toBe(5);
+    expect(frameLoop.hasPending()).toBe(false);
+    expect(clock.pendingFrames).toBe(0);
+  });
+
+  it("takes two frames for a nested double requestFrame, from any phase", () => {
+    const phases: ReadonlyArray<TilingFramePhase> = ["input", "update", "layout", "write"];
+    for (const phase of phases) {
+      const clock: FakeClock = createFakeClock();
+      const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+      const port: SchedulerPort = frameLoop.asSchedulerPort();
+      const inner = jest.fn<() => void>();
+
+      port.requestFrame(() => port.requestFrame(inner));
+      clock.frame();
+      expect(inner).not.toHaveBeenCalled();
+      clock.frame();
+      expect(inner).toHaveBeenCalledTimes(1);
+
+      frameLoop.scheduleFrame(() => port.requestFrame(inner), phase);
+      clock.frame();
+      expect(inner).toHaveBeenCalledTimes(1);
+      clock.frame();
+      expect(inner).toHaveBeenCalledTimes(2);
+      expect(clock.pendingFrames).toBe(0);
+    }
+  });
+
+  it("covers a deferred frame by cancelAll, dispose, and a cancel from a sibling in the same clock frame", () => {
+    const clock: FakeClock = createFakeClock();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+    const port: SchedulerPort = frameLoop.asSchedulerPort();
+    const dropped = jest.fn<() => void>();
+    const deferOne = (): void => {
+      port.requestFrame(() => port.requestFrame(dropped));
+      clock.frame();
+      expect(frameLoop.hasPending()).toBe(true);
+      expect(clock.pendingFrames).toBe(1);
+    };
+
+    deferOne();
+    frameLoop.cancelAll();
+    expect(frameLoop.hasPending()).toBe(false);
+    expect(clock.pendingFrames).toBe(0);
+
+    port.requestFrame(() => {
+      let sibling: number = 0;
+      port.requestFrame(() => port.cancelFrame(sibling));
+      sibling = port.requestFrame(dropped);
+    });
+    clock.frames(3);
+    expect(frameLoop.hasPending()).toBe(false);
+
+    deferOne();
+    frameLoop.dispose();
+    expect(frameLoop.hasPending()).toBe(false);
+    expect(clock.pendingFrames).toBe(0);
+    clock.frames(2);
+    expect(dropped).not.toHaveBeenCalled();
+  });
+
+  it("reports a deferred callback's error to onError, and rethrows it without one", () => {
+    const boom = new Error("deferred boom");
+    const fail = (): void => {
+      throw boom;
+    };
+    const errors: Array<{ error: unknown; phase: string }> = [];
+    const clock: FakeClock = createFakeClock();
+    const reporting: TilingFrameLoop = createTilingFrameLoop({
+      clock,
+      onError: (error, phase) => errors.push({ error, phase }),
+    });
+    reporting.scheduleLatest("k", () => reporting.scheduleLatest("k", fail, "layout"), "layout");
+    clock.frames(2);
+    expect(errors).toEqual([{ error: boom, phase: "layout" }]);
+    expect(reporting.hasPending()).toBe(false);
+
+    const plain: TilingFrameLoop = createTilingFrameLoop(clock);
+    const port: SchedulerPort = plain.asSchedulerPort();
+    port.requestFrame(() => port.requestFrame(fail));
+    clock.frame();
+    expect(() => clock.frame()).toThrow(boom);
+    expect(plain.hasPending()).toBe(false);
+
+    // The failed frame does not leave the loop deferring work asked for between frames.
+    const after = jest.fn<() => void>();
+    plain.scheduleLatest("k", after);
+    clock.frame();
+    expect(after).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a self-rescheduling scheduleLatest once per clock frame, in every phase", () => {
+    const phases: ReadonlyArray<TilingFramePhase> = ["input", "update", "layout", "write"];
+    for (const phase of phases) {
+      const clock: FakeClock = createFakeClock();
+      const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+      let runs: number = 0;
+      const step = (): void => {
+        runs += 1;
+        frameLoop.scheduleLatest("anim", step, phase);
+        frameLoop.scheduleFrame(() => {}, "write");
+      };
+
+      frameLoop.scheduleLatest("anim", step, phase);
+      for (let frame: number = 1; frame <= 4; frame += 1) {
+        clock.frame();
+        expect(runs).toBe(frame);
+        expect(frameLoop.hasPending("anim")).toBe(true);
+      }
+      frameLoop.cancelAll();
+      expect(clock.pendingFrames).toBe(0);
+    }
+  });
+
+  it("defers a key that reschedules itself for a later phase, or that two keys pass back and forth", () => {
+    const clock: FakeClock = createFakeClock();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+    const seen: string[] = [];
+
+    frameLoop.scheduleLatest("k", () => {
+      seen.push("k:input");
+      frameLoop.scheduleLatest("k", () => seen.push("k:write"), "write");
+    });
+    clock.frame();
+    expect(seen).toEqual(["k:input"]);
+    clock.frame();
+    expect(seen).toEqual(["k:input", "k:write"]);
+
+    let runs: number = 0;
+    const ping = (): void => {
+      runs += 1;
+      frameLoop.scheduleLatest("pong", pong);
+    };
+    const pong = (): void => {
+      runs += 1;
+      frameLoop.scheduleLatest("ping", ping);
+    };
+    frameLoop.scheduleLatest("ping", ping);
+    clock.frames(4);
+    expect(runs).toBe(4);
+    frameLoop.dispose();
+  });
+
+  it("still runs another key in the same frame when its phase is ahead", () => {
+    const clock: FakeClock = createFakeClock();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+    const seen: string[] = [];
+
+    frameLoop.scheduleLatest("pointer", () => {
+      seen.push("pointer");
+      frameLoop.scheduleLatest("paint", () => seen.push("paint"), "write");
+    });
+    clock.frame();
+    expect(seen).toEqual(["pointer", "paint"]);
+    expect(clock.pendingFrames).toBe(0);
+  });
+
+  it("coalesces, cancels, and flushes a deferred key like any other", () => {
+    const clock: FakeClock = createFakeClock();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+    const seen: string[] = [];
+    const deferKey = (): void => {
+      frameLoop.scheduleLatest("drag", () => frameLoop.scheduleLatest("drag", () => seen.push("deferred")));
+      clock.frame();
+      expect(frameLoop.hasPending("drag")).toBe(true);
+      expect(clock.pendingFrames).toBe(1);
+    };
+
+    // A later sample, even for another phase, replaces the deferred one and runs once.
+    deferKey();
+    frameLoop.scheduleLatest("drag", () => seen.push("latest"), "layout");
+    clock.frames(2);
+    expect(seen).toEqual(["latest"]);
+
+    const cancels: ReadonlyArray<() => void> = [
+      () => frameLoop.cancelLatest("drag"),
+      () => frameLoop.endDragPointerUp("drag"),
+      () => frameLoop.endDragPointerUp(),
+      () => frameLoop.cancelAll(),
+    ];
+    for (const cancel of cancels) {
+      deferKey();
+      cancel();
+      expect(frameLoop.hasPending("drag")).toBe(false);
+      expect(clock.pendingFrames).toBe(0);
+      clock.frame();
+    }
+    expect(seen).toEqual(["latest"]);
+
+    deferKey();
+    expect(frameLoop.endTouchLongPress("drag")).toBe(true);
+    deferKey();
+    expect(frameLoop.endTouchLongPress()).toBe(true);
+    expect(seen).toEqual(["latest", "deferred", "deferred"]);
+    expect(clock.pendingFrames).toBe(0);
+
+    deferKey();
+    frameLoop.dispose();
+    expect(frameLoop.hasPending("drag")).toBe(false);
+    expect(clock.pendingFrames).toBe(0);
+  });
+
+  it("drops sibling work when cancelAll or dispose is called inside a running frame", () => {
+    const stops: ReadonlyArray<(frameLoop: TilingFrameLoop) => void> = [
+      (frameLoop) => frameLoop.cancelAll(),
+      (frameLoop) => frameLoop.dispose(),
+    ];
+    for (const stop of stops) {
+      const clock: FakeClock = createFakeClock();
+      const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+      const port: SchedulerPort = frameLoop.asSchedulerPort();
+      const sibling = jest.fn<() => void>();
+      const scheduleSiblings = (): void => {
+        frameLoop.scheduleLatest("same-phase", sibling, "update");
+        frameLoop.scheduleFrame(sibling, "update");
+        frameLoop.scheduleFrame(sibling, "write");
+        frameLoop.setTimer(sibling, 100);
+        port.requestFrame(sibling);
+      };
+
+      frameLoop.scheduleFrame(() => {
+        port.requestFrame(sibling);
+        stop(frameLoop);
+      }, "update");
+      scheduleSiblings();
+      clock.frame();
+      clock.tick(200);
+      clock.frames(2);
+
+      expect(sibling).not.toHaveBeenCalled();
+      expect(frameLoop.hasPending()).toBe(false);
+      expect(clock.pendingFrames).toBe(0);
+      expect(clock.pendingTimers).toBe(0);
+    }
+  });
+
+  it("drops deferred siblings when cancelAll or dispose is called from a deferred frame", () => {
+    for (const method of ["cancelAll", "dispose"] as const) {
+      const clock: FakeClock = createFakeClock();
+      const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+      const port: SchedulerPort = frameLoop.asSchedulerPort();
+      const sibling = jest.fn<() => void>();
+
+      port.requestFrame(() => {
+        port.requestFrame(() => frameLoop[method]());
+        port.requestFrame(sibling);
+        frameLoop.scheduleLatest("k", sibling, "update");
+      });
+      clock.frames(3);
+
+      expect(sibling).not.toHaveBeenCalled();
+      expect(frameLoop.hasPending()).toBe(false);
+      expect(clock.pendingFrames).toBe(0);
+    }
+  });
+});
+
+describe("createTilingFrameLoop: keyed entries", () => {
+  /** The loop's internal map, caught as it stores its first key. */
+  function trackedKeys(frameLoop: TilingFrameLoop): Map<unknown, unknown> {
+    const probe: string = "probe-key";
+    const setSpy = jest.spyOn(Map.prototype, "set");
+    try {
+      frameLoop.scheduleLatest(probe, () => {});
+      const call: number = setSpy.mock.calls.findIndex(([key]) => key === probe);
+      expect(call).toBeGreaterThanOrEqual(0);
+      return setSpy.mock.contexts[call] as Map<unknown, unknown>;
+    } finally {
+      setSpy.mockRestore();
+      frameLoop.cancelLatest(probe);
+    }
+  }
+
+  it("forgets a key once it is delivered, flushed, or cancelled", () => {
+    const clock: FakeClock = createFakeClock();
+    const frameLoop: TilingFrameLoop = createTilingFrameLoop(clock);
+    const keys: Map<unknown, unknown> = trackedKeys(frameLoop);
+    expect(keys.size).toBe(0);
+
+    const scheduleMany = (): void => {
+      for (let pane: number = 0; pane < 20; pane += 1) frameLoop.scheduleLatest(`pane-${pane}`, () => {});
+      expect(keys.size).toBe(20);
+    };
+    const settles: ReadonlyArray<() => void> = [
+      () => clock.frame(),
+      () => frameLoop.endTouchLongPress(),
+      () => frameLoop.endDragPointerUp(),
+      () => frameLoop.cancelAll(),
+      () => frameLoop.dispose(),
+    ];
+    for (const settle of settles.slice(0, -1)) {
+      scheduleMany();
+      settle();
+      expect(keys.size).toBe(0);
+    }
+
+    scheduleMany();
+    for (let pane: number = 0; pane < 20; pane += 1) {
+      if (pane % 3 === 0) frameLoop.cancelLatest(`pane-${pane}`);
+      else if (pane % 3 === 1) frameLoop.endDragPointerUp(`pane-${pane}`);
+      else frameLoop.flush(`pane-${pane}`);
+    }
+    expect(keys.size).toBe(0);
+
+    scheduleMany();
+    settles.at(-1)?.();
+    expect(keys.size).toBe(0);
+  });
+});
