@@ -97,10 +97,10 @@ importers:
   packages/hypr-tiling:
     dependencies:
       '@n-uf/motion':
-        specifier: 26.12.21
+        specifier: '>=26.12.21'
         version: 26.12.21
       '@n-uf/placement':
-        specifier: 26.12.21
+        specifier: '>=26.12.21'
         version: 26.12.21
       clsx:
         specifier: ^2.1.1
