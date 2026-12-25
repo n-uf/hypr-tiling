@@ -232,6 +232,43 @@ describe("hypr-tiling theme CSS stylesheet", () => {
     expect(undefinedRefs).toEqual([]);
   });
 
+  it("scopes accent title composition to the eight explicit hue classes, never matching .hpt-accent-text", () => {
+    const { rules } = parseRules(HYPR_TILING_STYLES.css);
+    expect(rules.some((r) => r.selector.includes('[class*="hpt-accent-"]'))).toBe(false);
+
+    const headerColorSelectors = new Set(
+      rules.filter((r) => r.decls.get("--hpt-header-title-color") === "var(--hpt-accent-text)").map((r) => r.selector),
+    );
+    expect(headerColorSelectors.has(":where(.hpt-root[data-hpt-accent])")).toBe(true);
+    expect(headerColorSelectors.has(":where(.hpt-root [data-hpt-accent])")).toBe(true);
+    for (const accent of TILING_TILE_ACCENTS) {
+      expect(headerColorSelectors.has(`:where(.hpt-root .hpt-accent-${accent})`)).toBe(true);
+    }
+    expect(headerColorSelectors.has(":where(.hpt-root .hpt-accent-text)")).toBe(false);
+  });
+
+  it("stores tab and tab-hover paint in --hpt-button-* custom properties so button resets keep tab styling", () => {
+    const { rules } = parseRules(HYPR_TILING_STYLES.css);
+    const declsOf = (selector: string): ReadonlyMap<string, string> | undefined =>
+      rules.find((r) => r.selector === selector)?.decls;
+
+    const tab = declsOf(":where(.hpt-root .hpt-tab)");
+    expect(tab?.get("--hpt-button-border")).toBe("1px solid var(--hpt-tab-border)");
+    expect(tab?.get("--hpt-button-bg")).toBe("var(--hpt-tab-bg)");
+    expect(tab?.get("--hpt-button-color")).toBe("var(--hpt-tab-color)");
+    expect(tab?.get("border")).toBe("var(--hpt-button-border)");
+    expect(tab?.get("background")).toBe("var(--hpt-button-bg)");
+    expect(tab?.get("color")).toBe("var(--hpt-button-color)");
+
+    for (const hoverSelector of [":where(.hpt-root .hpt-tab:hover)", ":where(.hpt-root .hpt-tab-inactive:hover)"]) {
+      const hover = declsOf(hoverSelector);
+      expect(hover?.get("--hpt-button-border")).toBe("1px solid var(--hpt-tab-hover-border)");
+      expect(hover?.get("--hpt-button-color")).toBe("var(--hpt-tab-hover-color)");
+      expect(hover?.get("border-color")).toBe("var(--hpt-tab-hover-border)");
+      expect(hover?.get("color")).toBe("var(--hpt-tab-hover-color)");
+    }
+  });
+
   it("defines complete, matching --hpt-accent-* sets for all 8 built-in accents and covers core chrome primitives", () => {
     const { rules } = parseRules(HYPR_TILING_STYLES.css);
     const baseline = customPropsFor(rules, ':where(.hpt-root [data-hpt-accent="cyan"])');
