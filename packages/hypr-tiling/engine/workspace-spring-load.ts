@@ -42,13 +42,13 @@ import type {
  *    (`onExternalDragHoverChange`, fed by `resolveExternalDragHover`'s tab
  *    hit-test once per processed drag frame), dispatch
  *    `{ type: "HOVER", hover, leafId: dragState.sourceLeafId,
- *    activeWorkspaceId: set.activeId, ts: scheduler.now() }`. A
+ *    activeWorkspaceId: set.activeId, ts: clock.now() }`. A
  *    `kind: "workspace-tab"` hover over a non-active workspace starts /
  *    continues the dwell; anything else returns to `idle`.
  * 2. **TICK** — when the state enters `dwelling`, arm ONE timer through the
- *    scheduler port for `springLoadFireAt(state, config) − scheduler.now()`
- *    ms (`SchedulerPort.setTimer`); on fire dispatch
- *    `{ type: "TICK", ts: scheduler.now() }`. Re-arm when `since` changes
+ *    renderer's clock for `springLoadFireAt(state, config) − clock.now()`
+ *    ms (`ClockPort.setTimer`); on fire dispatch
+ *    `{ type: "TICK", ts: clock.now() }`. Re-arm when `since` changes
  *    (a different tab restarted the dwell); clear the timer when the state
  *    leaves `dwelling`. A per-frame `TICK` from the rAF coalescer is an
  *    acceptable alternative — the reducer is total and idempotent on `TICK`.
@@ -233,7 +233,7 @@ export function isWorkspaceTabDragHover(
 
 /**
  * The clock reading (ms) at which a `dwelling` state fires; `null` outside
- * `dwelling`. The host arms `SchedulerPort.setTimer(tick, fireAt − now)`.
+ * `dwelling`. The host arms `ClockPort.setTimer(tick, fireAt − now)`.
  */
 export function springLoadFireAt(
   state: TilingSpringLoadState,

@@ -312,12 +312,12 @@ describe("A pane that comes up short says so, once: a drop", () => {
       },
     });
     const still: DragHitSession = refusedOf({ code: "still" });
-    readDragHit(still, { x: 10, y: 300 }, 1);
+    readDragHit(still, { x: 10, y: 300 }, 1, 0);
     expect(still.refusedFit).toBeNull();
     // The control: the same read refused for room keeps its refusal, which the release reports.
     const short: TilingRefusal<string> = { code: "fit", pane: "a", dimension: "width", needs: 480, gets: 460 };
     const fit: DragHitSession = refusedOf(short);
-    readDragHit(fit, { x: 10, y: 300 }, 1);
+    readDragHit(fit, { x: 10, y: 300 }, 1, 0);
     expect(fit.refusedFit).toEqual(short);
   });
 

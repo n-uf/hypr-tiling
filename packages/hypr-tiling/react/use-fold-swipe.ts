@@ -1,9 +1,9 @@
 import * as React from "react";
 import { pagedSwipeOn, prefersReducedMotion, SWIPE_PAGES_ATTRIBUTE, type PagedSwipeOn, type SwipeElement } from "@n-uf/motion/browser";
+import type { ClockPort } from "@n-uf/motion/clock";
 import type { PagedSwipeState, SwipeInput } from "@n-uf/motion/gestures";
 import type { ElementRef } from "../engine/element-ref";
 import { FOLD_FLIP_ATTRIBUTE, FOLD_SPLIT_ATTRIBUTE, foldSwipeFollowPx } from "../engine/fold-swipe";
-import type { SchedulerPort } from "../engine/scheduler-port";
 import { pagedSwipeConfigOf, type TilingSwipeConfig } from "../engine/swipe-config";
 import { FOLD_INCOMING_ATTRIBUTE, readFoldIncoming, type FoldIncomingBox } from "./fold-lookup";
 import { isFoldTurnRunningOver, isFoldTurnRunningWithin, onFoldTurnsChange } from "./fold-section-hold";
@@ -91,7 +91,7 @@ export function useFoldSwipe(params: {
   config: TilingSwipeConfig;
   /** Turn the fold: returns whether it turns (false when nothing would open). */
   onFlip: (splitId: string) => boolean;
-  scheduler?: SchedulerPort;
+  scheduler?: ClockPort;
 }): void {
   const { rootRef, enabled, wheel = false } = params;
   const config: TilingSwipeConfig = useConfigByValue(params.config);
@@ -103,8 +103,8 @@ export function useFoldSwipe(params: {
   const lockedOutFor = React.useRef<number | null>(null);
   const latest = useLatestRef(params);
   const pagers = React.useRef<Map<HTMLElement, FoldPager>>(new Map());
-  const scheduler: SchedulerPort = React.useMemo(
-    (): SchedulerPort => params.scheduler ?? createSwipeClock(),
+  const scheduler: ClockPort = React.useMemo(
+    (): ClockPort => params.scheduler ?? createSwipeClock(),
     [params.scheduler],
   );
   const readReducedMotion: () => boolean = React.useMemo(() => prefersReducedMotion(), []);

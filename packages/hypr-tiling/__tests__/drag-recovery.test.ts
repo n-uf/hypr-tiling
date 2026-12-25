@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import type { ClockPort } from "@n-uf/motion/clock";
 import {
   DRAG_RECOVERY_DEFAULT_MAX_DRAGGING_IDLE_MS,
-  type TimerScheduler,
   createDragWatchdog,
   resolveIdleExpiry,
   resolveLostCapture,
@@ -9,9 +9,9 @@ import {
 
 /**
  * Deterministic fake timer scheduler + monotonic clock. The recovery
- * primitives take an INJECTED scheduler (mirrors `createFrameCoalescer` +
- * `FrameScheduler`), so the tests drive timers explicitly rather than leaning
- * on jest's global fake timers — every race is exercised by hand.
+ * primitives take an INJECTED clock (the timer half of motion's `ClockPort`), so
+ * the tests drive timers explicitly rather than leaning on jest's global fake
+ * timers — every race is exercised by hand.
  *
  * The watchdog keeps exactly one armed timer at a time; `fireActiveTimer`
  * fires the most-recently-scheduled live handle, which is the one a real
@@ -23,7 +23,7 @@ interface FakeHandle {
   live: boolean;
 }
 
-class FakeScheduler implements TimerScheduler {
+class FakeScheduler implements Pick<ClockPort, "setTimer" | "clearTimer"> {
   private nextId: number = 1;
   readonly timers: FakeHandle[] = [];
 

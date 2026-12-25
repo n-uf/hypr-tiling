@@ -1,7 +1,7 @@
 /** The workspace swipe a renderer runs on its root. */
 import * as React from "react";
+import type { ClockPort } from "@n-uf/motion/clock";
 import type { PagedSwipeState, SwipeInput } from "@n-uf/motion/gestures";
-import type { SchedulerPort } from "../../engine/scheduler-port";
 import {
   TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT,
   swipeCommitCommand,
@@ -41,7 +41,7 @@ export interface UseWorkspaceSwipeDriverParams {
   /** Holds the settle until the switch transition has settled; omitted → it ends at once. */
   settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
   /** Timer / clock port; default the `window` scheduler. */
-  scheduler?: SchedulerPort;
+  scheduler?: ClockPort;
   /** The active workspace's index (for the snapshot's `position`). */
   activeIndex?: number;
   /** How many workspaces there are, and whether the swipe wraps (the position is then a point on the circle). */

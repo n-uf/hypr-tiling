@@ -1,8 +1,8 @@
 /** `@n-uf/motion`'s paged swipe on an element, kept in step with React: the swipe under every other one here. */
 import * as React from "react";
 import { pagedSwipeOn, type PagedSwipeOn, type SwipeElement } from "@n-uf/motion/browser";
+import type { ClockPort } from "@n-uf/motion/clock";
 import { PAGED_SWIPE_IDLE, type PagedSwipeState, type SwipeInput } from "@n-uf/motion/gestures";
-import type { SchedulerPort } from "../../engine/scheduler-port";
 import {
   pagedSwipeConfigOf,
   type TilingSwipeConfig,
@@ -32,7 +32,7 @@ interface UsePagedSwipeParams {
   readonly onCommit: (target: TilingWorkspaceSwipeTarget, input: SwipeInput) => void;
   /** Holds the settle until the host's transition is done; without one it ends at once. A stale `done` is inert. */
   readonly settleGate?: (outcome: TilingSwipeOutcome, done: () => void) => void;
-  readonly scheduler?: SchedulerPort;
+  readonly scheduler?: ClockPort;
 }
 
 /**
@@ -60,8 +60,8 @@ export function usePagedSwipe(params: UsePagedSwipeParams): void {
   const config: TilingSwipeConfig = useConfigByValue(params.config);
   const latest = useLatestRef<UsePagedSwipeParams>(params);
   const onRef = React.useRef<PagedSwipeOn | null>(null);
-  const scheduler: SchedulerPort = React.useMemo(
-    (): SchedulerPort => params.scheduler ?? createSwipeClock(),
+  const scheduler: ClockPort = React.useMemo(
+    (): ClockPort => params.scheduler ?? createSwipeClock(),
     [params.scheduler],
   );
   const enabled: boolean = element != null && (wheel || touch);

@@ -1,3 +1,5 @@
+import type { FrameSource } from "@n-uf/motion/clock";
+
 /**
  * The window between a workspace arrival and its first painted frame.
  *
@@ -15,8 +17,8 @@
  *
  * The window opens in the arrival commit and closes at the next animation frame (before that frame paints), or when
  * the renderer unmounts. A hidden tab runs no frames, so the window stays open until the tab shows; a switch made
- * inside an animation-frame callback closes one frame late. Both are harmless. With no `requestAnimationFrame` there
- * is no window.
+ * inside an animation-frame callback may close one frame late. Both are harmless. With no `requestAnimationFrame` the
+ * clock's frames come from a timer, and the window closes at the next of them.
  */
 export interface UnpaintedArrival {
   /** Open the window (the arrival commit). */
@@ -27,40 +29,22 @@ export interface UnpaintedArrival {
   dispose(): void;
 }
 
-type FrameScheduler = {
-  request: (callback: () => void) => number;
-  cancel: (handle: number) => void;
-};
-
-function browserFrames(): FrameScheduler | null {
-  if (typeof requestAnimationFrame !== "function" || typeof cancelAnimationFrame !== "function") {
-    return null;
-  }
-  return {
-    request: (callback: () => void): number => requestAnimationFrame((): void => callback()),
-    cancel: (handle: number): void => cancelAnimationFrame(handle),
-  };
-}
-
-export function createUnpaintedArrival(frames: FrameScheduler | null = browserFrames()): UnpaintedArrival {
+/** A window on `frames`: the renderer's one frame loop. */
+export function createUnpaintedArrival(frames: FrameSource): UnpaintedArrival {
   let open: boolean = false;
   let handle: number | null = null;
   const close = (): void => {
     open = false;
     if (handle != null) {
-      frames?.cancel(handle);
+      frames.cancelFrame(handle);
       handle = null;
     }
   };
   return {
     begin(): void {
       close();
-      // With no frame clock (no `requestAnimationFrame`) nothing is ever painted on a frame: no window.
-      if (frames == null) {
-        return;
-      }
       open = true;
-      handle = frames.request((): void => {
+      handle = frames.requestFrame((): void => {
         handle = null;
         close();
       });
