@@ -19,6 +19,8 @@ const TILE_SIZING = `${PKG}/engine/least-size/tile-sizing.ts`;
 const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/split-tree.ts`;
 const NORMALIZE = `${PKG}/engine/normalize/geometry.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const SPLIT_DIVIDER = `${PKG}/react/renderer/split-divider.ts`;
+const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 
 const ENGINE_TEST = "__tests__/tile-max-bbox.test.ts";
 const RENDERER_TEST = "__tests__/tile-max-bbox-renderer.test.tsx";
@@ -97,7 +99,7 @@ export const MUTANTS = [
   {
     name: "H-C2: omit max in dividerRatio",
     package: PKG,
-    file: RENDERER,
+    file: SPLIT_DIVIDER,
     find: [
       "    { need: first.need, net: first.net, ...(first.max != null ? { max: first.max } : {}) },",
       "    { need: second.need, net: second.net, ...(second.max != null ? { max: second.max } : {}) },",
@@ -150,7 +152,7 @@ export const MUTANTS = [
   {
     name: "H-C3: rebuild nextDragHitSession when tileSizingKey / tiles change mid-drag",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "  if (known.width === inputs.width && known.height === inputs.height && sameConfig && sameLayoutTree(known.layout, inputs.layout)) {\n",
     replace: "  if (known.width === inputs.width && known.height === inputs.height && sameConfig && sameLayoutTree(known.layout, inputs.layout) && known.tiles === inputs.tiles) {\n",
     tests: [RENDERER_TEST],

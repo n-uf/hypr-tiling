@@ -18,6 +18,7 @@ const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
 const FOLD_LAYOUT = `${PKG}/engine/fold-layout/floors.ts`;
 const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/split-tree.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 
 const M1_TEST = "__tests__/tile-min-bbox.test.ts";
 const M2_M3_TEST = "__tests__/tile-min-bbox-renderer.test.tsx";
@@ -132,7 +133,7 @@ export const MUTANTS = [
   {
     name: "M2: rebuild drag hit session when tiles change mid-drag",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "  if (known.width === inputs.width && known.height === inputs.height && sameConfig && sameLayoutTree(known.layout, inputs.layout)) {\n",
     replace: "  if (known.width === inputs.width && known.height === inputs.height && sameConfig && sameLayoutTree(known.layout, inputs.layout) && known.tiles === inputs.tiles) {\n",
     tests: [M2_M3_TEST],

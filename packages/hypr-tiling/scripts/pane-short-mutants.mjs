@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const HIT_READ = `${PKG}/react/renderer/drag-hit-read.ts`;
 const ROUTER = `${PKG}/engine/command-router/helpers.ts`;
 const EXPAND_TEST = "__tests__/pane-short-renderer.test.tsx";
 const DROP_TEST = "__tests__/pane-short-drop-renderer.test.tsx";
@@ -63,9 +64,9 @@ export const MUTANTS = [
   {
     name: "report a drop refused for any reason, not only for room",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: '    session.refusedFit = refusal?.code === "fit" ? refusal : null;\n',
-    replace: "    session.refusedFit = refusal != null ? (refusal as TilingPaneFit) : null;\n",
+    replace: "    session.refusedFit = refusal != null ? (refusal as DragHitSession[\"refusedFit\"]) : null;\n",
     tests: [DROP_TEST],
     grep: "a drop refused for a reason other than room keeps nothing to report on its release",
   },

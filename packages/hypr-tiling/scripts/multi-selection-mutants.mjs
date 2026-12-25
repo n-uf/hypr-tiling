@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const PKG = "packages/hypr-tiling";
 const SELECTION = `${PKG}/engine/multi-selection.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 const DRAG_HIT = `${PKG}/engine/drag-tree/hit.ts`;
 const DRAG_OPS = `${PKG}/engine/drag-tree/ops.ts`;
 const ROUTER = `${PKG}/engine/command-router/router.ts`;
@@ -26,7 +27,7 @@ export const MUTANTS = [
   {
     name: "the drag session reads groupOnDrop false while grouping is off",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "  const groupsOnDrop: boolean = !inputs.grouping || inputs.groupOnDrop !== false;\n",
     replace: "  const groupsOnDrop: boolean = inputs.grouping && inputs.groupOnDrop !== false;\n",
     tests: [DROP],

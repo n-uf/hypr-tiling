@@ -6,6 +6,26 @@
 
 const PKG = "packages/hypr-tiling";
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const SPLIT_DIVIDER = `${PKG}/react/renderer/split-divider.ts`;
+const SPINE_RAIL = `${PKG}/react/renderer/drag-spine-rail.ts`;
+const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
+const HIT_READ = `${PKG}/react/renderer/drag-hit-read.ts`;
+const LAYOUT_PLACES = `${PKG}/react/renderer/layout-places.ts`;
+const HEADER_CLASSES = `${PKG}/react/renderer/header-control-classes.ts`;
+const BAR_CONTROLS = `${PKG}/react/renderer/title-bar-controls.tsx`;
+const TILE_HEADER = `${PKG}/react/renderer/default-tile-header.tsx`;
+const CHROME_CSS = `${PKG}/react/renderer/chrome-interaction-css.ts`;
+const SET_RENDERER = `${PKG}/react/renderer/workspace-set/workspace-set-renderer.tsx`;
+const SET_MEMORY = `${PKG}/react/renderer/workspace-set/use-set-memory.ts`;
+const SET_REQUESTS = `${PKG}/react/renderer/workspace-set/use-set-requests.ts`;
+const SET_READS = `${PKG}/react/renderer/workspace-set/use-set-reads.ts`;
+const SET_REPORTS = `${PKG}/react/renderer/workspace-set/use-set-reports.ts`;
+const SET_STEPS = `${PKG}/react/renderer/workspace-set/use-set-steps.ts`;
+const SET_APPLY = `${PKG}/react/renderer/workspace-set/use-apply-workspace-step.ts`;
+const SET_TAB_DROP = `${PKG}/react/renderer/workspace-set/use-workspace-tab-drop.ts`;
+const SET_HANDLE = `${PKG}/react/renderer/workspace-set/use-set-command-handle.ts`;
+const SET_DWELL = `${PKG}/react/renderer/workspace-set/use-spring-load-dwell.ts`;
+const SET_SPRING = `${PKG}/react/renderer/workspace-set/use-spring-loaded-tabs.ts`;
 const DRAWN = "__tests__/split-drawn.test.tsx";
 const REPAIR = "__tests__/layout-repair-properties.test.ts";
 const UNIT_SQUARE = "__tests__/unit-square.test.ts";
@@ -266,7 +286,7 @@ export const MUTANTS = [
   {
     name: "divider: the old ratio bound instead of the split decision",
     package: PKG,
-    file: RENDERER,
+    file: SPLIT_DIVIDER,
     find: [
       "  return decideSplit(",
       "    extentPx,",
@@ -461,7 +481,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a right-to-left rail's offset read as if from the left",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_RAIL,
     find: "return rtl ? element.scrollWidth - element.clientWidth + element.scrollLeft : element.scrollLeft;",
     replace: "return element.scrollLeft;",
     tests: [FOLD_DRAG],
@@ -469,7 +489,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a rail across read by its vertical scroll",
     package: PKG,
-    file: RENDERER,
+    file: SPINE_RAIL,
     find: '  if (axis === "x") {\n    return element.scrollTop;',
     replace: '  if (axis === "x" || axis === "y") {\n    return element.scrollTop;',
     tests: [FOLD_DRAG],
@@ -578,7 +598,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: Escape stores the end order",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "  if (session.released && (session.opens > 0 || session.carried != null)) {",
     replace: "  if (session.opens > 0 || session.carried != null) {",
     tests: [FOLD_DRAG],
@@ -664,7 +684,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: a release that places nothing after an open puts the pick-up order back",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "    return parkEndOrder(own, { order: lift.order, open: new Set<string>(lift.layout.keys()) });",
     replace: "    return session.carried == null ? null : carriedEndOrder(own, session.arrival);",
     tests: [FOLD_DRAG],
@@ -691,7 +711,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: a carry, an open and Escape store the carry's end order on the lift after the open",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "  return session.carried == null ? null : carriedEndOrder(own, session.arrival);",
     replace: "  return session.carried == null ? null : carriedEndOrder(own, { order: lift.order, open: new Set<string>(lift.layout.keys()) });",
     tests: [FOLD_DRAG],
@@ -700,7 +720,7 @@ export const MUTANTS = [
   {
     name: "parking on a spine: a rebuild drops the opened order",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "      foldOrder: known.foldOrder,",
     replace: "      foldOrder: inputs.foldOrder,",
     tests: [FOLD_DRAG],
@@ -728,7 +748,7 @@ export const MUTANTS = [
   {
     name: "after an open: the margin is not capped",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: "  const mx: number = Math.min(edge, box.width * cap);\n  const my: number = Math.min(edge, box.height * cap);",
     replace: "  const mx: number = edge;\n  const my: number = edge;",
     tests: [FOLD_DRAG],
@@ -748,7 +768,7 @@ export const MUTANTS = [
   {
     name: "a drag's first read passes nothing held when a home exists",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: 'return createDragHitSession(inputs.carried == null ? { ...inputs, start: "home" } : inputs, sourceLeafId, subject, measure());',
     replace: "return createDragHitSession(inputs, sourceLeafId, subject, measure());",
     tests: [FOLD_DRAG],
@@ -757,7 +777,7 @@ export const MUTANTS = [
   {
     name: "a rebuilt session is primed with home",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "      carried: known.carried,\n      opens: known.opens,\n",
     replace: '      carried: known.carried,\n      start: "home",\n      opens: known.opens,\n',
     tests: [HIT_SESSION],
@@ -786,7 +806,7 @@ export const MUTANTS = [
   {
     name: "a pane carried in is primed with home",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: 'return createDragHitSession(inputs.carried == null ? { ...inputs, start: "home" } : inputs, sourceLeafId, subject, measure());',
     replace: 'return createDragHitSession({ ...inputs, start: "home" }, sourceLeafId, subject, measure());',
     tests: [FOLD_DRAG, HIT_SESSION],
@@ -795,7 +815,7 @@ export const MUTANTS = [
   {
     name: "after an open: the first read at the fire",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: "    if (settleKeeps(settle, point, session.hit.intent.tuning.band, session.hit.cap)) {",
     replace: "    if (false) {",
     tests: [FOLD_DRAG],
@@ -813,7 +833,7 @@ export const MUTANTS = [
   {
     name: "after an open: the settle never ends",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: "    if (settleKeeps(settle, point, session.hit.intent.tuning.band, session.hit.cap)) {",
     replace: "    if (true) {",
     tests: [FOLD_DRAG],
@@ -842,7 +862,7 @@ export const MUTANTS = [
   {
     name: "after an open: the settle ends on a timer",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: "  if (settle != null) {\n    if (settleKeeps(settle, point, session.hit.intent.tuning.band, session.hit.cap)) {",
     replace: [
       "  if (settle != null) {",
@@ -855,7 +875,7 @@ export const MUTANTS = [
   {
     name: "after an open: the settle survives into the next drag",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: '    return createDragHitSession(inputs.carried == null ? { ...inputs, start: "home" } : inputs, sourceLeafId, subject, measure());',
     replace: [
       '    const fresh: DragHitSession = createDragHitSession(inputs.carried == null ? { ...inputs, start: "home" } : inputs, sourceLeafId, subject, measure());',
@@ -991,7 +1011,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the strip under the pointer read with foldedAt while a pane is held",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: "  session.folded = read.folded?.pane ?? null;\n",
     replace: "  session.folded = session.hit.foldedAt(point)?.pane ?? null;\n",
     tests: [FOLD_DRAG],
@@ -999,7 +1019,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a held pane at home over a painted strip is no longer at home",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: '  session.atHome = read.held?.kind === "home";\n',
     replace: '  session.atHome = read.held?.kind === "home" && read.folded == null;\n',
     tests: [FOLD_DRAG],
@@ -1007,7 +1027,7 @@ export const MUTANTS = [
   {
     name: "folded drag: a held place over a painted strip drops to nothing",
     package: PKG,
-    file: RENDERER,
+    file: HIT_READ,
     find: '  if (read.held != null && read.held.kind !== "home") {\n    return tilingDropStateOf(',
     replace: '  if (read.held != null && read.held.kind !== "home" && read.folded == null) {\n    return tilingDropStateOf(',
     tests: [FOLD_DRAG],
@@ -1314,7 +1334,7 @@ export const MUTANTS = [
   {
     name: "spring load: an early tick does not arm the timer again",
     package: PKG,
-    file: RENDERER,
+    file: SET_DWELL,
     find: '        if (event.type === "TICK" && before.phase === "dwelling") {\n          armTick(before);\n        }\n',
     replace: "",
     tests: ["__tests__/workspace-spring-load-wiring.test.tsx"],
@@ -1324,7 +1344,7 @@ export const MUTANTS = [
   {
     name: "set wrapper: ignores a stale focus report",
     package: PKG,
-    file: RENDERER,
+    file: SET_REPORTS,
     find: "      if (!focusControlledByHost) {\n        setOwnFocusedLeafId(leafId);",
     replace: '      if (!focusControlledByHost && reason !== "stale") {\n        setOwnFocusedLeafId(leafId);',
     tests: ["__tests__/workspace-memory.test.tsx"],
@@ -1527,7 +1547,7 @@ export const MUTANTS = [
   {
     name: "member order: a group slot's place drops its slot",
     package: PKG,
-    file: RENDERER,
+    file: LAYOUT_PLACES,
     find: "places.set(slot.id, `${place}>${slot.id}/members`);",
     replace: "places.set(slot.id, `${place}/members`);",
     tests: [UNDRAWN],
@@ -1763,7 +1783,7 @@ export const MUTANTS = [
   {
     name: "spring load: the origin forgets its maximize on carrying out",
     package: PKG,
-    file: RENDERER,
+    file: SET_APPLY,
     find: "        liftedMaximize: lift?.workspaceId === from ? lift.leafId : null,",
     replace: "        liftedMaximize: lift?.workspaceId === from && lift.carriedLeafIds.length > 0 ? lift.leafId : null,",
     tests: [SPRING_MAX],
@@ -1771,7 +1791,7 @@ export const MUTANTS = [
   {
     name: "spring load: a workspace the pane only passed through loses its maximize",
     package: PKG,
-    file: RENDERER,
+    file: SET_APPLY,
     find: "        liftedMaximize: lift?.workspaceId === from ? lift.leafId : null,",
     replace: "        liftedMaximize: lift?.workspaceId === from && lift.carriedLeafIds.length === 0 ? lift.leafId : null,",
     tests: [SPRING_MAX],
@@ -2045,7 +2065,7 @@ export const MUTANTS = [
   {
     name: "command notice: the wrapper tells for an equal set",
     package: PKG,
-    file: RENDERER,
+    file: SET_HANDLE,
     find: "      !workspaceSetEquals(seen.workspaces, workspaces) ||\n",
     replace: "      seen.workspaces !== workspaces ||\n",
     tests: [PREDICATE],
@@ -2053,7 +2073,7 @@ export const MUTANTS = [
   {
     name: "command notice: the wrapper tells for an equal seed",
     package: PKG,
-    file: RENDERER,
+    file: SET_HANDLE,
     find: "        !workspaceSetEquals(seen.workspaceDefaults, workspaceDefaults)) ||\n",
     replace: "        seen.workspaceDefaults !== workspaceDefaults) ||\n",
     tests: [PREDICATE],
@@ -2061,7 +2081,7 @@ export const MUTANTS = [
   {
     name: "command notice: the wrapper never settles",
     package: PKG,
-    file: RENDERER,
+    file: SET_HANDLE,
     find: "    commandNotice.settle();\n",
     replace: "",
     tests: [PREDICATE],
@@ -2487,7 +2507,7 @@ export const MUTANTS = [
   {
     name: "idle settle: a set's active layout is not noted as the last report",
     package: PKG,
-    file: RENDERER,
+    file: SET_READS,
     find: "        requestedState.noteReportedLayout(layoutOfNext);\n",
     replace: "",
     tests: [IDLE_LATE],
@@ -2511,7 +2531,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the inner renderer owns a holder of its own in set mode",
     package: PKG,
-    file: RENDERER,
+    file: SET_RENDERER,
     find: "        requestedState={requestedState}\n",
     replace: "",
     tests: [CHAIN_RENDERER],
@@ -2519,7 +2539,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the wrapper's commit leaves the requested state",
     package: PKG,
-    file: RENDERER,
+    file: SET_REQUESTS,
     find: "    requestedState.clear(); // the wrapper's commit clears what was requested\n",
     replace: "",
     tests: [CHAIN_RENDERER],
@@ -2528,7 +2548,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a switch's arrival reported before its set",
     package: PKG,
-    file: RENDERER,
+    file: SET_APPLY,
     find: SET_THEN_ARRIVAL.join("\n"),
     replace: [
       ...SET_THEN_ARRIVAL.slice(SET_THEN_ARRIVAL_SWITCH, -1),
@@ -2540,23 +2560,23 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a layout edit reads the committed set",
     package: PKG,
-    file: RENDERER,
+    file: SET_REPORTS,
     find: "      const current: TilingWorkspaceSet = readSet(); // the layout edit's set\n",
-    replace: "      const current: TilingWorkspaceSet = workspacesRef.current;\n",
+    replace: "      const current: TilingWorkspaceSet = state.requests.workspacesRef.current;\n",
     tests: [CHAIN_RENDERER],
   },
   {
     name: "commands in one handler: the router reads the committed set",
     package: PKG,
-    file: RENDERER,
+    file: SET_STEPS,
     find: "      const set: TilingWorkspaceSet = readSet(); // the router's set\n",
-    replace: "      const set: TilingWorkspaceSet = workspacesRef.current;\n",
+    replace: "      const set: TilingWorkspaceSet = wiring.requests.workspacesRef.current;\n",
     tests: [CHAIN_RENDERER],
   },
   {
     name: "commands in one handler: a switch does not write the memory it leaves",
     package: PKG,
-    file: RENDERER,
+    file: SET_APPLY,
     find: "        memory,\n        ...(focusChanged ? { focusedLeafId: nextFocus } : {}),\n",
     replace: "        ...(focusChanged ? { focusedLeafId: nextFocus } : {}),\n",
     tests: [CHAIN_RENDERER],
@@ -2564,7 +2584,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a switch with no focus held applies the arrival focus rule",
     package: PKG,
-    file: RENDERER,
+    file: SET_APPLY,
     find: "          focusHeld: heldFocus !== undefined,\n",
     replace: "          focusHeld: true,\n",
     tests: [CHAIN_RENDERER],
@@ -2580,7 +2600,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the commit reports a command's stale focus and maximize again",
     package: PKG,
-    file: RENDERER,
+    file: SET_MEMORY,
     find: "    stepStaleRef.current?.set === workspaces ? stepStaleRef.current.reported : undefined;\n",
     replace: "    undefined;\n",
     tests: [CHAIN_RENDERER],
@@ -2590,11 +2610,11 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a tab drop reports its move before it requests the drop",
     package: PKG,
-    file: RENDERER,
+    file: SET_TAB_DROP,
     find: '      applyWorkspaceStep(workspaceDropStep(current, next, leafId), "tab-drop", dropMoved);\n',
     replace: [
       "      for (const movedLeafId of dropMoved.leafIds) {",
-      "        onMoveLeafRef.current?.(movedLeafId, current.activeId, dropMoved.to);",
+      "        state.requests.onMoveLeafRef.current?.(movedLeafId, current.activeId, dropMoved.to);",
       "      }",
       '      applyWorkspaceStep(workspaceDropStep(current, next, leafId), "tab-drop", null);',
       "",
@@ -2604,9 +2624,9 @@ export const MUTANTS = [
   {
     name: "commands in one handler: the spring load reads the committed set",
     package: PKG,
-    file: RENDERER,
+    file: SET_SPRING,
     find: "    const current: TilingWorkspaceSet = readSet(); // the spring load's set\n",
-    replace: "    const current: TilingWorkspaceSet = workspacesRef.current;\n",
+    replace: "    const current: TilingWorkspaceSet = state.requests.workspacesRef.current;\n",
     tests: [SPRING_LOAD],
   },
   {
@@ -2768,7 +2788,7 @@ export const MUTANTS = [
   {
     name: "title bar: a dead control gets the disabled attribute, not aria-disabled",
     package: PKG,
-    file: RENDERER,
+    file: HEADER_CLASSES,
     find: '  return availability === "disabled" ? { "aria-disabled": true } : {};\n',
     replace: '  return availability === "disabled" ? { disabled: true } : {};\n',
     tests: [TITLE_BAR],
@@ -2784,7 +2804,7 @@ export const MUTANTS = [
   {
     name: "title bar: a dead arrow keeps its hover classes",
     package: PKG,
-    file: RENDERER,
+    file: BAR_CONTROLS,
     find: [
       '                  acquireSpace[button.direction] === "disabled"',
       "                    ? refusedControlClasses(theme)",
@@ -2803,7 +2823,7 @@ export const MUTANTS = [
   {
     name: "title bar: the renderer drops a class from a theme's token",
     package: PKG,
-    file: RENDERER,
+    file: HEADER_CLASSES,
     find: "    pressed ? header.controlActive : header.controlIdle,\n",
     replace: '    (pressed ? header.controlActive : header.controlIdle).replace(/^\\S+\\s*/, ""),\n',
     tests: [TITLE_BAR],
@@ -2811,7 +2831,7 @@ export const MUTANTS = [
   {
     name: "title bar: a refused control loses the theme's disabled token",
     package: PKG,
-    file: RENDERER,
+    file: HEADER_CLASSES,
     find: "  return cn(resolveControlDisabled(theme), DEAD_CONTROL_DIM);\n",
     replace: "  return cn(DEAD_CONTROL_DIM);\n",
     tests: [TITLE_BAR],
@@ -2819,7 +2839,7 @@ export const MUTANTS = [
   {
     name: "title bar: a live control gets the disabled token and the dim",
     package: PKG,
-    file: RENDERER,
+    file: HEADER_CLASSES,
     find: "    refused ? refusedControlClasses(theme) : pressed ? header.controlActiveEnabled : header.controlIdleEnabled,\n",
     replace:
       "    refusedControlClasses(theme),\n    refused ? undefined : pressed ? header.controlActiveEnabled : header.controlIdleEnabled,\n",
@@ -2828,7 +2848,7 @@ export const MUTANTS = [
   {
     name: "title bar: a live control is marked aria-disabled",
     package: PKG,
-    file: RENDERER,
+    file: HEADER_CLASSES,
     find: '  return availability === "disabled" ? { "aria-disabled": true } : {};\n',
     replace: '  return availability !== "hidden" ? { "aria-disabled": true } : {};\n',
     tests: [TITLE_BAR],
@@ -2836,7 +2856,7 @@ export const MUTANTS = [
   {
     name: "title bar: the live-only token is applied to a refused control",
     package: PKG,
-    file: RENDERER,
+    file: HEADER_CLASSES,
     find: "    refused ? refusedControlClasses(theme) : pressed ? header.controlActiveEnabled : header.controlIdleEnabled,\n",
     replace:
       "    refused ? refusedControlClasses(theme) : undefined,\n    pressed ? header.controlActiveEnabled : header.controlIdleEnabled,\n",
@@ -2845,7 +2865,7 @@ export const MUTANTS = [
   {
     name: "title bar: a refused control's keyboard ring is drawn dimmed",
     package: PKG,
-    file: RENDERER,
+    file: CHROME_CSS,
     find: "${REFUSED_CONTROL_FOCUS_CSS}`;\n",
     replace: "`;\n",
     tests: [TITLE_BAR],
@@ -2893,7 +2913,7 @@ export const MUTANTS = [
   {
     name: "title bar: a dead control is not dimmed by the renderer",
     package: PKG,
-    file: RENDERER,
+    file: HEADER_CLASSES,
     find: "  return cn(resolveControlDisabled(theme), DEAD_CONTROL_DIM);\n",
     replace: "  return cn(resolveControlDisabled(theme));\n",
     tests: [TITLE_BAR],
@@ -2917,7 +2937,7 @@ export const MUTANTS = [
   {
     name: "title bar: controlFocus is not applied to an arrow",
     package: PKG,
-    file: RENDERER,
+    file: BAR_CONTROLS,
     find: [
       '                  "flex items-center justify-center rounded border border-transparent font-mono leading-none text-slate-300 transition-colors",',
       "                  theme.paneHeader.controlFocus,",
@@ -2930,15 +2950,15 @@ export const MUTANTS = [
   {
     name: "title bar: controlFocus is not applied to a refused control",
     package: PKG,
-    file: RENDERER,
+    file: TILE_HEADER,
     find: [
-      "                theme.paneHeader.controlFocus,",
-      '                headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),',
+      "              theme.paneHeader.controlFocus,",
+      '              headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),',
       "",
     ].join("\n"),
     replace: [
-      '                paneControls.collapse === "disabled" ? undefined : theme.paneHeader.controlFocus,',
-      '                headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),',
+      '              paneControls.collapse === "disabled" ? undefined : theme.paneHeader.controlFocus,',
+      '              headerControlClasses(theme, isCollapsed, paneControls.collapse === "disabled"),',
       "",
     ].join("\n"),
     tests: [TITLE_BAR],
@@ -2946,7 +2966,7 @@ export const MUTANTS = [
   {
     name: "title bar: controlFocus is not applied to a refused arrow",
     package: PKG,
-    file: RENDERER,
+    file: BAR_CONTROLS,
     find: [
       "                  theme.paneHeader.controlFocus,",
       '                  acquireSpace[button.direction] === "disabled"',
@@ -2962,7 +2982,7 @@ export const MUTANTS = [
   {
     name: "title bar: an arrow draws its glyph as bare text",
     package: PKG,
-    file: RENDERER,
+    file: BAR_CONTROLS,
     find: "                <span aria-hidden>{button.glyph}</span>\n",
     replace: "                {button.glyph}\n",
     tests: [TITLE_BAR],
@@ -2970,16 +2990,16 @@ export const MUTANTS = [
   {
     name: "title bar: a pressed maximize draws no keyboard ring",
     package: PKG,
-    file: RENDERER,
+    file: TILE_HEADER,
     find: [
-      '                isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
-      "                theme.paneHeader.controlFocus,",
-      "                headerControlClasses(theme, isMaximized, false),",
+      '              isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
+      "              theme.paneHeader.controlFocus,",
+      "              headerControlClasses(theme, isMaximized, false),",
       "",
     ].join("\n"),
     replace: [
-      '                isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
-      "                headerControlClasses(theme, isMaximized, false),",
+      '              isNarrowHeader ? "h-4 w-4 text-[10px]" : "h-5 w-5 text-[11px]",',
+      "              headerControlClasses(theme, isMaximized, false),",
       "",
     ].join("\n"),
     tests: [TITLE_BAR],
@@ -2988,7 +3008,7 @@ export const MUTANTS = [
   {
     name: "forced colors: the outline rule loses to the rule that removes outlines",
     package: PKG,
-    file: RENDERER,
+    file: CHROME_CSS,
     find: '[role="separator"], a, summary, article[data-leaf-id], [data-leaf-id]):focus-visible {',
     replace: '[role="separator"], a, summary, [data-leaf-id]):focus-visible {',
     tests: [FORCED_COLORS],
@@ -2996,7 +3016,7 @@ export const MUTANTS = [
   {
     name: "forced colors: a divider gets no outline",
     package: PKG,
-    file: RENDERER,
+    file: CHROME_CSS,
     find: '.hpt-root :is(button, [role="tab"], [role="separator"], a, summary, article',
     replace: '.hpt-root :is(button, [role="tab"], a, summary, article',
     tests: [FORCED_COLORS],
@@ -3004,7 +3024,7 @@ export const MUTANTS = [
   {
     name: "forced colors: a pane root gets no outline",
     package: PKG,
-    file: RENDERER,
+    file: CHROME_CSS,
     find: '[role="separator"], a, summary, article[data-leaf-id], [data-leaf-id]):focus-visible {',
     replace: '[role="separator"], a, summary):not([data-leaf-id]):focus-visible {',
     tests: [FORCED_COLORS],
@@ -3012,7 +3032,7 @@ export const MUTANTS = [
   {
     name: "forced colors: the outline is drawn outside, where a rail clips it",
     package: PKG,
-    file: RENDERER,
+    file: CHROME_CSS,
     find: "    outline: 2px solid Highlight;\n    outline-offset: -2px;\n",
     replace: "    outline: 2px solid Highlight;\n    outline-offset: 1px;\n",
     tests: [FORCED_COLORS],
@@ -3020,7 +3040,7 @@ export const MUTANTS = [
   {
     name: "forced colors: the outline is a box-shadow, dropped there",
     package: PKG,
-    file: RENDERER,
+    file: CHROME_CSS,
     find: "    outline: 2px solid Highlight;\n    outline-offset: -2px;\n",
     replace: "    box-shadow: 0 0 0 2px Highlight;\n",
     tests: [FORCED_COLORS],
@@ -3473,7 +3493,7 @@ export const MUTANTS = [
   {
     name: "title bar: a press on the sizing mode shown pressed pins the drawn length again",
     package: PKG,
-    file: RENDERER,
+    file: BAR_CONTROLS,
     find: '                    onSetSizingMode(isActive ? "flexible" : button.mode);\n',
     replace: "                    onSetSizingMode(button.mode);\n",
     tests: [TITLE_BAR],

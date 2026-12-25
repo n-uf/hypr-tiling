@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 const DRAG = "__tests__/drag-active-change.test.tsx";
 const CARRY = "__tests__/spring-load-maximized.test.tsx";
 const FOLD = "__tests__/fold-drag-renderer.test.tsx";
@@ -40,7 +41,7 @@ export const MUTANTS = [
   {
     name: "the drag's hit compares layouts by identity",
     package: PKG,
-    file: RENDERER,
+    file: HIT_BUILD,
     find: "sameLayoutTree(known.layout, inputs.layout)",
     replace: "known.layout === inputs.layout",
     // A rebuilt hit gives the same places (D4's drops pass on it); what it loses is the open's settle, so this is
