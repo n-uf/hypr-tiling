@@ -36,7 +36,6 @@ const PARSED: {
   releases: ReadonlyArray<ChangelogRelease>;
 } = parseChangelog(CHANGELOG_MARKDOWN);
 
-export const CHANGELOG_PREAMBLE: ReadonlyArray<string> = PARSED.preamble;
 export const CHANGELOG_RELEASES: ReadonlyArray<ChangelogRelease> = PARSED.releases;
 
 export const CHANGELOG_NAV_LEAVES: ReadonlyArray<ChangelogNavLeaf> =
@@ -72,7 +71,7 @@ export const LIBRARY_REPOSITORY_URL: string = repositoryHttpsUrl(
 // One definition of the package page's URL: docs.tsx (the site's text) owns it.
 export const LIBRARY_NPM_URL: string = NPM_URL;
 
-export function isPublishedRelease(release: ChangelogRelease): boolean {
+function isPublishedRelease(release: ChangelogRelease): boolean {
   return release.versionLabel !== "Unreleased";
 }
 

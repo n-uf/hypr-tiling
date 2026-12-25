@@ -52,6 +52,7 @@ import {
   type ContentSection,
 } from "./content/constants";
 import { PHONE_PATH } from "./phone-route";
+import { handleSpaAnchorClick } from "./spa-nav";
 import { EXAMPLE_SOURCES, type ExampleId } from "./docs-examples/sources";
 import { STYLING_VARIABLE_ROWS, type StylingVariableRow } from "./styling-contract-rows";
 import { Quickstart } from "./docs-examples/quickstart";
@@ -554,13 +555,9 @@ function PageLink({
     <a
       href={href}
       aria-current={current === true ? "page" : undefined}
-      onClick={(event: React.MouseEvent<HTMLAnchorElement>): void => {
-        if (navigate == null || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-          return;
-        }
-        event.preventDefault();
-        navigate(href);
-      }}
+      onClick={(event: React.MouseEvent<HTMLAnchorElement>): void =>
+        handleSpaAnchorClick(event, href, navigate)
+      }
       className={className}
     >
       {children}
@@ -805,7 +802,7 @@ function escapeHtmlText(text: string): string {
 // name the symbol ("TilingRenderer properties"), under the card's h2. A link to
 // a symbol on another API page points at that page. String work only, so the
 // prerender and the client render the same markup.
-export function adaptReferenceHtml(section: ApiReferenceSection, group: ApiGroupId): string {
+function adaptReferenceHtml(section: ApiReferenceSection, group: ApiGroupId): string {
   const name: string = escapeHtmlText(section.name);
   return section.html
     .replace(/<h2>([\s\S]*?)<\/h2>/g, (_heading: string, text: string): string => `<h3>${name} ${text.trim().toLowerCase()}</h3>`)

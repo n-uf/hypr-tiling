@@ -40,37 +40,37 @@ const initialLayout: TilingLayoutNode = {
 export function GroupSplitMaximizeExample(): ReactElement {
   const [layout, setLayout] = useState<TilingLayoutNode>(initialLayout);
   const [maximizedLeafId, setMaximizedLeafId] = useState<string | null>(null);
-  const handle = useRef<TilingCommandHandle>(null);
+  const commandRef = useRef<TilingCommandHandle>(null);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, height: "100%" }}>
+    <div style={{ display: "grid", gridTemplateRows: "auto 1fr", gap: 8, height: "100%" }}>
       <div style={{ display: "flex", gap: 6 }}>
         <button
           type="button"
           onClick={(): void =>
-            handle.current?.dispatch({ kind: "group-leaves", leafIds: ["b", "c"] })
+            commandRef.current?.dispatch({ kind: "group-leaves", leafIds: ["b", "c"] })
           }
         >
           Group B + C
         </button>
         <button
           type="button"
-          onClick={(): void => handle.current?.dispatch({ kind: "toggle-maximize", leafId: "a" })}
+          onClick={(): void => commandRef.current?.dispatch({ kind: "toggle-maximize", leafId: "a" })}
         >
           Maximize A
         </button>
       </div>
-      <div style={{ flex: 1, minHeight: 0 }}>
+      <div style={{ minHeight: 0 }}>
         <TilingRenderer
-          ref={handle}
+          ref={commandRef}
           layout={layout}
           tiles={tiles}
           config={DEFAULT_TILING_LAYOUT_CONFIG}
           onLayoutChange={setLayout}
           maximizedLeafId={maximizedLeafId}
           onMaximizedLeafChange={setMaximizedLeafId}
-          renderTile={({ tile }: TilingRenderTileProps): ReactNode => (
-            <div style={{ padding: 12, fontSize: 13 }}>{tile.title}</div>
+          renderTile={(pane: TilingRenderTileProps): ReactNode => (
+            <section style={{ padding: 12, fontSize: 13 }}>{pane.tile.title}</section>
           )}
         />
       </div>

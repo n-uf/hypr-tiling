@@ -8,7 +8,7 @@ import {
 import { LIBRARY_VERSION } from "./changelog";
 import { SKIN_FOCUS_RING_ONLY } from "./focus-ring";
 import { HOME_WORKSPACE_ID_CHANGELOG } from "./home-workspaces";
-import type { HomeSkin } from "./page";
+import type { HomeSkin } from "./skin";
 
 // Workspace tab strip for the homepage chrome. Spreads the headless
 // `useTilingWorkspaceTabs` props (a11y + native drop targets) and paints the

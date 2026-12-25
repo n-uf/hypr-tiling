@@ -3,7 +3,7 @@ import { PhoneSim, type MouseSwipeSink, type PhoneSimProps } from "@n-uf/phone-s
 import * as React from "react";
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { PaneExtraTextContext } from "./pane-metrics";
-import type { HomeSkin } from "./page";
+import type { HomeSkin } from "./skin";
 import {
   PHONE_GESTURES,
   PHONE_GESTURES_COPY,
@@ -140,23 +140,41 @@ function Title({
   );
 }
 
-// The first column's words: what the layout does, and how to turn it on.
-function LayoutCopy({ skin, variant }: { skin: HomeSkin; variant: Variant }): React.ReactElement {
+function SectionBlock({
+  skin,
+  variant,
+  heading,
+  children,
+}: {
+  skin: HomeSkin;
+  variant: Variant;
+  heading: string;
+  children: React.ReactNode;
+}): React.ReactElement {
   const tokens: TextTokens = TOKENS[skin];
-  const column: boolean = variant === "column";
   return (
     <div className="flex flex-col gap-3">
-      {column ? (
+      {variant === "column" ? (
         <Title skin={skin} tag="h2">
-          {PHONE_LAYOUT_COPY.heading}
+          {heading}
         </Title>
       ) : (
         <Heading tag="h3" className={tokens.sub}>
-          {PHONE_LAYOUT_COPY.heading}
+          {heading}
         </Heading>
       )}
+      {children}
+    </div>
+  );
+}
+
+// The first column's words: what the layout does, and how to turn it on.
+function LayoutCopy({ skin, variant }: { skin: HomeSkin; variant: Variant }): React.ReactElement {
+  const tokens: TextTokens = TOKENS[skin];
+  return (
+    <SectionBlock skin={skin} variant={variant} heading={PHONE_LAYOUT_COPY.heading}>
       <p className={tokens.body}>{PHONE_LAYOUT_COPY.paragraph}</p>
-      <Heading tag={column ? "h3" : "h4"} className={`${tokens.kicker} mt-1`}>
+      <Heading tag={variant === "column" ? "h3" : "h4"} className={`${tokens.kicker} mt-1`}>
         {PHONE_LAYOUT_COPY.turnOnHeading}
       </Heading>
       <pre className={tokens.pre}>
@@ -171,7 +189,7 @@ function LayoutCopy({ skin, variant }: { skin: HomeSkin; variant: Variant }): Re
           {PHONE_LAYOUT_COPY.guideLabel}
         </a>
       </p>
-    </div>
+    </SectionBlock>
   );
 }
 
@@ -186,18 +204,8 @@ function GestureCopy({
   gestures: ReadonlyArray<PhoneGesture>;
 }): React.ReactElement {
   const tokens: TextTokens = TOKENS[skin];
-  const column: boolean = variant === "column";
   return (
-    <div className="flex flex-col gap-3">
-      {column ? (
-        <Title skin={skin} tag="h2">
-          {PHONE_GESTURES_COPY.heading}
-        </Title>
-      ) : (
-        <Heading tag="h3" className={tokens.sub}>
-          {PHONE_GESTURES_COPY.heading}
-        </Heading>
-      )}
+    <SectionBlock skin={skin} variant={variant} heading={PHONE_GESTURES_COPY.heading}>
       <ul className={tokens.list}>
         {gestures.map(
           (item: PhoneGesture): React.ReactElement => (
@@ -208,8 +216,8 @@ function GestureCopy({
           ),
         )}
       </ul>
-      {column ? <p className={tokens.body}>{PHONE_GESTURES_COPY.pageNote}</p> : null}
-    </div>
+      {variant === "column" ? <p className={tokens.body}>{PHONE_GESTURES_COPY.pageNote}</p> : null}
+    </SectionBlock>
   );
 }
 
@@ -230,7 +238,7 @@ const COLUMN_TEXT: string =
  * view is on) decides whether it paints. It is positioned against the stage, so
  * the frame's size and place do not change when it appears.
  */
-export function PhoneViewColumn({
+function PhoneViewColumn({
   skin,
   side,
   shown,

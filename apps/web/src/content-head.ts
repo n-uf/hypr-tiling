@@ -15,7 +15,7 @@ import { OG_HEIGHT, OG_WIDTH, sectionOgPath } from "./content/validate";
 // string building from the validated pages; server only (the prerender calls it
 // through entry-server.tsx).
 
-export const N_UF_ORG_ID: string = "https://n-uf.com/#org";
+const N_UF_ORG_ID: string = "https://n-uf.com/#org";
 export const N_UF_ORG: Readonly<Record<string, unknown>> = {
   "@type": "Organization",
   "@id": N_UF_ORG_ID,

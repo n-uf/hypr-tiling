@@ -10,18 +10,13 @@
  *
  * The site's own copy of the library's internal hook of the same name (the library does not export it).
  */
-import * as React from "react";
-
-/** A ref that holds the latest committed value; only `useLatestRef` writes it. */
-export interface LatestRef<T> {
-  readonly current: T;
-}
+import { useInsertionEffect, useRef, type RefObject } from "react";
 
 /** The ref holding `value` as of the last commit. */
-export function useLatestRef<T>(value: T): LatestRef<T> {
-  const ref: React.RefObject<T> = React.useRef<T>(value);
-  React.useInsertionEffect((): void => {
-    ref.current = value;
+export function useLatestRef<T>(value: T): { readonly current: T } {
+  const latest: RefObject<T> = useRef(value);
+  useInsertionEffect(() => {
+    latest.current = value;
   });
-  return ref;
+  return latest;
 }

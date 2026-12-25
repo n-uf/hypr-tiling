@@ -9,6 +9,14 @@ import {
   type ContentIndexEntry,
   type ContentSection,
 } from "./content/constants";
+import {
+  DocGuideLinksNav,
+  DocInlineSegments,
+  DocIntroLinksNav,
+  SkinLink,
+  type DocParagraph,
+  type IntroLink,
+} from "./doc-skin-parts";
 import { useShowHomeFaq } from "./home-first-paint";
 import { useIsMobileHomeViewport } from "./mobile-home/use-viewport";
 
@@ -37,7 +45,7 @@ export const API_REFERENCE_URL: string =
   "https://github.com/n-uf/hypr-tiling/blob/main/packages/hypr-tiling/etc/hypr-tiling.api.md";
 export const CHANGELOG_URL: string =
   "https://github.com/n-uf/hypr-tiling/blob/main/packages/hypr-tiling/CHANGELOG.md";
-export const SOCIAL_IMAGE_PATH: string = "/social/hypr-tiling-social-preview.png";
+const SOCIAL_IMAGE_PATH: string = "/social/hypr-tiling-social-preview.png";
 export const SOCIAL_IMAGE_URL: string = `${SITE_URL.replace(/\/$/, "")}${SOCIAL_IMAGE_PATH}`;
 export const TWITTER_SITE_HANDLE: string = "@n_uf";
 export const TWITTER_CREATOR_HANDLE: string = "@n_uf";
@@ -254,8 +262,6 @@ export const ROADMAP_ITEMS: ReadonlyArray<RoadmapItem> = [
   },
 ];
 
-export const ROADMAP_REST: ReadonlyArray<RoadmapItem> = ROADMAP_ITEMS;
-
 interface DocPaneSpec {
   readonly id: string;
   readonly title: string;
@@ -320,10 +326,6 @@ export function Code({ children }: { children: React.ReactNode }): React.ReactEl
 // `rel="noopener noreferrer"`; same-site hrefs (e.g. `/docs`, hash
 // anchors) stay in the current tab. Classification is by destination so the
 // behavior is centralized here rather than repeated per anchor.
-function isExternalHref(href: string): boolean {
-  return /^https?:\/\//i.test(href);
-}
-
 export function Link({
   href,
   children,
@@ -331,17 +333,13 @@ export function Link({
   href: string;
   children: React.ReactNode;
 }): React.ReactElement {
-  const external: boolean = isExternalHref(href);
   return (
-    <a
+    <SkinLink
       href={href}
-      {...(external
-        ? { target: "_blank", rel: "noopener noreferrer" }
-        : {})}
       className="text-amber-200 underline decoration-amber-400/40 underline-offset-[3px] transition-colors hover:text-amber-100 hover:decoration-amber-300/70"
     >
       {children}
-    </a>
+    </SkinLink>
   );
 }
 
@@ -367,14 +365,6 @@ export function Pre({ children }: { children: string }): React.ReactElement {
 // sequence of inline segments (plain text, inline code, emphasis, or a link) so
 // each skin can decorate `code` / `em` / `link` in its own vocabulary while the
 // prose stays identical.
-export type DocInline =
-  | string
-  | { readonly code: string }
-  | { readonly em: string }
-  | { readonly link: string; readonly href: string };
-
-export type DocParagraph = ReadonlyArray<DocInline>;
-
 // Intro pane. The page's one <h1> is the main keyword; the old headline stays
 // right under it as a subtitle (a paragraph, not a heading).
 export const INTRO_H1: string = "React tiling window manager";
@@ -384,10 +374,6 @@ export const INTRO_ONE_LINER: string =
   "A controlled tiling renderer for React — drag, resize, group, and keyboard-drive panes.";
 export const INTRO_REACH_PARAGRAPH: string =
   "Built for dashboards, IDE-like tools, and operator consoles. You own the layout tree.";
-export interface IntroLink {
-  readonly label: string;
-  readonly href: string;
-}
 
 /** The intro tile's row of plain links: the docs, then each section that has pages. */
 export function introLinks(): ReadonlyArray<IntroLink> {
@@ -437,39 +423,28 @@ export function guideLinks(
 // The Mosaic skin's guide links: one gold kicker over a plain list of links.
 // `compact` is the intro tile's footer (small type, no rule); the Use cases
 // tile carries the full size under its list.
-export function MosaicGuideLinks({
+function MosaicGuideLinks({
   compact = false,
 }: {
   compact?: boolean;
 }): React.ReactElement | null {
-  const links: ReadonlyArray<IntroLink> = guideLinks();
-  if (links.length === 0) {
-    return null;
-  }
   return (
-    <nav
-      aria-label={GUIDE_LINKS_HEADING}
-      className={
+    <DocGuideLinksNav
+      heading={GUIDE_LINKS_HEADING}
+      links={guideLinks()}
+      navClassName={
         compact
           ? "mb-2 mt-2 flex flex-col gap-1.5"
           : "flex flex-col gap-2 border-t border-white/[0.05] pt-4"
       }
-    >
-      <Eyebrow>{GUIDE_LINKS_HEADING}</Eyebrow>
-      <ul
-        className={`flex flex-col gap-1 max-[760px]:gap-0 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center ${
-          compact ? "text-[14px] leading-[1.4]" : "text-[15px] leading-[1.45]"
-        }`}
-      >
-        {links.map(
-          (link: IntroLink): React.ReactElement => (
-            <li key={link.href}>
-              <Link href={link.href}>{link.label}</Link>
-            </li>
-          ),
-        )}
-      </ul>
-    </nav>
+      listClassName={`flex flex-col gap-1 max-[760px]:gap-0 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center ${
+        compact ? "text-[14px] leading-[1.4]" : "text-[15px] leading-[1.45]"
+      }`}
+      renderKicker={(heading: string): React.ReactNode => <Eyebrow>{heading}</Eyebrow>}
+      renderLink={(link: IntroLink): React.ReactNode => (
+        <Link href={link.href}>{link.label}</Link>
+      )}
+    />
   );
 }
 
@@ -481,15 +456,9 @@ function MosaicIntroGuides(): React.ReactElement | null {
   return useIsMobileHomeViewport() ? <MosaicGuideLinks compact /> : null;
 }
 
-export const CONTRIBUTING_EYEBROW: string = "contributing";
-export const INTRO_CONTRIBUTING_PARAGRAPH: DocParagraph = [
-  "hypr-tiling is built in the open and welcomes collaboration — framework adapters, rendering backends, bug reports, and ideas from the roadmap. To get involved, reach out at ",
-  { link: "metelin@gmail.com", href: "mailto:metelin@gmail.com" },
-  ".",
-];
 export const INTRO_LICENSE_TAIL: string =
   " · source-available · free commercial use · no competing use";
-export const HYPRLAND_URL: string = "https://hypr.land";
+const HYPRLAND_URL: string = "https://hypr.land";
 export const INTRO_KUDOS_PARAGRAPH: DocParagraph = [
   "Kudos to ",
   { link: "Hyprland", href: HYPRLAND_URL },
@@ -513,7 +482,7 @@ export const INSTALL_INTRO_PARAGRAPH: DocParagraph = [
 export const INSTALL_CONTROLLED_PARAGRAPH: DocParagraph = [
   "You own the tree; apply every edit from your app.",
 ];
-export const INSTALL_VERSIONING_PARAGRAPH: DocParagraph = [
+const INSTALL_VERSIONING_PARAGRAPH: DocParagraph = [
   "Versions follow calendar alignment, ",
   { code: "YY.M.R" },
   " (year, month, release). The number does not carry SemVer major semantics. The library is in active development; any release may break backward compatibility. Pin an exact version in your manifest and read the per-release notes in the ",
@@ -532,12 +501,6 @@ export const WORKSPACES_HOWTO_LABEL: string = "Workspaces how-to \u2192";
 export const WORKSPACES_HOWTO_HREF: string = "/docs/workspaces";
 export const WORKSPACES_ALSO_PLANNED: string = "Also planned";
 
-// Roadmap pane lead (the list itself is `ROADMAP_ITEMS`).
-export const ROADMAP_LEAD: DocParagraph = [
-  { em: "Planned" },
-  ", not shipped. React + DOM only today.",
-];
-
 // SEO + LLM pane.
 export const DISCOVERABILITY_PARAGRAPHS: ReadonlyArray<DocParagraph> = [
   [
@@ -555,28 +518,18 @@ export function MosaicInline({
   paragraph: DocParagraph;
 }): React.ReactElement {
   return (
-    <>
-      {paragraph.map((segment: DocInline, index: number): React.ReactNode => {
-        if (typeof segment === "string") {
-          return <React.Fragment key={index}>{segment}</React.Fragment>;
-        }
-        if ("code" in segment) {
-          return <Code key={index}>{segment.code}</Code>;
-        }
-        if ("em" in segment) {
-          return (
-            <em key={index} className="not-italic text-stone-200">
-              {segment.em}
-            </em>
-          );
-        }
-        return (
-          <Link key={index} href={segment.href}>
-            {segment.link}
-          </Link>
-        );
-      })}
-    </>
+    <DocInlineSegments
+      paragraph={paragraph}
+      emClassName="not-italic text-stone-200"
+      renderCode={(code: string, index: number): React.ReactNode => (
+        <Code key={index}>{code}</Code>
+      )}
+      renderLink={(href: string, label: string, index: number): React.ReactNode => (
+        <Link key={index} href={href}>
+          {label}
+        </Link>
+      )}
+    />
   );
 }
 
@@ -618,21 +571,14 @@ function MosaicFactList({
 // "Docs · Use cases · Blog": plain links (full page loads) on the first line of
 // the intro tile's footer, so the tile's content is no taller than before.
 function MosaicIntroLinks(): React.ReactElement {
-  const links: ReadonlyArray<IntroLink> = introLinks();
   return (
-    <nav
-      aria-label="Explore hypr-tiling"
+    <DocIntroLinksNav
+      links={introLinks()}
       className="mb-1 flex flex-wrap items-center gap-x-2 text-[12px] max-[760px]:text-[14px] leading-[1.4] text-stone-500 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center"
-    >
-      {links.map(
-        (link: IntroLink, index: number): React.ReactElement => (
-          <React.Fragment key={link.href}>
-            {index > 0 ? <span aria-hidden>·</span> : null}
-            <Link href={link.href}>{link.label}</Link>
-          </React.Fragment>
-        ),
+      renderLink={(link: IntroLink): React.ReactNode => (
+        <Link href={link.href}>{link.label}</Link>
       )}
-    </nav>
+    />
   );
 }
 
@@ -820,7 +766,7 @@ export const DOC_PANES: ReadonlyArray<DocPaneSpec> = [
         <div className="flex flex-col gap-3 border-t border-white/[0.08] pt-4">
           <Eyebrow>{WORKSPACES_ALSO_PLANNED}</Eyebrow>
           <ul className="flex flex-col divide-y divide-white/[0.05]">
-            {ROADMAP_REST.map(
+            {ROADMAP_ITEMS.map(
               (item: RoadmapItem): React.ReactElement => (
                 <li
                   key={item.term}

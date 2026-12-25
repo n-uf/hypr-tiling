@@ -9,6 +9,7 @@ import {
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
 import { usePaneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
+import { resolveTileDropRing } from "./tile-drop-ring";
 
 // The EDITORIAL skin's pane chrome — the "paper & ink" counterpart to the
 // Mosaic `DocTile`. It is a deliberate departure in EVERY chrome axis, not a
@@ -34,33 +35,16 @@ import { usePaneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
 // `.` API and the helper primitives. The body renders `tile.content` (the
 // editorial content supplied by the page) through `TilingPaneBody`.
 
-const DROP_TARGET_RING: string = "ring-1 ring-[#241f17]/45";
-const DROP_HOVER_RING: string = "ring-1 ring-[#241f17]/25";
-const DROP_ELIGIBLE_RING: string = "ring-1 ring-dashed ring-[#c1b48f]";
-const INVALID_DROP_RING: string = "ring-2 ring-[#a8543a]/55";
-
-function dropStateRing(args: TilingRenderTileProps): string {
-  if (args.isInvalidDrop) {
-    return INVALID_DROP_RING;
-  }
-  if (args.preview?.mode === "group-merge") {
-    return DROP_TARGET_RING;
-  }
-  if (args.isDropTarget) {
-    return DROP_TARGET_RING;
-  }
-  if (args.isHoveringDropCandidate) {
-    return DROP_HOVER_RING;
-  }
-  if (args.isDropEligible) {
-    return DROP_ELIGIBLE_RING;
-  }
-  return "";
-}
+const EDITORIAL_DROP_RINGS = {
+  invalid: "ring-2 ring-[#a8543a]/55",
+  target: "ring-1 ring-[#241f17]/45",
+  hover: "ring-1 ring-[#241f17]/25",
+  eligible: "ring-1 ring-dashed ring-[#c1b48f]",
+} as const;
 
 export function EditorialTile(args: TilingRenderTileProps): React.ReactElement {
   const { groupDropTargetRef } = args;
-  const dropRing: string = dropStateRing(args);
+  const dropRing: string = resolveTileDropRing(args, EDITORIAL_DROP_RINGS);
   const ring: string =
     dropRing !== ""
       ? dropRing

@@ -6,9 +6,9 @@ import {
   EditorialLead,
 } from "./content-editorial";
 import { MosaicInline, SectionHeading, SectionLead } from "./docs";
-import type { HomeSkin } from "./page";
+import type { HomeSkin } from "./skin";
 import { proofParagraphs } from "./proof-lines";
-import type { DocParagraph } from "./docs";
+import type { DocParagraph } from "./doc-skin-parts";
 
 function ProofLines({
   skin,

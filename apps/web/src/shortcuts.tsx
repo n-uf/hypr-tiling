@@ -535,7 +535,7 @@ function ResetCommandChip({
 }
 
 /** The reading while no handle is mounted (and on the server): every `canRun` reads `false`. */
-export const NO_COMMAND_HANDLE: string = "none";
+const NO_COMMAND_HANDLE: string = "none";
 
 // A number per handle object, so two handles that read the same `version`
 // still give two readings.
@@ -563,7 +563,7 @@ function readingOf(handle: TilingCommandHandle | null): string {
  * to one it held before. `NO_COMMAND_HANDLE` until the renderer has mounted its
  * handle (and on the server).
  */
-export function useCommandReading(
+function useCommandReading(
   handleRef: WatchedRef<TilingCommandHandle | null>,
 ): string {
   const subscribe = React.useCallback(

@@ -24,7 +24,7 @@ import {
 import { CanvasTile } from "./canvas-tile";
 import { EditorialTile } from "./editorial-tile";
 import { SKIN_FOCUS_RING } from "./focus-ring";
-import type { GroupTitleSkin } from "./group-title-actions";
+import type { HomeSkin } from "./skin";
 import { DocTile } from "./tile";
 
 const VIEWPORT: { width: number; height: number } = { width: 1440, height: 900 };
@@ -105,12 +105,12 @@ const INTERACTION: TilingInteractionCapabilities = {
   grouping: { enable: true, showGroupTabStrip: true },
 };
 
-const TILE: Record<GroupTitleSkin, (args: TilingRenderTileProps) => React.ReactElement> = {
+const TILE: Record<HomeSkin, (args: TilingRenderTileProps) => React.ReactElement> = {
   mosaic: DocTile,
   editorial: EditorialTile,
   canvas: CanvasTile,
 };
-const SKINS: ReadonlyArray<GroupTitleSkin> = ["mosaic", "editorial", "canvas"];
+const SKINS: ReadonlyArray<HomeSkin> = ["mosaic", "editorial", "canvas"];
 
 /** Every label a home tile's title-bar button carries, at rest or while a selection is made. */
 const TITLE_BAR_LABELS: ReadonlyArray<string> = [
@@ -123,7 +123,7 @@ const TITLE_BAR_LABELS: ReadonlyArray<string> = [
   "Ungroup",
 ];
 
-function mount(skin: GroupTitleSkin): HTMLElement {
+function mount(skin: HomeSkin): HTMLElement {
   const Tile = TILE[skin];
   const host: HTMLElement = document.body.appendChild(document.createElement("div"));
   const root: Root = createRoot(host);
@@ -178,7 +178,7 @@ function pressFirst(container: HTMLElement, label: string): void {
 }
 
 describe("home title-bar buttons show keyboard focus", (): void => {
-  it.each(SKINS)("%s: every title-bar button carries the skin's focus ring, inside the tiling root", (skin: GroupTitleSkin): void => {
+  it.each(SKINS)("%s: every title-bar button carries the skin's focus ring, inside the tiling root", (skin: HomeSkin): void => {
     const container: HTMLElement = mount(skin);
     // At rest: group with, ungroup and maximize. Then select A and add B: remove, add, Group and Cancel.
     const atRest: ReadonlyArray<DrawnButton> = drawn(container);

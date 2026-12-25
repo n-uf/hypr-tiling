@@ -1,6 +1,6 @@
 import * as React from "react";
 import { SKIN_FOCUS_RING_ONLY } from "../focus-ring";
-import type { HomeSkin } from "../page";
+import type { HomeSkin } from "../skin";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 import { BETWEEN_OPTIONS, ENDS_OPTIONS, type SwipeCueSettings } from "./swipe-cue-settings";
 import type { MobileHomeMode } from "./types";

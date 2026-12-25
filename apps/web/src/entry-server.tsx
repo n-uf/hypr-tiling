@@ -113,5 +113,26 @@ export function renderNotFound(site: ContentSite): string {
 }
 
 export { renderNotFoundHead } from "./content-head";
-export { loadSite } from "./content/build";
+export {
+  loadSite,
+  renderIndexModule,
+  SECTION_INDEX_COPY,
+  SECTION_LABELS,
+} from "./content/build";
 export { hiddenPublicFiles } from "./content/site";
+
+// Snippet-only docs examples: embedded via `?raw` on /docs and compiled
+// standalone against the packed package by scripts/check-packed-examples.mjs
+// (which imports `ServerRenderExample`). Re-exported on the build-time SSR
+// entry so their public snippet exports stay checked without entering the
+// client bundle.
+export { RawPane } from "./docs-examples/render-tile";
+export { isGroupingEnabled } from "./docs-examples/capabilities";
+export { tiles, initialLayout } from "./docs-examples/initial-layout";
+export { SaveRestoreExample } from "./docs-examples/save-restore";
+export { SaveRestoreSetExample } from "./docs-examples/save-restore-set";
+export { CustomThemeExample } from "./docs-examples/custom-theme";
+export { PhoneFoldExample } from "./docs-examples/phone-fold";
+export { DragLookExample } from "./docs-examples/drag-look";
+export { ServerRenderExample } from "./docs-examples/server-render";
+export { CardsPage, ReadingPage } from "./docs-examples/page-stage";

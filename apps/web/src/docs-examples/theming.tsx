@@ -20,17 +20,17 @@ import {
 // the token object).
 
 const tiles: TilingTile[] = [
-  { id: "a", title: "Signals", accent: "emerald" },
-  { id: "b", title: "Alerts", accent: "rose" },
+  { id: "signals", title: "Signals", accent: "emerald" },
+  { id: "alerts", title: "Alerts", accent: "rose" },
 ];
 
 const initialLayout: TilingLayoutNode = {
   kind: "split",
-  id: "root",
+  id: "theme-root",
   axis: "horizontal",
-  ratio: 0.5,
-  first: { kind: "leaf", id: "l", tileId: "a" },
-  second: { kind: "leaf", id: "r", tileId: "b" },
+  ratio: 0.55,
+  first: { kind: "leaf", id: "signals-pane", tileId: "signals" },
+  second: { kind: "leaf", id: "alerts-pane", tileId: "alerts" },
 };
 
 // A pane body that reads the live theme id from context.

@@ -47,7 +47,7 @@ function isHeldLook(value: string): value is TilingHeldLook {
 }
 
 /** Read the persisted held look, falling back to the default when unset or invalid. */
-export function readStoredHeldLook(): TilingHeldLook {
+function readStoredHeldLook(): TilingHeldLook {
   if (typeof window === "undefined") {
     return DEFAULT_HOME_HELD_LOOK;
   }

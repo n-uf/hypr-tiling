@@ -14,9 +14,9 @@ import { HOME_HERO_GROUP_ID, HOME_LAYOUT_FIT_SIZE } from "./home-workspaces";
 // can record commands without a DOM. The React tile owns timing, abort, and
 // the live controller.
 
-export const SCENARIO_STEP_MS: number = 450;
+const SCENARIO_STEP_MS: number = 450;
 
-export const HOME_LAYOUT_SNAPSHOT_KEY: string =
+const HOME_LAYOUT_SNAPSHOT_KEY: string =
   "hypr-tiling-home-layout-snapshot";
 
 export type HomeScenarioId =
@@ -36,7 +36,7 @@ export interface ScenarioHost {
   groupingEnabled: boolean;
 }
 
-export interface HomeScenarioStep {
+interface HomeScenarioStep {
   readonly label: string;
   readonly run: (host: ScenarioHost) => ReadonlyArray<string>;
   /** The step forms or breaks a group: skipped where grouping is off. */

@@ -5,6 +5,7 @@ import {
 } from "@n-uf/hypr-tiling";
 import { CANVAS_THEME } from "./canvas-theme";
 import { SKIN_FOCUS_RING } from "./focus-ring";
+import type { HomeSkin } from "./skin";
 
 // Modifier-free grouping cluster for the docs-site tile title bars. One
 // component, three skins: the icon is select / add / remove, or ungroup when
@@ -26,8 +27,6 @@ function selectionGroups(pane: TilingRenderTileProps): boolean {
   return kind === "group" || kind === "add-to-group";
 }
 
-export type GroupTitleSkin = "mosaic" | "editorial" | "canvas";
-
 interface GroupTitleSkinTokens {
   readonly icon: string;
   readonly iconPressed: string;
@@ -36,7 +35,7 @@ interface GroupTitleSkinTokens {
   readonly glyph: string;
 }
 
-const GROUP_TITLE_SKIN_LOOK: Record<GroupTitleSkin, GroupTitleSkinTokens> = {
+const GROUP_TITLE_SKIN_LOOK: Record<HomeSkin, GroupTitleSkinTokens> = {
   mosaic: {
     icon: "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/[0.12] bg-white/[0.02] text-stone-400 transition-colors hover:border-amber-300/45 hover:bg-amber-300/10 hover:text-amber-100",
     iconPressed:
@@ -69,9 +68,9 @@ const GROUP_TITLE_SKIN_LOOK: Record<GroupTitleSkin, GroupTitleSkinTokens> = {
 };
 
 /** Each skin's look, every button with the skin's keyboard focus ring. */
-const GROUP_TITLE_SKIN: Record<GroupTitleSkin, GroupTitleSkinTokens> = Object.fromEntries(
-  (Object.entries(GROUP_TITLE_SKIN_LOOK) as Array<[GroupTitleSkin, GroupTitleSkinTokens]>).map(
-    ([skin, look]: [GroupTitleSkin, GroupTitleSkinTokens]): [GroupTitleSkin, GroupTitleSkinTokens] => {
+const GROUP_TITLE_SKIN: Record<HomeSkin, GroupTitleSkinTokens> = Object.fromEntries(
+  (Object.entries(GROUP_TITLE_SKIN_LOOK) as Array<[HomeSkin, GroupTitleSkinTokens]>).map(
+    ([skin, look]: [HomeSkin, GroupTitleSkinTokens]): [HomeSkin, GroupTitleSkinTokens] => {
       const ring: string = SKIN_FOCUS_RING[skin];
       return [
         skin,
@@ -85,7 +84,7 @@ const GROUP_TITLE_SKIN: Record<GroupTitleSkin, GroupTitleSkinTokens> = Object.fr
       ];
     },
   ),
-) as Record<GroupTitleSkin, GroupTitleSkinTokens>;
+) as Record<HomeSkin, GroupTitleSkinTokens>;
 
 // Selected leaf ids, refcounted so a keep-mounted workspace copy of the same
 // pane does not clear the flag when one instance unmounts. Tiles render as
@@ -219,7 +218,7 @@ export function GroupTitleActions({
   skin,
 }: {
   pane: TilingRenderTileProps;
-  skin: GroupTitleSkin;
+  skin: HomeSkin;
 }): React.ReactElement | null {
   const selectionVersionNow: number = React.useSyncExternalStore(
     subscribeGroupSelection,
