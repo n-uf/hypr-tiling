@@ -192,15 +192,14 @@ describe("the published manifest doesn't force react on an engine-only consumer"
   }
   const manifest: Manifest = JSON.parse(readFileSync(resolve(packageDir, "package.json"), "utf8")) as Manifest;
 
-  it("react and react-dom are optional peers: installing the package for ./engine pulls no react", () => {
-    expect(Object.keys(manifest.peerDependencies ?? {}).sort()).toEqual(["react", "react-dom"]);
-    for (const peer of ["react", "react-dom"]) {
-      expect(manifest.peerDependenciesMeta?.[peer]?.optional).toBe(true);
-    }
+  it("react and react-dom are the optional peers: installing the package for ./engine pulls no react", () => {
+    const peers: string[] = Object.keys(manifest.peerDependencies ?? {}).sort();
+    expect(peers).toEqual(["@n-uf/motion", "@n-uf/placement", "react", "react-dom"]);
+    const optional: string[] = peers.filter((peer: string): boolean => manifest.peerDependenciesMeta?.[peer]?.optional === true);
+    expect(optional).toEqual(["react", "react-dom"]);
   });
 
-  it("no react package is a hard dependency either", () => {
-    const hard: string[] = Object.keys(manifest.dependencies ?? {}).filter((name: string): boolean => /^(react|react-dom|@types\/react)(\/|$)/.test(name));
-    expect(hard).toEqual([]);
+  it("nothing at all is a hard dependency", () => {
+    expect(manifest.dependencies ?? {}).toEqual({});
   });
 });
