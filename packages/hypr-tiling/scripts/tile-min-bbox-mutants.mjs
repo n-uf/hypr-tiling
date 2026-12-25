@@ -13,10 +13,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const LEAST = `${PKG}/engine/least-size.ts`;
+const LEAST = `${PKG}/engine/least-size/tile-sizing.ts`;
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
-const FOLD_LAYOUT = `${PKG}/engine/fold-layout.ts`;
-const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
+const FOLD_LAYOUT = `${PKG}/engine/fold-layout/floors.ts`;
+const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/split-tree.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
 
 const M1_TEST = "__tests__/tile-min-bbox.test.ts";

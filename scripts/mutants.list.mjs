@@ -12,7 +12,7 @@ const UNIT_SQUARE = "__tests__/unit-square.test.ts";
 const SCROLL = "__tests__/stable-pane-scroll.test.tsx";
 const ARRIVAL = "__tests__/workspace-arrival-motion.test.tsx";
 const FOLD_FLIP = "__tests__/workspace-arrival-fold-flip.test.tsx";
-const LEAF_MOTION = `${PKG}/engine/leaf-motion.ts`;
+const LEAF_MOTION = `${PKG}/engine/leaf-motion/motion.ts`;
 const LEAF_MOTION_TEST = "__tests__/leaf-motion.test.ts";
 const LEAF_RENDERER = "__tests__/leaf-motion-renderer.test.tsx";
 const LEAF_FRAME = `${PKG}/react/leaf-motion-dom.ts`;
@@ -20,8 +20,10 @@ const MAX_GLIDE = "__tests__/maximize-glide.test.tsx";
 const HELD_LOOK = "__tests__/held-look-renderer.test.tsx";
 const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
-const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry.ts`;
-const FOLD_LAYOUT = `${PKG}/engine/fold-layout.ts`;
+const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/split-tree.ts`;
+const FOLD_FLOORS = `${PKG}/engine/fold-layout/floors.ts`;
+const FOLD_CACHE = `${PKG}/engine/fold-layout/cache.ts`;
+const FOLD_PLAN = `${PKG}/engine/fold-layout/plan.ts`;
 const FOLD_LAYOUT_TEST = "__tests__/fold-layout.test.ts";
 const FOLD_RENDERER = "__tests__/fold-renderer.test.tsx";
 const FOLD_DROP = "__tests__/folded-drop-targets.test.ts";
@@ -35,14 +37,18 @@ const KEPT_ORDER_TEST = "__tests__/use-kept-order-keys.test.tsx";
 const UNDRAWN = "__tests__/stable-pane-undrawn.test.tsx";
 const GOLDEN_CLASSIFY = `${PKG}/__tests__/golden/classify.ts`;
 const GOLDEN_CLASSIFY_TEST = "__tests__/golden-classify.test.ts";
-const DRAG_TREE = `${PKG}/engine/tiling-drag-tree.ts`;
+const DRAG_OPS = `${PKG}/engine/drag-tree/ops.ts`;
+const DRAG_MOVES = `${PKG}/engine/drag-tree/moves.ts`;
 const STILL = "__tests__/still-panes.test.ts";
 const MAX_DRAG = "__tests__/maximized-drag.test.tsx";
 const SPRING_MAX = "__tests__/spring-load-maximized.test.tsx";
 const MAX_LIFT = `${PKG}/engine/maximize-lift.ts`;
-const DRAG_MACHINE = `${PKG}/engine/drag-machine.ts`;
+const DRAG_SELECTORS = `${PKG}/engine/drag-machine/selectors.ts`;
 const CURRENT_PROPS = "__tests__/current-props-renderer.test.tsx";
-const ROUTER = `${PKG}/engine/command-router.ts`;
+const ROUTER = `${PKG}/engine/command-router/router.ts`;
+const ROUTER_PLAN = `${PKG}/engine/command-router/plan.ts`;
+const ROUTER_WORKSPACE = `${PKG}/engine/command-router/workspace.ts`;
+const ROUTER_TARGETS = `${PKG}/engine/command-router/targets.ts`;
 const ROUTER_TEST = "__tests__/command-router.test.ts";
 const WORKSPACE_MEMORY = `${PKG}/engine/workspace-memory.ts`;
 const COMMAND_STEP = `${PKG}/engine/command-step.ts`;
@@ -60,12 +66,15 @@ const PANE_CONTROLS = `${PKG}/engine/pane-controls.ts`;
 const TITLE_BAR = "__tests__/title-bar-router-renderer.test.tsx";
 const FORCED_COLORS = "__tests__/forced-colors-focus.test.tsx";
 const PANE_CONTROLS_TEST = "__tests__/pane-controls.test.ts";
-const THEME = `${PKG}/react/theme.tsx`;
-// The dim of a dead control as theme.tsx writes it: the filter chain inside the class, and the declaration around it.
+const THEME_ACCENTS = `${PKG}/react/theme/accents.ts`;
+const THEME_BUILTINS = `${PKG}/react/theme/builtins.ts`;
+// The dim of a dead control as theme/accents.ts writes it: the filter chain inside the class, and the declaration around it.
 const DEAD_DIM_CHAIN =
   "var(--tw-blur,)_var(--tw-brightness,)_var(--tw-contrast,)_var(--tw-grayscale,)_var(--tw-hue-rotate,)_var(--tw-invert,)_var(--tw-saturate,)_var(--tw-sepia,)_var(--tw-drop-shadow,)_opacity(var(--hpt-control-dim,0.38))";
 const deadDimDeclaration = (literal) => `export const DEAD_CONTROL_DIM =\n  "${literal}";\n`;
-const STATE =`${PKG}/engine/state.ts`;
+const SPLIT_SIZING = `${PKG}/engine/split/sizing.ts`;
+const SPLIT_COLLAPSE = `${PKG}/engine/split/collapse.ts`;
+const SPLIT_INTERNAL_COLLAPSE = `${PKG}/engine/split/internal-collapse.ts`;
 const STATE_TEST = "__tests__/state.test.ts";
 const COLLAPSE_PINNED = "__tests__/collapse-beside-pinned.test.ts";
 /** The fill rule's test: a split is left alone where either child is collapsed along it. */
@@ -73,7 +82,7 @@ const FILL_EXEMPTION = "    !isCollapsedAlong(normalizedFirst, node.axis) &&\n  
 const DRAG_RECOVERY = `${PKG}/engine/drag-recovery.ts`;
 const DRAG_RECOVERY_TEST = "__tests__/drag-recovery.test.ts";
 const HELD_ENDS = "__tests__/drag-held-ends.test.tsx";
-const PANE_SWITCHING = `${PKG}/engine/pane-switching.ts`;
+const PANE_SWITCHING = `${PKG}/engine/pane-switching/navigation.ts`;
 const PANE_SWITCHING_TEST = "__tests__/pane-switching.test.ts";
 const PANE_TABS = "__tests__/pane-tab-router-renderer.test.tsx";
 const PANE_NUMBERS = "__tests__/pane-number-properties.test.tsx";
@@ -134,7 +143,7 @@ const LATEST_REF_TEST = "__tests__/latest-ref.test.tsx";
 const REF_WRITES_TEST = "__tests__/ref-writes.test.tsx";
 const MIRRORED_STATE = `${PKG}/react/use-mirrored-state.ts`;
 const MIRRORED_STATE_TEST = "__tests__/mirrored-state.test.tsx";
-const SET_CONTROLLER = `${PKG}/react/use-tiling-workspace-set-controller.ts`;
+const SET_CONTROLLER = `${PKG}/react/workspace-set-controller/use-view-edits.ts`;
 const SET_CONTROLLER_TEST = "__tests__/workspace-set-controller.test.tsx";
 /** The set controller's newest set (base, local trees, local active id), as `switchTo` reads it. */
 const NEWEST_SET = [
@@ -293,7 +302,7 @@ export const MUTANTS = [
   {
     name: "workspace set: the settle of a tree that does not fit replaces the saved one",
     package: PKG,
-    file: `${PKG}/engine/workspace-set.ts`,
+    file: `${PKG}/engine/workspaces/repair.ts`,
     find: "if (!assertLayoutIntegrity(fitted, size).ok) {",
     replace: "if (false && !assertLayoutIntegrity(fitted, size).ok) {",
     tests: ["__tests__/persisted-workspace-set.test.ts"],
@@ -302,7 +311,7 @@ export const MUTANTS = [
   {
     name: "repair: stores the drawn ratio whatever decides the split",
     package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
+    file: `${PKG}/engine/normalize/geometry.ts`,
     find: '(decided.geometry.step === "ratio" || (decided.geometry.step === "squeezed" && decided.geometry.divider != null));',
     replace: "true;",
     tests: [REPAIR],
@@ -310,7 +319,7 @@ export const MUTANTS = [
   {
     name: "repair: a pane landed at a 1 px floor counts as zero-area",
     package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
+    file: `${PKG}/engine/normalize/geometry-internal.ts`,
     find: "const GEOMETRY_ZERO_AREA_EPS_PX: number = 1 - 1e-6;",
     replace: "const GEOMETRY_ZERO_AREA_EPS_PX: number = 1;",
     // The divider test once caught it through a geometry rebuild after the drag; the repair no longer has one, so the
@@ -321,7 +330,7 @@ export const MUTANTS = [
   {
     name: "repair: a tree with a pane under 1 px swapped where the rebuilt tree fits",
     package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
+    file: `${PKG}/engine/normalize/reconcile.ts`,
     find: REPAIR_TAIL,
     replace: geometryRebuild(true),
     tests: [REPAIR],
@@ -329,7 +338,7 @@ export const MUTANTS = [
   {
     name: "repair: a tree with a pane under 1 px always rebuilt",
     package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
+    file: `${PKG}/engine/normalize/reconcile.ts`,
     find: REPAIR_TAIL,
     replace: geometryRebuild(false),
     tests: [REPAIR],
@@ -337,7 +346,7 @@ export const MUTANTS = [
   {
     name: "report: requiresRebuild counts a zero-area or overlapping pane",
     package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
+    file: `${PKG}/engine/normalize/integrity-internal.ts`,
     find: "const requiresRebuild: boolean = tileSlotBroken;",
     replace: "const requiresRebuild: boolean = tileSlotBroken || hasZeroAreaLeaf || hasOverlappingLeaves;",
     tests: [REPAIR],
@@ -345,7 +354,7 @@ export const MUTANTS = [
   {
     name: "report: ok with a size ignores a zero-area or overlapping pane",
     package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
+    file: `${PKG}/engine/normalize/integrity-internal.ts`,
     find: "? !requiresRebuild && !hasZeroAreaLeaf && !hasOverlappingLeaves && !hasFillSlack",
     replace: "? !requiresRebuild && !hasFillSlack",
     tests: [REPAIR],
@@ -355,7 +364,7 @@ export const MUTANTS = [
   {
     name: "one floor: the fold chain's asked floor alone",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_FLOORS,
     find: "return Math.max(asked, drawable, 1);",
     replace: "return Math.max(asked, 1);",
     tests: [FOLD_LAYOUT_TEST],
@@ -363,7 +372,7 @@ export const MUTANTS = [
   {
     name: "one floor: the resize floor alone",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_FLOORS,
     find: "return Math.max(asked, drawable, 1);",
     replace: "return Math.max(drawable, 1);",
     tests: [FOLD_LAYOUT_TEST],
@@ -412,7 +421,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the drag lays out without the fold",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_OPS,
     find: "    ...(laid.fold != null ? { fold: laid.fold } : {}),\n",
     replace: "",
     tests: [FOLD_DROP, FOLD_DRAG],
@@ -942,7 +951,7 @@ export const MUTANTS = [
   {
     name: "folded drag: the rail offset not passed to the drag",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_OPS,
     find: "    ...(params.railOffset != null ? { railOffset: params.railOffset } : {}),\n",
     replace: "",
     tests: [FOLD_DROP],
@@ -985,7 +994,7 @@ export const MUTANTS = [
   {
     name: "adapter: a spine's target chosen among panes a group hides",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_PLAN,
     find: "    if (facts.shown.has(leafId)) targetOrder.push(key);\n",
     replace: "    targetOrder.push(key);\n",
     tests: [FOLD_LAYOUT_TEST],
@@ -993,7 +1002,7 @@ export const MUTANTS = [
   {
     name: "adapter: a group showing nothing counts a pane",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_CACHE,
     find: "weight: empty.size === 0 ? undefined : (pane: string): 0 | 1 => (empty.has(pane) ? 0 : 1),",
     replace: "weight: undefined,",
     tests: [FOLD_LAYOUT_TEST],
@@ -1001,7 +1010,7 @@ export const MUTANTS = [
   {
     name: "adapter: a flip preview without the drawn order after the open panes",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_PLAN,
     find: "[key, ...open, ...inputs.order]",
     replace: "[key, ...open]",
     tests: [FOLD_LAYOUT_TEST],
@@ -1009,7 +1018,7 @@ export const MUTANTS = [
   {
     name: "adapter: an open leaf's enclosing folds lose the fold it sits in",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_PLAN,
     find: "walk(node[folded.openSide], [...enclosing, node.id]);",
     replace: "walk(node[folded.openSide], enclosing);",
     tests: [FOLD_LAYOUT_TEST],
@@ -1017,7 +1026,7 @@ export const MUTANTS = [
   {
     name: "adapter: a kept split's sides without the needs the fold chose",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_PLAN,
     find: "kept.set(node.id, { a: { ...sides.a, need: geometry.needs[0] }, b: { ...sides.b, need: geometry.needs[1] } });",
     replace: "kept.set(node.id, { a: { ...sides.a, need: geometry.needs[1] }, b: { ...sides.b, need: geometry.needs[0] } });",
     tests: [FOLD_LAYOUT_TEST],
@@ -1025,7 +1034,7 @@ export const MUTANTS = [
   {
     name: "adapter: no spine segments",
     package: PKG,
-    file: FOLD_LAYOUT,
+    file: FOLD_PLAN,
     find: "for (const [key, rect] of laid.spines) {",
     replace: "for (const [key, rect] of new Map<string, TilingRect>()) {",
     tests: [FOLD_LAYOUT_TEST, FOLD_RENDERER],
@@ -1533,7 +1542,7 @@ export const MUTANTS = [
   {
     name: "still panes: a split with an unpinned static-along child stills every pane under it",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_MOVES,
     find: "    walk(node.first, node.axis);\n    walk(node.second, node.axis);",
     replace: [
       "    const axis: TilingSplitAxis = node.axis;",
@@ -1554,7 +1563,7 @@ export const MUTANTS = [
   {
     name: "still panes: any static-along child, pinned too, stills its split's panes",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_MOVES,
     find: "    walk(node.first, node.axis);\n    walk(node.second, node.axis);",
     replace: [
       "    const axis: TilingSplitAxis = node.axis;",
@@ -1573,7 +1582,7 @@ export const MUTANTS = [
   {
     name: "still panes: a static leaf is not marked",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_MOVES,
     find: "      if (selfStatic) {",
     replace: '      if (selfStatic && node.id === "") {',
     tests: [STILL],
@@ -1581,7 +1590,7 @@ export const MUTANTS = [
   {
     name: "still panes: a collapsed leaf is judged on both dimensions",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_MOVES,
     find: "node.collapsed === true && parentAxis != null",
     replace: "node.collapsed === true && parentAxis == null",
     tests: [STILL],
@@ -1589,7 +1598,7 @@ export const MUTANTS = [
   {
     name: "still panes: a group is judged by its active member's sizing",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_MOVES,
     find: '      if (isStaticInDimension(node, "width") || isStaticInDimension(node, "height")) {\n        gated.add(node.activeMemberId);',
     replace: [
       "      const active: TilingLayoutNode = node.members.find((member) => member.id === node.activeMemberId) ?? node;",
@@ -1601,7 +1610,7 @@ export const MUTANTS = [
   {
     name: "still panes: a static group is not marked",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_MOVES,
     find: "        gated.add(node.activeMemberId);",
     replace: "        void node.activeMemberId;",
     tests: [STILL],
@@ -1609,7 +1618,7 @@ export const MUTANTS = [
   {
     name: "still panes: a move's drag takes no still panes",
     package: PKG,
-    file: DRAG_TREE,
+    file: DRAG_MOVES,
     find: "    still: tilingStillTiles(layout, gated),\n  });\n  if (drag == null) {",
     replace: "  });\n  if (drag == null) {",
     tests: [STILL],
@@ -1643,7 +1652,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: a press restores before the pane is lifted",
     package: PKG,
-    file: DRAG_MACHINE,
+    file: DRAG_SELECTORS,
     find: '  if (state.phase !== "dragging" || maximizedLeafId == null) {',
     replace: '  if (state.phase === "idle" || maximizedLeafId == null) {',
     tests: [MAX_DRAG],
@@ -1651,7 +1660,7 @@ export const MUTANTS = [
   {
     name: "maximized drag: a drag lifts only what its source holds",
     package: PKG,
-    file: DRAG_MACHINE,
+    file: DRAG_SELECTORS,
     find: "  return group != null && group.members.some((member: TilingLeafNode): boolean => member.id === maximizedLeafId);",
     replace: "  return true;",
     tests: [SPRING_MAX],
@@ -1934,7 +1943,7 @@ export const MUTANTS = [
   {
     name: "command predicate: toggle-maximize takes an id the layout does not have",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_PLAN,
     find: "      const id: string | null = targetLeaf(state, command.leafId);\n      return id == null ? null : { maximizedLeafId: resolveMaximizeToggle",
     replace: "      const id: string | null = command.leafId ?? state.focusedLeafId;\n      return id == null ? null : { maximizedLeafId: resolveMaximizeToggle",
     tests: [ROUTER_TEST],
@@ -1942,7 +1951,7 @@ export const MUTANTS = [
   {
     name: "command predicate: move mode opens with nowhere to go",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_PLAN,
     find: "      if (!DIRECTIONS.some((direction: TilingFocusDirection): boolean => aimFor(state, id, direction) != null)) {",
     replace: "      if (DIRECTIONS.length === 0) {",
     tests: [ROUTER_TEST],
@@ -1950,7 +1959,7 @@ export const MUTANTS = [
   {
     name: "command predicate: move mode opens on a pane off screen",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_PLAN,
     find: "if (id == null || !onScreen || collectStaticGatedLeafIds(layout).has(id)) {",
     replace: "if (id == null || (!onScreen && false) || collectStaticGatedLeafIds(layout).has(id)) {",
     tests: [ROUTER_TEST],
@@ -1958,7 +1967,7 @@ export const MUTANTS = [
   {
     name: "command predicate: a reveal focuses a pane the maximize hides",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_WORKSPACE,
     find: "readLeafNodeIds(layoutWithMaximizedGroupMember(revealedLayout, maximizedLeafId))",
     replace: "readLeafNodeIds(revealedLayout)",
     tests: [ROUTER_TEST],
@@ -2120,7 +2129,7 @@ export const MUTANTS = [
   {
     name: "state mirror: the set controller's base written during render again",
     package: PKG,
-    file: `${PKG}/react/use-tiling-workspace-set-controller.ts`,
+    file: `${PKG}/react/workspace-set-controller/use-workspace-set-session.ts`,
     find: "  const [baseSet, setBaseSet, baseSetRef] = useMirroredState<TilingWorkspaceSet>(value);\n",
     replace:
       "  const [baseSet, setBaseSet, baseSetRef] = useMirroredState<TilingWorkspaceSet>(value);\n" +
@@ -2165,9 +2174,9 @@ export const MUTANTS = [
   {
     name: "tab strip: panel props read the committed set",
     package: PKG,
-    file: `${PKG}/react/workspace-tabs.tsx`,
+    file: `${PKG}/react/workspace-tabs/use-tiling-workspace-tabs.ts`,
     find: "      hidden: workspaceId !== activeId,",
-    replace: "      hidden: workspaceId !== workspacesRef.current.activeId,",
+    replace: "      hidden: workspaceId !== actions.workspacesRef.current.activeId,",
     tests: [REF_WRITES_TEST],
   },
   {
@@ -2181,7 +2190,7 @@ export const MUTANTS = [
   {
     name: "swipe config: cached during render",
     package: PKG,
-    file: `${PKG}/react/use-workspace-swipe.ts`,
+    file: `${PKG}/react/workspace-swipe/use-paged-swipe.ts`,
     find: [
       "  const [held, setHeld] = React.useState<{ key: string; config: TilingSwipeConfig }>(",
       "    (): { key: string; config: TilingSwipeConfig } => ({ key, config }),",
@@ -2372,7 +2381,7 @@ export const MUTANTS = [
   {
     name: "commands in one handler: a missing target refused as a rule",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_TARGETS,
     find: '  return namesMissingTarget(state, command) ? "no-target" : reason;\n',
     replace: "  return reason;\n",
     tests: [COMMAND_STEP_TEST],
@@ -2381,7 +2390,7 @@ export const MUTANTS = [
   {
     name: "jump numbers: a group member number past the members is refused as a rule",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_TARGETS,
     find: "    return group != null && jumpedGroupMemberId(group, command.memberNumber) == null;\n",
     replace: "    return false;\n",
     tests: [ROUTER_TEST, COMMAND_STEP_TEST],
@@ -2389,7 +2398,7 @@ export const MUTANTS = [
   {
     name: "jump numbers: a pane number past the panes is refused as a rule",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_TARGETS,
     find: "    return resolveJumpedPaneId(layout, state.maximizedLeafId, command.paneNumber) == null;\n",
     replace: "    return false;\n",
     tests: [ROUTER_TEST, COMMAND_STEP_TEST],
@@ -2397,7 +2406,7 @@ export const MUTANTS = [
   {
     name: "jump numbers: a fractional or NaN number is taken for a position",
     package: PKG,
-    file: `${PKG}/engine/pane-switching.ts`,
+    file: PANE_SWITCHING,
     find: "  if (!Number.isInteger(paneNumber)) {\n",
     replace: "  if (false) {\n",
     tests: [ROUTER_TEST],
@@ -2822,7 +2831,7 @@ export const MUTANTS = [
   {
     name: "title bar: a built-in theme moves a live-only class back into its shared token",
     package: PKG,
-    file: THEME,
+    file: THEME_BUILTINS,
     find: '    controlIdleEnabled: "hover:border-slate-500 hover:bg-slate-700/60 hover:text-slate-100",\n',
     replace: '    controlIdleEnabled: "hover:border-slate-500 hover:text-slate-100",\n',
     tests: ["__tests__/header-control-looks.test.tsx"],
@@ -2830,7 +2839,7 @@ export const MUTANTS = [
   {
     name: "title bar: a dimmed control dims through its own opacity again",
     package: PKG,
-    file: THEME,
+    file: THEME_ACCENTS,
     find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
     replace: deadDimDeclaration("opacity-[0.38]"),
     tests: [TITLE_BAR],
@@ -2838,7 +2847,7 @@ export const MUTANTS = [
   {
     name: "title bar: a dimmed control loses the filter utilities of its theme",
     package: PKG,
-    file: THEME,
+    file: THEME_ACCENTS,
     find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
     replace: deadDimDeclaration("[filter:opacity(0.38)]"),
     tests: [TITLE_BAR],
@@ -2846,7 +2855,7 @@ export const MUTANTS = [
   {
     name: "title bar: a variant filter class of the theme can undo the dim",
     package: PKG,
-    file: THEME,
+    file: THEME_ACCENTS,
     find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
     replace: deadDimDeclaration(`[filter:${DEAD_DIM_CHAIN}]`),
     tests: [TITLE_BAR],
@@ -2854,7 +2863,7 @@ export const MUTANTS = [
   {
     name: "title bar: a dimmed control does not read the drop-shadow of its theme",
     package: PKG,
-    file: THEME,
+    file: THEME_ACCENTS,
     find: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN}]`),
     replace: deadDimDeclaration(`![filter:${DEAD_DIM_CHAIN.replace("_var(--tw-drop-shadow,)", "")}]`),
     tests: [TITLE_BAR],
@@ -2870,7 +2879,7 @@ export const MUTANTS = [
   {
     name: "title bar: the theme's disabled token is ignored",
     package: PKG,
-    file: THEME,
+    file: THEME_ACCENTS,
     find: "  return theme.paneHeader.controlDisabled ?? DEFAULT_CONTROL_DISABLED;\n",
     replace: "  return DEFAULT_CONTROL_DISABLED;\n",
     tests: [TITLE_BAR],
@@ -2878,7 +2887,7 @@ export const MUTANTS = [
   {
     name: "title bar: a built-in theme's controls draw no keyboard ring",
     package: PKG,
-    file: THEME,
+    file: THEME_BUILTINS,
     find: '    controlFocus: "focus-visible:ring-2 focus-visible:ring-slate-400/60",\n',
     replace: '    controlFocus: "",\n',
     tests: [TITLE_BAR],
@@ -3031,7 +3040,7 @@ export const MUTANTS = [
   {
     name: "pane numbers: the router's jump counts the layout, not the slots",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_PLAN,
     find: "      const next: string | null = resolveJumpedPaneId(layout, state.maximizedLeafId, command.paneNumber);\n",
     replace: "      const next: string | null = resolveJumpedPaneId(layout, null, command.paneNumber);\n",
     tests: [PANE_NUMBERS, ROUTER_TEST, PANE_TABS],
@@ -3039,7 +3048,7 @@ export const MUTANTS = [
   {
     name: "pane numbers: the router's cycle counts the layout, not the slots",
     package: PKG,
-    file: ROUTER,
+    file: ROUTER_PLAN,
     find: "      const numbered: ReadonlyArray<string> = readNumberedPaneIds(layout, state.maximizedLeafId);\n",
     replace: "      const numbered: ReadonlyArray<string> = readLeafNodeIds(layout);\n",
     tests: [PANE_NUMBERS, ROUTER_TEST],
@@ -3320,7 +3329,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: only two collapsed panes are left alone",
     package: PKG,
-    file: STATE,
+    file: SPLIT_SIZING,
     find: FILL_EXEMPTION,
     replace: "    !(isCollapsedAlong(normalizedFirst, node.axis) && isCollapsedAlong(normalizedSecond, node.axis)) &&\n",
     tests: [COLLAPSE_PINNED],
@@ -3328,7 +3337,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: only a collapsed first child is left alone",
     package: PKG,
-    file: STATE,
+    file: SPLIT_SIZING,
     find: FILL_EXEMPTION,
     replace: "    !isCollapsedAlong(normalizedFirst, node.axis) &&\n",
     tests: [COLLAPSE_PINNED],
@@ -3336,7 +3345,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: the pinned sibling is demoted instead",
     package: PKG,
-    file: STATE,
+    file: SPLIT_SIZING,
     find: "  if (\n" + FILL_EXEMPTION,
     replace: [
       "  if (isCollapsedAlong(normalizedFirst, node.axis) !== isCollapsedAlong(normalizedSecond, node.axis)) {",
@@ -3352,7 +3361,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: two pinned panes both keep their pins",
     package: PKG,
-    file: STATE,
+    file: SPLIT_SIZING,
     find: "    normalizedSecond = demoteAlongAxisStatic(normalizedSecond, node.axis);\n",
     replace: "",
     tests: [COLLAPSE_PINNED, STATE_TEST],
@@ -3360,7 +3369,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: a group or split flagged collapsed counts",
     package: PKG,
-    file: STATE,
+    file: SPLIT_INTERNAL_COLLAPSE,
     find: '  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);\n',
     replace:
       '  return (node as TilingLeafNode).collapsed === true && (node.kind !== "leaf" || node.collapsedDimension === splitAxisDimension(axis));\n',
@@ -3369,7 +3378,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: a leaf collapsed across its split counts",
     package: PKG,
-    file: STATE,
+    file: SPLIT_INTERNAL_COLLAPSE,
     find: '  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);\n',
     replace: '  return node.kind === "leaf" && node.collapsed === true;\n',
     tests: [COLLAPSE_PINNED],
@@ -3377,7 +3386,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: an expand keeps its own pin and the second child yields",
     package: PKG,
-    file: STATE,
+    file: SPLIT_COLLAPSE,
     find: "      : expandLeafNode(node, sibling != null && yieldsBeside(sibling, parentAxis) ? parentAxis : null);\n",
     replace: "      : expandLeafNode(node, null);\n",
     tests: [COLLAPSE_PINNED],
@@ -3385,7 +3394,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: an expand demotes its pinned sibling",
     package: PKG,
-    file: STATE,
+    file: SPLIT_COLLAPSE,
     find: [
       "  // (and skip spurious `onLayoutChange` / collapse events on an idempotent set).",
       "  if (nextFirst === node.first && nextSecond === node.second) {",
@@ -3398,11 +3407,20 @@ export const MUTANTS = [
       "  if (nextFirst === node.first && nextSecond === node.second) {",
       "    return node;",
       "  }",
+      // `demoteAlongAxisStatic` spelled out: the file does not import it, and a mutant must fail by its test.
+      "  const demoted = (side: TilingLayoutNode): TilingLayoutNode => {",
+      '    if (side.kind === "leaf" && side.collapsed === true) return expandLeafNode(side, node.axis);',
+      "    if (side.sizing == null) return side;",
+      '    if (node.axis === "horizontal") {',
+      '      return { ...side, sizing: side.sizing.height === "static" ? { height: "static", heightPx: side.sizing.heightPx } : undefined };',
+      "    }",
+      '    return { ...side, sizing: side.sizing.width === "static" ? { width: "static", widthPx: side.sizing.widthPx } : undefined };',
+      "  };",
       '  if (!collapsed && nextFirst !== node.first && nextFirst.kind === "leaf" && nextFirst.id === leafId) {',
-      "    return { ...node, first: nextFirst, second: demoteAlongAxisStatic(nextSecond, node.axis) };",
+      "    return { ...node, first: nextFirst, second: demoted(nextSecond) };",
       "  }",
       '  if (!collapsed && nextSecond !== node.second && nextSecond.kind === "leaf" && nextSecond.id === leafId) {',
-      "    return { ...node, first: demoteAlongAxisStatic(nextFirst, node.axis), second: nextSecond };",
+      "    return { ...node, first: demoted(nextFirst), second: nextSecond };",
       "  }",
       "",
     ].join("\n"),
@@ -3411,7 +3429,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: a split holding a collapsed leaf counts as collapsed",
     package: PKG,
-    file: STATE,
+    file: SPLIT_INTERNAL_COLLAPSE,
     find: '  return node.kind === "leaf" && node.collapsed === true && node.collapsedDimension === splitAxisDimension(axis);\n',
     replace: [
       '  if (node.kind === "split") {',
@@ -3425,7 +3443,7 @@ export const MUTANTS = [
   {
     name: "collapse beside a pin: pinning the second child beside a collapsed first is undone",
     package: PKG,
-    file: STATE,
+    file: SPLIT_SIZING,
     find: FILL_EXEMPTION,
     replace: "    !isCollapsedAlong(normalizedSecond, node.axis) &&\n",
     tests: [COLLAPSE_PINNED],

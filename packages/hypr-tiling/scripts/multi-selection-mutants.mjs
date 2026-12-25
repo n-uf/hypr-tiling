@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 const PKG = "packages/hypr-tiling";
 const SELECTION = `${PKG}/engine/multi-selection.ts`;
 const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const DRAG_HIT = `${PKG}/engine/drag-tree/hit.ts`;
+const DRAG_OPS = `${PKG}/engine/drag-tree/ops.ts`;
+const ROUTER = `${PKG}/engine/command-router/router.ts`;
 
 const PROPERTIES = "__tests__/multi-selection-properties.test.ts";
 const DROP = "__tests__/group-on-drop.test.ts";
@@ -32,7 +35,7 @@ export const MUTANTS = [
   {
     name: "a join place is offered with groupOnDrop false",
     package: PKG,
-    file: `${PKG}/engine/tiling-drag-tree.ts`,
+    file: DRAG_HIT,
     find: "  const joins: boolean = options.groupOnDrop !== false;\n",
     replace: "  const joins: boolean = true;\n",
     tests: [DROP],
@@ -41,7 +44,7 @@ export const MUTANTS = [
   {
     name: "a swap puts a loose pane in a group with the option off",
     package: PKG,
-    file: `${PKG}/engine/tiling-drag-tree.ts`,
+    file: DRAG_OPS,
     find: "    return to == null ? swapLeafTiles(layout, leaf.id, target.id) : swapGroupWithSlot(layout, to.id, leaf.id);\n",
     replace: "    return swapLeafTiles(layout, leaf.id, target.id);\n",
     tests: [DROP],
@@ -50,7 +53,7 @@ export const MUTANTS = [
   {
     name: "a torn tab swaps with a pane outside its group with the option off",
     package: PKG,
-    file: `${PKG}/engine/tiling-drag-tree.ts`,
+    file: DRAG_OPS,
     find: "  return to != null && to.id === from.id ? swapLeafTiles(layout, leaf.id, target.id) : null;\n",
     replace: "  return swapLeafTiles(layout, leaf.id, target.id);\n",
     tests: [DROP],
@@ -59,7 +62,7 @@ export const MUTANTS = [
   {
     name: "two loose panes no longer swap with the option off",
     package: PKG,
-    file: `${PKG}/engine/tiling-drag-tree.ts`,
+    file: DRAG_OPS,
     find: "    return to == null ? swapLeafTiles(layout, leaf.id, target.id) : swapGroupWithSlot(layout, to.id, leaf.id);\n",
     replace: "    return to == null ? null : swapGroupWithSlot(layout, to.id, leaf.id);\n",
     tests: [DROP],
@@ -68,7 +71,7 @@ export const MUTANTS = [
   {
     name: "a loose pane's swap with a whole group does nothing with the option off",
     package: PKG,
-    file: `${PKG}/engine/tiling-drag-tree.ts`,
+    file: DRAG_OPS,
     find: "    return to == null ? swapLeafTiles(layout, leaf.id, target.id) : swapGroupWithSlot(layout, to.id, leaf.id);\n",
     replace: "    return to == null ? swapLeafTiles(layout, leaf.id, target.id) : layout;\n",
     tests: [DROP],
@@ -77,7 +80,7 @@ export const MUTANTS = [
   {
     name: "two tabs of one group no longer swap with the option off",
     package: PKG,
-    file: `${PKG}/engine/tiling-drag-tree.ts`,
+    file: DRAG_OPS,
     find: "  return to != null && to.id === from.id ? swapLeafTiles(layout, leaf.id, target.id) : null;\n",
     replace: "  return null;\n",
     tests: [DROP],
@@ -86,7 +89,7 @@ export const MUTANTS = [
   {
     name: "focus moves to a pane that is not drawn (the active tab, under a maximize)",
     package: PKG,
-    file: `${PKG}/engine/command-router.ts`,
+    file: ROUTER,
     find: "    candidate.focusLeafId !== state.focusedLeafId &&\n    drawnAfter.includes(candidate.focusLeafId)\n",
     replace: "    candidate.focusLeafId !== state.focusedLeafId &&\n    (drawnAfter.includes(candidate.focusLeafId) || true)\n",
     tests: [PROPERTIES],
@@ -104,7 +107,7 @@ export const MUTANTS = [
   {
     name: "the set is cleared on a no-op",
     package: PKG,
-    file: `${PKG}/engine/command-router.ts`,
+    file: ROUTER,
     find: "  const clearMultiSelection: boolean = candidate.clearMultiSelection === true && layout !== undefined;\n",
     replace: "  const clearMultiSelection: boolean = candidate.clearMultiSelection === true;\n",
     tests: [PROPERTIES],

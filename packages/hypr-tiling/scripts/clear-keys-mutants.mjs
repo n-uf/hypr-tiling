@@ -27,7 +27,7 @@ export const MUTANTS = [
   {
     name: "clear changes something on an empty set",
     package: PKG,
-    file: `${PKG}/engine/command-router.ts`,
+    file: `${PKG}/engine/command-router/router.ts`,
     find: "  const emptiesSet: boolean = candidate.emptyMultiSelection === true && (state.multiSelection?.length ?? 0) > 0;\n",
     replace: "  const emptiesSet: boolean = candidate.emptyMultiSelection === true;\n",
     tests: [KEYS],

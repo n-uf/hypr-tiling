@@ -1,3 +1,9 @@
+/**
+ * Start ratios from what each pane asks for, and the least length a layout
+ * works at, over `@n-uf/placement/tiling`'s `naturalRatios`, `splitLeast`, and
+ * `layOutChange`. Pure and framework-free: never reads DOM, never mutates the
+ * layout tree, and re-exports nothing from `@n-uf/placement`.
+ */
 import {
   layOutChange,
   layoutSplitTree,

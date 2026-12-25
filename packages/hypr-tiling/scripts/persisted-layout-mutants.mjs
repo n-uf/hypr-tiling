@@ -13,8 +13,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const PERSISTED = `${PKG}/engine/persisted-layout.ts`;
-const EQUIV = `${PKG}/engine/layout-equivalence.ts`;
+const PERSISTED = `${PKG}/engine/persisted-layout/adapter.ts`;
+const EQUIV = `${PKG}/engine/layout-equivalence/geometry.ts`;
 
 const PROPS_TEST = "__tests__/persisted-layout-properties.test.ts";
 

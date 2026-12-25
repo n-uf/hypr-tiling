@@ -11,7 +11,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const STATE = `${PKG}/engine/state.ts`;
+const SWAP = `${PKG}/engine/split/swap.ts`;
+const SIZING = `${PKG}/engine/split/sizing.ts`;
+const INTERNAL_SLOT = `${PKG}/engine/split/internal-slot.ts`;
 const TEST = "__tests__/swap-carries-pane.test.ts";
 
 const CARRIED = "1. carried";
@@ -28,7 +30,7 @@ const TRADE_LEAF = "    return arriving.get(node.id) ?? node;\n";
 const keepsInPlace = (name, fields) => ({
   name: `the place keeps the pane's ${name}`,
   package: PKG,
-  file: STATE,
+  file: SWAP,
   find: TRADE_LEAF,
   replace: [
     "    const pane: TilingLeafNode | undefined = arriving.get(node.id);",
@@ -43,7 +45,7 @@ export const MUTANTS = [
   {
     name: "trade the tiles only (the swap before this rule)",
     package: PKG,
-    file: STATE,
+    file: SWAP,
     find: "      [firstLeafId, secondLeaf],\n      [secondLeafId, firstLeaf],\n",
     replace: "      [firstLeafId, { ...firstLeaf, tileId: secondLeaf.tileId }],\n      [secondLeafId, { ...secondLeaf, tileId: firstLeaf.tileId }],\n",
     tests: [TEST],
@@ -57,7 +59,7 @@ export const MUTANTS = [
   {
     name: "the box goes in one dimension only (width)",
     package: PKG,
-    file: STATE,
+    file: SWAP,
     find: TRADE_LEAF,
     replace: [
       "    const pane: TilingLeafNode | undefined = arriving.get(node.id);",
@@ -70,7 +72,7 @@ export const MUTANTS = [
   {
     name: "the restore is read from the place, not carried with the pane",
     package: PKG,
-    file: STATE,
+    file: SWAP,
     find: TRADE_LEAF,
     replace: [
       "    const pane: TilingLeafNode | undefined = arriving.get(node.id);",
@@ -83,7 +85,7 @@ export const MUTANTS = [
   {
     name: "the ratios go with the panes too",
     package: PKG,
-    file: STATE,
+    file: SWAP,
     find: "  return normalizeStaticAxisFill(settleArrivedPins(traded, new Set<string>([firstLeafId, secondLeafId])));\n",
     replace: [
       "  const shareOf = (tree: TilingLayoutNode, id: string): number | undefined => {",
@@ -110,7 +112,7 @@ export const MUTANTS = [
   {
     name: "collapsedDimension goes unchanged across axes",
     package: PKG,
-    file: STATE,
+    file: SIZING,
     find: "  if (leaf.collapsedDimension === expectedDimension) {\n    return leaf;\n  }\n",
     replace: "  if (leaf.collapsedDimension != null) {\n    return leaf;\n  }\n",
     tests: [TEST],
@@ -119,7 +121,7 @@ export const MUTANTS = [
   {
     name: "a swap across axes expands the collapsed pane",
     package: PKG,
-    file: STATE,
+    file: SIZING,
     find: "  return collapseLeafNode(expandLeafNode(leaf, null), pinPx, parentAxis);\n",
     replace: "  return expandLeafNode(leaf, null);\n",
     tests: [TEST],
@@ -128,11 +130,12 @@ export const MUTANTS = [
   {
     name: "a pin is applied across axes (a height read as a width)",
     package: PKG,
-    file: STATE,
+    file: SWAP,
     find: '  if (child.kind !== "leaf" || !arrived.has(child.id) || child.collapsed === true) {\n',
     replace: [
       '  if (child.kind === "leaf" && arrived.has(child.id) && child.collapsed !== true && child.sizing != null) {',
-      "    const along: TilingDimension = splitAxisDimension(axis);",
+      // Spelled out: the file imports neither `splitAxisDimension` nor its type, and a mutant must fail by its test.
+      '    const along: "width" | "height" = axis === "horizontal" ? "width" : "height";',
       '    const crossStatic: boolean = (along === "width" ? child.sizing.height : child.sizing.width) === "static";',
       '    const crossPx: number | undefined = along === "width" ? child.sizing.heightPx : child.sizing.widthPx;',
       '    if (crossStatic && child.sizing[along] !== "static" && crossPx != null) {',
@@ -148,7 +151,7 @@ export const MUTANTS = [
   {
     name: "the arriving pane keeps its pin beside a pin and the resident gives up its own",
     package: PKG,
-    file: STATE,
+    file: SWAP,
     find: "    ? demoteAlongAxisStatic(child, axis)\n    : child;\n",
     replace: "    ? child\n    : child;\n",
     tests: [TEST],
@@ -157,7 +160,7 @@ export const MUTANTS = [
   {
     name: "a join drops the pane's floors with its pin (group entry as before)",
     package: PKG,
-    file: STATE,
+    file: INTERNAL_SLOT,
     find: "  return withoutFields(leaf, TILING_GROUP_MEMBER_DROPPED_FIELDS);\n",
     replace: '  return leaf.sizing == null ? leaf : { id: leaf.id, kind: "leaf", tileId: leaf.tileId };\n',
     tests: [TEST],
@@ -166,7 +169,7 @@ export const MUTANTS = [
   {
     name: "a rebuilt layout leaves one field the pane owns out (resizeFloor)",
     package: PKG,
-    file: `${PKG}/engine/layout-normalize.ts`,
+    file: `${PKG}/engine/normalize/integrity-internal.ts`,
     find: "  const owned: Partial<TilingLeafNode> = paneOwnedFields(prior);\n",
     replace: "  const { resizeFloor: _left, ...owned }: Partial<TilingLeafNode> = paneOwnedFields(prior);\n",
     tests: ["__tests__/layout-normalize.test.ts"],

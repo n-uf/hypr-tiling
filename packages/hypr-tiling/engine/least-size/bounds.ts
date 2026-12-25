@@ -1,3 +1,7 @@
+/**
+ * Each pane's least size: the width and height under which it does not work, read the same way by every change a
+ * drag or an expand lays out (`@n-uf/placement/tiling`'s `min`). See README, "Each pane's least size".
+ */
 import type { MaxSize } from "@n-uf/placement/tiling";
 import { TILING_DEFAULT_COLLAPSED_EXTENT_PX } from "../types";
 import type {

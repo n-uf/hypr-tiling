@@ -4,12 +4,12 @@
  *
  * Pure data + a pure lookup: no React, no DOM. Lives in the engine layer so the
  * `./engine` entry can expose `accentHue` without pulling the React theme
- * engine (`react/theme.tsx`, which owns `TilingThemeProvider` / `createContext`)
+ * engine (`react/theme/*`, which owns `TilingThemeProvider` / `createContext`)
  * into a server / react-server bundle. The theme engine imports from here and
  * composes these atoms into the themed chrome.
  *
  * Every field is a literal Tailwind class so the JIT emits it regardless of
- * which theme is active at runtime (see `react/theme.tsx` for the rationale).
+ * which theme is active at runtime (see `react/theme/tokens.ts` for the rationale).
  */
 
 import type { TilingTileAccent, TilingTileAccentSwatch } from "./types";

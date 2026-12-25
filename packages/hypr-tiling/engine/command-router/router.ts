@@ -1,3 +1,21 @@
+/**
+ * The command router as a pure function: a renderer's command state and a {@link TilingCommand} in, the change the
+ * command makes out, or `null` when it would change nothing. "Can this command run now" is defined from it
+ * ({@link canRunTilingCommand}): the router would change something. The renderer takes a snapshot of its state
+ * (`readCommandState`), asks the router, and applies the step it returns (its effect step), so a command bar or a key
+ * asking first gets exactly the answer the dispatch acts on.
+ *
+ * A step holds only what changes, as a host or a pane can see it: the layout (compared by structure), the focused
+ * pane, the maximized pane, keyboard move mode, the pane holding document focus, the workspace set. Focus history
+ * rides along with a focus change and never makes a step on its own.
+ *
+ * The router refuses, in this order: a command whose capability gate is off ({@link isCommandEnabled}); a move
+ * command while the layout is folded; then the command's own state rules (no neighbour, nothing maximized, no move
+ * mode, an id that is not in the layout, no workspace seed, a move the one move rule refuses).
+ *
+ * @internal Its inputs are measured by a mounted renderer (fold, sizes, document focus); the public question is the
+ * renderer handle's `canRun`.
+ */
 import { commandRequiredCapability, isCommandEnabled, isWorkspaceNavigationCommand } from "../commands";
 import { pushFocusHistory } from "../focus-history";
 import { layoutWithMaximizedGroupMember, readLeafNodeIds } from "../state";
