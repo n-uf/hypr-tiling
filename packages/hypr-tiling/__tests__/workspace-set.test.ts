@@ -111,7 +111,7 @@ describe("workspace set — construction, names, switch", (): void => {
     expect(normalizeWorkspaceName("x".repeat(TILING_WORKSPACE_NAME_MAX_CHARS + 1))).toBeNull();
   });
 
-  it("createWorkspace appends an empty workspace; refuses duplicates, bad names, empty ids, and the cap", (): void => {
+  it("createWorkspace appends an empty workspace; refuses duplicates, bad names and empty ids, and has no cap", (): void => {
     const base: TilingWorkspaceSet = workspaceSetOfLayout(leaf("a"));
     const created: TilingWorkspaceSet = createWorkspace(base, { id: "ws:ops", name: " Ops " });
     expect(created.workspaces.map((workspace: TilingWorkspace) => [workspace.id, workspace.name, workspace.layout])).toEqual([
@@ -123,13 +123,12 @@ describe("workspace set — construction, names, switch", (): void => {
     expect(createWorkspace(created, { id: "", name: "Empty" })).toBe(created);
     expect(createWorkspace(created, { id: "ws:blank", name: "   " })).toBe(created);
     expect(createWorkspace(created, { id: "ws:long", name: "y".repeat(TILING_WORKSPACE_NAME_MAX_CHARS + 1) })).toBe(created);
-    let full: TilingWorkspaceSet = base;
-    for (let index = 1; index < TILING_WORKSPACES_MAX; index += 1) {
-      full = createWorkspace(full, { id: `ws:${index}`, name: `W${index}` });
+    let many: TilingWorkspaceSet = base;
+    for (let index = 1; index < TILING_WORKSPACES_MAX + 8; index += 1) {
+      many = createWorkspace(many, { id: `ws:${index}`, name: `W${index}` });
     }
-    expect(full.workspaces).toHaveLength(TILING_WORKSPACES_MAX);
-    expect(createWorkspace(full, { id: "ws:over", name: "Over" })).toBe(full);
-    expect(workspaceSetIssues(full)).toEqual([]);
+    expect(many.workspaces).toHaveLength(TILING_WORKSPACES_MAX + 8);
+    expect(workspaceSetIssues(many)).toEqual([]);
   });
 
   it("createWorkspace honours `at` / `activate` and moves leaves the initial tree seats (replace wins)", (): void => {
@@ -910,7 +909,6 @@ describe("workspace set — properties", (): void => {
           }
         }
         expect(set.workspaces.length).toBeGreaterThanOrEqual(1);
-        expect(set.workspaces.length).toBeLessThanOrEqual(TILING_WORKSPACES_MAX);
       }
     }
   });
