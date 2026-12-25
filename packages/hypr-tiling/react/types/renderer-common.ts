@@ -90,56 +90,44 @@ export interface TilingRendererCommonProps {
    */
   renderTile?: (args: TilingRenderTileProps) => React.ReactNode;
   /**
-   * How a pane's React instance is bound to its slot in the split tree — see
-   * {@link TilingPaneIdentityMode}. Default `"auto"`: `"stable"` (host content
-   * survives drag → drop → settle and every other tree edit without
-   * remounting); on a server-rendered page `"slot"` on the server and in the
-   * hydration render, then `"stable"` from inside the hydration commit, so each
-   * pane mounts twice at load. A change at run time remounts every pane once.
+   * How a pane's React instance is bound to its slot in the split tree — see {@link TilingPaneIdentityMode}. Default
+   * `"auto"`: `"stable"` (host content survives drag → drop → settle and every other tree edit without remounting);
+   * on a server-rendered page `"slot"` on the server and in the hydration render, then `"stable"` from inside the
+   * hydration commit, so each pane mounts twice at load. A change at run time remounts every pane once.
    */
   paneIdentity?: TilingPaneIdentityMode;
   /**
    * Controlled focused-leaf id. `undefined` → uncontrolled; `null` → nothing
    * focused (a value, never replaced).
    *
-   * An id that names no pane on screen (no leaf of the drawn layout: a group
-   * gives its shown member, or the member a maximize shows) is stale. The
-   * renderer draws no focus for it, lays the panes out as it will once the
-   * report is applied, and reports once, before paint, through
-   * `onFocusedLeafChange` (reason `"stale"`) with the pane it would focus for
-   * itself: today the first pane in reading order. Once per stale id and
-   * workspace: a re-render with the same id reports nothing more, and a
-   * remount reports again.
+   * An id that names no pane on screen (no leaf of the drawn layout: a group gives its shown member, or the member a
+   * maximize shows) is stale. The renderer draws no focus for it, lays the panes out as it will once the report is
+   * applied, and reports once, before paint, through `onFocusedLeafChange` (reason `"stale"`) with the pane it would
+   * focus for itself: today the first pane in reading order. Once per stale id and workspace: a re-render with the
+   * same id reports nothing more, and a remount reports again.
    *
-   * Set mode: a workspace comes back as you left it. On a switch, an id the
-   * host did not change in that render is replaced by the pane the workspace
-   * last drew focused, if it is still on screen, and reported once, before
-   * paint, with the reason `"switch"`. Where the workspace remembers no focus,
-   * an id on screen there (or `null`) is kept and a stale one gets the first
-   * pane. An id set in the same render as the switch is kept; one the host
-   * keeps unchanged on purpose looks the same as one it carried, and is told
-   * the remembered pane (the reason lets it decline).
+   * Set mode: a workspace comes back as you left it. On a switch, an id the host did not change in that render is
+   * replaced by the pane the workspace last drew focused, if it is still on screen, and reported once, before paint,
+   * with the reason `"switch"`. Where the workspace remembers no focus, an id on screen there (or `null`) is kept and
+   * a stale one gets the first pane. An id set in the same render as the switch is kept; one the host keeps unchanged
+   * on purpose looks the same as one it carried, and is told the remembered pane (the reason lets it decline).
    */
   focusedLeafId?: string | null;
   /**
-   * Called when the renderer would now draw another focused pane. Uncontrolled,
-   * the focus has changed; controlled, nothing changes until you apply it. The
-   * second argument says why ({@link TilingControlledChangeReason}): `"input"`
-   * (a press, a key or a command), `"stale"` (the held id can no longer be
-   * drawn, see `focusedLeafId`; uncontrolled, also the first pane at mount,
-   * when no pane is held yet) or `"switch"` (a workspace switch in set mode).
-   * A `reveal-tile` that switches workspace reports the revealed pane when the
-   * switch applies, with the reason `"switch"`, not when the command runs.
+   * Called when the renderer would now draw another focused pane. Uncontrolled, the focus has changed; controlled,
+   * nothing changes until you apply it. The second argument says why ({@link TilingControlledChangeReason}):
+   * `"input"` (a press, a key or a command), `"stale"` (the held id can no longer be drawn, see `focusedLeafId`;
+   * uncontrolled, also the first pane at mount, when no pane is held yet) or `"switch"` (a workspace switch in set
+   * mode). A `reveal-tile` that switches workspace reports the revealed pane when the switch applies, with the reason
+   * `"switch"`, not when the command runs.
    */
   onFocusedLeafChange?: (leafId: string, reason: TilingControlledChangeReason) => void;
   /**
-   * When provided, the top-bar tab strip surfaces an accent palette picker
-   * (the enumerable `TILING_TILE_ACCENTS` swatches) that recolors the
-   * currently-focused pane's tile. The renderer resolves the focused tile id;
-   * the consumer owns the tile registry and applies the new accent (e.g. by
-   * updating its tiles state). Omit to hide the picker — accent remains a
-   * static per-tile property. Generic mechanism; the demo palette composition
-   * lives with the consumer.
+   * When provided, the top-bar tab strip surfaces an accent palette picker (the enumerable `TILING_TILE_ACCENTS`
+   * swatches) that recolors the currently-focused pane's tile. The renderer resolves the focused tile id; the
+   * consumer owns the tile registry and applies the new accent (e.g. by updating its tiles state). Omit to hide the
+   * picker — accent remains a static per-tile property. Generic mechanism; the demo palette composition lives with
+   * the consumer.
    */
   onTileAccentChange?: (tileId: string, accent: TilingTileAccent) => void;
   /**
@@ -147,22 +135,17 @@ export interface TilingRendererCommonProps {
    * internal state). `null` → controlled, nothing maximized. A leaf id →
    * controlled, that pane maximized. Reacts to prop changes without remount.
    *
-   * An id that names no leaf of the tree is stale (any group member counts:
-   * maximizing a hidden member shows it). The renderer draws it as restored
-   * and reports once, before paint, `onMaximizedLeafChange(null, "stale")`:
-   * once per stale id and workspace, again after a remount. An uncontrolled
-   * renderer clears its own stale maximize the same way, so an id that comes
-   * back into the layout later is not maximized again.
+   * An id that names no leaf of the tree is stale (any group member counts: maximizing a hidden member shows it). The
+   * renderer draws it as restored and reports once, before paint, `onMaximizedLeafChange(null, "stale")`: once per
+   * stale id and workspace, again after a remount. An uncontrolled renderer clears its own stale maximize the same
+   * way, so an id that comes back into the layout later is not maximized again.
    *
-   * Set mode: a workspace comes back as you left it. On a switch, a value the
-   * host did not change in that render (`null` included) is replaced by the
-   * pane the workspace last drew maximized, or by `null` if it was left with
-   * nothing maximized, and reported once, before paint, with the reason
-   * `"switch"`. A maximize is never carried into a workspace: where it was
-   * never drawn, or its maximized pane left the tree, nothing is maximized
-   * there. The report lands before the first
-   * frame is painted, and nothing animates until then, so a host that applies
-   * it at once never shows the restored frame first.
+   * Set mode: a workspace comes back as you left it. On a switch, a value the host did not change in that render
+   * (`null` included) is replaced by the pane the workspace last drew maximized, or by `null` if it was left with
+   * nothing maximized, and reported once, before paint, with the reason `"switch"`. A maximize is never carried into
+   * a workspace: where it was never drawn, or its maximized pane left the tree, nothing is maximized there. The
+   * report lands before the first frame is painted, and nothing animates until then, so a host that applies it at
+   * once never shows the restored frame first.
    *
    * The maximized pane is drawn over the viewport from its own place, so no
    * pane moves on a maximize or a restore and an iframe in it keeps its page.
@@ -269,23 +252,19 @@ export interface TilingRendererCommonProps {
    * The dragged pane itself is always the real pane, lifted out of the layout
    * and held under the pointer, while the others close the gap.
    *
-   * `"snap"` (default): once the pointer is well inside a landing slot (24 px,
-   * or a quarter of the slot's smaller side when that is less), the pane
-   * settles into the slot and the others make room; it stays there while the
-   * pointer is in the slot and the drop under it is the same, then settles
-   * back under the pointer at its lift size. The drop a release commits is the
-   * one under the pointer, whatever slot the pane settled into first.
+   * `"snap"` (default): once the pointer is well inside a landing slot (24 px, or a quarter of the slot's smaller side
+   * when that is less), the pane settles into the slot and the others make room; it stays there while the pointer is
+   * in the slot and the drop under it is the same, then settles back under the pointer at its lift size. The drop a
+   * release commits is the one under the pointer, whatever slot the pane settled into first.
    *
    * `"indicator"`: a drop indicator (the theme's `dragChrome.dropIndicator`)
    * marks the exact rect the pane will land in, jumping between targets. See
    * also {@link TilingRendererCommonProps.dragPreviewMakesRoom}.
    *
-   * Not drawing only: the drop zones are laid out once, at the lift, on the
-   * layout the preview draws (the layout at the lift for `"indicator"`, the
-   * layout with the pane taken out for `"snap"` and for
-   * {@link TilingRendererCommonProps.dragPreviewMakesRoom}), so one pointer
-   * path can hold different places under the two. A release on a given place
-   * commits the same tree under either.
+   * Not drawing only: the drop zones are laid out once, at the lift, on the layout the preview draws (the layout at the
+   * lift for `"indicator"`, the layout with the pane taken out for `"snap"` and for
+   * {@link TilingRendererCommonProps.dragPreviewMakesRoom}), so one pointer path can hold different places under the
+   * two. A release on a given place commits the same tree under either.
    */
   dragPreview?: TilingDragPreview;
   /**
@@ -295,18 +274,14 @@ export interface TilingRendererCommonProps {
    */
   dragPreviewMakesRoom?: boolean;
   /**
-   * How the held pane looks for the whole drag (`dragMode: "live"`), so it
-   * never hides what it is over (a target, the drop indicator, the layout).
-   * At the lift the pane glides from full size into its look and keeps it
-   * wherever the pointer goes: over a target, its home, a refused place or
-   * free space. It comes back to full size only as it lands: settling into
-   * its slot on a drop, or home on a release there or a cancel. In the snap
-   * preview the pane is drawn at full size while it sits in a slot (it is the
-   * landing mark then) and glides back into its look when it leaves it. The
-   * pointer keeps its grab point on the pane in every look; the changes glide
-   * on the pane motion's settle curve (they snap under
-   * `prefers-reduced-motion` or with `dragAnimationEnabled: false`). Drawing
-   * only: targets, validity and the drop are the same for every look.
+   * How the held pane looks for the whole drag (`dragMode: "live"`), so it never hides what it is over (a target, the
+   * drop indicator, the layout). At the lift the pane glides from full size into its look and keeps it wherever the
+   * pointer goes: over a target, its home, a refused place or free space. It comes back to full size only as it
+   * lands: settling into its slot on a drop, or home on a release there or a cancel. In the snap preview the pane is
+   * drawn at full size while it sits in a slot (it is the landing mark then) and glides back into its look when it
+   * leaves it. The pointer keeps its grab point on the pane in every look; the changes glide on the pane motion's
+   * settle curve (they snap under `prefers-reduced-motion` or with `dragAnimationEnabled: false`). Drawing only:
+   * targets, validity and the drop are the same for every look.
    *
    * - `"auto"` (default): `"title-bar"` when the pane draws a title bar, else
    *   `"thumbnail"`. A pane draws a title bar when the element its drag was
@@ -329,14 +304,11 @@ export interface TilingRendererCommonProps {
    */
   heldLook?: TilingHeldLook;
   /**
-   * Speed of pane motion: every layout change (open, close, swap, a keyboard
-   * move, maximize / restore, a drag's reflow, a layout set from outside)
-   * glides each pane from where it is drawn to its new place on one settle
-   * curve that never passes its target. `100` is the default tempo (90 % of a
-   * move in 92 ms, `SETTLE_TEMPO.default` of `@n-uf/motion`); the tempo scales
-   * in proportion (`200` arrives twice as fast). Clamped to `[10, 400]`.
-   * Default `100`. Panes snap under `prefers-reduced-motion` or with
-   * `dragAnimationEnabled: false`.
+   * Speed of pane motion: every layout change (open, close, swap, a keyboard move, maximize / restore, a drag's
+   * reflow, a layout set from outside) glides each pane from where it is drawn to its new place on one settle curve
+   * that never passes its target. `100` is the default tempo (90 % of a move in 92 ms, `SETTLE_TEMPO.default` of
+   * `@n-uf/motion`); the tempo scales in proportion (`200` arrives twice as fast). Clamped to `[10, 400]`. Default
+   * `100`. Panes snap under `prefers-reduced-motion` or with `dragAnimationEnabled: false`.
    */
   survivorReflowSpeedPercent?: number;
   /** Whether drop border hints are painted on candidate panes during a drag. */

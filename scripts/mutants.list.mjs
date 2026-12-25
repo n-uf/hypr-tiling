@@ -15,7 +15,7 @@ const FOLD_FLIP = "__tests__/workspace-arrival-fold-flip.test.tsx";
 const LEAF_MOTION = `${PKG}/engine/leaf-motion/motion.ts`;
 const LEAF_MOTION_TEST = "__tests__/leaf-motion.test.ts";
 const LEAF_RENDERER = "__tests__/leaf-motion-renderer.test.tsx";
-const LEAF_FRAME = `${PKG}/react/leaf-motion-dom.ts`;
+const LEAF_FRAME = `${PKG}/react/leaf-motion-dom/measure.ts`;
 const MAX_GLIDE = "__tests__/maximize-glide.test.tsx";
 const HELD_LOOK = "__tests__/held-look-renderer.test.tsx";
 const MAXIMIZE = "__tests__/pane-node-moves.test.tsx";
@@ -2204,7 +2204,7 @@ export const MUTANTS = [
   {
     name: "swipe stage: a switch reads the committed set",
     package: PKG,
-    file: `${PKG}/react/workspace-swipe-stage.ts`,
+    file: `${PKG}/react/workspace-swipe-stage/use-stage-switches.ts`,
     find: "      begin(to, workspaceSwitchDirection(workspaces, from, to), false);",
     replace: "      begin(to, workspaceSwitchDirection(workspacesRef.current, from, to), false);",
     tests: [REF_WRITES_TEST],
