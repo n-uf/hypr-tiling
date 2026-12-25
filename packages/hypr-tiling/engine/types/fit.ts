@@ -14,6 +14,8 @@ export type TilingTileSizingSource =
 
 /**
  * Backwards-compatible alias for {@link TilingTileSizingSource}.
+ *
+ * @deprecated Use {@link TilingTileSizingSource}.
  */
 export type TilingTileMinBBoxSource = TilingTileSizingSource;
 

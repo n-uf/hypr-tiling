@@ -16,19 +16,42 @@ export interface TilingWorkspace {
   readonly layout: TilingLayoutNode | null;
 }
 
+/** A workspace whose panes are held by a space of some kind instead of a `layout` tree. */
+export interface TilingSpaceWorkspace<TKind extends string = string, TModel = unknown> {
+  /** Unique within the set. */
+  readonly id: TilingWorkspaceId;
+  /** Display name; 1..{@link TILING_WORKSPACE_NAME_MAX_CHARS} chars after trim. */
+  readonly name: string;
+  /** Space kind and kind-owned layout model. */
+  readonly space: {
+    /** Registered space kind identifier (for example `"strip"`). */
+    readonly kind: TKind;
+    /** The kind's own model, or `null` for an empty workspace. */
+    readonly model: TModel | null;
+  };
+}
+
+/** A workspace of either form: a split-tree {@link TilingWorkspace} or a {@link TilingSpaceWorkspace}. */
+export type TilingAnyWorkspace = TilingWorkspace | TilingSpaceWorkspace;
+
 /**
  * The ordered collection of workspaces plus the active one — the value a set
  * host owns in state and hands to `TilingRenderer` via the `workspaces` prop.
- * Array order is tab order.
+ * Array order is tab order. Without a type argument it is the set of
+ * split-tree workspaces hosts hold, field for field.
  */
-export interface TilingWorkspaceSet {
+export interface TilingWorkspaceSet<W extends TilingAnyWorkspace = TilingWorkspace> {
   /** Tab order. At least one workspace. */
-  readonly workspaces: ReadonlyArray<TilingWorkspace>;
+  readonly workspaces: ReadonlyArray<W>;
   /** The rendered workspace. Always one of `workspaces[].id`. */
   readonly activeId: TilingWorkspaceId;
 }
 
-/** The default of `useTilingWorkspaceSetController`'s `maxWorkspaces`: a policy for a tab strip, not a limit on a set. */
+/**
+ * The default of `useTilingWorkspaceSetController`'s `maxWorkspaces`: a policy for a tab strip, not a limit on a set.
+ *
+ * @deprecated Workspace sets are unlimited; use `maxWorkspaces` on `useTilingWorkspaceSetController`.
+ */
 export const TILING_WORKSPACES_MAX: number = 12;
 /** Maximum workspace name length (after trim) `createWorkspace` / `renameWorkspace` admit. */
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number = 40;

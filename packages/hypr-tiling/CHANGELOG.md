@@ -7,6 +7,44 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## 26.12.14 — 2026-12-25
+
+Zero runtime dependencies, required peer dependencies `@n-uf/motion >=26.12.22` and `@n-uf/placement >=26.12.22`, and React 18.2+ and 19 support (`react` and `react-dom` remain optional peers). Built-in themes now ship zero-dependency CSS (plus a static `@n-uf/hypr-tiling/styles.css` export), declarative `fitToContent` and `reset-layout` work in the renderer, the headless controller and plain-DOM `mountTiling` ship on `./engine` and `./dom`, extensible `SpaceDriver` workspaces (`bspSpaceDriver`, `stripSpaceDriver`, `workspaceSetOps`) land on `./engine` with the 12-workspace cap removed from the engine and parser, and focused additive subpath entries (`./dom`, `./workspaces`, `./themes`, `./styles.css`) join the stabilized `./engine` surface with zero breaking changes to existing `.`, `./engine`, or `./devtools` imports.
+
+### Package, peers, and React 18 compatibility
+
+- **Changed: zero runtime `dependencies`; `@n-uf/motion` and `@n-uf/placement` (`>=26.12.22`) are required peers, and `react` / `react-dom` (`^18.2.0 || ^19.0.0`) are optional peers.** Applications hold a single copy of each peer, and projects that import only `./engine`, `./dom`, or `./themes` install without React.
+- **Changed: full React 18.2+ and React 19 support.** Style mounting, `inert` attributes, and ref callbacks work cleanly under React 18.3+ StrictMode and server rendering without console errors or React 19-only APIs.
+- **Changed: `TilingDragHandle` is now wrapped in `React.forwardRef`.** Passing `ref` to `<TilingDragHandle>` forwards to the handle `<div>` cleanly on both React 18 and React 19 without warnings.
+
+### Built-in CSS themes and `@n-uf/hypr-tiling/styles.css`
+
+- **Added: built-in zero-dependency CSS for the default themes (`neon-terminal`, `clean-flat`, `mosaic`).** The renderer injects ref-counted `<style data-hpt-style-id="…">` sheets automatically (including Shadow DOM roots and inline SSR styles), placed in `@layer base` with `:where()` selectors so host CSS and Tailwind utilities override them without scanning package source.
+- **Added: `@n-uf/hypr-tiling/styles.css` export** (with `"sideEffects": ["*.css"]` in `package.json`) so hosts using `injectStyles={false}` (for example under strict CSP) can import the stylesheet directly via `import "@n-uf/hypr-tiling/styles.css"`.
+- **Added: `TilingTheme.vars?` and `TilingTheme.join?`** for overriding `--hpt-*` CSS custom properties inline on the renderer root and supplying a custom class joiner (such as `twMerge`), plus `injectStyles?: boolean` on `TilingRenderer`, `TilingLinearView`, and `TilingWorkspacePageStage`.
+
+### Declarative `fitToContent`, `reset-layout`, and content-size observation
+
+- **Added: declarative `fitToContent`, `axes?`, `defaultLayout`, and `reset-layout` in the renderer.** The `fit-to-content` and `reset-layout` commands run through the command router (`TilingCommandHandle.dispatch` / `canRun`), respect active drags and first-paint measurement, support one-axis (`"width"` / `"height"`) and two-axis (`"both"`) fitting, and coalesce workspace resets with a follow-up fit into a single commit in `useTilingWorkspaceSetController`.
+- **Added: `createContentSizes` on `@n-uf/hypr-tiling/dom`** for observing per-pane natural content sizes with pause/resume support and feeding them into `fitToContent`.
+
+### Headless controller, plain-DOM mounting, and extensible spaces
+
+- **Added: headless `createTilingController` (and `createTilingFrameLoop` plus `TilingController`, `TilingControllerInputs`, `TilingControllerOptions`, `TilingViewPort`, `TilingSnapshot`, `TilingSeat`, `TilingHandle`, `TilingSpine`, `TilingDragView`, `TilingDropView`, `TilingPointerInput`, `TilingInterruption`, `TilingViewSize`) on `@n-uf/hypr-tiling/engine`.** Drives layouts, commands, pointer drags, divider resizes, folds, and snapshots on a single clock with zero DOM or React dependency.
+- **Added: `@n-uf/hypr-tiling/dom` subpath (no `"use client"`, zero React imports).** Exports `mountTiling` (`TilingMount`, `TilingMountOptions`, `RenderPane`), `createDomViewPort` (`DomViewPort`, `DomViewPortOptions`, `DomViewRect`, `DomViewSize`, `DomResizeListener`, `PointerCapturePort`), `createContentSizes`, and the ref-counted style helpers (`mountStyle`, `mountHyprTilingStyles`, `serverStyleTags`, `serverStyleText`, `HYPR_TILING_STYLE_ID`, `HYPR_TILING_STYLES`, `STYLE_ID_ATTRIBUTE`).
+- **Added: extensible spaces API on `@n-uf/hypr-tiling/engine`.** Exports `SpaceDriver`, `AnySpaceDriver`, `SpaceRegistry`, `SpaceSeat`, `SpaceSeatTraits`, `SpaceStack`, `SpaceCargo`, `SpaceArrival`, `SpaceContext`, `SpaceChange`, `SpaceHandle`, `SpaceResize`, `createSpaceRegistry`, `bspSpaceDriver`, `stripSpaceDriver` (`StripSpaceOptions`, `StripModel`, `StripSpaceColumn`), `spaceNeighbor`, `TilingSpaceWorkspace`, `TilingAnyWorkspace`, `workspaceSetOps` (`WorkspaceSetOps`), `readSpaceSet`, `writeSpaceSet` (`StoredSpaceWorkspace`, `StoredSpaceSet`), `repairSpaceSet` (`SpaceSetRepair`, `SpaceSetRepairDetail`, `SpaceSetRepairReason`), and `createPersistedSpaceSet` / `sameSpaceSet`.
+- **Changed: workspace sets have no built-in 12-workspace limit in the engine or parser.** `createWorkspace` and `parseWorkspaceSet` admit arbitrary workspace counts; hosts that want a tab-strip cap pass `maxWorkspaces` to `useTilingWorkspaceSetController` (or `max` to `workspaceSetOps(spaces).create`).
+
+### Stabilized `./engine`, new `./workspaces` & `./themes` subpaths, and root migration notes
+
+- **Changed: `@n-uf/hypr-tiling/engine` is no longer marked `@beta`.** It remains strictly React-free and DOM-free in both source and built artifacts.
+- **Added: `@n-uf/hypr-tiling/workspaces` (`"use client"`).** Exports the React workspace chrome, tabs, controller hook, linear view, page stage, swipe, and transition surface (`TilingWorkspaceTabs`, `useTilingWorkspaceTabs`, `useTilingWorkspaceSetController`, `TilingLinearView`, `TilingWorkspacePageStage`, `WorkspaceTransitionStage`, `TilingWorkspaceSwipeScope`, `useWorkspaceTransition`, `useTilingWorkspaceSwipe`, `useWorkspaceSwipe`, plus their props, helpers, and types).
+- **Added: `@n-uf/hypr-tiling/themes` (React-free, no `"use client"`).** Exports `TILING_THEMES`, `TILING_THEME_REGISTRY`, `TILING_ACCENT_HUES`, `TILING_TILE_ACCENTS`, `TILING_TILE_ACCENT_SWATCHES`, `TILING_PANE_TAB_STRIP_THEME_DEFAULTS`, `DEFAULT_TILING_THEME_ID`, `DEFAULT_TILE_ACCENT`, `resolveTilingTheme`, `resolveDragChrome`, `resolveWorkspaceTransition`, `accentHue`, and the `TilingTheme*` interfaces.
+- **Deprecated (additive migration bridges — zero breaking changes in `26.12.14`):**
+  - Root (`.`) re-exports whose canonical home is now `./engine`, `./workspaces`, or `./themes` remain exported from `.` in `26.12.14` with `@deprecated` JSDoc pointers so consumers can migrate to the focused subpaths before the next breaking release.
+  - `TilingTileMinBBoxSource` is marked `@deprecated` — use `TilingTileSizingSource`.
+  - `TILING_WORKSPACES_MAX` is marked `@deprecated` — workspace sets are unlimited; use `maxWorkspaces` on `useTilingWorkspaceSetController`.
+
 ## 26.12.13 — 2026-12-21
 
 Requires `@n-uf/motion` 26.12.21 and `@n-uf/placement` 26.12.21. Adds pure start-ratio solving (`fitLayoutToContent`) and least-extent measurement (`measureLayoutLeastExtent`) on both `.` and `./engine`. Bare collapsed leaves without `sizing` now draw and fold at `collapsedExtentPx`. A mouse drag held past the first or last workspace now draws the end cues, as a finger does.

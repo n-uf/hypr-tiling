@@ -6,7 +6,6 @@ import {
   DEFAULT_TILING_THEME_ID,
   TILING_THEME_REGISTRY,
   type TilingTheme,
-  type TilingThemeId,
 } from "./builtins";
 
 export {
@@ -17,6 +16,7 @@ export {
   resolveControlDisabled,
   resolveDragChrome,
   resolvePaneDropAffordanceClasses,
+  resolveTilingTheme,
   resolveWorkspaceTransition,
   type PaneDropAffordanceFlags,
   type TilingTheme,
@@ -51,13 +51,6 @@ const BUILT_IN_SURFACES: ReadonlySet<string> = new Set(
 /** The class a library label adds to the theme's pane surface: none when the theme brings a surface of its own. */
 export function resolveSurfaceInk(theme: TilingTheme): string | undefined {
   return BUILT_IN_SURFACES.has(theme.paneShell.surface) ? SURFACE_INK : undefined;
-}
-
-/** Resolve a theme id (or the default) to its `TilingTheme`. */
-export function resolveTilingTheme(
-  themeId: TilingThemeId | undefined,
-): TilingTheme {
-  return TILING_THEME_REGISTRY[themeId ?? DEFAULT_TILING_THEME_ID];
 }
 
 const TilingThemeContext: React.Context<TilingTheme> =

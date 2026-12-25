@@ -674,22 +674,25 @@ describe("the default title bar and the touch flag", (): void => {
 });
 
 describe("TilingDragHandle and the touch flag", (): void => {
-  /** The handle's style (the handle is a plain function of its props: no hooks). */
-  function handleStyle(isTouchRearrangeEnabled: boolean | undefined): React.CSSProperties | undefined {
+  /** The handle's style as rendered. */
+  function handleStyle(isTouchRearrangeEnabled: boolean | undefined): { touchAction: string | undefined; color: string } {
     const pane = {
       onHandlePointerDown: (): void => undefined,
       isMultiSelectGroupingEnabled: false,
       onToggleMultiSelect: (): void => undefined,
       ...(isTouchRearrangeEnabled === undefined ? {} : { isTouchRearrangeEnabled }),
     };
-    const element = TilingDragHandle({ pane, style: { color: "red" } }) as React.ReactElement<{ style?: React.CSSProperties }>;
-    return element.props.style;
+    const view: RenderResult = render(<TilingDragHandle pane={pane} style={{ color: "red" }} />);
+    const element = view.container.firstElementChild as HTMLElement;
+    const style = { touchAction: element.style.touchAction || undefined, color: element.style.color };
+    view.unmount();
+    return style;
   }
 
   it("keeps the browser's panning off while a touch can pick up and when the flag is absent; two fingers still zoom", (): void => {
     expect(handleStyle(true)).toEqual({ touchAction: "pinch-zoom", color: "red" });
     expect(handleStyle(undefined)).toEqual({ touchAction: "pinch-zoom", color: "red" });
-    expect(handleStyle(false)).toEqual({ color: "red" });
+    expect(handleStyle(false)).toEqual({ touchAction: undefined, color: "red" });
   });
 });
 

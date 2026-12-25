@@ -23,7 +23,7 @@ export interface PersistedSpaceSetOptions {
 }
 
 /** What {@link PersistedSpaceSet.load} found. */
-interface PersistedSpaceSetLoad {
+export interface PersistedSpaceSetLoad {
   /** The saved set, repaired when needed, or `defaults` by reference. */
   readonly set: AnySet;
   /** As `PersistedTilingWorkspaceSetStatus`. */

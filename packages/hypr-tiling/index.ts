@@ -1,16 +1,21 @@
 "use client";
 
 /**
- * `@n-uf/hypr-tiling` — the public API for the dynamic tiling renderer.
+ * `@n-uf/hypr-tiling` — the public React entry point for the dynamic tiling
+ * renderer.
  *
- * This is the ONE entry point a consumer imports. It is a small, hand-authored
- * facade: an explicit, curated keep-list of the renderer, its theming API, the
- * configuration/interaction presets, a handful of consumer-grade helpers, and
- * the type surface reachable through their signatures. Everything below the
- * renderer — the layout reducers, the drag/FLIP state machine, geometry math,
- * keymap resolution — is engine-grade and lives behind the separate
- * `@n-uf/hypr-tiling/engine` escape hatch (`@beta`, no stability guarantees).
- * The developer/observability panel lives behind `@n-uf/hypr-tiling/devtools`.
+ * Imports `TilingRenderer`, pane helper primitives, theme context, and
+ * curated consumer types. Focused subpath entries also ship alongside `.`:
+ * - `@n-uf/hypr-tiling/engine` — pure, React-free layout, workspace-set,
+ *   extensible spaces, and headless controller APIs;
+ * - `@n-uf/hypr-tiling/dom` — framework-free DOM mounting (`mountTiling`),
+ *   viewport, content-size observation, and style injection;
+ * - `@n-uf/hypr-tiling/workspaces` — React workspace tabs, controller hook,
+ *   swipe, linear view, and transition components;
+ * - `@n-uf/hypr-tiling/themes` — built-in theme definitions, accent palette,
+ *   and pure theme resolvers;
+ * - `@n-uf/hypr-tiling/devtools` — developer observability panel;
+ * - `@n-uf/hypr-tiling/styles.css` — built-in CSS stylesheet.
  *
  * @packageDocumentation
  */
@@ -49,6 +54,8 @@ export {
 export { TILING_DEFAULT_COLLAPSED_EXTENT_PX, TILING_DEFAULT_FOLD_SPINE_PX } from "./engine/types";
 
 // ── Theming ──────────────────────────────────────────────────────────────────
+export { TilingThemeProvider, useTilingTheme } from "./react/theme";
+/** @deprecated Import accent palette exports from `@n-uf/hypr-tiling/themes` instead. */
 export {
   DEFAULT_TILE_ACCENT,
   TILING_TILE_ACCENTS,
@@ -56,15 +63,14 @@ export {
   TILING_ACCENT_HUES,
   type TilingAccentHue,
 } from "./engine/accent-hues";
+/** @deprecated Import built-in themes and pure theme resolvers from `@n-uf/hypr-tiling/themes` instead. */
 export {
   DEFAULT_TILING_THEME_ID,
   TILING_THEMES,
   TILING_THEME_REGISTRY,
-  TilingThemeProvider,
   resolveDragChrome,
   resolveTilingTheme,
   resolveWorkspaceTransition,
-  useTilingTheme,
   type TilingTheme,
   type TilingThemeDividerTokens,
   type TilingThemeDragChromeTokens,
@@ -79,6 +85,7 @@ export {
 } from "./react/theme";
 
 // ── Interaction capabilities ─────────────────────────────────────────────────
+/** @deprecated Import `TILING_PANE_TAB_STRIP_THEME_DEFAULTS` from `@n-uf/hypr-tiling/themes` instead. */
 export { TILING_PANE_TAB_STRIP_THEME_DEFAULTS } from "./engine/interaction-capabilities";
 export {
   TILING_DASHBOARD_PRESET,
@@ -98,6 +105,7 @@ export {
   type MultiSelectModifierState,
 } from "./engine/multi-selection";
 export { queryTilingLayout, type TilingLayoutQuery } from "./engine/state";
+/** @deprecated Import `fitLayoutToContent` and `measureLayoutLeastExtent` from `@n-uf/hypr-tiling/engine` instead. */
 export {
   fitLayoutToContent,
   measureLayoutLeastExtent,
@@ -109,12 +117,14 @@ export type { TilingFitAxes, TilingFitToContent } from "./engine/types";
 // Several layout trees over one tile pool, one active (`TilingWorkspaceSet`).
 // Pure ops a host drives from its own chrome (tabs, menus, chat tools) and
 // feeds back through `TilingRendererProps.workspaces` / `onWorkspacesChange`.
-// Also exported on `./engine` (server-safe alias, same symbols) — covered by
-// the `.` stability contract whichever entry imports them.
+// Canonical home for the pure set ops is `@n-uf/hypr-tiling/engine`; React
+// workspace chrome and hooks live on `@n-uf/hypr-tiling/workspaces`.
+/** @deprecated Import pure workspace-set operations from `@n-uf/hypr-tiling/engine` instead. */
 export {
   TILING_DEFAULT_WORKSPACE_PLACEMENT,
   TILING_MAIN_WORKSPACE_ID,
   TILING_MAIN_WORKSPACE_NAME,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept until the next breaking release
   TILING_WORKSPACES_MAX,
   TILING_WORKSPACE_NAME_MAX_CHARS,
   activeWorkspace,
@@ -153,7 +163,7 @@ export {
   type TilingWorkspaceSetRepairResult,
   type WorkspaceSetIntegrityOptions,
 } from "./engine/workspace-set";
-// H5 — tile-keyed set ops, region placement, revealTile
+/** @deprecated Import tile-keyed workspace-set operations from `@n-uf/hypr-tiling/engine` instead. */
 export {
   hideTileFromWorkspace,
   moveTileToWorkspace,
@@ -165,6 +175,7 @@ export {
   type TilingRevealTileChanged,
   type TilingRevealTileResult,
 } from "./engine/workspace-set";
+/** @deprecated Import workspace tab helpers from `@n-uf/hypr-tiling/workspaces` or `@n-uf/hypr-tiling/engine` instead. */
 export {
   clientRectContains,
   resolveWorkspaceTabHover,
@@ -176,6 +187,7 @@ export {
 } from "./engine/workspace-tabs";
 // Headless workspace tab strip: `tablist` / `tab` semantics, roving focus,
 // keyboard model, rename / close affordances, native drop-target wiring.
+/** @deprecated Import `TilingWorkspaceTabs` and `useTilingWorkspaceTabs` from `@n-uf/hypr-tiling/workspaces` instead. */
 export {
   TilingWorkspaceTabs,
   useTilingWorkspaceTabs,
@@ -187,7 +199,7 @@ export {
   type UseTilingWorkspaceTabsOptions,
   type UseTilingWorkspaceTabsResult,
 } from "./react/workspace-tabs";
-// H7 — workspace set controller
+/** @deprecated Import pure workspace-set controller helpers from `@n-uf/hypr-tiling/engine` instead. */
 export {
   adoptIncomingWorkspaceTrees,
   classifyIncomingWorkspaceSet,
@@ -202,6 +214,7 @@ export {
   type TilingWorkspaceTreeDiff,
   type TilingWorkspaceTreeMap,
 } from "./engine/workspace-set-controller";
+/** @deprecated Import `useTilingWorkspaceSetController` from `@n-uf/hypr-tiling/workspaces` instead. */
 export {
   useTilingWorkspaceSetController,
   type TilingWorkspaceSetCommitReason,
@@ -213,6 +226,7 @@ export {
 // Optional glue that persists ONLY the layout tree (localStorage by default)
 // and delegates every heal to the engine's first-class `assertLayoutIntegrity`
 // / `repairLayout`. Repair stays an engine trait; this is thin persistence.
+/** @deprecated Import `createPersistedTilingLayout` from `@n-uf/hypr-tiling/engine` instead. */
 export {
   createPersistedTilingLayout,
   type CreatePersistedTilingLayoutOptions,
@@ -225,11 +239,13 @@ export {
   type TilingLayoutHealMode,
   type TilingLayoutStorage,
 } from "./engine/persisted-layout";
+/** @deprecated Import `layoutsEquivalent` from `@n-uf/hypr-tiling/engine` instead. */
 export {
   layoutsEquivalent,
   type TilingLayoutEquivalenceOptions,
 } from "./engine/layout-equivalence";
 // The workspace-set sibling: load, repair and save a whole set.
+/** @deprecated Import `createPersistedTilingWorkspaceSet` from `@n-uf/hypr-tiling/engine` instead. */
 export {
   createPersistedTilingWorkspaceSet,
   type CreatePersistedTilingWorkspaceSetOptions,
@@ -271,6 +287,7 @@ export type {
   // Tiles & accents
   TilingTile,
   TilingTileSpec,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept until the next breaking release
   TilingTileMinBBoxSource,
   TilingTileSizingSource,
   TilingTileAccent,
@@ -355,8 +372,9 @@ export type {
 // The default words for a pane that comes up short (where `paneShortLabel` is omitted).
 export { defaultPaneShortLabel } from "./engine/pane-short";
 
-// H8 — workspace commands, gate, keymap fragment
+/** @deprecated Import workspace command helpers from `@n-uf/hypr-tiling/engine` instead. */
 export { isWorkspaceNavigationCommand } from "./engine/commands";
+/** @deprecated Import `WORKSPACE_KEY_BINDINGS` from `@n-uf/hypr-tiling/engine` instead. */
 export { WORKSPACE_KEY_BINDINGS } from "./engine/keybindings";
 export type {
   ResolvedTilingFoldsCapability,
@@ -368,7 +386,7 @@ export type {
   TilingWorkspaceSwitchVia,
 } from "./engine/types";
 
-// N2 — workspace transition stage
+/** @deprecated Import workspace transition helpers from `@n-uf/hypr-tiling/workspaces` or `@n-uf/hypr-tiling/engine` instead. */
 export {
   DEFAULT_WORKSPACE_TRANSITION_CONFIG,
   DEFAULT_WORKSPACE_TRANSITION_DURATION_MS,
@@ -385,6 +403,7 @@ export {
   type TilingWorkspaceTransitionMode,
   type TilingWorkspaceTransitionTransform,
 } from "./engine/workspace-transition";
+/** @deprecated Import `WorkspaceTransitionStage` and `useWorkspaceTransition` from `@n-uf/hypr-tiling/workspaces` instead. */
 export {
   WorkspaceTransitionStage,
   useWorkspaceTransition,
@@ -397,6 +416,7 @@ export {
 } from "./react/workspace-transition";
 // Swiping: between workspaces (the set-mode renderer, or any element) and to
 // open a folded pane, on one config.
+/** @deprecated Import workspace swipe hooks and `TilingWorkspaceSwipeScope` from `@n-uf/hypr-tiling/workspaces` instead. */
 export {
   TILING_KEEP_SWIPE_ATTRIBUTE,
   TilingWorkspaceSwipeScope,
@@ -407,6 +427,7 @@ export {
 } from "./react/use-workspace-swipe";
 // A page of the host's own that swipes between workspaces as the renderer does,
 // and the active workspace's panes as one such page.
+/** @deprecated Import `TilingLinearView` and `TilingWorkspacePageStage` from `@n-uf/hypr-tiling/workspaces` instead. */
 export {
   TilingLinearView,
   TilingWorkspacePageStage,
@@ -414,6 +435,7 @@ export {
   type TilingLinearViewSection,
   type TilingWorkspacePageStageProps,
 } from "./react/workspace-page";
+/** @deprecated Import `TILING_SWIPE_DEFAULTS` from `@n-uf/hypr-tiling/workspaces` or `@n-uf/hypr-tiling/engine` instead. */
 export {
   TILING_SWIPE_DEFAULTS,
   type TilingSwipeConfig,
@@ -448,13 +470,13 @@ export type {
   TilingOrphanTilePolicy,
 } from "./engine/types";
 
-// N3 — spring-loaded tab drop
-// Consumer-facing config surface of the dwell FSM behind
-// `interaction.workspaces.springLoad` (the reducer, its state / event /
-// intent types and the drag `REARM` edge live on `./engine`; the set-mode
-// renderer runs the FSM and the commit → rearm itself).
+/** @deprecated Import `TILING_SPRING_LOAD_DEFAULTS` from `@n-uf/hypr-tiling/workspaces` or `@n-uf/hypr-tiling/engine` instead. */
 export {
   TILING_SPRING_LOAD_DEFAULTS,
   type TilingSpringLoadCapability,
   type TilingSpringLoadConfig,
 } from "./engine/workspace-spring-load";
+export type {
+  TilingAnyWorkspace,
+  TilingSpaceWorkspace,
+} from "./engine/workspace-set";

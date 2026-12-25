@@ -36,7 +36,7 @@ import type {
   TilingLeafNode,
   TilingMinBBoxPx,
   TilingSplitNode,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "../engine/types";
 import { seeded } from "./golden/cases";
 
@@ -77,7 +77,7 @@ const expectedLeafFloor = (
 function makeSource(
   entries: ReadonlyArray<{ readonly id: string; readonly minBBoxPx?: TilingMinBBoxPx }>,
   asMap: boolean,
-): TilingTileMinBBoxSource {
+): TilingTileSizingSource {
   if (!asMap) return entries;
   return new Map(entries.map((entry) => [entry.id, { minBBoxPx: entry.minBBoxPx }]));
 }

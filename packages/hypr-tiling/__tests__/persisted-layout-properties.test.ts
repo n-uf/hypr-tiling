@@ -56,7 +56,7 @@ import type {
   TilingLeafNode,
   TilingSplitAxis,
   TilingSplitNode,
-  TilingTileMinBBoxSource,
+  TilingTileSizingSource,
 } from "../engine/types";
 import { layoutsEqual } from "../engine/workspace-set";
 import { seeded } from "./golden/cases";
@@ -897,7 +897,7 @@ describe("P3: heal mode, container-size fallback, and live dynamic tiles", () =>
         config: ZERO_GAP_BODY_CONFIG,
         storage: spy.storage,
         resolveContainerSize: () => ({ containerWidthPx: 1000, containerHeightPx: 600 }),
-        tiles: (): TilingTileMinBBoxSource => [{ id: "a", minBBoxPx: { widthPx: currentMinWidthPx } }],
+        tiles: (): TilingTileSizingSource => [{ id: "a", minBBoxPx: { widthPx: currentMinWidthPx } }],
       });
 
       // At 100px min, 0.2 * 1000 = 200px fits cleanly → sound, ratio stays 0.2
@@ -1294,8 +1294,8 @@ describe("P4: layoutsEquivalent 3-part invariants, live tiles, and commit omitDe
         makeSplit("r2", "horizontal", 1 / 3, makeLeaf("b", "rb1"), makeLeaf("c", "rc1")),
       );
       const liveMin = 210 + i;
-      const smallTiles: TilingTileMinBBoxSource = [{ id: "a", minBBoxPx: { widthPx: 100 } }];
-      const largeTiles: TilingTileMinBBoxSource = [{ id: "a", minBBoxPx: { widthPx: liveMin } }];
+      const smallTiles: TilingTileSizingSource = [{ id: "a", minBBoxPx: { widthPx: 100 } }];
+      const largeTiles: TilingTileSizingSource = [{ id: "a", minBBoxPx: { widthPx: liveMin } }];
       const box = { width: 600, height: 400 };
 
       expect(layoutsEquivalent(leftAssoc, rightAssoc, { container: box, config: ZERO_GAP_BODY_CONFIG })).toBe(true);
@@ -1307,7 +1307,7 @@ describe("P4: layoutsEquivalent 3-part invariants, live tiles, and commit omitDe
       ).toBe(false);
 
       // Dynamic `tiles` getter on `createPersistedTilingLayout({ omitDefault: true })`:
-      let activeTiles: TilingTileMinBBoxSource = smallTiles;
+      let activeTiles: TilingTileSizingSource = smallTiles;
       const spy = createSpyStorage();
       const persisted = createPersistedTilingLayout({
         storageKey: STORAGE_KEY,

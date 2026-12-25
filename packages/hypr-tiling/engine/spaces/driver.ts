@@ -1,5 +1,5 @@
-import type { Rect } from "@n-uf/placement";
 import type { PlacementLayout, PlacementRefusal, PlacementSolver, PlacementStack } from "@n-uf/placement/solver";
+import type { TilingRect } from "../leaf-geometry/types";
 import type {
   TilingDimension,
   TilingFitToContent,
@@ -66,7 +66,7 @@ export type SpaceArrival =
 /** What a space is laid out in. Its solver reads it once: take a new solver when any of it changes. */
 export interface SpaceContext {
   /** The stage, px. */
-  readonly area: Rect;
+  readonly area: TilingRect;
   readonly config: TilingLayoutConfig;
   /** Live least and most sizes, by tile. */
   readonly tiles?: TilingTileSizingSource;
@@ -78,7 +78,7 @@ export interface SpaceContext {
 export interface SpaceHandle {
   readonly id: string;
   /** In content coordinates, as the layout's panes. */
-  readonly rect: Rect;
+  readonly rect: TilingRect;
   /** The axis it moves along. */
   readonly axis: "x" | "y";
 }
@@ -90,7 +90,7 @@ export interface SpaceChange<TModel> {
 }
 
 /** Resizing by handle. A kind without it has no handles. */
-interface SpaceResize<TModel, TLayout> {
+export interface SpaceResize<TModel, TLayout> {
   handles(model: TModel, layout: TLayout, context: SpaceContext): ReadonlyArray<SpaceHandle>;
   /** `model` with the handle moved `deltaPx` along its axis from where `model` draws it, each side stopping at its bounds. */
   drag(model: TModel, handleId: string, deltaPx: number, context: SpaceContext): TModel;

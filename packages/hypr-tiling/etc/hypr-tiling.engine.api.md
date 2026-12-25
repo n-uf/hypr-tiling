@@ -4,6 +4,12 @@
 
 ```ts
 
+import { ClockPort } from '@n-uf/motion/clock';
+import { FrameLoop } from '@n-uf/motion/clock';
+import { PlacementLayout } from '@n-uf/placement/solver';
+import { PlacementRefusal } from '@n-uf/placement/solver';
+import { PlacementSolver } from '@n-uf/placement/solver';
+import { PlacementStack } from '@n-uf/placement/solver';
 import { TilingHeld } from '@n-uf/placement/tiling';
 import { TilingMark } from '@n-uf/placement/tiling';
 
@@ -35,6 +41,9 @@ export interface AdoptIncomingWorkspaceTreesResult {
 }
 
 // @public
+export type AnySpaceDriver = SpaceDriver<unknown>;
+
+// @public
 export function assertLayoutIntegrity(node: TilingLayoutNode, options?: AssertLayoutIntegrityOptions): LayoutTileIntegrityReport;
 
 // @public
@@ -54,6 +63,9 @@ export interface AssessLayoutTileIntegrityOptions {
     expectedTileIds?: ReadonlyArray<string>;
     readonly tiles?: TilingTileSizingSource;
 }
+
+// @public
+export const bspSpaceDriver: SpaceDriver<TilingLayoutNode>;
 
 // @public
 export function buildDefaultDwindleLayout(tileIds: ReadonlyArray<string>, axis?: TilingSplitAxis): TilingLayoutNode;
@@ -84,6 +96,9 @@ export function collectSplitNodes(node: TilingLayoutNode): ReadonlyArray<TilingS
 
 // @public
 export function commandRequiredCapability(command: TilingCommand): keyof TilingCommandGates | null;
+
+// @public
+export function createPersistedSpaceSet(options: PersistedSpaceSetOptions): PersistedSpaceSet;
 
 // @public
 export function createPersistedTilingLayout(options: CreatePersistedTilingLayoutOptions): PersistedTilingLayout;
@@ -119,6 +134,25 @@ export interface CreatePersistedTilingWorkspaceSetOptions {
     readonly storageKey: string;
     readonly version: number;
 }
+
+// @public
+export function createSpaceRegistry(options: CreateSpaceRegistryOptions): SpaceRegistry;
+
+// @public
+export interface CreateSpaceRegistryOptions {
+    readonly layout: SpaceDriver<TilingLayoutNode>;
+    readonly spaces?: ReadonlyArray<AnySpaceDriver>;
+}
+
+// @public
+export interface CreateSpaceWorkspaceOptions {
+    readonly activate?: boolean;
+    readonly at?: number;
+    readonly max?: number;
+}
+
+// @public
+export function createTilingController(options: TilingControllerOptions): TilingController;
 
 // @public
 export function createWorkspace(set: TilingWorkspaceSet, input: CreateWorkspaceInput): TilingWorkspaceSet;
@@ -453,6 +487,32 @@ export function normalizeWorkspaceName(name: string): string | null;
 // @public
 export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null;
 
+// @public (undocumented)
+export interface PersistedSpaceSet {
+    clear(): AnySet;
+    commit(set: AnySet): void;
+    load(): PersistedSpaceSetLoad;
+}
+
+// @public
+export interface PersistedSpaceSetLoad {
+    readonly details: ReadonlyArray<SpaceSetRepairDetail>;
+    readonly set: AnySet;
+    readonly status: "absent" | "unreadable" | "outdated" | "sound" | "repaired";
+}
+
+// @public
+export interface PersistedSpaceSetOptions {
+    readonly defaults: AnySet;
+    readonly onError?: (error: unknown, operation: "commit" | "clear") => void;
+    // (undocumented)
+    readonly spaces: SpaceRegistry;
+    readonly storage?: TilingLayoutStorage;
+    // (undocumented)
+    readonly storageKey: string;
+    readonly version: number;
+}
+
 // @public
 export interface PersistedTilingLayout {
     clear(): TilingLayoutNode;
@@ -518,6 +578,9 @@ export function queryWorkspaceSet(set: TilingWorkspaceSet): TilingWorkspaceSetQu
 export function readLeafNodeIds(node: TilingLayoutNode): ReadonlyArray<string>;
 
 // @public
+export function readSpaceSet(spaces: SpaceRegistry, value: unknown): SpaceSetRepair | null;
+
+// @public
 export function rearmPointerAnchorOffset(anchorFootprint: TilingPaneFootprint, client: DragMachinePoint): DragMachinePoint;
 
 // @public
@@ -540,6 +603,9 @@ export function repairLayout(node: TilingLayoutNode, options: RepairLayoutOption
 
 // @public
 export type RepairLayoutOptions = NormalizeLayoutOptions;
+
+// @public
+export function repairSpaceSet(spaces: SpaceRegistry, set: TilingWorkspaceSet<TilingAnyWorkspace>): SpaceSetRepair;
 
 // @public
 export function repairWorkspaceSet(set: TilingWorkspaceSet, options?: RepairWorkspaceSetOptions): TilingWorkspaceSetRepairResult;
@@ -641,6 +707,9 @@ export function resolveWorkspaceTabKey(key: string, focusedIndex: number, count:
 export function revealTile(set: TilingWorkspaceSet, tileId: string, prefer?: TilingWorkspaceId): TilingRevealTileResult | null;
 
 // @public
+export function sameSpaceSet(spaces: SpaceRegistry, a: AnySet, b: AnySet): boolean;
+
+// @public
 export function sampleTransitionEase(t: number): number;
 
 // @public
@@ -662,10 +731,205 @@ export function showTileInWorkspace(set: TilingWorkspaceSet, tileId: string, to:
 export function siblingSubtreeForLeaf(node: TilingLayoutNode, leafId: string): TilingLayoutNode | null;
 
 // @public
+export type SpaceArrival = {
+    readonly kind: "start";
+} | {
+    readonly kind: "end";
+} | {
+    readonly kind: "beside";
+    readonly tileId: string;
+    readonly side: TilingMovePlacement;
+}
+/** Stacked with that tile, last and shown. */
+| {
+    readonly kind: "into";
+    readonly tileId: string;
+};
+
+// @public
+export type SpaceCargo = {
+    readonly kind: "pane";
+    readonly seat: SpaceSeat;
+} | {
+    readonly kind: "stack";
+    readonly id: string;
+    readonly seats: ReadonlyArray<SpaceSeat>;
+    readonly activeTileId: string;
+    readonly sizing?: TilingPaneSizing;
+};
+
+// @public
+export interface SpaceChange<TModel> {
+    // (undocumented)
+    readonly model: TModel;
+    // (undocumented)
+    readonly short: TilingPaneFit | null;
+}
+
+// @public
+export interface SpaceContext {
+    readonly area: TilingRect;
+    // (undocumented)
+    readonly config: TilingLayoutConfig;
+    readonly keepOpen?: ReadonlyArray<string>;
+    readonly tiles?: TilingTileSizingSource;
+}
+
+// @public
+export interface SpaceDriver<TModel, TPlace = unknown, TLayout extends PlacementLayout<string> = PlacementLayout<string>, TRefusal extends PlacementRefusal = PlacementRefusal> {
+    build(seats: ReadonlyArray<SpaceSeat>): TModel | null;
+    fit?(model: TModel, fit: TilingFitToContent, context: SpaceContext): SpaceChange<TModel>;
+    insert(model: TModel | null, cargo: SpaceCargo, at: SpaceArrival): TModel;
+    readonly kind: string;
+    neighbor?(model: TModel, layout: TLayout, from: string, direction: TilingFocusDirection): string | null;
+    read(value: unknown, version: number): TModel | null;
+    remove(model: TModel, tileIds: ReadonlyArray<string>): TModel | null;
+    // (undocumented)
+    readonly resize?: SpaceResize<TModel, TLayout>;
+    same(a: TModel, b: TModel): boolean;
+    seats(model: TModel): ReadonlyArray<SpaceSeat>;
+    solver(context: SpaceContext): PlacementSolver<TModel | null, string, TPlace, TLayout, TRefusal>;
+    sound(model: TModel): boolean;
+    stacks(model: TModel): ReadonlyArray<SpaceStack>;
+    readonly version: number;
+    write(model: TModel): unknown;
+}
+
+// @public
+export interface SpaceHandle {
+    readonly axis: "x" | "y";
+    // (undocumented)
+    readonly id: string;
+    readonly rect: TilingRect;
+}
+
+// @public
+export function spaceNeighbor<TModel, TPlace, TLayout extends PlacementLayout<string>>(driver: SpaceDriver<TModel, TPlace, TLayout>, model: TModel, from: string, direction: TilingFocusDirection, context: SpaceContext): string | null;
+
+// @public
+export interface SpaceRegistry {
+    get(kind: string): AnySpaceDriver | null;
+    // (undocumented)
+    readonly kinds: ReadonlyArray<string>;
+    readonly layout: SpaceDriver<TilingLayoutNode>;
+}
+
+// @public
+export interface SpaceResize<TModel, TLayout> {
+    drag(model: TModel, handleId: string, deltaPx: number, context: SpaceContext): TModel;
+    // (undocumented)
+    handles(model: TModel, layout: TLayout, context: SpaceContext): ReadonlyArray<SpaceHandle>;
+}
+
+// @public
+export interface SpaceSeat {
+    // (undocumented)
+    readonly leafId: string;
+    // (undocumented)
+    readonly tileId: string;
+    // (undocumented)
+    readonly traits: SpaceSeatTraits;
+}
+
+// @public
+export interface SpaceSeatTraits {
+    // (undocumented)
+    readonly collapsed?: boolean;
+    // (undocumented)
+    readonly collapsedDimension?: TilingDimension;
+    readonly collapsedRestore?: TilingPaneSizing;
+    // (undocumented)
+    readonly minBBoxPx?: TilingMinBBoxPx;
+    // (undocumented)
+    readonly resizeFloor?: TilingResizeFloor;
+    // (undocumented)
+    readonly sizing?: TilingPaneSizing;
+}
+
+// @public
+export type SpaceSetIssue = TilingWorkspaceSetIssue | {
+    readonly kind: "unknown-space-kind";
+    readonly workspaceId: TilingWorkspaceId;
+    readonly message: string;
+};
+
+// @public (undocumented)
+export interface SpaceSetRepair {
+    readonly details: ReadonlyArray<SpaceSetRepairDetail>;
+    readonly set: TilingWorkspaceSet<TilingAnyWorkspace>;
+}
+
+// @public (undocumented)
+export interface SpaceSetRepairDetail {
+    // (undocumented)
+    readonly reason: SpaceSetRepairReason;
+    readonly workspaceId: TilingWorkspaceId;
+}
+
+// @public
+export type SpaceSetRepairReason = "space-rebuilt" | "workspace-id-minted" | "workspace-renamed" | "leaf-rebound" | "active-reset";
+
+// @public
+export interface SpaceStack extends PlacementStack<string> {
+    readonly sizing?: TilingPaneSizing;
+}
+
+// @public
 export function springLoadFireAt(state: TilingSpringLoadState, config?: TilingSpringLoadConfig): number | null;
 
 // @public
 export function springLoadReducer(state: TilingSpringLoadState, event: TilingSpringLoadEvent, config?: TilingSpringLoadConfig): TilingSpringLoadState;
+
+// @public
+export interface StoredSpaceSet {
+    // (undocumented)
+    readonly activeId: TilingWorkspaceId;
+    // (undocumented)
+    readonly workspaces: ReadonlyArray<TilingWorkspace | StoredSpaceWorkspace>;
+}
+
+// @public
+export interface StoredSpaceWorkspace {
+    // (undocumented)
+    readonly id: TilingWorkspaceId;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly space: {
+        readonly kind: string;
+        readonly version: number;
+        readonly seats: ReadonlyArray<{
+            readonly leafId: string;
+            readonly tileId: string;
+        }>;
+        readonly model: unknown;
+    };
+}
+
+// @public
+export interface StripModel {
+    // (undocumented)
+    readonly columns: ReadonlyArray<StripSpaceColumn>;
+}
+
+// @public
+export interface StripSpaceColumn {
+    readonly activeTileId: string;
+    readonly id: string;
+    readonly seats: ReadonlyArray<SpaceSeat>;
+    readonly sizing?: TilingPaneSizing;
+    readonly width: number;
+}
+
+// @public
+export function stripSpaceDriver(options?: StripSpaceOptions): SpaceDriver<StripModel>;
+
+// @public
+export interface StripSpaceOptions {
+    readonly appendPx?: number;
+    readonly columnPx?: number;
+    readonly stacks?: boolean;
+}
 
 // @public
 export function swapGroupWithSlot(layout: TilingLayoutNode, groupId: string, targetLeafId: string): TilingLayoutNode;
@@ -709,7 +973,7 @@ export const TILING_SWIPE_DEFAULTS: TilingSwipeConfig;
 // @public
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number;
 
-// @public
+// @public @deprecated
 export const TILING_WORKSPACES_MAX: number;
 
 // @public
@@ -730,6 +994,15 @@ export interface TilingAccentHue {
 }
 
 // @public
+export type TilingAnyWorkspace = TilingWorkspace | TilingSpaceWorkspace;
+
+// @public
+export interface TilingClientPoint {
+    readonly x: number;
+    readonly y: number;
+}
+
+// @public
 export interface TilingClientRect {
     readonly bottom: number;
     readonly left: number;
@@ -738,7 +1011,268 @@ export interface TilingClientRect {
 }
 
 // @public
+export type TilingCommand = {
+    kind: "focus-pane";
+    leafId: string;
+} | {
+    kind: "focus-direction";
+    direction: TilingFocusDirection;
+} | {
+    kind: "focus-cycle";
+    direction: TilingPaneCycleDirection;
+} | {
+    kind: "focus-jump";
+    paneNumber: number;
+} | {
+    kind: "focus-current-or-last";
+} | {
+    kind: "toggle-maximize";
+    leafId?: string;
+} | {
+    kind: "maximize";
+    leafId?: string;
+} | {
+    kind: "restore";
+} | {
+    kind: "enter-move-mode";
+    leafId?: string;
+} | {
+    kind: "move-aim";
+    direction: TilingFocusDirection;
+} | {
+    kind: "commit-move-mode";
+} | {
+    kind: "cancel-move-mode";
+} | {
+    kind: "swap-panes";
+    sourceLeafId: string;
+    targetLeafId: string;
+} | {
+    kind: "insert-adjacent";
+    sourceLeafId: string;
+    targetLeafId: string;
+    placement: TilingMovePlacement;
+} | {
+    kind: "acquire-space";
+    leafId?: string;
+    direction: TilingFocusDirection;
+} | {
+    kind: "set-sizing";
+    leafId?: string;
+    mode: TilingTitleBarSizingMode;
+} | {
+    kind: "toggle-collapse";
+    leafId?: string;
+} | {
+    kind: "set-collapsed";
+    leafId?: string;
+    collapsed: boolean;
+} | {
+    kind: "set-split-ratio";
+    splitId: string;
+    ratio: number;
+} | {
+    kind: "toggle-split-axis";
+    splitId: string;
+} | {
+    kind: "set-layout-mode";
+    splitId?: string;
+    mode: TilingLayoutMode;
+} | {
+    kind: "cycle-layout-mode";
+    splitId?: string;
+} | {
+    kind: "set-master-count";
+    splitId?: string;
+    count: number;
+} | {
+    kind: "adjust-master-count";
+    splitId?: string;
+    delta: number;
+} | {
+    kind: "set-master-orientation";
+    splitId?: string;
+    orientation: TilingMasterOrientation;
+} | {
+    kind: "cycle-master-orientation";
+    splitId?: string;
+} | {
+    kind: "adjust-master-ratio";
+    splitId?: string;
+    delta: number;
+} | {
+    kind: "group-leaves";
+    leafIds: ReadonlyArray<string>;
+    hostLeafId?: string;
+} | {
+    kind: "group-multi-selection";
+    host?: string;
+} | {
+    kind: "clear-multi-selection";
+} | {
+    kind: "toggle-group";
+    leafId?: string;
+} | {
+    kind: "ungroup";
+    groupId?: string;
+} | {
+    kind: "add-to-group";
+    groupId: string;
+    sourceLeafId: string;
+} | {
+    kind: "remove-from-group";
+    groupId: string;
+    memberId: string;
+} | {
+    kind: "group-tab-cycle";
+    groupId?: string;
+    direction: TilingPaneCycleDirection;
+} | {
+    kind: "group-tab-jump";
+    groupId?: string;
+    memberNumber: number;
+} | {
+    kind: "switch-workspace";
+    workspaceId: string;
+}
+/**
+* Switch to the 1-based n-th workspace in tab order (`Alt+1` → `index: 1`).
+* Bindable without a set at key-binding construction time; the wrapper
+* resolves `index` against the live `workspaces` array at dispatch.
+*/
+| {
+    kind: "switch-workspace";
+    index: number;
+} | {
+    kind: "cycle-workspace";
+    direction: TilingPaneCycleDirection;
+} | {
+    kind: "move-leaf-to-workspace";
+    leafId?: string;
+    workspaceId: string;
+    placement?: TilingWorkspacePlacement;
+    follow?: boolean;
+}
+/**
+* Move the focused (or explicit) leaf to the previous / next workspace in
+* tab order. Neighbour is resolved at dispatch so the binding stays valid
+* after `activeId` changes (unlike a bind-time `workspaceId`).
+*/
+| {
+    kind: "move-leaf-to-workspace";
+    leafId?: string;
+    direction: TilingPaneCycleDirection;
+    placement?: TilingWorkspacePlacement;
+    follow?: boolean;
+} | {
+    kind: "reveal-tile";
+    tileId: string;
+}
+/**
+* Replace one workspace's `layout` (and `name`) from
+* {@link TilingRendererWorkspaceSetProps.workspaceDefaults}. `workspaceId`
+* omitted → the active workspace. `activeId` is unchanged (no switch
+* transition). No-op without `workspaceDefaults`. Host opt-in — no default
+* key binding.
+*/
+| {
+    kind: "reset-workspace";
+    workspaceId?: string;
+}
+/**
+* Replace the whole set from
+* {@link TilingRendererWorkspaceSetProps.workspaceDefaults}, keeping the
+* current `activeId` when that id exists in the seed. No-op without
+* `workspaceDefaults`. Host opt-in — no default key binding.
+*/
+| {
+    kind: "reset-workspaces";
+}
+/**
+* Set the split ratios of the whole layout from what each pane asks for
+* ({@link TilingRendererCommonProps.fitToContent}). A fit that changes no
+* ratio commits nothing. No-op without `fitToContent`. Host opt-in — no
+* default key binding.
+*/
+| {
+    kind: "fit-to-content";
+}
+/**
+* Replace the layout with {@link TilingRendererProps.defaultLayout}: the
+* single-layout twin of `reset-workspace`. No-op without `defaultLayout`,
+* in a workspace set, and when the layout already equals it. Host opt-in —
+* no default key binding.
+*/
+| {
+    kind: "reset-layout";
+};
+
+// @public
 export type TilingControlledChangeReason = "input" | "stale" | "switch";
+
+// @public
+export interface TilingController {
+    readonly attach: (port: TilingViewPort) => () => void;
+    readonly canRun: (command: TilingCommand) => boolean;
+    readonly committed: (revision: number) => void;
+    readonly dispatch: (command: TilingCommand) => void;
+    readonly dispose: () => void;
+    readonly focused: (leafId: string) => void;
+    // (undocumented)
+    readonly getSnapshot: () => TilingSnapshot;
+    readonly interrupted: (reason: TilingInterruption) => void;
+    readonly isGestureLive: () => boolean;
+    readonly keyDown: (event: TilingKeyboardEventLike) => boolean;
+    // (undocumented)
+    readonly pointerCancel: (event: TilingPointerInput) => void;
+    readonly pointerDownHandle: (handleId: string, event: TilingPointerInput) => void;
+    readonly pointerDownPane: (leafId: string, event: TilingPointerInput) => void;
+    readonly pointerMove: (event: TilingPointerInput) => void;
+    readonly pointerUp: (event: TilingPointerInput) => void;
+    readonly resized: (size: TilingViewSize) => void;
+    readonly setHandleRatio: (handleId: string, ratio: number) => boolean;
+    readonly setInputs: (next: Partial<TilingControllerInputs>) => void;
+    readonly subscribe: (listener: () => void) => () => void;
+    readonly subscribeSeat: (leafId: string, listener: () => void) => () => void;
+}
+
+// @public
+export interface TilingControllerInputs {
+    readonly config: TilingLayoutConfig;
+    readonly defaultLayout?: TilingLayoutNode;
+    readonly fitToContent?: TilingFitToContent;
+    // (undocumented)
+    readonly focusedLeafId?: string | null;
+    // (undocumented)
+    readonly interaction?: TilingInteractionCapabilities;
+    // (undocumented)
+    readonly layout: TilingLayoutNode;
+    // (undocumented)
+    readonly maximizedLeafId?: string | null;
+    // (undocumented)
+    readonly onDragActiveChange?: (active: boolean) => void;
+    // (undocumented)
+    readonly onFocusedLeafChange?: (leafId: string | null) => void;
+    // (undocumented)
+    readonly onLayoutChange?: (layout: TilingLayoutNode) => void;
+    // (undocumented)
+    readonly onMaximizedLeafChange?: (leafId: string | null) => void;
+    // (undocumented)
+    readonly onPaneShort?: (event: TilingPaneShortEvent) => void;
+    // (undocumented)
+    readonly tiles: ReadonlyArray<TilingTileSpec> | ReadonlyMap<string, TilingTileSpec>;
+}
+
+// @public
+export type TilingControllerOptions = {
+    readonly inputs: TilingControllerInputs;
+} & ({
+    readonly clock: ClockPort;
+    readonly loop?: undefined;
+} | {
+    readonly loop: TilingFrameLoop;
+    readonly clock?: undefined;
+});
 
 // @public
 export interface TilingDeleteWorkspaceResult {
@@ -748,6 +1282,17 @@ export interface TilingDeleteWorkspaceResult {
 
 // @public
 export type TilingDimension = "width" | "height";
+
+// @public
+export interface TilingDragView {
+    readonly held: TilingRect;
+    readonly refused: boolean;
+    // (undocumented)
+    readonly sourceLeafId: string;
+}
+
+// @public
+export type TilingDropAction = "swap" | "edge-insert" | TilingDropActionSplitContainerInsert | "group-merge" | "none";
 
 // @public
 export interface TilingDropIntentBaseConfig {
@@ -783,6 +1328,15 @@ export interface TilingDropIntentState {
     targetSplitPlacement: "first" | "second" | null;
     tuning: TilingDropIntentTuningState;
     zone: TilingLeafDropZone;
+}
+
+// @public
+export interface TilingDropView {
+    // (undocumented)
+    readonly action: TilingDropAction;
+    readonly leafId: string;
+    readonly rect: TilingRect;
+    readonly side: TilingMovePlacement | null;
 }
 
 // @public
@@ -861,12 +1415,54 @@ export interface TilingFoldsCapability {
 export type TilingFoldSide = "first" | "second";
 
 // @public
+export interface TilingFrameLoop extends ClockPort {
+    cancelAll(): void;
+    cancelFrame(handle: number): void;
+    // (undocumented)
+    cancelLatest(key: string): void;
+    // (undocumented)
+    clearTimer(handle: number): void;
+    // (undocumented)
+    dispose(): void;
+    // (undocumented)
+    readonly disposed: boolean;
+    endDragPointerUp(key?: string): void;
+    endTouchLongPress(key?: string): boolean;
+    flush(key: string): boolean;
+    // (undocumented)
+    hasPending(key?: string): boolean;
+    readonly loop: FrameLoop;
+    // (undocumented)
+    now(): number;
+    requestFrame(callback: () => void): number;
+    scheduleFrame(callback: () => void, phase?: TilingFramePhase): number;
+    scheduleLatest(key: string, fn: () => void, phase?: TilingFramePhase): void;
+    // (undocumented)
+    setTimer(callback: () => void, ms: number): number;
+}
+
+// @public
 export interface TilingGroupNode {
     activeMemberId: string;
     id: string;
     kind: "group";
     members: ReadonlyArray<TilingLeafNode>;
     sizing?: TilingPaneSizing;
+}
+
+// @public
+export interface TilingHandle {
+    readonly axis: TilingSplitAxis;
+    readonly id: string;
+    readonly interactive: boolean;
+    // (undocumented)
+    readonly maxRatio: number;
+    // (undocumented)
+    readonly minRatio: number;
+    readonly ratio: number;
+    readonly rect: TilingRect;
+    // (undocumented)
+    readonly visible: boolean;
 }
 
 // @public
@@ -877,6 +1473,25 @@ export interface TilingHideTileResult {
 
 // @public
 export type TilingInactiveWorkspacesMode = "unmount" | "keep-mounted";
+
+// @public
+export interface TilingInteractionCapabilities extends Partial<InteractionValues> {
+    dragRecovery?: TilingDragRecoveryCapability;
+    dropHitZoneGeometry?: TilingDropHitZoneGeometryCapability;
+    folds?: TilingFoldsCapability;
+    grouping?: boolean | TilingGroupingCapability;
+    keyBindings?: TilingKeyBindings;
+    keymap?: TilingKeymap;
+    maximize?: TilingMaximizeCapability;
+    paneSwitching?: TilingPaneSwitchingCapability;
+    paneTitleBarControls?: TilingPaneTitleBarControlsCapability;
+    swipe?: Partial<TilingSwipeConfig>;
+    touchDrag?: TilingTouchDragCapability;
+    workspaces?: boolean | TilingWorkspacesCapability;
+}
+
+// @public
+export type TilingInterruption = "cancel" | "lostcapture" | "visibility" | "blur" | "escape";
 
 // @public
 export type TilingKeyboardAction = {
@@ -1021,6 +1636,9 @@ export interface TilingMoveModeState {
 }
 
 // @public
+export type TilingMovePlacement = "left" | "right" | "top" | "bottom";
+
+// @public
 export type TilingOrphanTilePolicy = "seat-in-active" | "ignore" | "report";
 
 // @public
@@ -1033,9 +1651,37 @@ export interface TilingPaneFit {
 }
 
 // @public
+export interface TilingPaneShortEvent {
+    readonly applied: boolean;
+    readonly cause: "expand" | "drop" | "fit-to-content";
+    readonly leafId: string;
+    readonly short: TilingPaneFit;
+}
+
+// @public
+export interface TilingPaneSizing {
+    height?: TilingPaneSizingMode;
+    heightPx?: number;
+    width?: TilingPaneSizingMode;
+    widthPx?: number;
+}
+
+// @public
 export interface TilingPaneSwitcherState {
     holdModifiers: ResolvedTilingKeyChordModifiers;
     selectedLeafId: string;
+}
+
+// @public
+export interface TilingPointerInput {
+    // (undocumented)
+    readonly pointerId: number;
+    // (undocumented)
+    readonly pointerType: DragPointerType;
+    // (undocumented)
+    readonly x: number;
+    // (undocumented)
+    readonly y: number;
 }
 
 // @public
@@ -1047,6 +1693,9 @@ export interface TilingRect {
 }
 
 // @public
+export type TilingResizeFloor = "body" | "chrome";
+
+// @public
 export type TilingRevealTileChanged = "none" | "tab" | "workspace" | "both";
 
 // @public
@@ -1055,6 +1704,69 @@ export interface TilingRevealTileResult {
     readonly leafId: string;
     readonly set: TilingWorkspaceSet;
     readonly workspaceId: TilingWorkspaceId;
+}
+
+// @public
+export interface TilingSeat {
+    readonly collapsed: TilingDimension | null;
+    // (undocumented)
+    readonly focused: boolean;
+    readonly groupId: string | null;
+    readonly held: boolean;
+    readonly hidden: boolean;
+    // (undocumented)
+    readonly leafId: string;
+    // (undocumented)
+    readonly maximized: boolean;
+    readonly rect: TilingRect | null;
+    // (undocumented)
+    readonly tileId: string;
+}
+
+// @public
+export interface TilingSnapshot {
+    // (undocumented)
+    readonly drag: TilingDragView | null;
+    // (undocumented)
+    readonly drop: TilingDropView | null;
+    // (undocumented)
+    readonly focusedLeafId: string | null;
+    // (undocumented)
+    readonly handles: ReadonlyArray<TilingHandle>;
+    // (undocumented)
+    readonly layout: TilingLayoutNode;
+    // (undocumented)
+    readonly maximizedLeafId: string | null;
+    // (undocumented)
+    readonly moveMode: TilingMoveModeState | null;
+    readonly resizingHandleId: string | null;
+    readonly revision: number;
+    readonly seats: ReadonlyMap<string, TilingSeat>;
+    readonly size: TilingViewSize | null;
+    // (undocumented)
+    readonly spines: ReadonlyArray<TilingSpine>;
+}
+
+// @public
+export interface TilingSpaceWorkspace<TKind extends string = string, TModel = unknown> {
+    readonly id: TilingWorkspaceId;
+    readonly name: string;
+    readonly space: {
+        readonly kind: TKind;
+        readonly model: TModel | null;
+    };
+}
+
+// @public
+export interface TilingSpine {
+    // (undocumented)
+    readonly edge: TilingFoldEdge;
+    // (undocumented)
+    readonly leafId: string;
+    // (undocumented)
+    readonly rect: TilingRect;
+    // (undocumented)
+    readonly tileId: string;
 }
 
 // @public
@@ -1177,7 +1889,7 @@ export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
 // @public
 export type TilingSwipePastEnd = "first" | "last";
 
-// @public
+// @public @deprecated
 export type TilingTileMinBBoxSource = TilingTileSizingSource;
 
 // @public
@@ -1193,6 +1905,28 @@ export interface TilingTileSpec {
     minBBoxPx?: TilingMinBBoxPx;
     rows?: ReadonlyArray<string>;
     title: string;
+}
+
+// @public
+export interface TilingViewPort {
+    // (undocumented)
+    readonly capturePointer: (pointerId: number) => void;
+    readonly focusedPane: () => string | null;
+    readonly focusPane: (leafId: string) => void;
+    readonly holdsPointer: (pointerId: number) => boolean;
+    readonly measure: () => TilingViewSize | null;
+    readonly origin: () => TilingClientPoint;
+    readonly pixelRatio?: () => number;
+    // (undocumented)
+    readonly releasePointer: (pointerId: number) => void;
+}
+
+// @public
+export interface TilingViewSize {
+    // (undocumented)
+    readonly height: number;
+    // (undocumented)
+    readonly width: number;
 }
 
 // @public
@@ -1234,9 +1968,9 @@ export interface TilingWorkspacesCapability {
 }
 
 // @public
-export interface TilingWorkspaceSet {
+export interface TilingWorkspaceSet<W extends TilingAnyWorkspace = TilingWorkspace> {
     readonly activeId: TilingWorkspaceId;
-    readonly workspaces: ReadonlyArray<TilingWorkspace>;
+    readonly workspaces: ReadonlyArray<W>;
 }
 
 // @public
@@ -1420,7 +2154,24 @@ export function workspaceSetLayoutMap(set: TilingWorkspaceSet): Map<TilingWorksp
 export function workspaceSetOfLayout(layout: TilingLayoutNode | null, id?: TilingWorkspaceId, name?: string): TilingWorkspaceSet;
 
 // @public
+export interface WorkspaceSetOps {
+    create<W extends TilingAnyWorkspace>(set: TilingWorkspaceSet<W>, workspace: W, options?: CreateSpaceWorkspaceOptions): TilingWorkspaceSet<W>;
+    hideTile<W extends TilingAnyWorkspace>(set: TilingWorkspaceSet<W>, tileId: string, from: TilingWorkspaceId): TilingWorkspaceSet<W>;
+    issues(set: TilingWorkspaceSet<TilingAnyWorkspace>): ReadonlyArray<SpaceSetIssue>;
+    moveStack<W extends TilingAnyWorkspace>(set: TilingWorkspaceSet<W>, stackId: string, to: TilingWorkspaceId, at?: SpaceArrival): TilingWorkspaceSet<W>;
+    moveTile<W extends TilingAnyWorkspace>(set: TilingWorkspaceSet<W>, tileId: string, to: TilingWorkspaceId, at?: SpaceArrival): TilingWorkspaceSet<W>;
+    setModel<W extends TilingAnyWorkspace>(set: TilingWorkspaceSet<W>, id: TilingWorkspaceId, model: unknown): TilingWorkspaceSet<W>;
+    showTile<W extends TilingAnyWorkspace>(set: TilingWorkspaceSet<W>, tileId: string, to: TilingWorkspaceId, at?: SpaceArrival): TilingWorkspaceSet<W>;
+}
+
+// @public
+export function workspaceSetOps(spaces: SpaceRegistry): WorkspaceSetOps;
+
+// @public
 export function workspaceSetsAlign(left: TilingWorkspaceSet, right: TilingWorkspaceSet): boolean;
+
+// @public
+export function writeSpaceSet(spaces: SpaceRegistry, set: TilingWorkspaceSet<TilingAnyWorkspace>): StoredSpaceSet;
 
 // (No @packageDocumentation comment for this package)
 
