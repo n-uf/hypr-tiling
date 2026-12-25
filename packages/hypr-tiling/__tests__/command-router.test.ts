@@ -206,10 +206,13 @@ function randomCase(random: Random): Case {
   const defaultsRoll: number = random();
   const defaults: TilingWorkspaceSet | undefined =
     defaultsRoll < 0.3 ? undefined : defaultsRoll < 0.6 ? set : { ...set, workspaces: set.workspaces.map((w) => ({ ...w, layout: w.id === "w1" ? leavesOf(layout)[0] : w.layout })) };
+  // The two gates a prop turns on, and the default layout (its first pane alone, or the layout itself): drawn from the
+  // pane count, not the random stream (the other draws stay as they were).
   const state: TilingCommandState = {
-    gates,
+    gates: { ...gates, hasFitToContent: leafIds.length % 2 === 0, hasDefaultLayout: leafIds.length % 3 !== 0 },
     folded: random() < 0.2,
     layout,
+    defaultLayout: leafIds.length % 4 === 0 ? layout : leavesOf(layout)[0],
     focusedLeafId,
     maximizedLeafId: maybeLeaf(0.25),
     focusHistory,
@@ -301,6 +304,8 @@ function randomCommands(random: Random, c: Case): ReadonlyArray<TilingCommand> {
     "reveal-tile": { kind: "reveal-tile", tileId: random() < 0.5 ? pick(random, c.tileIds) : pick(random, ["tw2", "t99"]) },
     "reset-workspace": { kind: "reset-workspace" },
     "reset-workspaces": { kind: "reset-workspaces" },
+    "fit-to-content": { kind: "fit-to-content" },
+    "reset-layout": { kind: "reset-layout" },
   };
   return Object.values(commands);
 }

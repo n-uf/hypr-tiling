@@ -102,8 +102,8 @@ export {
   fitLayoutToContent,
   measureLayoutLeastExtent,
   type TilingFitLayoutOptions,
-  type TilingFitToContent,
 } from "./engine/fit-layout";
+export type { TilingFitAxes, TilingFitToContent } from "./engine/types";
 
 // ── Workspace set ────────────────────────────────────────────────────────────
 // Several layout trees over one tile pool, one active (`TilingWorkspaceSet`).

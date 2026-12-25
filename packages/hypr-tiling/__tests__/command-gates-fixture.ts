@@ -55,9 +55,17 @@ export const COMMAND_SAMPLES: Readonly<Record<CommandKind, TilingCommand>> = {
   "reveal-tile": { kind: "reveal-tile", tileId: "tf" },
   "reset-workspace": { kind: "reset-workspace", workspaceId: "w1" },
   "reset-workspaces": { kind: "reset-workspaces" },
+  "fit-to-content": { kind: "fit-to-content" },
+  "reset-layout": { kind: "reset-layout" },
 };
 
 export const ALL_COMMANDS: ReadonlyArray<TilingCommand> = Object.values(COMMAND_SAMPLES);
+
+/**
+ * The kinds a renderer prop turns on (`fitToContent`, `defaultLayout`), not a capability: `resolveCommandGates`
+ * leaves their gates out, so they are refused wherever the gates are its answer alone.
+ */
+export const PROP_GATED_KINDS: ReadonlyArray<CommandKind> = ["fit-to-content", "reset-layout"];
 
 /**
  * The interaction's capability knobs, each written fully on and with one switch off. This lists inputs a host

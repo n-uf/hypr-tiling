@@ -7,7 +7,8 @@
  *
  * A step holds only what changes, as a host or a pane can see it: the layout (compared by structure), the focused
  * pane, the maximized pane, keyboard move mode, the pane holding document focus, the workspace set. Focus history
- * rides along with a focus change and never makes a step on its own.
+ * rides along with a focus change and never makes a step on its own. The one step that is a request is
+ * `fit-to-content`: it is given whenever the renderer has a `fitToContent` prop, and the renderer runs the fit.
  *
  * The router refuses, in this order: a command whose capability gate is off ({@link isCommandEnabled}); a move
  * command while the layout is folded; then the command's own state rules (no neighbour, nothing maximized, no move
@@ -137,7 +138,8 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
     maximizedLeafId === undefined &&
     domFocusLeafId === undefined &&
     !clearMultiSelection &&
-    !emptiesSet
+    !emptiesSet &&
+    candidate.fitToContent !== true
   ) {
     return null;
   }
@@ -152,6 +154,7 @@ function keepChanges(state: TilingCommandState, candidate: Candidate): TilingCom
     ...(domFocusLeafId !== undefined ? { domFocusLeafId } : {}),
     ...(layout !== undefined && candidate.paneShort?.applied === true ? { paneShort: candidate.paneShort } : {}),
     ...(clearMultiSelection || emptiesSet ? { clearMultiSelection: true as const } : {}),
+    ...(candidate.fitToContent === true ? { fitToContent: true as const } : {}),
   };
 }
 

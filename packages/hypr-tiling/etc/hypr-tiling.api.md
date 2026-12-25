@@ -806,6 +806,24 @@ export type TilingCommand = {
 */
 | {
     kind: "reset-workspaces";
+}
+/**
+* Set the split ratios of the whole layout from what each pane asks for
+* ({@link TilingRendererCommonProps.fitToContent}). A fit that changes no
+* ratio commits nothing. No-op without `fitToContent`. Host opt-in — no
+* default key binding.
+*/
+| {
+    kind: "fit-to-content";
+}
+/**
+* Replace the layout with {@link TilingRendererProps.defaultLayout}: the
+* single-layout twin of `reset-workspace`. No-op without `defaultLayout`,
+* in a workspace set, and when the layout already equals it. Host opt-in —
+* no default key binding.
+*/
+| {
+    kind: "reset-layout";
 };
 
 // @public
@@ -814,6 +832,8 @@ export interface TilingCommandGates {
     collapseEnabled: boolean;
     focusEnabled: boolean;
     groupingEnabled: boolean;
+    hasDefaultLayout?: boolean;
+    hasFitToContent?: boolean;
     layoutEnabled: boolean;
     maximizeEnabled: boolean;
     paneSwitchingEnabled: boolean;
@@ -906,12 +926,16 @@ export type TilingExternalDropSubject = {
 };
 
 // @public
+export type TilingFitAxes = "both" | "vertical" | "horizontal";
+
+// @public
 export interface TilingFitLayoutOptions {
     readonly tiles?: TilingTileSizingSource;
 }
 
 // @public
 export interface TilingFitToContent {
+    readonly axes?: TilingFitAxes;
     readonly grows?: (tileId: string, dimension: TilingDimension) => boolean;
     readonly natural: (tileId: string) => {
         readonly width: number;
@@ -1300,7 +1324,7 @@ export interface TilingPaneRootProps extends Omit<React_2.HTMLAttributes<HTMLEle
 // @public
 export interface TilingPaneShortEvent {
     readonly applied: boolean;
-    readonly cause: "expand" | "drop";
+    readonly cause: "expand" | "drop" | "fit-to-content";
     readonly leafId: string;
     readonly short: TilingPaneFit;
 }
@@ -1378,6 +1402,7 @@ export interface TilingRendererCommonProps {
     dragPreview?: TilingDragPreview;
     dragPreviewMakesRoom?: boolean;
     externalDragHover?: TilingExternalDragHover | null;
+    fitToContent?: TilingFitToContent;
     focusedLeafId?: string | null;
     heldLook?: TilingHeldLook;
     interaction?: TilingInteractionCapabilities;
@@ -1416,6 +1441,7 @@ export type TilingRendererModeProps = TilingRendererProps | TilingRendererWorksp
 
 // @public
 export interface TilingRendererProps extends TilingRendererCommonProps {
+    defaultLayout?: TilingLayoutNode;
     layout: TilingLayoutNode;
     onLayoutChange: (layout: TilingLayoutNode) => void;
 }

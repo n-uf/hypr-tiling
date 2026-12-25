@@ -57,6 +57,19 @@ export interface TilingCommandGates {
    * no-op when the renderer has no `workspaceDefaults` seed.
    */
   workspacesEnabled: boolean;
+  /**
+   * The renderer has a `fitToContent` prop (`fit-to-content`). It says only
+   * that the prop is given: checking the gate never calls `natural` or
+   * `grows`. No capability turns it on, so {@link resolveCommandGates} leaves
+   * it out; add it from your own prop. Absent reads as `false`.
+   */
+  hasFitToContent?: boolean;
+  /**
+   * The renderer has a `defaultLayout` prop (`reset-layout`): single-layout
+   * mode only. No capability turns it on, so {@link resolveCommandGates}
+   * leaves it out; add it from your own prop. Absent reads as `false`.
+   */
+  hasDefaultLayout?: boolean;
 }
 
 /**
@@ -160,6 +173,10 @@ export function commandRequiredCapability(command: TilingCommand): keyof TilingC
     case "reset-workspace":
     case "reset-workspaces":
       return "workspacesEnabled";
+    case "fit-to-content":
+      return "hasFitToContent";
+    case "reset-layout":
+      return "hasDefaultLayout";
     default: {
       const exhaustive: never = command;
       return exhaustive;
@@ -190,7 +207,7 @@ export function isCommandEnabled(command: TilingCommand, gates: TilingCommandGat
   if (required == null) {
     return true;
   }
-  return gates[required];
+  return gates[required] === true;
 }
 
 /**
@@ -198,6 +215,7 @@ export function isCommandEnabled(command: TilingCommand, gates: TilingCommandGat
  * `cycle-workspace`, `move-leaf-to-workspace`, `reveal-tile`,
  * `reset-workspace`, `reset-workspaces`). Used by the set-mode wrapper to
  * intercept those kinds before they reach the single-layout router.
+ * `fit-to-content` and `reset-layout` act on one layout and are not among them.
  */
 export function isWorkspaceNavigationCommand(
   command: TilingCommand,

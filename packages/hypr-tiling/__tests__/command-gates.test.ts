@@ -11,7 +11,13 @@ import type { TilingCommandGates } from "../engine/commands";
 import { resolveInteractionCapabilities } from "../engine/interaction-capabilities";
 import type { TilingCommand, TilingInteractionCapabilities, TilingRendererMode } from "../engine/types";
 import { seeded } from "./golden/cases";
-import { ALL_COMMANDS, CAPABILITY_KNOBS, mergeInteraction, type CapabilityKnob } from "./command-gates-fixture";
+import {
+  ALL_COMMANDS,
+  CAPABILITY_KNOBS,
+  mergeInteraction,
+  PROP_GATED_KINDS,
+  type CapabilityKnob,
+} from "./command-gates-fixture";
 
 const MODES: ReadonlyArray<TilingRendererMode> = ["single-layout", "workspace-set"];
 const RUNS = 200;
@@ -113,9 +119,12 @@ describe("resolveCommandGates", (): void => {
     expect([...reached].sort()).toEqual(Object.keys(gatesOf({}, "workspace-set")).sort());
   });
 
-  it("every command kind is reachable: with all knobs on in a workspace set, every command is enabled", (): void => {
+  it("every command kind is reachable: all knobs on in a workspace set enable all but the kinds a prop turns on", (): void => {
     const allOn: TilingInteractionCapabilities = mergeInteraction(CAPABILITY_KNOBS.map((knob: CapabilityKnob) => knob.on));
     const gates: TilingCommandGates = gatesOf(allOn, "workspace-set");
-    expect(ALL_COMMANDS.filter((command: TilingCommand): boolean => !isCommandEnabled(command, gates))).toEqual([]);
+    const refused = (given: TilingCommandGates): ReadonlyArray<TilingCommand["kind"]> =>
+      ALL_COMMANDS.filter((command: TilingCommand): boolean => !isCommandEnabled(command, given)).map((command) => command.kind);
+    expect(refused(gates)).toEqual(PROP_GATED_KINDS);
+    expect(refused({ ...gates, hasFitToContent: true, hasDefaultLayout: true })).toEqual([]);
   });
 });

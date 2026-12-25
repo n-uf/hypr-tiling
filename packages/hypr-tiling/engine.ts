@@ -40,10 +40,11 @@ export {
   fitLayoutToContent,
   measureLayoutLeastExtent,
   type TilingFitLayoutOptions,
-  type TilingFitToContent,
 } from "./engine/fit-layout";
-// The tree and the geometry config those take
+// The tree, the geometry config and the fit request those take
 export type {
+  TilingFitAxes,
+  TilingFitToContent,
   TilingGroupNode,
   TilingLayoutConfig,
   TilingLayoutNode,

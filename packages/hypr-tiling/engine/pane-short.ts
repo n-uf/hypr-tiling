@@ -7,11 +7,8 @@ import type { TilingPaneShortEvent } from "./types";
 /** How long the words for a pane that comes up short stay shown, ms, unless the next action clears them first. @internal */
 export const TILING_PANE_SHORT_MESSAGE_MS = 4000;
 
-/**
- * All pane-short causes, including `"fit-to-content"` ahead of the public
- * `TilingPaneShortEvent` union widening.
- */
-export type PaneShortCause = TilingPaneShortEvent["cause"] | "fit-to-content";
+/** What can leave a pane short: the causes of a {@link TilingPaneShortEvent}. */
+export type PaneShortCause = TilingPaneShortEvent["cause"];
 
 /** Minimal event shape required to format a pane-short sentence. */
 export interface PaneShortLabelEvent {
@@ -52,6 +49,7 @@ export function formatPaneShortLabel(event: PaneShortLabelEvent, title: string |
  * - an expand that left the pane collapsed: "Not enough height to open Logs."
  * - an expand that opened it under its least size: "Logs opened smaller than it needs."
  * - a drop refused for room: "Not enough width for Logs here."
+ * - a fit to content that left it under its least size: "Not enough height for Logs."
  *
  * @example
  * ```ts
