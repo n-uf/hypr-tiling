@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
 const SELECTION = `${PKG}/engine/multi-selection.ts`;
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const PANE_CONTROLS = `${PKG}/react/renderer/single/commands/use-pane-controls.ts`;
+const COMMAND_HANDLE = `${PKG}/react/renderer/single/commands/use-command-handle.ts`;
+const KEY_DOWN = `${PKG}/react/renderer/single/input/use-key-down.ts`;
 const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 const DRAG_HIT = `${PKG}/engine/drag-tree/hit.ts`;
 const DRAG_OPS = `${PKG}/engine/drag-tree/ops.ts`;
@@ -99,7 +101,7 @@ export const MUTANTS = [
   {
     name: "a tree change that drops an entry tells subscribers twice",
     package: PKG,
-    file: RENDERER,
+    file: PANE_CONTROLS,
     find: "    [multiSelectionKey],\n",
     replace: "    [multiSelection, multiSelectionActionNow],\n",
     tests: [KEYS],
@@ -117,7 +119,7 @@ export const MUTANTS = [
   {
     name: "Alt+G falls back to toggle-group with one entry",
     package: PKG,
-    file: RENDERER,
+    file: KEY_DOWN,
     find: "liveMultiSelection(controller.getState().multiSelect, layout, isMultiSelectGroupingEnabled).length > 0",
     replace: "liveMultiSelection(controller.getState().multiSelect, layout, isMultiSelectGroupingEnabled).length > 1",
     tests: [KEYS],
@@ -153,7 +155,7 @@ export const MUTANTS = [
   {
     name: "the set change is not told to subscribers",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      seen.multiSelection !== multiSelectionRead ||\n",
     replace: "",
     tests: [KEYS],

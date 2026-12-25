@@ -16,7 +16,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const SINGLE = `${PKG}/react/renderer/single`;
+const REPORTS = `${SINGLE}/base/use-pane-short-reports.ts`;
+const COMMANDS = `${SINGLE}/commands/use-renderer-commands.ts`;
+const DISPATCH = `${SINGLE}/commands/use-command-dispatch.ts`;
+const DIVIDER = `${SINGLE}/commands/use-divider-handlers.ts`;
+const DRAG_HOST = `${SINGLE}/input/use-drag-host.ts`;
 const HIT_READ = `${PKG}/react/renderer/drag-hit-read.ts`;
 const ROUTER = `${PKG}/engine/command-router/helpers.ts`;
 const EXPAND_TEST = "__tests__/pane-short-renderer.test.tsx";
@@ -26,7 +31,7 @@ export const MUTANTS = [
   {
     name: "fire only from the title-bar control: the keys silent",
     package: PKG,
-    file: RENDERER,
+    file: DISPATCH,
     find: "      if (verdict.step.paneShort !== undefined) {\n",
     replace: '      if (verdict.step.paneShort !== undefined && via !== "key") {\n',
     tests: [EXPAND_TEST],
@@ -35,7 +40,7 @@ export const MUTANTS = [
   {
     name: "fire only from the title-bar control: the divider silent",
     package: PKG,
-    file: RENDERER,
+    file: DIVIDER,
     find: "      reportPaneShort(\n        short.map(",
     replace: "      if (Boolean(0)) reportPaneShort(\n        short.map(",
     tests: [EXPAND_TEST],
@@ -44,20 +49,24 @@ export const MUTANTS = [
   {
     name: "fire only from the title-bar control: the imperative dispatch silent",
     package: PKG,
-    file: RENDERER,
-    find: "      dispatch: (command: TilingCommand): void => {\n        dispatchCommand(command);\n      },\n",
-    replace:
-      '      dispatch: (command: TilingCommand): void => {\n        const verdict: TilingCommandVerdict = routeTilingCommandVerdict(requested.read(readCommandState()), command);\n        if ("step" in verdict) applyCommandStep(verdict.step, "command");\n      },\n',
+    file: COMMANDS,
+    find: "  useCommandHandle({ ...stage, state, fit, flush, dispatch, controls });\n",
+    // The handle gets a dispatch of its own whose reports go nowhere: `Boolean` takes them, and keeps one identity.
+    replace: [
+      "  const silent: CommandDispatch = useCommandDispatch({ ...stage, paneShort: { ...stage.paneShort, reportPaneShort: Boolean }, state, flush });",
+      "  useCommandHandle({ ...stage, state, fit, flush, dispatch: silent, controls });",
+      "",
+    ].join("\n"),
     tests: [EXPAND_TEST],
     grep: "an imperative dispatch reports once too",
   },
   {
     name: "fire on every refused drag frame",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_HOST,
     find: "      feedSpineDwell(session, point);\n",
     replace:
-      '      feedSpineDwell(session, point);\n      if (session.refusedFit != null) reportPaneShort([{ cause: "drop", leafId: session.sourceLeafId, applied: false, short: session.refusedFit }]);\n',
+      '      feedSpineDwell(session, point);\n      if (session.refusedFit != null) stage.paneShort.reportPaneShort([{ cause: "drop", leafId: session.sourceLeafId, applied: false, short: session.refusedFit }]);\n',
     tests: [DROP_TEST],
     grep: "is refused for room while held, and says nothing until the release",
   },
@@ -73,7 +82,7 @@ export const MUTANTS = [
   {
     name: "drop the event when the pane stays collapsed",
     package: PKG,
-    file: RENDERER,
+    file: DISPATCH,
     find: "          reportPaneShort([verdict.paneShort]);\n",
     replace: "",
     tests: [EXPAND_TEST],
@@ -82,7 +91,7 @@ export const MUTANTS = [
   {
     name: "keep a stale refusal when the hit is not read (rearranging switched off mid-drag)",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_HOST,
     find: "      if (!isRearrangeEnabled) {\n        // No hit is read, so a refusal kept from an earlier sample no longer applies: the release must not report it.\n        if (dragHitRef.current != null) {\n          dragHitRef.current.session.refusedFit = null;\n        }\n",
     replace: "      if (!isRearrangeEnabled) {\n",
     tests: [DROP_TEST],
@@ -101,9 +110,18 @@ export const MUTANTS = [
   {
     name: "show the words on the pane acted on, not the pane that is short",
     package: PKG,
-    file: RENDERER,
+    file: REPORTS,
     find: "        const pane: string = event.short.pane;\n",
-    replace: "        const pane: string = findLeafById(readLayout(), event.leafId)?.tileId ?? event.short.pane;\n",
+    replace: [
+      "        const tileAt = (at: typeof stage.props.layout): string | undefined =>",
+      '          at.kind === "leaf"',
+      "            ? (at.id === event.leafId ? at.tileId : undefined)",
+      '            : at.kind === "group"',
+      "              ? at.members.find((member): boolean => member.id === event.leafId)?.tileId",
+      "              : (tileAt(at.first) ?? tileAt(at.second));",
+      "        const pane: string = tileAt(stage.props.layout) ?? event.short.pane;",
+      "",
+    ].join("\n"),
     tests: [DROP_TEST],
     grep: "the words sit on that pane, not the one dragged",
   },

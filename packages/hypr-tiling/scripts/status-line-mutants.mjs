@@ -13,14 +13,15 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const STATUS_LINE = `${PKG}/react/renderer/single/layers/pane-short-status.tsx`;
+const REPORTS = `${PKG}/react/renderer/single/base/use-pane-short-reports.ts`;
 const STATUS = "__tests__/status-line.test.tsx";
 
 export const MUTANTS = [
   {
     name: "the words' node is kept when the words are equal",
     package: PKG,
-    file: RENDERER,
+    file: STATUS_LINE,
     find: "<span key={paneShortNote.report}>{paneShortNote.text}</span>",
     replace: "<span key={paneShortNote.text}>{paneShortNote.text}</span>",
     tests: [STATUS],
@@ -29,7 +30,7 @@ export const MUTANTS = [
   {
     name: "the absolute placement is kept in the host's element",
     package: PKG,
-    file: RENDERER,
+    file: STATUS_LINE,
     find: '<div role="status" data-hpt-pane-short={paneShortNote != null ? paneShortNote.tile : undefined}>',
     replace: '<div role="status" style={{ position: "absolute" }} data-hpt-pane-short={paneShortNote != null ? paneShortNote.tile : undefined}>',
     tests: [STATUS],
@@ -38,7 +39,7 @@ export const MUTANTS = [
   {
     name: "the line is made by another function than the export",
     package: PKG,
-    file: RENDERER,
+    file: REPORTS,
     find: ": defaultPaneShortLabel(event, title);\n",
     replace: ': defaultPaneShortLabel(event, title).replace("this pane", "the pane");\n',
     tests: [STATUS],

@@ -11,7 +11,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const INPUT = `${PKG}/react/renderer/single/input`;
+const KEY_DOWN = `${INPUT}/use-key-down.ts`;
+const KEY_LISTENERS = `${INPUT}/use-keyboard-listeners.ts`;
+const DRAG_INPUT = `${INPUT}/use-drag-input.ts`;
 const KEYS = "__tests__/multi-selection-clear-keys.test.tsx";
 
 export const MUTANTS = [
@@ -36,16 +39,16 @@ export const MUTANTS = [
   {
     name: "Escape's clear bypasses the command",
     package: PKG,
-    file: RENDERER,
+    file: KEY_DOWN,
     find: '      if (event.code === "Escape" && dispatchCommand({ kind: "clear-multi-selection" }, "key")) {\n',
-    replace: '      if (event.code === "Escape" && controller.getState().multiSelect.length > 0 && (clearMultiSelection(), true)) {\n',
+    replace: '      if (event.code === "Escape" && controller.getState().multiSelect.length > 0 && (stage.focus.clearMultiSelection(), true)) {\n',
     tests: [KEYS],
     grep: "K2",
   },
   {
     name: "a bare arrow from outside is taken while only the set engages",
     package: PKG,
-    file: RENDERER,
+    file: KEY_LISTENERS,
     find: '      const isMultiSelectionKey: boolean = event.code === "Escape" || matchKeyChord(event, keymap.toggleGroup);\n',
     replace: "      const isMultiSelectionKey: boolean = true;\n",
     tests: [KEYS],
@@ -54,7 +57,7 @@ export const MUTANTS = [
   {
     name: "one Escape clears the set and cancels the drag",
     package: PKG,
-    file: RENDERER,
+    file: KEY_LISTENERS,
     find: '      if (controllerSnapshot.drag.phase === "dragging" || controllerSnapshot.drag.phase === "settling") {\n        return;\n      }\n',
     replace: "",
     tests: [KEYS],
@@ -63,7 +66,7 @@ export const MUTANTS = [
   {
     name: "the drag's Escape cancels a prevented or composing key",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_INPUT,
     find: '      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {\n',
     replace: '      if (event.key === "Escape") {\n',
     tests: [KEYS],

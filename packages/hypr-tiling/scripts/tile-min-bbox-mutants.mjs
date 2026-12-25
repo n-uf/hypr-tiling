@@ -17,7 +17,9 @@ const LEAST = `${PKG}/engine/least-size/tile-sizing.ts`;
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
 const FOLD_LAYOUT = `${PKG}/engine/fold-layout/floors.ts`;
 const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/split-tree.ts`;
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const COMMAND_HANDLE = `${PKG}/react/renderer/single/commands/use-command-handle.ts`;
+const IDLE_SETTLE = `${PKG}/react/renderer/single/commands/use-idle-settle.ts`;
+const DRAG_SETTLE = `${PKG}/react/renderer/single/input/use-drag-settle.ts`;
 const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 
 const M1_TEST = "__tests__/tile-min-bbox.test.ts";
@@ -142,7 +144,7 @@ export const MUTANTS = [
   {
     name: "M2: read fresh tiles instead of the drag session lift snapshot in deriveDropCommit",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_SETTLE,
     find: [
       "    const commitTileSizing: FrozenTileSizingMap | undefined =",
       "      dragHitRef.current != null ? dragHitRef.current.session.tiles : activeTileSizingRef.current;",
@@ -180,7 +182,7 @@ export const MUTANTS = [
   {
     name: "M3: drop tileSizingKey from seenCommandInputsRef",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      seen.tileSizingKey !== tileSizingKey ||\n",
     replace: "",
     tests: [M2_M3_TEST],
@@ -189,7 +191,7 @@ export const MUTANTS = [
   {
     name: "M3: compare tiles by identity instead of canonical tileSizingKey in seenCommandInputsRef",
     package: PKG,
-    file: RENDERER,
+    file: COMMAND_HANDLE,
     find: "      seen.tileSizingKey !== tileSizingKey ||\n",
     replace: "      seen.tileSizingKey !== tileSizingKey || seen.expectedTileIds !== expectedTileIds ||\n",
     tests: [M2_M3_TEST],
@@ -207,9 +209,9 @@ export const MUTANTS = [
   {
     name: "M3: trigger rest-time normalizeLayout when tileSizingKey is active",
     package: PKG,
-    file: RENDERER,
+    file: IDLE_SETTLE,
     find: "    if (!tileCoverageBroken && !fillSlackBroken) {\n      return;\n    }\n",
-    replace: "    if (!tileCoverageBroken && !fillSlackBroken && tileSizingKey.length === 0) {\n      return;\n    }\n",
+    replace: "    if (!tileCoverageBroken && !fillSlackBroken && stage.size.tileSizingKey.length === 0) {\n      return;\n    }\n",
     tests: [M2_M3_TEST],
     grep: "M3",
   },

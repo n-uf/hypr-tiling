@@ -11,7 +11,8 @@ const FIT_HELPERS = `${PKG}/engine/fit-layout/helpers.ts`;
 const LEAST = `${PKG}/engine/least-size/bounds.ts`;
 const PANE_SIZING = `${PKG}/engine/pane-sizing.ts`;
 const STEP = `${PKG}/engine/fit-step.ts`;
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const VIEWPORT_MEASURE = `${PKG}/react/renderer/single/held/use-viewport-measure.ts`;
+const DISPATCH = `${PKG}/react/renderer/single/commands/use-command-dispatch.ts`;
 const TEST = "__tests__/fit-layout.test.ts";
 const STEP_TEST = "__tests__/fit-step.test.ts";
 const RENDERER_TEST = "__tests__/fit-to-content-renderer.test.tsx";
@@ -252,7 +253,7 @@ export const MUTANTS = [
   {
     name: "fit-held-first-paint: measure the container after the paint",
     package: PKG,
-    file: RENDERER,
+    file: VIEWPORT_MEASURE,
     find: "  React.useLayoutEffect((): (() => void) | void => {\n    const viewportElement: HTMLDivElement | null = viewportRef.current;\n",
     replace: "  React.useEffect((): (() => void) | void => {\n    const viewportElement: HTMLDivElement | null = viewportRef.current;\n",
     tests: [RENDERER_TEST],
@@ -261,7 +262,7 @@ export const MUTANTS = [
   {
     name: "reset-and-fit-one-change: report a reset at once, before the fit",
     package: PKG,
-    file: RENDERER,
+    file: DISPATCH,
     find: "      if (holdReset(command, verdict.step, workspaceId)) {\n",
     replace: "      if (false && holdReset(command, verdict.step, workspaceId)) {\n",
     tests: [RENDERER_TEST],

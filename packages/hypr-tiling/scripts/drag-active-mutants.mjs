@@ -12,7 +12,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const DRAG_ACTIVITY = `${PKG}/react/renderer/single/interaction/use-drag-activity.ts`;
 const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 const DRAG = "__tests__/drag-active-change.test.tsx";
 const CARRY = "__tests__/spring-load-maximized.test.tsx";
@@ -23,7 +23,7 @@ export const MUTANTS = [
   {
     name: "false at the start of settling, before the drop's callbacks",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_ACTIVITY,
     find: ACTIVE,
     replace: '    dragState.phase === "dragging" || pendingSpringLoadRearm != null;\n',
     tests: [DRAG],
@@ -32,7 +32,7 @@ export const MUTANTS = [
   {
     name: "false and true again across a spring-load carry",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_ACTIVITY,
     find: ACTIVE,
     replace: '    dragState.phase === "dragging" || dragState.phase === "settling";\n',
     tests: [CARRY],

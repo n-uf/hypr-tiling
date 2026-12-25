@@ -17,7 +17,8 @@ const LEAST = `${PKG}/engine/least-size/bounds.ts`;
 const DRAG_OPS = `${PKG}/engine/drag-tree/ops.ts`;
 const DRAG_MOVES = `${PKG}/engine/drag-tree/moves.ts`;
 const EXPAND = `${PKG}/engine/expand.ts`;
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const DIVIDER = `${PKG}/react/renderer/single/commands/use-divider-handlers.ts`;
+const SPLIT_BOX = `${PKG}/react/renderer/single/branch/split-box.ts`;
 const FOLD_CACHE = `${PKG}/engine/fold-layout/cache.ts`;
 const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/resolve.ts`;
 const FOLD_RENDERER_TEST = "__tests__/fold-renderer.test.tsx";
@@ -152,7 +153,7 @@ export const MUTANTS = [
   {
     name: "the divider that opens two collapsed panes lays them out by itself again (each simply opened, nothing judged)",
     package: PKG,
-    file: RENDERER,
+    file: DIVIDER,
     find: "        { x: 0, y: 0, width: stage.width, height: stage.height },\n",
     replace: "        { x: 0, y: 0, width: 0, height: 0 },\n",
     tests: [VOID_TEST],
@@ -172,9 +173,9 @@ export const MUTANTS = [
   {
     name: "renderer: a kept split decided again from its sides instead of drawn from the plan's decision",
     package: PKG,
-    file: RENDERER,
-    find: "          ? kept.decision\n",
-    replace: "          ? undefined\n",
+    file: SPLIT_BOX,
+    find: "      ? kept.decision\n",
+    replace: "      ? undefined\n",
     tests: [FOLD_RENDERER_TEST],
     grep: "drawn from the plan's decision",
   },

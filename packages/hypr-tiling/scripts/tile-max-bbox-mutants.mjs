@@ -18,7 +18,9 @@ const LEAST = `${PKG}/engine/least-size/bounds.ts`;
 const TILE_SIZING = `${PKG}/engine/least-size/tile-sizing.ts`;
 const LEAF_GEOMETRY = `${PKG}/engine/leaf-geometry/split-tree.ts`;
 const NORMALIZE = `${PKG}/engine/normalize/geometry.ts`;
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const DIVIDER = `${PKG}/react/renderer/single/commands/use-divider-handlers.ts`;
+const IDLE_SETTLE = `${PKG}/react/renderer/single/commands/use-idle-settle.ts`;
+const DRAG_SETTLE = `${PKG}/react/renderer/single/input/use-drag-settle.ts`;
 const SPLIT_DIVIDER = `${PKG}/react/renderer/split-divider.ts`;
 const HIT_BUILD = `${PKG}/react/renderer/drag-hit-session.ts`;
 
@@ -125,7 +127,7 @@ export const MUTANTS = [
   {
     name: "H-C2: step keyboard nudge from raw node.ratio instead of drawn dividerRatio",
     package: PKG,
-    file: RENDERER,
+    file: DIVIDER,
     find: [
       "      const drawnRatio: number = dividerRatio(",
       "        node.ratio,",
@@ -161,7 +163,7 @@ export const MUTANTS = [
   {
     name: "H-C3: read live tiles instead of frozen lift snapshot in deriveDropCommit",
     package: PKG,
-    file: RENDERER,
+    file: DRAG_SETTLE,
     find: [
       "    const commitTileSizing: FrozenTileSizingMap | undefined =",
       "      dragHitRef.current != null ? dragHitRef.current.session.tiles : activeTileSizingRef.current;",
@@ -199,9 +201,9 @@ export const MUTANTS = [
   {
     name: "H-C3: trigger rest-time normalizeLayout on maxBBoxPx change",
     package: PKG,
-    file: RENDERER,
+    file: IDLE_SETTLE,
     find: "    if (!tileCoverageBroken && !fillSlackBroken) {\n      return;\n    }\n",
-    replace: "    if (!tileCoverageBroken && !fillSlackBroken && tileSizingKey.length === 0) {\n      return;\n    }\n",
+    replace: "    if (!tileCoverageBroken && !fillSlackBroken && stage.size.tileSizingKey.length === 0) {\n      return;\n    }\n",
     tests: [RENDERER_TEST],
     grep: "H-C3",
   },

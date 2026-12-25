@@ -11,14 +11,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG = "packages/hypr-tiling";
-const RENDERER = `${PKG}/react/tiling-renderer.tsx`;
+const FOLDED_SPLIT = `${PKG}/react/renderer/single/branch/use-render-folded-split.tsx`;
 const TOKENS = "__tests__/theme-fold-group-tokens.test.tsx";
 
 export const MUTANTS = [
   {
     name: "spineEnabled on a segment that cannot open",
     package: PKG,
-    file: RENDERER,
+    file: FOLDED_SPLIT,
     find: "                        isFocusSelectionEnabled ? theme.fold?.spineEnabled : undefined,\n",
     replace: "                        theme.fold?.spineEnabled,\n",
     tests: [TOKENS],
@@ -27,7 +27,7 @@ export const MUTANTS = [
   {
     name: "fold.spine appended to the pane shell's classes instead of replacing them",
     package: PKG,
-    file: RENDERER,
+    file: FOLDED_SPLIT,
     find: "                        theme.fold?.spine ?? theme.paneShell.surface,\n",
     replace: "                        theme.paneShell.surface,\n                        theme.fold?.spine,\n",
     tests: [TOKENS],
