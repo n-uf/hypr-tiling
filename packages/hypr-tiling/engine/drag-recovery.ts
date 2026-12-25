@@ -20,7 +20,7 @@
  * transition to wait for, strip or rescue, so there is no animation arming to
  * harden either.
  *
- * Design constraints (mirrors `_agent/drag-subsystem-audit.md` §"self-healing"):
+ * Design constraints:
  * - DOM-less + injected clock / scheduler, exactly like `createFrameCoalescer`
  *   + `FrameScheduler` in `drag-machine.ts`, so every primitive is unit-testable
  *   in the `node` jest environment with fake timers + an injected `now`.

@@ -2,7 +2,7 @@
  * Host-agnostic workspace-set controller: keeps locally-edited trees,
  * coalesces tree commits, and applies lifecycle / move / reveal immediately.
  * Replaces the `localTrees` / `pendingRef` / `lastPersistedRef` block a set
- * host (DashAI `dashboard-renderer.tsx`) otherwise keeps by hand.
+ * host otherwise keeps by hand.
  */
 import * as React from "react";
 import type { TilingLayoutNode, TilingWorkspacePlacement } from "../engine/types";

@@ -348,8 +348,9 @@ Releasing runs in CI, not from a laptop:
   Release) publishes the version wherever it is still missing, from the same
   commit.
 
-See `_agent/versioning-policy.md` for deeper guidance, including the burned
-version numbers that must never be reused.
+Burned version numbers (unpublished ones, which npm never lets anyone reuse)
+are listed in `BURNED_VERSIONS` in
+`packages/hypr-tiling/scripts/calendar-version-bump.mjs`; the bump skips them.
 
 ## License policy
 
@@ -361,8 +362,6 @@ software":
 - Internal and commercial use is allowed under PolyForm Perimeter
 - Providing a product that competes with this software is not allowed
 - This is source-available licensing, not OSI open-source licensing
-
-See `_agent/license-policy.md` for rationale and source links.
 
 ## Development
 

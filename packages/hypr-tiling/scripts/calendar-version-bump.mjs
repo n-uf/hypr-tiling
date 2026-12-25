@@ -1,5 +1,5 @@
 // Calendar version bump for `@n-uf/hypr-tiling` (`YY.M.R`, see
-// `_agent/versioning-policy.md`). `YY.M` is derived from TODAY's date — `M` is
+// "Versioning policy" in the root README.md). `YY.M` is derived from TODAY's date — `M` is
 // the calendar month of the release, never "the last month + 1". `R` continues
 // within the same year/month and resets to `0` when the month changes, then
 // skips any BURNED value.

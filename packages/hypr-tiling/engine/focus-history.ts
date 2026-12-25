@@ -10,10 +10,6 @@
  *
  * Pure + DOM-less (the renderer holds the `FocusHistory` in a ref and pushes on
  * every focus change); unit-tested in the `node` jest environment.
- *
- * Cross-ref: `_agent/command-keyboard-api-design.md` §4;
- * `_agent/comparative-analysis/parity-report.md` §5 #8 (MRU focus-toggle gap);
- * `_agent/programme-debt/D-a11y-navigation.md` (the MRU focus toggle).
  */
 
 /**

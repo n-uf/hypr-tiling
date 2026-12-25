@@ -9,8 +9,7 @@
  * to a command, so the default keymap path and the public binding registry both
  * funnel to the SAME renderer router.
  *
- * Cross-ref: `_agent/command-keyboard-api-design.md` §2; `keybindings.ts` (the
- * chord→command registry); `pane-switching.ts` (`matchKeymapAction` /
+ * Cross-ref: `keybindings.ts` (the chord→command registry); `pane-switching.ts` (`matchKeymapAction` /
  * `TilingKeyboardAction`).
  */
 

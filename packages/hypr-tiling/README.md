@@ -876,9 +876,7 @@ claim wins even when the pointer has not left the pane's own place, where
 a plain release would put the layout back. On release
 the host claims the leaf **before** the drag FSM settles: the pane leaves
 the tree and fades out where it was drawn. This is the standalone subset of
-the WorkspaceSet drag scope — see
-[`_agent/workspace-set-concept.md`](../../_agent/workspace-set-concept.md)
-§5.5.
+what set mode does on its own (see [Workspaces](#workspaces)).
 
 ```tsx
 <TilingRenderer
@@ -920,8 +918,7 @@ window-manager "workspace" (i3 / Hyprland / Sway). The engine owns the set
 (`TilingWorkspaceSet`, pure ops, integrity walker + repair); the renderer
 paints the active tree and switches **without remounting** a pane whose
 leaf exists in both workspaces; the headless tab strip owns the WAI-ARIA
-semantics, keyboard model and drop-target wiring. Design record:
-[`_agent/workspace-set-concept.md`](../../_agent/workspace-set-concept.md).
+semantics, keyboard model and drop-target wiring.
 
 ```tsx
 import {

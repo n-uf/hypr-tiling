@@ -348,7 +348,7 @@ export type TouchArmedMoveResolution = "hold" | "pickup" | "scroll-escape";
  * Pure touch pickup-vs-scroll disambiguator for an `armed` touch press. Touch
  * cannot pick up on raw travel the way a mouse does — a flick would steal a
  * scroll and a stationary tap would never become a click. The model (mirrors the
- * dnd-kit delay+tolerance touch sensor, and `_agent/touch-drag-design.md`):
+ * dnd-kit delay+tolerance touch sensor):
  *
  * - while the long-press has NOT elapsed (`longPressSatisfied: false`), travel
  *   predominantly along the scroll axis past `scrollEscapePx` is a scroll →

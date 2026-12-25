@@ -926,7 +926,7 @@ describe("drag-machine — committable-seat SSOT + atomic seated-release commit 
   });
 
   it("release commit is synchronous: POINTER_UP settles immediately from the resolved target with no settling window / time gate", (): void => {
-    // Operator directive: mouse release must commit immediately and
+    // What the user expects: mouse release must commit immediately and
     // synchronously — the commit decision must NOT be reactive/deferred behind
     // any intentional settling window, debounce, hold-threshold, or timer. The
     // FSM encodes this structurally: the commit/cancel outcome is a pure function

@@ -1,5 +1,5 @@
 /**
- * Headless workspace tab strip (`_agent/workspace-set-concept.md` §5.4):
+ * Headless workspace tab strip:
  * `useTilingWorkspaceTabs` owns the WAI-ARIA `tablist` / `tab` semantics,
  * roving focus, the keyboard model (arrows / Home / End / Enter / F2 /
  * Delete), rename + close affordance hooks and the drop-target wiring to the

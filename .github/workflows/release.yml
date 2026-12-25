@@ -1,10 +1,10 @@
 name: Release
 
-# Calendar versions (YY.M.R, _agent/versioning-policy.md). A release PR bumps
+# Calendar versions (YY.M.R, "Versioning policy" in README.md). A release PR bumps
 # packages/hypr-tiling/package.json with `pnpm version:bump` and adds a
 # CHANGELOG entry; merging it to main publishes that version to npmjs (public,
-# with provenance) and to GitHub Packages, tags it v<version> and notifies
-# finfactory/pdf-n-uf.
+# with provenance) and to GitHub Packages, tags it v<version> and notifies a
+# downstream repo when RELEASE_NOTIFY_REPO is set.
 #
 # When it runs:
 # - a push to main that changes packages/hypr-tiling/package.json. Main also
@@ -39,7 +39,7 @@ name: Release
 #            build's checksum and publishes that same file to both registries:
 #            npmjs first, so a refusal there (the trusted publisher missing, an
 #            OIDC hiccup) leaves nothing published and a re-run is clean; then
-#            GitHub Packages, the tag and the pdf-n-uf notice.
+#            GitHub Packages, the tag and the downstream notice.
 # Both jobs check out the commit the run started on (github.sha), the commit
 # the npm provenance names.
 #
@@ -53,7 +53,8 @@ name: Release
 #   an OIDC token npm accepts. It needs npm 11.5.1+ (Node 22 ships npm 10, so
 #   the job installs npm 11). Provenance comes with it.
 # - GITHUB_TOKEN: publishes to GitHub Packages and pushes the tag.
-# - DISPATCH_TOKEN (optional): sends pdf-n-uf the lib-released notice.
+# - DISPATCH_TOKEN (optional): sends the lib-released notice to the repository
+#   named by the variable RELEASE_NOTIFY_REPO (owner/repo).
 
 on:
   push:
@@ -298,18 +299,25 @@ jobs:
           fi
 
       # Once per version: when this run creates its tag. A failed notice
-      # doesn't fail the release (send it by hand if it fails).
-      - name: Notify pdf-n-uf (lib-released)
+      # doesn't fail the release (send it by hand if it fails). The target is
+      # the repository variable RELEASE_NOTIFY_REPO (owner/repo); without it,
+      # or without the DISPATCH_TOKEN secret, the step is skipped.
+      - name: Notify a downstream repo (lib-released)
         if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged == 'false'
         continue-on-error: true
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          NOTIFY_REPO: ${{ vars.RELEASE_NOTIFY_REPO }}
         run: |
+          if [ -z "$NOTIFY_REPO" ]; then
+            echo "::notice::RELEASE_NOTIFY_REPO variable is not set; skipping the lib-released dispatch."
+            exit 0
+          fi
           if [ "$HAS_DISPATCH_TOKEN" != "true" ]; then
             echo "::notice::DISPATCH_TOKEN secret is not set; skipping the lib-released dispatch."
             exit 0
           fi
           jq -n -c --arg v "$VERSION" --arg sha "$GITHUB_SHA" \
             '{event_type: "lib-released", client_payload: {source: "n-uf/hypr-tiling", sha: $sha, packages: [{name: "@n-uf/hypr-tiling", version: $v}]}}' \
-            | gh api repos/finfactory/pdf-n-uf/dispatches --method POST --input -
+            | gh api "repos/$NOTIFY_REPO/dispatches" --method POST --input -

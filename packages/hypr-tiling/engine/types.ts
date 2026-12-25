@@ -1079,7 +1079,7 @@ export interface ResolvedTilingPaneTabStripOptions {
 
 /**
  * In-flight state of the macOS Cmd+Tab-style pane switcher. Present only while
- * the operator is mid-cycle (a held-modifier switch flow is open). `null` =
+ * the user is mid-cycle (a held-modifier switch flow is open). `null` =
  * not switching.
  *
  * - `selectedLeafId` — the pane the highlight currently rests on; commit
@@ -1097,7 +1097,7 @@ export interface TilingPaneSwitcherState {
 
 /**
  * In-flight state of keyboard MOVE MODE — the keyboard analog of a drag pickup,
- * present only while the operator is relocating a pane by keyboard. `null` =
+ * present only while the user is relocating a pane by keyboard. `null` =
  * not in move mode.
  *
  * - `sourceLeafId` — the pane being moved (the keyboard "drag source").
@@ -1278,7 +1278,7 @@ export interface TilingInteractionCapabilities {
    * and their default keybindings are live, and a subtree set to
    * `layoutMode: "master"` renders as a master area + stack. When `false`, those
    * commands are no-ops (a `master`-mode tree still renders via the resolver, but
-   * the operator cannot change the mode/params). Default `true`.
+   * the user cannot change the mode/params). Default `true`.
    */
   masterLayout?: boolean;
   /**
@@ -2728,7 +2728,7 @@ export interface TilingDefaultTileProps extends TilingRenderTileProps {
   /**
    * Center swap-zone fraction of the adjustable drop hit-zone geometry. Drives
    * the per-pane drop-intent hint overlay's clip-paths so the drawn hint tracks
-   * the operator-tuned `centerRatio` (keeping it consistent with the resolver
+   * the caller-tuned `centerRatio` (keeping it consistent with the resolver
    * and the `PaneHitZoneOverlay`). Default `0.34`.
    */
   dropHitZoneCenterRatio: number;
@@ -3331,11 +3331,10 @@ export interface TilingRendererProps extends TilingRendererCommonProps {
  * both workspaces (stable pane identity keys on the leaf/tile id, not the
  * workspace). A workspace comes back as you left it: the renderer remembers
  * what each workspace last drew, its focused pane and its maximized pane (or
- * none), for both kinds of host (`_agent/workspace-set-concept.md`, decision
- * 6). On arriving at a workspace, a held `focusedLeafId` / `maximizedLeafId`
- * the host did not change in that render is replaced by what the workspace
- * remembers, where that can still be drawn, and reported once, before paint,
- * with the reason `"switch"`; where it remembers no focus, a focus that can be
+ * none), for both kinds of host. On arriving at a workspace, a held
+ * `focusedLeafId` / `maximizedLeafId` the host did not change in that render
+ * is replaced by what the workspace remembers, where that can still be drawn,
+ * and reported once, before paint, with the reason `"switch"`; where it remembers no focus, a focus that can be
  * drawn there is kept (a stale one gets the first pane), and a maximize is
  * never carried in from another workspace. A value set in the same
  * render as the switch is the host's choice and wins. The memory lasts while

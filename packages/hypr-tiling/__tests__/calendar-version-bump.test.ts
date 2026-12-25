@@ -3,7 +3,7 @@
  * `pnpm release:next-version` / `pnpm version:bump`. `M` must be the calendar month
  * of the release date, and burned (unpublished, npm-reserved) numbers must be
  * skipped — `26.10.0` was mis-published for a September release, unpublished,
- * and can never be reused (`_agent/versioning-policy.md`).
+ * and can never be reused.
  */
 import { describe, expect, it } from "@jest/globals";
 import { execFileSync } from "node:child_process";

@@ -96,7 +96,7 @@ const CONSTRAINTS: TilingGrowConstraints = {
 };
 
 /**
- * The operator's screenshot topology: a wide SPEND pane occupies root.first,
+ * A user's screenshot topology: a wide SPEND pane occupies root.first,
  * and the narrow right-hand WARN/INFO column is NESTED in a SEPARATE vertical
  * split at root.second — i.e. non-aligned, at a different depth than SPEND.
  *

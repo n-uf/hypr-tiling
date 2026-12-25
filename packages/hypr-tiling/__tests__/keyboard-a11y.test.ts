@@ -14,8 +14,7 @@ import type {
 /**
  * These cover the PURE interaction models the renderer wires for keyboard
  * accessibility (the renderer itself is `"use client"` + DOM and cannot be
- * rendered under the node-only jest harness — see _agent/tiling-architecture.md
- * "Test coverage status"). Each test exercises exactly the reducer/resolver
+ * rendered under the node-only jest harness). Each test exercises exactly the reducer/resolver
  * composition the renderer calls:
  *
  * - directional focus nav  → `findLeafByDirection` (document keydown handler).
