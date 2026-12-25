@@ -7,7 +7,7 @@ export interface ProofFacts {
   readonly tests: number;
   /** dist/index.mjs plus every chunk it loads, gzip bytes (no dependency code). */
   readonly gzipIndexBytes: number;
-  /** The same plus the whole @n-uf/motion and @n-uf/placement modules it imports, gzip bytes (no React, clsx, tailwind-merge). */
+  /** The same plus the whole @n-uf/motion and @n-uf/placement modules it imports, gzip bytes (no React). */
   readonly gzipIndexWithLibrariesBytes: number;
   /** dist/engine.mjs plus every chunk it loads, gzip bytes (no dependency code). */
   readonly gzipEngineBytes: number;
@@ -20,19 +20,16 @@ export interface ProofFacts {
 
 export const PROOF_FACTS: ProofFacts = {
   version: "26.12.13",
-  testSuites: 209,
-  tests: 3611,
-  gzipIndexBytes: 205346,
-  gzipIndexWithLibrariesBytes: 307134,
+  testSuites: 211,
+  tests: 3643,
+  gzipIndexBytes: 224826,
+  gzipIndexWithLibrariesBytes: 326614,
   gzipEngineBytes: 44960,
-  runtimeDependencyCount: 4,
+  runtimeDependencyCount: 0,
   runtimeDependencies: [
-    "@n-uf/motion",
-    "@n-uf/placement",
-    "clsx",
-    "tailwind-merge",
+
   ],
-  reactPeer: "^19",
-  reactDomPeer: "^19",
+  reactPeer: "^18.2.0 || ^19.0.0",
+  reactDomPeer: "^18.2.0 || ^19.0.0",
   license: "LicenseRef-PolyForm-Perimeter-1.0.1",
 };
