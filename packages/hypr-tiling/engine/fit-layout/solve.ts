@@ -118,7 +118,7 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
   fit: TilingFitToContent,
   options?: TilingFitLayoutOptions,
 ): { readonly layout: T; readonly short: TilingPaneFit | null } {
-  const axes: TilingFitAxes = resolveFitAxes((fit as TilingFitToContentWithAxes).axes);
+  const axes: TilingFitAxes = resolveFitAxes(fit.axes);
   const width: number = sanitizePx(container.width);
   const height: number = sanitizePx(container.height);
   if (!axesHasRoom(axes, width, height)) {
