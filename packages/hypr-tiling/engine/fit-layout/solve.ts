@@ -224,7 +224,8 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
         changed.splits,
         (splitNode: TilingSplitNode): string => splitNode.id,
       );
-      if (!finalized.restoredLeftAlone) {
+      // `changed.short` checks width before height, so a single-axis fit looks for its own shortfall below.
+      if (!finalized.restoredLeftAlone && axes === "both") {
         return {
           layout: finalized.layout,
           short: toPaneFit(changed.short, (pane: string): string => pane),
@@ -238,7 +239,13 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
       });
       return {
         layout: finalized.layout,
-        short: firstShortOf(finalTree, laid, (key: string) => finalDrag.min(key, finalTree), (key: string): string => key),
+        short: firstShortOf(
+          finalTree,
+          laid,
+          (key: string) => finalDrag.min(key, finalTree),
+          (key: string): string => key,
+          axes,
+        ),
       };
     }
   }
@@ -280,7 +287,8 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
     changed.splits,
     (): string => String(seq++),
   );
-  if (!finalized.restoredLeftAlone) {
+  // As on the folded path: only a both-axes fit can take `changed.short` as it is.
+  if (!finalized.restoredLeftAlone && axes === "both") {
     return {
       layout: finalized.layout,
       short: toPaneFit(changed.short, (key: number): string => shownTileOf(ctx.rootSlots[key]!)),
@@ -295,6 +303,7 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
       laid,
       (key: number) => ctx.min(key, finalTree),
       (key: number): string => shownTileOf(ctx.rootSlots[key]!),
+      axes,
     ),
   };
 }

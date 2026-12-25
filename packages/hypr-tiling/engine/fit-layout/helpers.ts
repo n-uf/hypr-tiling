@@ -111,23 +111,30 @@ export function toPaneFit<K>(fit: TilingFit<K> | null, tileIdOf: (pane: K) => st
     : { code: "fit", pane: tileIdOf(fit.pane), dimension: fit.dimension, needs: fit.needs, gets: fit.gets };
 }
 
-/** First open pane in tree order left under its least size, width before height, or `null`. */
+/**
+ * First open pane in tree order left under its least size, width before height, or `null`.
+ * Only dimensions included in `axes` count, so a shortfall on an excluded axis is
+ * neither reported nor able to hide a later one on an included axis.
+ */
 export function firstShortOf<K>(
   split: Split<K>,
   laid: SplitLayout<K>,
   leastOfKey: (key: K) => { readonly width: number; readonly height: number },
   tileIdOfKey: (key: K) => string,
+  axes: TilingFitAxes = "both",
 ): TilingPaneFit | null {
+  const checksWidth: boolean = axesIncludesDimension(axes, "width");
+  const checksHeight: boolean = axesIncludesDimension(axes, "height");
   for (const key of panesOf(split)) {
     const rect = laid.panes.get(key);
     if (!rect) {
       continue;
     }
     const least = leastOfKey(key);
-    if (rect.width < least.width - FIT_SHORT_EPS) {
+    if (checksWidth && rect.width < least.width - FIT_SHORT_EPS) {
       return { code: "fit", pane: tileIdOfKey(key), dimension: "width", needs: least.width, gets: rect.width };
     }
-    if (rect.height < least.height - FIT_SHORT_EPS) {
+    if (checksHeight && rect.height < least.height - FIT_SHORT_EPS) {
       return { code: "fit", pane: tileIdOfKey(key), dimension: "height", needs: least.height, gets: rect.height };
     }
   }

@@ -32,6 +32,7 @@ import {
   maskNaturalForAxes,
   resolveFitAxes,
 } from "../engine/fit-layout/helpers";
+import { resolveFoldLayout } from "../engine/fold-layout";
 import { formatPaneShortLabel } from "../engine/pane-short";
 import type {
   TilingGroupNode,
@@ -323,6 +324,24 @@ describe("single-slot coalescing, workspace switch, reset+fit composition, and i
     expect(flushed.ranFit).toBe(false);
   });
 
+  it("clears a reset + fit buffered behind a closed gate on workspace switch", () => {
+    const runFit = jest.fn((_layout: TilingLayoutNode) => ({ layout: fittedTree, short: null as TilingPaneFit | null }));
+    let slot: FitSlotState = createFitSlotState("ws-1");
+    slot = queueResetForFit(slot, resetTree);
+    slot = queueFitRequest(slot, true);
+    slot = flushFitSlot(slot, initialTree, { ...OPEN_GATE, paneDrag: true }, true, runFit).state;
+    expect(slot).toEqual({ held: true, workspaceId: "ws-1", pendingReset: resetTree });
+
+    const switched = switchFitWorkspace(slot, "ws-2");
+    expect(switched).toEqual({ held: false, workspaceId: "ws-2", pendingReset: null });
+
+    // Neither ws-1's reset nor its fit reaches ws-2 once the gate opens.
+    const flushed = flushFitSlot(switched, initialTree, OPEN_GATE, true, runFit);
+    expect(runFit).not.toHaveBeenCalled();
+    expect(flushed.commit).toBe(false);
+    expect(flushed.layout).toBe(initialTree);
+  });
+
   it("composes same-tick reset + fit into a single commit against the post-reset layout", () => {
     const runFit = jest.fn((_layout: TilingLayoutNode) => ({
       layout: fittedTree,
@@ -343,7 +362,7 @@ describe("single-slot coalescing, workspace switch, reset+fit composition, and i
     expect(flushed.state.pendingReset).toBeNull();
   });
 
-  it("commits the reset once with short: null when same-tick fit returns the reset tree unchanged", () => {
+  it("commits the reset once and reports the fit's short when same-tick fit returns the reset tree unchanged", () => {
     const runFit = jest.fn((layout: TilingLayoutNode) => ({
       layout,
       short: sampleShort,
@@ -357,29 +376,106 @@ describe("single-slot coalescing, workspace switch, reset+fit composition, and i
     expect(runFit).toHaveBeenCalledWith(resetTree);
     expect(flushed.commit).toBe(true);
     expect(flushed.layout).toBe(resetTree);
-    expect(flushed.short).toBeNull();
+    expect(flushed.short).toEqual(sampleShort);
   });
 
-  it("commits reset immediately while holding same-tick fit when gated, then fits the reset layout on open", () => {
-    const runFit = jest.fn((_layout: TilingLayoutNode) => ({ layout: fittedTree, short: null as TilingPaneFit | null }));
+  it("stays silent when reset + fit ends at the current layout by reference, even with a non-null short", () => {
+    // The reset layout is already the current one, and the fit leaves it unchanged.
+    const keepsLayout = jest.fn((layout: TilingLayoutNode) => ({ layout, short: sampleShort }));
+    const sameReset = queueFitRequest(queueResetForFit(createFitSlotState("ws-main"), initialTree), true);
+    const unchanged = flushFitSlot(sameReset, initialTree, OPEN_GATE, true, keepsLayout);
+    expect(unchanged.ranFit).toBe(true);
+    expect(unchanged.commit).toBe(false);
+    expect(unchanged.layout).toBe(initialTree);
+    expect(unchanged.short).toBeNull();
+    expect(unchanged.state).toEqual(createFitSlotState("ws-main"));
+
+    // The fit leads from a different reset layout back to the current one.
+    const backToCurrent = jest.fn((_layout: TilingLayoutNode) => ({ layout: initialTree, short: sampleShort }));
+    const otherReset = queueFitRequest(queueResetForFit(createFitSlotState("ws-main"), resetTree), true);
+    const returned = flushFitSlot(otherReset, initialTree, OPEN_GATE, true, backToCurrent);
+    expect(backToCurrent).toHaveBeenCalledWith(resetTree);
+    expect(returned.commit).toBe(false);
+    expect(returned.layout).toBe(initialTree);
+    expect(returned.short).toBeNull();
+  });
+
+  it("buffers same-tick reset + fit behind every closed gate and commits once when it opens", () => {
+    const runFit = jest.fn((_layout: TilingLayoutNode) => ({ layout: fittedTree, short: sampleShort }));
     let slot: FitSlotState = createFitSlotState("ws-main");
     slot = queueResetForFit(slot, resetTree);
     slot = queueFitRequest(slot, true);
 
-    const whileGated = flushFitSlot(slot, initialTree, { ...OPEN_GATE, measured: false }, true, runFit);
+    let commits = 0;
+    for (const gate of [
+      { ...OPEN_GATE, measured: false },
+      { ...OPEN_GATE, paneDrag: true },
+      { ...OPEN_GATE, springLoadRearming: true },
+      { ...OPEN_GATE, dividerDrag: true },
+      { ...OPEN_GATE, settled: false },
+    ]) {
+      const whileGated = flushFitSlot(slot, initialTree, gate, true, runFit);
+      expect(whileGated).toEqual({
+        state: { held: true, workspaceId: "ws-main", pendingReset: resetTree },
+        commit: false,
+        layout: initialTree,
+        short: null,
+        ranFit: false,
+      });
+      expect(whileGated.state.pendingReset).toBe(resetTree);
+      commits += whileGated.commit ? 1 : 0;
+      slot = whileGated.state;
+    }
     expect(runFit).not.toHaveBeenCalled();
-    expect(whileGated.commit).toBe(true);
-    expect(whileGated.layout).toBe(resetTree);
-    expect(whileGated.short).toBeNull();
-    expect(whileGated.state.held).toBe(true);
-    expect(whileGated.state.pendingReset).toBeNull();
 
-    const afterMeasure = flushFitSlot(whileGated.state, resetTree, OPEN_GATE, true, runFit);
+    const opened = flushFitSlot(slot, initialTree, OPEN_GATE, true, runFit);
+    commits += opened.commit ? 1 : 0;
     expect(runFit).toHaveBeenCalledTimes(1);
     expect(runFit).toHaveBeenCalledWith(resetTree);
-    expect(afterMeasure.commit).toBe(true);
-    expect(afterMeasure.layout).toBe(fittedTree);
-    expect(afterMeasure.state.held).toBe(false);
+    expect(opened.layout).toBe(fittedTree);
+    expect(opened.short).toEqual(sampleShort);
+    expect(opened.state).toEqual(createFitSlotState("ws-main"));
+
+    const idle = flushFitSlot(opened.state, fittedTree, OPEN_GATE, true, runFit);
+    commits += idle.commit ? 1 : 0;
+    expect(commits).toBe(1);
+    expect(runFit).toHaveBeenCalledTimes(1);
+  });
+
+  it("commits a buffered reset on its own when fitToContent is removed while the gate is closed", () => {
+    const runFit = jest.fn((_layout: TilingLayoutNode) => ({ layout: fittedTree, short: null as TilingPaneFit | null }));
+    const closed: FitGate = { ...OPEN_GATE, measured: false };
+    let slot: FitSlotState = createFitSlotState("ws-main");
+    slot = queueResetForFit(slot, resetTree);
+    slot = queueFitRequest(slot, true);
+    slot = flushFitSlot(slot, initialTree, closed, true, runFit).state;
+    expect(slot.held).toBe(true);
+    expect(slot.pendingReset).toBe(resetTree);
+
+    const dropped = flushFitSlot(slot, initialTree, closed, false, runFit);
+    expect(runFit).not.toHaveBeenCalled();
+    expect(dropped.commit).toBe(true);
+    expect(dropped.layout).toBe(resetTree);
+    expect(dropped.short).toBeNull();
+    expect(dropped.ranFit).toBe(false);
+    expect(dropped.state).toEqual(createFitSlotState("ws-main"));
+  });
+
+  it("commits a standalone reset immediately behind a closed gate, and nothing when it is the current layout", () => {
+    const runFit = jest.fn((_layout: TilingLayoutNode) => ({ layout: fittedTree, short: null as TilingPaneFit | null }));
+    const closed: FitGate = { ...OPEN_GATE, dividerDrag: true };
+
+    const reset = flushFitSlot(queueResetForFit(createFitSlotState("ws-main"), resetTree), initialTree, closed, true, runFit);
+    expect(reset.commit).toBe(true);
+    expect(reset.layout).toBe(resetTree);
+    expect(reset.short).toBeNull();
+    expect(reset.state).toEqual(createFitSlotState("ws-main"));
+
+    const same = flushFitSlot(queueResetForFit(createFitSlotState("ws-main"), initialTree), initialTree, closed, true, runFit);
+    expect(same.commit).toBe(false);
+    expect(same.layout).toBe(initialTree);
+    expect(same.state.pendingReset).toBeNull();
+    expect(runFit).not.toHaveBeenCalled();
   });
 
   it("discards a pre-reset held fit on a bare reset and commits only the reset", () => {
@@ -594,7 +690,79 @@ describe("axes filtering and fit-short-480 exact pin", () => {
     expect(byId.get("s-v")!.ratio).not.toBe(0.5);
   });
 
+  describe.each([
+    { mode: "unfolded", folded: false },
+    { mode: "folded", folded: true },
+  ])("short under single-axis fits ($mode)", ({ folded }) => {
+    const config: TilingLayoutConfig = {
+      gapPx: 8,
+      handleSizePx: 0,
+      minPaneSizePx: 20,
+      resizeFloor: "body",
+      ...(folded ? { fold: { spineSizePx: 20, minPanePx: 20 } } : {}),
+    };
+    const natural = (): { width: number; height: number } => ({ width: 100, height: 100 });
+    const fitShort = (
+      tree: TilingLayoutNode,
+      size: { readonly width: number; readonly height: number },
+      axes: TilingFitAxes,
+    ): TilingPaneFit | null => fitLayoutForAxes(tree, size, config, { axes, natural }).short;
+
+    const wide = leaf("l-wide", "wide", { minBBoxPx: { widthPx: 300, heightPx: 40 } });
+    const tall = leaf("l-tall", "tall", { minBBoxPx: { widthPx: 40, heightPx: 300 } });
+
+    it("does not report a shortfall on the excluded axis", () => {
+      const column = split("s-v", "vertical", wide, leaf("l-b", "b"), 0.5);
+      const cramped = { width: 200, height: 600 };
+      expect(fitShort(column, cramped, "both")).toMatchObject({ pane: "wide", dimension: "width", needs: 300, gets: 200 });
+      expect(fitShort(column, cramped, "vertical")).toBeNull();
+      expect(fitShort(column, cramped, "horizontal")).toMatchObject({ pane: "wide", dimension: "width" });
+
+      const row = split("s-h", "horizontal", tall, leaf("l-b", "b"), 0.5);
+      const low = { width: 600, height: 200 };
+      expect(fitShort(row, low, "both")).toMatchObject({ pane: "tall", dimension: "height", needs: 300, gets: 200 });
+      expect(fitShort(row, low, "horizontal")).toBeNull();
+      expect(fitShort(row, low, "vertical")).toMatchObject({ pane: "tall", dimension: "height" });
+    });
+
+    it("reports the included axis of one pane that is short on both", () => {
+      const big = leaf("l-big", "big", { minBBoxPx: { widthPx: 300, heightPx: 300 } });
+      const size = { width: 200, height: 150 };
+      for (const axis of ["horizontal", "vertical"] as const) {
+        const tree = split("s-root", axis, big, leaf("l-b", "b"), 0.5);
+        // With folding on, `b` gives way to a spine and `big` is still short on both dimensions.
+        const plan = resolveFoldLayout(tree, { x: 0, y: 0, ...size }, config, null);
+        expect(plan.folds).toHaveLength(folded ? 1 : 0);
+
+        expect(fitShort(tree, size, "both")).toMatchObject({ pane: "big", dimension: "width", needs: 300 });
+        const vertical = fitShort(tree, size, "vertical");
+        expect(vertical).toMatchObject({ code: "fit", pane: "big", dimension: "height", needs: 300 });
+        expect(vertical!.gets).toBeLessThanOrEqual(size.height);
+        const horizontal = fitShort(tree, size, "horizontal");
+        expect(horizontal).toMatchObject({ code: "fit", pane: "big", dimension: "width", needs: 300 });
+        expect(horizontal!.gets).toBeLessThanOrEqual(size.width);
+      }
+    });
+
+    // Unfolded only: under folding, two panes left open are never short on different dimensions, since the split
+    // between them would have folded one of the two.
+    if (!folded) {
+      it("reports a later pane's included-axis shortfall behind an earlier pane's excluded-axis one", () => {
+        const size = { width: 200, height: 200 };
+        const row = split("s-h", "horizontal", wide, tall, 0.5);
+        expect(fitShort(row, size, "both")).toMatchObject({ pane: "wide", dimension: "width", needs: 300 });
+        expect(fitShort(row, size, "vertical")).toEqual({ code: "fit", pane: "tall", dimension: "height", needs: 300, gets: 200 });
+
+        const column = split("s-v", "vertical", tall, wide, 0.5);
+        expect(fitShort(column, size, "both")).toMatchObject({ pane: "tall", dimension: "height", needs: 300 });
+        expect(fitShort(column, size, "horizontal")).toEqual({ code: "fit", pane: "wide", dimension: "width", needs: 300, gets: 200 });
+      });
+    }
+  });
+
   it("pins fit-short-480 exact ratios, short event, firstShortLeafId, and fit-to-content message under axes: 'vertical'", () => {
+    // This pin is for the unfolded board: `fold` is omitted from the config on purpose. With `fold` set, panes that
+    // run out of room fold into spines instead of being squeezed, so these ratios and this shortfall do not apply.
     const board = board480();
     const config: TilingLayoutConfig = {
       gapPx: 8,
