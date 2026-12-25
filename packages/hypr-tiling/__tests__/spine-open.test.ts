@@ -167,7 +167,7 @@ describe("the open is the click's", () => {
   it("the open's order is the click's own function, called on the lift's order", () => {
     // The open could build the same list another way and still pass the equality above; it must not.
     const engine = readFileSync(join(__dirname, "../engine/spine-open.ts"), "utf8");
-    const renderer = readFileSync(join(__dirname, "../react/tiling-renderer.tsx"), "utf8");
+    const renderer = readFileSync(join(__dirname, "../react/renderer/drag-spine-open.ts"), "utf8");
     expect(engine).toMatch(/export function spineOpenOrder\([^)]*\)[^{]*\{\s*return foldOrderToFront\(liftOrder, pane\);\s*\}/);
     expect(renderer).toContain("foldOrder: spineOpenOrder(known.drag.lift.order, pane),");
   });
