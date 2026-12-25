@@ -216,6 +216,20 @@ describe("routing reset-layout", (): void => {
     expect(verdict).toEqual({ refused: "rule" });
   });
 
+  it("refuses a malformed default layout, as a workspace seed is refused", (): void => {
+    const malformed: ReadonlyArray<TilingLayoutNode> = [
+      column(0.5, leaf("A"), leaf("A")),
+      column(Number.NaN, leaf("A"), leaf("B")),
+      column(1.5, leaf("A"), leaf("B")),
+      leaf(""),
+    ];
+    for (const defaultLayout of malformed) {
+      const state: TilingCommandState = stateOf({ defaultLayout });
+      expect(routeTilingCommandVerdict(state, RESET)).toEqual({ refused: "rule" });
+      expect(canRunTilingCommand(state, RESET)).toBe(false);
+    }
+  });
+
   it("reports one layout change, and moves a focus the default layout does not hold", (): void => {
     const state: TilingCommandState = stateOf({ defaultLayout: column(0.5, leaf("B"), leaf("C")) });
     const result = stepTilingCommand(state, RESET);

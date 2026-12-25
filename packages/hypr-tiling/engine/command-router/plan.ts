@@ -21,6 +21,7 @@ import {
   findLeafByDirection,
   findLeafById,
   groupLeaves,
+  isStructurallyValidLayout,
   readLeafNodeIds,
   removeMemberFromGroup,
   setActiveGroupMember,
@@ -337,8 +338,11 @@ export function planCommand(
       return { fitToContent: true };
     }
     case "reset-layout": {
-      // A workspace set restores its own seed (`reset-workspace`).
-      return state.workspaces != null || state.defaultLayout == null ? null : { layout: state.defaultLayout };
+      // A workspace set restores its own seed (`reset-workspace`). A malformed default is refused, as a malformed seed is.
+      const { defaultLayout } = state;
+      return state.workspaces != null || defaultLayout == null || !isStructurallyValidLayout(defaultLayout)
+        ? null
+        : { layout: defaultLayout };
     }
     default: {
       const exhaustive: never = command;
