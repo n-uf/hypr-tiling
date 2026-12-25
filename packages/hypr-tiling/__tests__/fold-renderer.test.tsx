@@ -31,7 +31,7 @@ import type {
   TilingRenderTileProps,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { withoutLayoutWrappers } from "./helpers/layout-wrappers";
 

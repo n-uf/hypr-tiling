@@ -29,7 +29,7 @@ import { TilingRenderer } from "../react/tiling-renderer";
 import { resolveFoldPlan } from "../engine/fold-plan";
 import { drawnSplitIdsDecidedAlone, drawnSplitsDecidedAlone, layoutSplitDecisions, resetDrawnSplitsDecidedAlone } from "../engine/leaf-geometry";
 import { paneLeastSize } from "../engine/least-size";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingRenderTileProps, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingRenderTileProps, TilingTile } from "../react/types";
 
 /** The counter row: splits decided alone, seen, on the way to a maximized pane, on a fixed length, in this case. */
 const MAXIMIZE_PATH_FIXED = 1;

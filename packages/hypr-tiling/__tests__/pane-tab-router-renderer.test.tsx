@@ -25,7 +25,7 @@ import type {
   TilingRenderTileProps,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 const VIEWPORT = { width: 1000, height: 800 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];

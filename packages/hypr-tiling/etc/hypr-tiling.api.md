@@ -1395,6 +1395,8 @@ export interface TilingRendererCommonProps {
     paneIdentity?: TilingPaneIdentityMode;
     paneShortLabel?: (event: TilingPaneShortEvent, title: string | null) => string | null;
     projectedOverlayBackgroundAlpha?: number;
+    renderGroupTabLabel?: (member: TilingGroupTabMember) => React_2.ReactNode;
+    renderPaneTabLabel?: (tab: TilingPaneTab) => React_2.ReactNode;
     renderTile?: (args: TilingRenderTileProps) => React_2.ReactNode;
     resolveExternalDragHover?: TilingExternalDragHoverResolver;
     showDropBorderHints?: boolean;
@@ -1707,16 +1709,8 @@ export interface TilingThemeWorkspaceTransitionTokens {
 }
 
 // @public
-export interface TilingTile {
-    accent?: TilingTileAccent;
+export interface TilingTile extends TilingTileSpec {
     content?: React_2.ReactNode;
-    description?: string;
-    heldLook?: TilingHeldLook;
-    id: string;
-    maxBBoxPx?: TilingMaxBBoxPx;
-    minBBoxPx?: TilingMinBBoxPx;
-    rows?: ReadonlyArray<string>;
-    title: string;
     titleBarContent?: React_2.ReactNode;
 }
 
@@ -1734,7 +1728,19 @@ export interface TilingTileAccentSwatch {
 export type TilingTileMinBBoxSource = TilingTileSizingSource;
 
 // @public
-export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTile, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTile, "minBBoxPx" | "maxBBoxPx">>;
+export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTileSpec, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx">>;
+
+// @public
+export interface TilingTileSpec {
+    accent?: TilingTileAccent;
+    description?: string;
+    heldLook?: TilingHeldLook;
+    id: string;
+    maxBBoxPx?: TilingMaxBBoxPx;
+    minBBoxPx?: TilingMinBBoxPx;
+    rows?: ReadonlyArray<string>;
+    title: string;
+}
 
 // @public
 export type TilingTitleBarSizingMode = "flexible" | "static-height" | "static-width" | "static-both";

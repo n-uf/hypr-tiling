@@ -15,7 +15,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import type * as FoldLayoutModule from "../engine/fold-layout";
 import type { TilingFoldPlan } from "../engine/fold-plan";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingLeafNode, TilingSplitNode, TilingTile } from "../react/types";
 
 interface FoldMock {
   /** Plan as if no pane were focused and none recently: a fold rule that ignores the focus. */

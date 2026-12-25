@@ -3,7 +3,7 @@ import type {
   TilingExternalDragHover,
   TilingWorkspacePlacement,
   TilingWorkspaceTabDragHover,
-} from "./types";
+} from "./types/space";
 
 /**
  * Spring-loaded workspace-tab drop — the pure DWELL FSM behind "hold a dragged

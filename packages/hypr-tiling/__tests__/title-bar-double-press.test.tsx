@@ -9,7 +9,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { TilingDragHandle } from "../react/tiling-pane-primitives";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutNode, TilingRenderTileProps, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingRenderTileProps, TilingTile } from "../react/types";
 
 beforeAll((): void => {
   for (const [name, value] of [["clientWidth", 1200], ["clientHeight", 700]] as const) {

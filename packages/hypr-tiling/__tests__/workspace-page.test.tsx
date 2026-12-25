@@ -29,7 +29,7 @@ import type {
   TilingRenderTileProps,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 const WIDTH = 800;
 const HEIGHT = 600;

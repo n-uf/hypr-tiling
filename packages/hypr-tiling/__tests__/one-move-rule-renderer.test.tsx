@@ -12,7 +12,7 @@ import { TilingRenderer } from "../react/tiling-renderer";
 import { normalizeLayout } from "../engine/layout-normalize";
 import { findLeafById, readLeafNodeIds } from "../engine/state";
 import { resolveTilingMove, type TilingKeyboardMove } from "../engine/tiling-drag-tree";
-import type { TilingCommand, TilingCommandHandle, TilingLayoutConfig, TilingLayoutNode, TilingTile } from "../engine/types";
+import type { TilingCommand, TilingCommandHandle, TilingLayoutConfig, TilingLayoutNode, TilingTile } from "../react/types";
 
 const CONTAINER = { width: 1000, height: 800 };
 const originals: Array<[string, PropertyDescriptor | undefined]> = [];

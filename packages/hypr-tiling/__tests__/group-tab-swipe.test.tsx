@@ -9,7 +9,7 @@ import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { SWIPE_LIFT_WAIT_MS, SWIPE_PAGES_ATTRIBUTE } from "@n-uf/motion/browser";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingLeafNode, TilingTile } from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 beforeAll((): void => {

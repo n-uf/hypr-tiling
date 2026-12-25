@@ -19,7 +19,7 @@ import type {
   TilingLeafNode,
   TilingRenderTileProps,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 const TILES: ReadonlyArray<TilingTile> = [
   { id: "a", title: "alpha", accent: "amber" },

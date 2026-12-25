@@ -17,7 +17,7 @@ import type {
   TilingLeafNode,
   TilingSplitNode,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 
 const EXPECTED_ANNOTATE_TILES: ReadonlyArray<string> = [
   "cases",

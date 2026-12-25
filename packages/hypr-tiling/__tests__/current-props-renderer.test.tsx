@@ -17,7 +17,7 @@ import type {
   TilingLiveHitLogState,
   TilingRenderTileProps,
   TilingTile,
-} from "../engine/types";
+} from "../react/types";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 
 const VIEWPORT: { width: number; height: number } = { width: 1000, height: 600 };

@@ -15,7 +15,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { useLatestRef } from "../react/use-latest-ref";
 import { TilingRenderer } from "../react/tiling-renderer";
-import type { TilingLayoutConfig, TilingLayoutNode, TilingRenderTileProps, TilingTile } from "../engine/types";
+import type { TilingLayoutConfig, TilingLayoutNode, TilingRenderTileProps, TilingTile } from "../react/types";
 
 const actFlag = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const savedActFlag: boolean | undefined = actFlag.IS_REACT_ACT_ENVIRONMENT;

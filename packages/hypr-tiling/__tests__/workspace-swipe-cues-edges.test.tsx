@@ -15,7 +15,7 @@ import { removeTransitionLayers } from "../react/dom-view-capture";
 import { resolveTilingTheme, type TilingTheme } from "../react/theme";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
 import { TILING_SWIPE_DEFAULTS, type TilingWorkspaceSwipeSnapshot } from "../engine/swipe-config";
-import type { TilingLayoutNode, TilingLeafNode, TilingRenderTileProps, TilingSplitNode, TilingTile } from "../engine/types";
+import type { TilingLayoutNode, TilingLeafNode, TilingRenderTileProps, TilingSplitNode, TilingTile } from "../react/types";
 
 const WIDTH = 800;
 const RECT: DOMRect = { x: 0, y: 0, left: 0, top: 0, right: WIDTH, bottom: 600, width: WIDTH, height: 600, toJSON: () => ({}) };

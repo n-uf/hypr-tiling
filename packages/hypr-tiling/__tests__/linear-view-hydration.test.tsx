@@ -12,7 +12,7 @@ import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { TilingLinearView } from "../react/workspace-page";
 import type { TilingWorkspaceSet } from "../engine/workspace-set";
-import type { TilingTile } from "../engine/types";
+import type { TilingTile } from "../react/types";
 
 const actFlag = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;

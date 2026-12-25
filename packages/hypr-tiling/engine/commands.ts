@@ -74,32 +74,7 @@ export interface TilingCommandGates {
  * a directional focus with no neighbour, a move-mode step outside move mode.
  * With `focus` off, pane switching moves only a maximized pane.
  *
- * @example
- * ```tsx
- * import {
- *   resolveCommandGates,
- *   resolveInteractionCapabilities,
- *   isCommandEnabled,
- *   type TilingCommand,
- *   type TilingCommandHandle,
- *   type TilingInteractionCapabilities,
- * } from "@n-uf/hypr-tiling";
- *
- * function MaximizeButton(props: {
- *   handle: React.RefObject<TilingCommandHandle | null>;
- *   interaction?: TilingInteractionCapabilities;
- * }) {
- *   const command: TilingCommand = { kind: "toggle-maximize" };
- *   const gates = resolveCommandGates(
- *     resolveInteractionCapabilities(props.interaction),
- *     "single-layout",
- *   );
- *   if (!isCommandEnabled(command, gates)) {
- *     return null; // maximize is off: no dead control
- *   }
- *   return <button onClick={() => props.handle.current?.dispatch(command)}>Maximize</button>;
- * }
- * ```
+ * The package exports it through `react/types.ts`, typed for the capabilities with label renderers.
  */
 export function resolveCommandGates(
   capabilities: ResolvedTilingInteractionCapabilities,

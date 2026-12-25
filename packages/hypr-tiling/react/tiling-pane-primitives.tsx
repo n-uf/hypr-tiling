@@ -3,7 +3,7 @@
 import * as React from "react";
 import { isInteractiveControlTarget } from "../engine/interactive-controls";
 import { isMultiSelectModifierActive } from "../engine/multi-selection";
-import type { TilingRenderTileProps } from "../engine/types";
+import type { TilingRenderTileProps } from "./types";
 
 // Optional, unstyled convenience primitives layered over the `renderTile`
 // render-prop. Each one encodes ONE of the pane wiring rules that are otherwise
