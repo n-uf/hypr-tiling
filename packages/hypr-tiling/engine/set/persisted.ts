@@ -6,8 +6,6 @@ import { openSpace, type OpenSpace } from "./access";
 import type { SpaceSetRepair, SpaceSetRepairDetail } from "./repair";
 import { readSpaceSet, writeSpaceSet } from "./storage";
 
-type AnySet = TilingWorkspaceSet<TilingAnyWorkspace>;
-
 /** Options of {@link createPersistedSpaceSet}. */
 export interface PersistedSpaceSetOptions {
   readonly spaces: SpaceRegistry;
@@ -15,7 +13,7 @@ export interface PersistedSpaceSetOptions {
   /** The host's version of what it stores. A set saved with another loads as `"outdated"`. */
   readonly version: number;
   /** What `load` gives when nothing usable is saved, and what `commit` treats as nothing to save. */
-  readonly defaults: AnySet;
+  readonly defaults: TilingWorkspaceSet<TilingAnyWorkspace>;
   /** Default: `window.localStorage`, or memory without a DOM. */
   readonly storage?: TilingLayoutStorage;
   /** A write or a remove threw: storage still holds what it held. */
@@ -25,7 +23,7 @@ export interface PersistedSpaceSetOptions {
 /** What {@link PersistedSpaceSet.load} found. */
 export interface PersistedSpaceSetLoad {
   /** The saved set, repaired when needed, or `defaults` by reference. */
-  readonly set: AnySet;
+  readonly set: TilingWorkspaceSet<TilingAnyWorkspace>;
   /** As `PersistedTilingWorkspaceSetStatus`. */
   readonly status: "absent" | "unreadable" | "outdated" | "sound" | "repaired";
   /** One per fix; empty unless `"repaired"`. */
@@ -36,13 +34,17 @@ export interface PersistedSpaceSet {
   /** Never throws and never writes: a repaired set is saved by the next `commit`, so an older build that only looks changes nothing. */
   load(): PersistedSpaceSetLoad;
   /** Save `set`, or remove the key for a set equal to `defaults`. */
-  commit(set: AnySet): void;
+  commit(set: TilingWorkspaceSet<TilingAnyWorkspace>): void;
   /** Remove the saved set. */
-  clear(): AnySet;
+  clear(): TilingWorkspaceSet<TilingAnyWorkspace>;
 }
 
 /** Whether two sets show the same: tab order, names, active workspace, and each model as its own driver compares it. */
-export function sameSpaceSet(spaces: SpaceRegistry, a: AnySet, b: AnySet): boolean {
+export function sameSpaceSet(
+  spaces: SpaceRegistry,
+  a: TilingWorkspaceSet<TilingAnyWorkspace>,
+  b: TilingWorkspaceSet<TilingAnyWorkspace>,
+): boolean {
   return (
     a.activeId === b.activeId &&
     a.workspaces.length === b.workspaces.length &&
@@ -101,7 +103,7 @@ export function createPersistedSpaceSet(options: PersistedSpaceSetOptions): Pers
       const read: SpaceSetRepair | null = readSpaceSet(spaces, stored.set);
       return read == null ? given("unreadable") : { ...read, status: read.details.length > 0 ? "repaired" : "sound" };
     },
-    commit(set: AnySet): void {
+    commit(set: TilingWorkspaceSet<TilingAnyWorkspace>): void {
       attempt("commit", (): void => {
         if (sameSpaceSet(spaces, set, defaults)) {
           storage().removeItem(storageKey);
@@ -110,7 +112,7 @@ export function createPersistedSpaceSet(options: PersistedSpaceSetOptions): Pers
         }
       });
     },
-    clear(): AnySet {
+    clear(): TilingWorkspaceSet<TilingAnyWorkspace> {
       attempt("clear", (): void => storage().removeItem(storageKey));
       return defaults;
     },
