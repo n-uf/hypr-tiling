@@ -15,26 +15,17 @@ site and documented here.
 ```
 packages/hypr-tiling/   The published package (source, tests, tsup build, API Extractor configs)
 apps/web/               The homepage + /docs site (Vite SPA, static prerender)
-_agent/                 Contributor architecture notes (repo-wide)
+scripts/                Repository checks and generators
 ```
 
-## Architecture notes (`_agent/`)
+## Architecture notes
 
-Design records and subsystem deep-dives live in `_agent/` folders, next to the
-module they describe. Start here before changing internals:
+Each engine and renderer module opens with a comment that says what it owns and
+the rules it keeps; read it before changing the module. The rest:
 
-- `_agent/tiling-architecture.md` — the overall layout/interaction model.
-- `_agent/versioning-policy.md` — the calendar-versioning (`YY.M.R`) policy.
-- `packages/hypr-tiling/_agent/theme-engine.md` — the theming engine internals.
-- `packages/hypr-tiling/_agent/drag-subsystem-audit.md` — the drag / FLIP / ghost
-  state machine.
-- `packages/hypr-tiling/_agent/drag-recovery-cdp-throttle.md` — self-healing drag
-  recovery.
-- `packages/hypr-tiling/_agent/core-extraction-design.md` — the framework-agnostic
-  engine extraction plan (historical; `core/` is now `engine/`).
-- `packages/hypr-tiling/_agent/public-api-boundary-design.md` — the public-API
-  boundary: the `.` facade, the `@internal` engine layer, the tiered entry-point
-  model, and the type-closure / dogfooding approach.
+- "Public API boundary" below — the `.` facade, the engine layer and the tiered
+  entry points.
+- "Versioning policy" in `README.md` — the calendar-versioning (`YY.M.R`) policy.
 - `apps/web/_agent/docs-ia.md` — the consumer/contributor split and the `/docs`
   two-lane information architecture.
 
@@ -47,9 +38,14 @@ pnpm install          # install workspace deps
 pnpm dev              # run the homepage + /docs dev server (apps/web)
 pnpm typecheck        # typecheck every package + the web app
 pnpm test             # run the package Jest suite
-pnpm check            # typecheck + test
+pnpm check            # lint + public-words + dirt + typecheck + test
 pnpm build            # build the packages, then the web app (incl. static prerender)
 ```
+
+`pnpm public-words` fails on a private name or a process word in any tracked
+text file. `pnpm dirt` counts import cycles, layering breaks, copied code and
+unused code against the ceilings in `dirt-baseline.json`. A ceiling never goes
+up; when a count drops, lower it with `node scripts/dirt.mjs --write`.
 
 ## Site proof facts
 

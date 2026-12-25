@@ -1,0 +1,27 @@
+/**
+ * Layering rules (dependency-cruiser), run by `scripts/dirt.mjs` as part of `pnpm check`. A violation count above
+ * `dirt-baseline.json` fails the check; the baseline only ever goes down.
+ */
+module.exports = {
+  forbidden: [
+    // Type-only cycles count too (`tsPreCompilationDeps` below).
+    { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
+    {
+      // The engine is framework-free at run time: no React, and nothing of the renderer above it. Type-only imports
+      // are erased at the build and allowed, as in rule 1 of packages/hypr-tiling/scripts/check-guardrails.mjs.
+      name: "engine-no-react-value",
+      severity: "error",
+      from: { path: "^packages/hypr-tiling/(engine/|engine[.]ts$)" },
+      to: {
+        path: "(^packages/hypr-tiling/react/|(^|/)node_modules/(@types/)?react(-dom)?/|^react(-dom)?(/|$))",
+        dependencyTypesNot: ["type-only"],
+      },
+    },
+  ],
+  options: {
+    tsPreCompilationDeps: true,
+    doNotFollow: { path: "node_modules" },
+    exclude: { path: "(/dist/|/__tests__/|[.]test[.]tsx?$)" },
+    enhancedResolveOptions: { exportsFields: ["exports"], conditionNames: ["types", "import", "default"] },
+  },
+};

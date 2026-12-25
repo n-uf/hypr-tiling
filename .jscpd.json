@@ -1,0 +1,10 @@
+{
+  "pattern": "{packages/hypr-tiling/engine/**/*.ts,packages/hypr-tiling/react/**/*.{ts,tsx},packages/hypr-tiling/{index,engine,devtools}.ts,apps/web/src/**/*.{ts,tsx}}",
+  "ignore": ["**/__tests__/**", "**/*.test.ts", "**/*.test.tsx", "**/*.generated.ts", "apps/web/src/api-reference/generated.ts", "**/node_modules/**"],
+  "format": ["typescript", "tsx"],
+  "minTokens": 50,
+  "maxSize": "5mb",
+  "reporters": ["json"],
+  "output": "node_modules/.cache/jscpd",
+  "silent": true
+}
