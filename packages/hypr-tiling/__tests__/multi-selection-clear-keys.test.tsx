@@ -29,7 +29,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import { act } from "@testing-library/react";
-import * as router from "../engine/command-router";
+import * as router from "../engine/command-router/router";
 import type { TilingCommand, TilingInteractionCapabilities, TilingLayoutNode } from "../engine/types";
 import { seeded } from "./golden/cases";
 import { allLeafIds, pick, randomLayout, slotEntries, type Random } from "./multi-selection-fixture";
