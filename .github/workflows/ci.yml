@@ -67,6 +67,12 @@ jobs:
       - name: Architectural guardrails (layering + use-client)
         run: pnpm --filter @n-uf/hypr-tiling check:guardrails
 
+      # The built site: the proof facts name the package's version, and the
+      # prerendered home has its desktop and mobile copies, one h1, the
+      # first-paint style and the inline keep script. Needs the web build above.
+      - name: Site guardrails (proof-facts version + prerendered home)
+        run: pnpm check:site-guardrails
+
       # Built-artifact tests: the `./engine` entry (dist/engine.{mjs,cjs}) must
       # stay React-free — no shared chunk with the React entries, no
       # createContext / `from "react"` marker, importable in a bare Node process

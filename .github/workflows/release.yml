@@ -105,13 +105,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # The gates from ci.yml: the build (packages and web, with the prerender
-      # the guardrails check), the API Extractor reports, the layering
-      # guardrails, the built-artifact tests, types and the suite.
+      # the site guardrails check), the API Extractor reports, the layering and
+      # site guardrails, the built-artifact tests, types and the suite.
       - name: Build and check
         run: |
           pnpm build
           pnpm --filter @n-uf/hypr-tiling api:check
           pnpm --filter @n-uf/hypr-tiling check:guardrails
+          pnpm check:site-guardrails
           pnpm --filter @n-uf/hypr-tiling test:dist
           pnpm typecheck
           pnpm test

@@ -47,6 +47,11 @@ text file. `pnpm dirt` counts import cycles, layering breaks, copied code and
 unused code against the ceilings in `dirt-baseline.json`. A ceiling never goes
 up; when a count drops, lower it with `node scripts/dirt.mjs --write`.
 
+Two guardrail checks run on built files. `pnpm check:guardrails` checks the
+package and needs only `pnpm --filter @n-uf/hypr-tiling build`.
+`pnpm check:site-guardrails` checks the site (the version in the proof facts,
+the prerendered home) and needs the full `pnpm build`.
+
 ## Site proof facts
 
 The site states test suite and test counts, gzip bytes per entry, runtime
