@@ -1,7 +1,7 @@
 /** How a controller commits: the debounce timer, the fold of the waiting trees and the hand-over to the host. */
 import * as React from "react";
 import type { TilingLayoutNode } from "../../engine/types";
-import { diffWorkspaceTreeLayouts, foldPendingTrees } from "../../engine/workspace-set-controller";
+import { diffWorkspaceTreeLayouts, foldPendingTrees, viewedWorkspaceSet } from "../../engine/workspace-set-controller";
 import type { TilingWorkspace, TilingWorkspaceId, TilingWorkspaceSet } from "../../engine/workspace-set";
 import type { TilingWorkspaceSetCommitReason } from "./types";
 import type { LatestControllerOptions } from "./use-latest-options";
@@ -43,7 +43,7 @@ export function useWorkspaceSetCommits(
     timerRef,
     heldResetRef,
     mountedRef,
-    viewedRef,
+    localActiveIdRef,
   } = session;
 
   const clearTimer = React.useCallback((): void => {
@@ -112,22 +112,38 @@ export function useWorkspaceSetCommits(
 
   const emitReset = React.useCallback(
     (next: TilingWorkspaceSet): void => {
+      // The newest set asked for: the trees edited since the base included, also one edited in this handler.
+      const newest: TilingWorkspaceSet = viewedWorkspaceSet(
+        baseSetRef.current,
+        localTreesRef.current,
+        localActiveIdRef.current,
+      );
+      // With what a reset before this one, in the same handler, replaced.
+      const replaced: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<TilingWorkspaceId, TilingLayoutNode | null>(
+        heldResetRef.current?.replaced,
+      );
+      const kept: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<TilingWorkspaceId, TilingLayoutNode | null>(
+        localTreesRef.current,
+      );
+      for (const { workspaceId } of diffWorkspaceTreeLayouts(newest, next)) {
+        const before: TilingWorkspace | undefined = newest.workspaces.find(
+          (workspace: TilingWorkspace): boolean => workspace.id === workspaceId,
+        );
+        replaced.set(workspaceId, before?.layout ?? null);
+        kept.delete(workspaceId);
+      }
+      if (kept.size !== localTreesRef.current.size) {
+        // A tree edited before the reset is replaced by it: left here, it would be drawn over the reset tree.
+        replaceLocalTrees(kept);
+      }
       if (!mountedRef.current) {
         emit(next, "lifecycle");
         return;
       }
-      // What was drawn: the trees edited since the base included.
-      const replaced: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<TilingWorkspaceId, TilingLayoutNode | null>();
-      for (const { workspaceId } of diffWorkspaceTreeLayouts(viewedRef.current, next)) {
-        const drawn: TilingWorkspace | undefined = viewedRef.current.workspaces.find(
-          (workspace: TilingWorkspace): boolean => workspace.id === workspaceId,
-        );
-        replaced.set(workspaceId, drawn?.layout ?? null);
-      }
       heldResetRef.current = { replaced };
       adopt(next);
     },
-    [adopt, emit, heldResetRef, mountedRef, viewedRef],
+    [adopt, baseSetRef, emit, heldResetRef, localActiveIdRef, localTreesRef, mountedRef, replaceLocalTrees],
   );
 
   /** Fold pending trees into the base and clear the debounce; does not commit. */
