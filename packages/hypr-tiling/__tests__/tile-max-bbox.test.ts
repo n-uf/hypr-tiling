@@ -181,6 +181,7 @@ describe("H-C1: live TilingTile.maxBBoxPx, tab groups, off-tree purity, and layo
       ];
       const tilesMap = new Map<string, TilingTile>(tilesArray.map((tile) => [tile.id, tile]));
       const structuralArray: TilingTileSizingSource = [{ id: "A", maxBBoxPx: { [key]: capA } }, { id: "B" }];
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- intentionally tests the backwards-compatible alias
       const aliasSource: TilingTileMinBBoxSource = structuralArray;
 
       const geomArr = resolveLayoutGeometry(tree, container, config, tilesArray);

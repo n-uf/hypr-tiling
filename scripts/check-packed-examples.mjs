@@ -228,6 +228,92 @@ try {
   step("the look needs nothing from the host");
   checkSelfContainedStyles(html, themeClasses);
 
+  step("the packed subpath entries (./dom, ./workspaces, ./themes, ./styles.css) are present and importable");
+  const installedCss = join(work, "node_modules/@n-uf/hypr-tiling/dist/styles.css");
+  if (!existsSync(installedCss) || readFileSync(installedCss, "utf8").trim().length === 0) {
+    fail("dist/styles.css is missing or empty in the packed tarball");
+  }
+  writeFileSync(
+    join(work, "subpaths-check.tsx"),
+    [
+      'import { mountTiling, createDomViewPort, createContentSizes, mountStyle, HYPR_TILING_STYLE_ID } from "@n-uf/hypr-tiling/dom";',
+      'import { TilingWorkspaceTabs, useTilingWorkspaceTabs, useTilingWorkspaceSetController, TilingLinearView, TilingWorkspacePageStage, WorkspaceTransitionStage, TilingWorkspaceSwipeScope, useWorkspaceTransition, useTilingWorkspaceSwipe, useWorkspaceSwipe } from "@n-uf/hypr-tiling/workspaces";',
+      'import { TILING_THEMES, TILING_THEME_REGISTRY, TILING_ACCENT_HUES, TILING_TILE_ACCENTS, TILING_TILE_ACCENT_SWATCHES, TILING_PANE_TAB_STRIP_THEME_DEFAULTS, DEFAULT_TILING_THEME_ID, DEFAULT_TILE_ACCENT, resolveTilingTheme, resolveDragChrome, resolveWorkspaceTransition, accentHue } from "@n-uf/hypr-tiling/themes";',
+      'import { createTilingController, createSpaceRegistry, bspSpaceDriver, stripSpaceDriver, workspaceSetOps, readSpaceSet, writeSpaceSet, repairSpaceSet } from "@n-uf/hypr-tiling/engine";',
+      "export const CHECK = {",
+      "  mountTiling, createDomViewPort, createContentSizes, mountStyle, HYPR_TILING_STYLE_ID,",
+      "  TilingWorkspaceTabs, useTilingWorkspaceTabs, useTilingWorkspaceSetController, TilingLinearView, TilingWorkspacePageStage, WorkspaceTransitionStage, TilingWorkspaceSwipeScope, useWorkspaceTransition, useTilingWorkspaceSwipe, useWorkspaceSwipe,",
+      "  TILING_THEMES, TILING_THEME_REGISTRY, TILING_ACCENT_HUES, TILING_TILE_ACCENTS, TILING_TILE_ACCENT_SWATCHES, TILING_PANE_TAB_STRIP_THEME_DEFAULTS, DEFAULT_TILING_THEME_ID, DEFAULT_TILE_ACCENT, resolveTilingTheme, resolveDragChrome, resolveWorkspaceTransition, accentHue,",
+      "  createTilingController, createSpaceRegistry, bspSpaceDriver, stripSpaceDriver, workspaceSetOps, readSpaceSet, writeSpaceSet, repairSpaceSet,",
+      "};",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
+    join(work, "subpaths-css-entry.tsx"),
+    ['import "@n-uf/hypr-tiling/styles.css";', 'export { CHECK } from "./subpaths-check";', ""].join("\n"),
+  );
+  writeFileSync(
+    join(work, "tsconfig.subpaths.json"),
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "bundler",
+        lib: ["ES2022", "DOM", "DOM.Iterable"],
+        jsx: "react-jsx",
+        strict: true,
+        noEmit: true,
+        skipLibCheck: false,
+        types: [],
+      },
+      include: ["subpaths-check.tsx"],
+    }),
+  );
+  run(join(work, "node_modules/.bin/tsc"), ["-p", "tsconfig.subpaths.json"], work);
+  const subpathsBundle = await esbuild.build({
+    absWorkingDir: work,
+    entryPoints: ["subpaths-css-entry.tsx"],
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    jsx: "automatic",
+    outdir: "out/subpaths",
+    logLevel: "silent",
+    metafile: true,
+  });
+  if (subpathsBundle.warnings.length > 0) fail(`esbuild subpaths warnings:\n  ${warningsOf(subpathsBundle).join("\n  ")}`);
+  const bundledCss = join(work, "out/subpaths/subpaths-css-entry.css");
+  if (!existsSync(bundledCss) || readFileSync(bundledCss, "utf8").trim().length === 0) {
+    fail("esbuild tree-shook or dropped @n-uf/hypr-tiling/styles.css");
+  }
+  const runtimeCheck = JSON.parse(
+    run(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        [
+          'const dom = await import("@n-uf/hypr-tiling/dom");',
+          'const themes = await import("@n-uf/hypr-tiling/themes");',
+          'const workspaces = await import("@n-uf/hypr-tiling/workspaces");',
+          'const engine = await import("@n-uf/hypr-tiling/engine");',
+          'console.log(JSON.stringify({',
+          '  dom: typeof dom.mountTiling === "function" && typeof dom.createDomViewPort === "function",',
+          '  themes: themes.resolveTilingTheme(undefined).id === "neon-terminal" && typeof themes.accentHue === "function",',
+          '  workspaces: typeof workspaces.TilingWorkspaceTabs === "function" && typeof workspaces.useTilingWorkspaceSetController === "function",',
+          '  engine: typeof engine.createTilingController === "function" && typeof engine.workspaceSetOps === "function",',
+          '}));',
+        ].join("\n"),
+      ],
+      work,
+    ),
+  );
+  for (const [name, ok] of Object.entries(runtimeCheck)) {
+    if (!ok) fail(`packed subpath import check failed for ./${name}`);
+  }
+  console.log("dist/styles.css, ./dom, ./workspaces, ./themes, and ./engine type-checked, bundled, and imported");
+
   console.log("\n✓ the docs examples build against the packed package");
 } catch (error) {
   failed = true;

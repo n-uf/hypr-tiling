@@ -33,6 +33,10 @@ const report = {
   error: null,
   esm: null,
   cjs: null,
+  domEsm: null,
+  domCjs: null,
+  themesEsm: null,
+  themesCjs: null,
 };
 
 function probe(namespace) {
@@ -44,15 +48,46 @@ function probe(namespace) {
     mainWorkspaceId: namespace.TILING_MAIN_WORKSPACE_ID,
     hasBuildDefaultDwindleLayout:
       typeof namespace.buildDefaultDwindleLayout === "function",
+    hasCreateTilingController:
+      typeof namespace.createTilingController === "function",
+    hasWorkspaceSetOps: typeof namespace.workspaceSetOps === "function",
+  };
+}
+
+function probeDom(namespace) {
+  return {
+    exportCount: Object.keys(namespace).length,
+    hasMountTiling: typeof namespace.mountTiling === "function",
+    hasCreateDomViewPort: typeof namespace.createDomViewPort === "function",
+    hasCreateContentSizes: typeof namespace.createContentSizes === "function",
+    hasMountStyle: typeof namespace.mountStyle === "function",
+    styleId: namespace.HYPR_TILING_STYLE_ID,
+  };
+}
+
+function probeThemes(namespace) {
+  return {
+    exportCount: Object.keys(namespace).length,
+    defaultThemeId: namespace.DEFAULT_TILING_THEME_ID,
+    resolvedThemeId: namespace.resolveTilingTheme(undefined).id,
+    accentHueCyanText: namespace.accentHue("cyan").text,
   };
 }
 
 try {
   const esm = await import(pathToFileURL(resolve(distDir, "engine.mjs")).href);
   report.esm = probe(esm);
+  const domEsm = await import(pathToFileURL(resolve(distDir, "dom.mjs")).href);
+  report.domEsm = probeDom(domEsm);
+  const themesEsm = await import(pathToFileURL(resolve(distDir, "themes.mjs")).href);
+  report.themesEsm = probeThemes(themesEsm);
   const require = createRequire(import.meta.url);
   const cjs = require(resolve(distDir, "engine.cjs"));
   report.cjs = probe(cjs);
+  const domCjs = require(resolve(distDir, "dom.cjs"));
+  report.domCjs = probeDom(domCjs);
+  const themesCjs = require(resolve(distDir, "themes.cjs"));
+  report.themesCjs = probeThemes(themesCjs);
   report.ok = true;
 } catch (error) {
   report.error = error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);

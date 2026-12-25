@@ -279,10 +279,14 @@ describe("a custom tile", (): void => {
 
   it("its handle keeps the browser's double-tap zoom off where no touch picks the pane up", (): void => {
     const styleFor = (isTouchRearrangeEnabled: boolean, isTitleBarDoubleClickEnabled: boolean): string | undefined => {
-      const element = TilingDragHandle({
-        pane: { onHandlePointerDown: (): void => undefined, isMultiSelectGroupingEnabled: false, onToggleMultiSelect: (): void => undefined, isTouchRearrangeEnabled, isTitleBarDoubleClickEnabled },
-      }) as React.ReactElement<{ style?: React.CSSProperties }>;
-      return element.props.style?.touchAction as string | undefined;
+      const view = render(
+        <TilingDragHandle
+          pane={{ onHandlePointerDown: (): void => undefined, isMultiSelectGroupingEnabled: false, onToggleMultiSelect: (): void => undefined, isTouchRearrangeEnabled, isTitleBarDoubleClickEnabled }}
+        />,
+      );
+      const touchAction: string = (view.container.firstElementChild as HTMLElement).style.touchAction;
+      view.unmount();
+      return touchAction || undefined;
     };
     expect([styleFor(true, true), styleFor(false, true), styleFor(false, false)]).toEqual(["pinch-zoom", "manipulation", undefined]);
   });

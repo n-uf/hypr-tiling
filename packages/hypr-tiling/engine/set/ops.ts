@@ -17,7 +17,7 @@ import {
 } from "./access";
 
 /** Options of {@link WorkspaceSetOps.create}. */
-interface CreateSpaceWorkspaceOptions {
+export interface CreateSpaceWorkspaceOptions {
   /** Insertion index in tab order. Default: last. */
   readonly at?: number;
   /** Make the new workspace active. Default false. */
@@ -27,7 +27,7 @@ interface CreateSpaceWorkspaceOptions {
 }
 
 /** One finding of {@link WorkspaceSetOps.issues}: a set's usual ones, or a workspace of a kind the registry doesn't know. */
-type SpaceSetIssue =
+export type SpaceSetIssue =
   | TilingWorkspaceSetIssue
   | { readonly kind: "unknown-space-kind"; readonly workspaceId: TilingWorkspaceId; readonly message: string };
 

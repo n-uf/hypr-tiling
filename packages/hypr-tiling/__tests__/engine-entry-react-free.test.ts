@@ -84,6 +84,24 @@ interface ProbeSurface {
   readonly layoutReconcileIdleMs: number;
   readonly mainWorkspaceId: string;
   readonly hasBuildDefaultDwindleLayout: boolean;
+  readonly hasCreateTilingController: boolean;
+  readonly hasWorkspaceSetOps: boolean;
+}
+
+interface DomProbeSurface {
+  readonly exportCount: number;
+  readonly hasMountTiling: boolean;
+  readonly hasCreateDomViewPort: boolean;
+  readonly hasCreateContentSizes: boolean;
+  readonly hasMountStyle: boolean;
+  readonly styleId: string;
+}
+
+interface ThemesProbeSurface {
+  readonly exportCount: number;
+  readonly defaultThemeId: string;
+  readonly resolvedThemeId: string;
+  readonly accentHueCyanText: string;
 }
 
 interface ProbeReport {
@@ -91,66 +109,84 @@ interface ProbeReport {
   readonly error: string | null;
   readonly esm: ProbeSurface | null;
   readonly cjs: ProbeSurface | null;
+  readonly domEsm: DomProbeSurface | null;
+  readonly domCjs: DomProbeSurface | null;
+  readonly themesEsm: ThemesProbeSurface | null;
+  readonly themesCjs: ThemesProbeSurface | null;
 }
 
-describe("dist/engine entry is React-free", () => {
+describe("dist/engine, dist/dom, and dist/themes entries are React-free", () => {
   it("has a built dist/ to inspect (run `pnpm build` first)", () => {
     expect(existsSync(resolve(distDir, "engine.mjs"))).toBe(true);
     expect(existsSync(resolve(distDir, "engine.cjs"))).toBe(true);
+    expect(existsSync(resolve(distDir, "dom.mjs"))).toBe(true);
+    expect(existsSync(resolve(distDir, "dom.cjs"))).toBe(true);
+    expect(existsSync(resolve(distDir, "themes.mjs"))).toBe(true);
+    expect(existsSync(resolve(distDir, "themes.cjs"))).toBe(true);
   });
 
-  it("dist/engine.mjs and every chunk it imports contain no React marker", () => {
-    const files: ReadonlyArray<string> = collectBundleFiles(
-      resolve(distDir, "engine.mjs"),
-      LOCAL_ESM_IMPORT,
-    );
-    expect(files.length).toBeGreaterThan(0);
-    const offenders: Array<string> = [];
-    for (const file of files) {
-      const text: string = readFileSync(file, "utf8");
-      for (const marker of REACT_MARKERS) {
-        if (marker.pattern.test(text)) {
-          offenders.push(`${file.slice(packageDir.length + 1)} contains ${marker.label}`);
+  it.each(["engine.mjs", "dom.mjs", "themes.mjs"])(
+    "dist/%s and every chunk it imports contain no React marker",
+    (entryFile: string) => {
+      const files: ReadonlyArray<string> = collectBundleFiles(
+        resolve(distDir, entryFile),
+        LOCAL_ESM_IMPORT,
+      );
+      expect(files.length).toBeGreaterThan(0);
+      const offenders: Array<string> = [];
+      for (const file of files) {
+        const text: string = readFileSync(file, "utf8");
+        for (const marker of REACT_MARKERS) {
+          if (marker.pattern.test(text)) {
+            offenders.push(`${file.slice(packageDir.length + 1)} contains ${marker.label}`);
+          }
         }
       }
-    }
-    expect(offenders).toEqual([]);
-  });
+      expect(offenders).toEqual([]);
+    },
+  );
 
-  it("dist/engine.cjs and every chunk it requires contain no React marker", () => {
-    const files: ReadonlyArray<string> = collectBundleFiles(
-      resolve(distDir, "engine.cjs"),
-      LOCAL_CJS_REQUIRE,
-    );
-    expect(files.length).toBeGreaterThan(0);
-    const offenders: Array<string> = [];
-    for (const file of files) {
-      const text: string = readFileSync(file, "utf8");
-      for (const marker of REACT_MARKERS) {
-        if (marker.pattern.test(text)) {
-          offenders.push(`${file.slice(packageDir.length + 1)} contains ${marker.label}`);
+  it.each(["engine.cjs", "dom.cjs", "themes.cjs"])(
+    "dist/%s and every chunk it requires contain no React marker",
+    (entryFile: string) => {
+      const files: ReadonlyArray<string> = collectBundleFiles(
+        resolve(distDir, entryFile),
+        LOCAL_CJS_REQUIRE,
+      );
+      expect(files.length).toBeGreaterThan(0);
+      const offenders: Array<string> = [];
+      for (const file of files) {
+        const text: string = readFileSync(file, "utf8");
+        for (const marker of REACT_MARKERS) {
+          if (marker.pattern.test(text)) {
+            offenders.push(`${file.slice(packageDir.length + 1)} contains ${marker.label}`);
+          }
         }
       }
-    }
-    expect(offenders).toEqual([]);
-  });
+      expect(offenders).toEqual([]);
+    },
+  );
 
-  it("dist/engine.mjs shares no chunk with dist/index.mjs or dist/devtools.mjs", () => {
-    const engineFiles: Set<string> = new Set(
-      collectBundleFiles(resolve(distDir, "engine.mjs"), LOCAL_ESM_IMPORT),
-    );
-    engineFiles.delete(resolve(distDir, "engine.mjs"));
-    const reactSideFiles: Set<string> = new Set([
-      ...collectBundleFiles(resolve(distDir, "index.mjs"), LOCAL_ESM_IMPORT),
-      ...collectBundleFiles(resolve(distDir, "devtools.mjs"), LOCAL_ESM_IMPORT),
-    ]);
-    const shared: Array<string> = [...engineFiles].filter((file: string): boolean =>
-      reactSideFiles.has(file),
-    );
-    expect(shared).toEqual([]);
-  });
+  it.each(["engine.mjs", "dom.mjs", "themes.mjs"])(
+    "dist/%s shares no chunk with dist/index.mjs, dist/devtools.mjs, or dist/workspaces.mjs",
+    (entryFile: string) => {
+      const standaloneFiles: Set<string> = new Set(
+        collectBundleFiles(resolve(distDir, entryFile), LOCAL_ESM_IMPORT),
+      );
+      standaloneFiles.delete(resolve(distDir, entryFile));
+      const reactSideFiles: Set<string> = new Set([
+        ...collectBundleFiles(resolve(distDir, "index.mjs"), LOCAL_ESM_IMPORT),
+        ...collectBundleFiles(resolve(distDir, "devtools.mjs"), LOCAL_ESM_IMPORT),
+        ...collectBundleFiles(resolve(distDir, "workspaces.mjs"), LOCAL_ESM_IMPORT),
+      ]);
+      const shared: Array<string> = [...standaloneFiles].filter((file: string): boolean =>
+        reactSideFiles.has(file),
+      );
+      expect(shared).toEqual([]);
+    },
+  );
 
-  it("imports dist/engine.{mjs,cjs} in a bare Node process where react is unresolvable", () => {
+  it("imports dist/{engine,dom,themes}.{mjs,cjs} in a bare Node process where react is unresolvable", () => {
     let stdout: string;
     try {
       stdout = execFileSync(
@@ -164,7 +200,7 @@ describe("dist/engine entry is React-free", () => {
         stderr?: string;
       };
       throw new Error(
-        `engine probe exited non-zero.\nstdout: ${failed.stdout ?? ""}\nstderr: ${failed.stderr ?? ""}`,
+        `engine/dom/themes probe exited non-zero.\nstdout: ${failed.stdout ?? ""}\nstderr: ${failed.stderr ?? ""}`,
         { cause: error },
       );
     }
@@ -180,6 +216,26 @@ describe("dist/engine entry is React-free", () => {
       expect(s.layoutReconcileIdleMs).toBe(150);
       expect(s.mainWorkspaceId).toBe("main");
       expect(s.hasBuildDefaultDwindleLayout).toBe(true);
+      expect(s.hasCreateTilingController).toBe(true);
+      expect(s.hasWorkspaceSetOps).toBe(true);
+    }
+    for (const domSurface of [report.domEsm, report.domCjs]) {
+      expect(domSurface).not.toBeNull();
+      const d: DomProbeSurface = domSurface as DomProbeSurface;
+      expect(d.exportCount).toBeGreaterThanOrEqual(8);
+      expect(d.hasMountTiling).toBe(true);
+      expect(d.hasCreateDomViewPort).toBe(true);
+      expect(d.hasCreateContentSizes).toBe(true);
+      expect(d.hasMountStyle).toBe(true);
+      expect(d.styleId).toBe("hypr-tiling");
+    }
+    for (const themesSurface of [report.themesEsm, report.themesCjs]) {
+      expect(themesSurface).not.toBeNull();
+      const t: ThemesProbeSurface = themesSurface as ThemesProbeSurface;
+      expect(t.exportCount).toBeGreaterThanOrEqual(10);
+      expect(t.defaultThemeId).toBe("neon-terminal");
+      expect(t.resolvedThemeId).toBe("neon-terminal");
+      expect(t.accentHueCyanText).toBe("text-cyan-200");
     }
   });
 });

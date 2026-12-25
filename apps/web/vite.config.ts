@@ -30,6 +30,10 @@ export default defineConfig({
     alias: {
       "@n-uf/hypr-tiling/devtools": resolve(__dirname, "../../packages/hypr-tiling/devtools.ts"),
       "@n-uf/hypr-tiling/engine": resolve(__dirname, "../../packages/hypr-tiling/engine.ts"),
+      "@n-uf/hypr-tiling/dom": resolve(__dirname, "../../packages/hypr-tiling/dom.ts"),
+      "@n-uf/hypr-tiling/workspaces": resolve(__dirname, "../../packages/hypr-tiling/workspaces.ts"),
+      "@n-uf/hypr-tiling/themes": resolve(__dirname, "../../packages/hypr-tiling/themes.ts"),
+      "@n-uf/hypr-tiling/styles.css": resolve(__dirname, "../../packages/hypr-tiling/styles/hypr-tiling.css"),
       "@n-uf/hypr-tiling": resolve(__dirname, "../../packages/hypr-tiling/index.ts"),
     },
   },

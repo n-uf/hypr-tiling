@@ -124,9 +124,11 @@ describe("workspace set — construction, names, switch", (): void => {
     expect(createWorkspace(created, { id: "ws:blank", name: "   " })).toBe(created);
     expect(createWorkspace(created, { id: "ws:long", name: "y".repeat(TILING_WORKSPACE_NAME_MAX_CHARS + 1) })).toBe(created);
     let many: TilingWorkspaceSet = base;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- verifies workspace sets exceed the deprecated constant
     for (let index = 1; index < TILING_WORKSPACES_MAX + 8; index += 1) {
       many = createWorkspace(many, { id: `ws:${index}`, name: `W${index}` });
     }
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- verifies workspace sets exceed the deprecated constant
     expect(many.workspaces).toHaveLength(TILING_WORKSPACES_MAX + 8);
     expect(workspaceSetIssues(many)).toEqual([]);
   });

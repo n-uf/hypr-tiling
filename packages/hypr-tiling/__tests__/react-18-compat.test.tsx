@@ -19,6 +19,7 @@ import { StyledCheckbox } from "../react/devtools/controls";
 import { useMountedStyles } from "../react/mounted-styles";
 import { TILING_THEMES, type TilingTheme } from "../react/theme";
 import { TilingRenderer } from "../react/tiling-renderer";
+import { TilingDragHandle } from "../react/tiling-pane-primitives";
 import type { TilingLayoutNode, TilingTile } from "../react/types";
 import { TilingLinearView } from "../react/workspace-page";
 import { WorkspaceCard } from "../react/workspace-transition/swipe-cards";
@@ -204,6 +205,25 @@ describe("on React 18", () => {
     act((): void => root.unmount());
     expect(sheets()).toEqual(["hypr-tiling"]);
     own.remove();
+  });
+
+  it("forwards a ref on TilingDragHandle without warnings", () => {
+    const handleRef: React.RefObject<HTMLDivElement | null> = React.createRef<HTMLDivElement | null>();
+    mount(
+      <TilingDragHandle
+        ref={handleRef}
+        data-testid="r18-handle"
+        pane={{
+          onHandlePointerDown: (): void => {},
+          isMultiSelectGroupingEnabled: false,
+          onToggleMultiSelect: (): void => {},
+        }}
+      >
+        title
+      </TilingDragHandle>,
+    );
+    expect(handleRef.current).toBeInstanceOf(HTMLDivElement);
+    expect(handleRef.current?.getAttribute("data-testid")).toBe("r18-handle");
   });
 });
 

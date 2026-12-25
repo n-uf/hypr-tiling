@@ -103,3 +103,10 @@ export const TILING_THEMES: readonly TilingTheme[] = [
   TILING_THEME_REGISTRY["clean-flat"],
   TILING_THEME_REGISTRY["mosaic"],
 ];
+
+/** Resolve a theme id (or the default) to its `TilingTheme`. */
+export function resolveTilingTheme(
+  themeId: TilingThemeId | undefined,
+): TilingTheme {
+  return TILING_THEME_REGISTRY[themeId ?? DEFAULT_TILING_THEME_ID];
+}

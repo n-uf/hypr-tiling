@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * `@n-uf/hypr-tiling/devtools` — the developer/telemetry surface.
  *

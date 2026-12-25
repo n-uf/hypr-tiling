@@ -1,28 +1,24 @@
-// Architectural guardrails for the public-API boundary. Dependency-free (the
-// repo ships no ESLint toolchain; bespoke .mjs checks are the house style — see
-// generate-api-docs.mjs). Enforces three invariants that the entry-point model
+// Architectural guardrails for the public-API boundary. Dependency-free
+// bespoke .mjs check enforcing four invariants that the entry-point model
 // depends on and that a plain type/build gate cannot catch:
 //
-//   1. LAYERING (engine ↛ react): `engine/**` plus the `engine.ts` entry is the
-//      framework-free layer. It must never import React / react-dom or reach
-//      up into `react/`. The renderer depends on the engine, never the reverse.
-//      (The built-artifact side of the same invariant — `dist/engine.*` shares
-//      no chunk with the React entries — is `__tests__/engine-entry-react-free`.)
+//   1. LAYERING (engine ↛ react, dom ↛ react): `engine/**` + `engine.ts` and
+//      `dom/**` + `dom.ts` are framework-free layers. Neither may value-import
+//      React / react-dom or reach into `react/`.
 //   2. NO DEEP CONSUMER IMPORTS: apps/packages that consume `@n-uf/hypr-tiling`
-//      must go through a published entry — `@n-uf/hypr-tiling`,
-//      `.../devtools`, or `.../engine` — never a deep path
-//      (`.../engine/state`, `.../react/...`, `.../dist/...`). Deep imports
-//      bypass the curated surface and the `use client` banner.
-//   3. `use client` PRESERVED: the built ESM facade `dist/index.mjs` must still
-//      begin with a `use client` directive. Next.js App Router consumers
-//      (e.g. Next.js App Router apps) resolve the `import` condition to this file; losing
-//      the banner silently breaks Server-Component boundaries at the consumer.
+//      must go through a published entry — `.`, `./devtools`, `./engine`,
+//      `./dom`, `./workspaces`, `./themes`, or `./styles.css` — never a deep
+//      path (`.../engine/state`, `.../react/...`, `.../dist/...`).
+//   3. `use client` PRESERVED ON REACT ENTRIES: `dist/index.mjs`,
+//      `dist/devtools.mjs`, and `dist/workspaces.mjs` must begin with a
+//      `"use client"` directive so Next.js App Router consumers preserve Client
+//      Component boundaries.
+//   4. REACT-FREE BUILT ENTRIES: `dist/engine.{mjs,cjs}` and
+//      `dist/dom.{mjs,cjs}` (and `dist/themes.{mjs,cjs}`) must NOT begin with
+//      `"use client"` and must contain zero React / react-dom runtime imports.
 //
 // Exit non-zero (with a per-violation report) on any breach. Run via
-// `pnpm --filter @n-uf/hypr-tiling check:guardrails` (CI runs it after build so
-// the dist assertion has an artifact to inspect). It needs only the package's
-// own build; what the built site must hold is checked by
-// apps/web/scripts/check-site-guardrails.mjs.
+// `pnpm --filter @n-uf/hypr-tiling check:guardrails` (after build).
 
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -83,43 +79,47 @@ function importSpecifiers(fileText) {
   return specs;
 }
 
-// ── Rule 1: engine ↛ react (framework-free engine layer) ──────────────────────
-// Covers `engine/**` AND the `engine.ts` entry file itself: the entry is what
-// `dist/engine.{mjs,cjs}` is built from, so a `react/` re-export there drags the
-// React renderer into the server-safe bundle (the mis-numbered 26.10.0 publish
-// shipped exactly that; fixed in 26.9.3).
-const engineDir = resolve(packageDir, "engine");
-const engineEntry = resolve(packageDir, "engine.ts");
-for (const file of [engineEntry, ...collectSources(engineDir)]) {
-  const text = readFileSync(file, "utf8");
-  for (const { spec, typeOnly } of importSpecifiers(text)) {
-    // Type-only imports (e.g. `import type * as React` for `React.ReactNode` in
-    // a prop DTO) are erased at build — no runtime framework edge. Only a VALUE
-    // import couples the engine to React at runtime.
-    if (typeOnly) {
-      continue;
-    }
-    const reachesReact =
-      spec === "react" ||
-      spec === "react-dom" ||
-      spec.startsWith("react/") ||
-      spec.startsWith("react-dom/") ||
-      /(^|\/)\.\.\/react(\/|$)/.test(spec) ||
-      /(^|\/)\.\/react(\/|$)/.test(spec);
-    if (reachesReact) {
-      violations.push(
-        `layering: engine layer value-imports React/react-dom or reaches into react/ — ${relative(repoRoot, file)} imports "${spec}". The engine layer (engine/** and the engine.ts entry) must stay framework-free at runtime (type-only imports are allowed).`,
-      );
+function firstMeaningfulLine(text) {
+  return (
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? ""
+  );
+}
+
+// ── Rule 1: engine ↛ react and dom ↛ react (framework-free layers) ────────────
+const frameworkFreeLayers = [
+  { label: "engine", files: [resolve(packageDir, "engine.ts"), ...collectSources(resolve(packageDir, "engine"))] },
+  { label: "dom", files: [resolve(packageDir, "dom.ts"), ...collectSources(resolve(packageDir, "dom"))] },
+];
+for (const layer of frameworkFreeLayers) {
+  for (const file of layer.files) {
+    const text = readFileSync(file, "utf8");
+    for (const { spec, typeOnly } of importSpecifiers(text)) {
+      if (typeOnly) {
+        continue;
+      }
+      const reachesReact =
+        spec === "react" ||
+        spec === "react-dom" ||
+        spec.startsWith("react/") ||
+        spec.startsWith("react-dom/") ||
+        /(^|\/)\.\.\/react(\/|$)/.test(spec) ||
+        /(^|\/)\.\/react(\/|$)/.test(spec);
+      if (reachesReact) {
+        violations.push(
+          `layering: ${layer.label} layer value-imports React/react-dom or reaches into react/ — ${relative(repoRoot, file)} imports "${spec}". The ${layer.label} layer must stay framework-free at runtime.`,
+        );
+      }
     }
   }
 }
 
 // ── Rule 2: consumers must use a published entry, not a deep path ─────────────
 const PACKAGE_NAME = "@n-uf/hypr-tiling";
-const ALLOWED_SUBPATHS = new Set(["devtools", "engine"]);
-const consumerRoots = [
-  resolve(repoRoot, "apps", "web", "src"),
-];
+const ALLOWED_SUBPATHS = new Set(["devtools", "engine", "dom", "workspaces", "themes", "styles.css"]);
+const consumerRoots = [resolve(repoRoot, "apps", "web", "src")];
 for (const root of consumerRoots) {
   for (const file of collectSources(root)) {
     const text = readFileSync(file, "utf8");
@@ -128,7 +128,7 @@ for (const root of consumerRoots) {
         const subpath = spec.slice(PACKAGE_NAME.length + 1);
         if (!ALLOWED_SUBPATHS.has(subpath)) {
           violations.push(
-            `deep-import: ${relative(repoRoot, file)} imports "${spec}". Consumers must use ${PACKAGE_NAME}, ${PACKAGE_NAME}/devtools, or ${PACKAGE_NAME}/engine — never a deep path.`,
+            `deep-import: ${relative(repoRoot, file)} imports "${spec}". Consumers must use a published entry (${PACKAGE_NAME}, ${[...ALLOWED_SUBPATHS].map((s) => `${PACKAGE_NAME}/${s}`).join(", ")}) — never a deep path.`,
           );
         }
       }
@@ -136,22 +136,71 @@ for (const root of consumerRoots) {
   }
 }
 
-// ── Rule 3: dist/index.mjs must keep the `use client` directive ───────────────
-const distIndex = resolve(packageDir, "dist", "index.mjs");
-if (!existsSync(distIndex)) {
-  violations.push(
-    `use-client: ${relative(repoRoot, distIndex)} not found — run \`pnpm build\` before the guardrails check (CI builds first).`,
-  );
-} else {
-  const firstMeaningful = readFileSync(distIndex, "utf8")
-    .split("\n")
-    .map((line) => line.trim())
-    .find((line) => line.length > 0);
-  if (!/^["']use client["'];?$/.test(firstMeaningful ?? "")) {
+// ── Rule 3: React ESM entries must keep the `use client` directive ────────────
+const CLIENT_ENTRIES = ["dist/index.mjs", "dist/devtools.mjs", "dist/workspaces.mjs"];
+for (const relPath of CLIENT_ENTRIES) {
+  const fullPath = resolve(packageDir, relPath);
+  if (!existsSync(fullPath)) {
     violations.push(
-      `use-client: ${relative(repoRoot, distIndex)} does not begin with a "use client" directive (found: ${JSON.stringify(firstMeaningful ?? "")}). Next.js App Router consumers depend on it; keep "use client" at the top of index.ts.`,
+      `use-client: ${relative(repoRoot, fullPath)} not found — run \`pnpm build\` before the guardrails check.`,
+    );
+    continue;
+  }
+  const firstMeaningful = firstMeaningfulLine(readFileSync(fullPath, "utf8"));
+  if (!/^["']use client["'];?$/.test(firstMeaningful)) {
+    violations.push(
+      `use-client: ${relative(repoRoot, fullPath)} does not begin with a "use client" directive (found: ${JSON.stringify(firstMeaningful)}).`,
     );
   }
+}
+
+// ── Rule 4: React-free built entries must have NO `use client` and ZERO React ─
+const REACT_IMPORT_MARKERS = [
+  /from\s*["']react["']/,
+  /from\s*["']react-dom(\/[^"']*)?["']/,
+  /from\s*["']react\/[^"']*["']/,
+  /require\(\s*["']react["']\s*\)/,
+  /require\(\s*["']react-dom(\/[^"']*)?["']\s*\)/,
+  /require\(\s*["']react\/[^"']*["']\s*\)/,
+];
+const REACT_FREE_ENTRIES = [
+  "dist/engine.mjs",
+  "dist/engine.cjs",
+  "dist/dom.mjs",
+  "dist/dom.cjs",
+  "dist/themes.mjs",
+  "dist/themes.cjs",
+];
+for (const relPath of REACT_FREE_ENTRIES) {
+  const fullPath = resolve(packageDir, relPath);
+  if (!existsSync(fullPath)) {
+    violations.push(
+      `react-free: ${relative(repoRoot, fullPath)} not found — run \`pnpm build\` before the guardrails check.`,
+    );
+    continue;
+  }
+  const text = readFileSync(fullPath, "utf8");
+  const firstMeaningful = firstMeaningfulLine(text);
+  if (/^["']use client["'];?$/.test(firstMeaningful)) {
+    violations.push(
+      `react-free: ${relative(repoRoot, fullPath)} must not contain a "use client" directive.`,
+    );
+  }
+  for (const pattern of REACT_IMPORT_MARKERS) {
+    if (pattern.test(text)) {
+      violations.push(
+        `react-free: ${relative(repoRoot, fullPath)} contains a React runtime import (${pattern}).`,
+      );
+    }
+  }
+}
+
+// ── Rule 5: dist/styles.css is emitted alongside the JS entries ───────────────
+const distCss = resolve(packageDir, "dist", "styles.css");
+if (!existsSync(distCss)) {
+  violations.push(
+    `styles-css: ${relative(repoRoot, distCss)} not found — run \`pnpm build\` before the guardrails check.`,
+  );
 }
 
 if (violations.length > 0) {
@@ -163,5 +212,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  "check-guardrails: OK — engine↛react layering, no deep consumer imports, dist/index.mjs keeps \"use client\".",
+  'check-guardrails: OK — engine/dom↛react layering, 7 published entries, client entries keep "use client", engine/dom/themes stay React-free, dist/styles.css emitted.',
 );

@@ -1,6 +1,6 @@
 {
   "name": "@n-uf/hypr-tiling",
-  "version": "26.12.13",
+  "version": "26.12.14",
   "private": false,
   "description": "Dynamic tiling for React: a recursive split-tree renderer for drag/drop, resizable, keyboard-controlled panes — inspired by Hyprland.",
   "keywords": [
@@ -49,6 +49,22 @@
       "import": "./dist/engine.mjs",
       "require": "./dist/engine.cjs"
     },
+    "./dom": {
+      "types": "./dist/dom.d.ts",
+      "import": "./dist/dom.mjs",
+      "require": "./dist/dom.cjs"
+    },
+    "./workspaces": {
+      "types": "./dist/workspaces.d.ts",
+      "import": "./dist/workspaces.mjs",
+      "require": "./dist/workspaces.cjs"
+    },
+    "./themes": {
+      "types": "./dist/themes.d.ts",
+      "import": "./dist/themes.mjs",
+      "require": "./dist/themes.cjs"
+    },
+    "./styles.css": "./dist/styles.css",
     "./package.json": "./package.json"
   },
   "files": [
@@ -57,12 +73,14 @@
     "README.md",
     "LICENSE"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
-    "build": "rm -rf dist && tsup",
+    "build": "rm -rf dist && tsup && node -e \"require('node:fs').copyFileSync('styles/hypr-tiling.css','dist/styles.css')\"",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm test:dist",
-    "api:check": "api-extractor run --verbose -c api-extractor.index.json && api-extractor run --verbose -c api-extractor.devtools.json && api-extractor run --verbose -c api-extractor.engine.json",
-    "api:update": "api-extractor run --local --verbose -c api-extractor.index.json && api-extractor run --local --verbose -c api-extractor.devtools.json && api-extractor run --local --verbose -c api-extractor.engine.json",
+    "api:check": "api-extractor run --verbose -c api-extractor.index.json && api-extractor run --verbose -c api-extractor.devtools.json && api-extractor run --verbose -c api-extractor.engine.json && api-extractor run --verbose -c api-extractor.dom.json && api-extractor run --verbose -c api-extractor.workspaces.json && api-extractor run --verbose -c api-extractor.themes.json",
+    "api:update": "api-extractor run --local --verbose -c api-extractor.index.json && api-extractor run --local --verbose -c api-extractor.devtools.json && api-extractor run --local --verbose -c api-extractor.engine.json && api-extractor run --local --verbose -c api-extractor.dom.json && api-extractor run --local --verbose -c api-extractor.workspaces.json && api-extractor run --local --verbose -c api-extractor.themes.json",
     "api:docs": "node ./scripts/generate-api-docs.mjs",
     "check:guardrails": "node ./scripts/check-guardrails.mjs",
     "prepublishOnly": "pnpm build && pnpm test:dist",

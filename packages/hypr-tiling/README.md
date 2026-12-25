@@ -54,7 +54,7 @@ copy of each:
 | Peer | Range | |
 |---|---|---|
 | `@n-uf/motion`, `@n-uf/placement` | `>=26.12.22` | required. npm 7 and later and pnpm 8 and later install them with the package; with Yarn, or with automatic peer installs turned off, add both yourself |
-| `react`, `react-dom` | `^18.2.0 \|\| ^19.0.0` | optional: `./engine` alone needs neither |
+| `react`, `react-dom` | `^18.2.0 \|\| ^19.0.0` | optional: `./engine`, `./dom`, and `./themes` need neither |
 
 ## Versioning
 
@@ -68,19 +68,25 @@ exact version in your manifest and read the per-release notes in
 
 | Import | Contents | React |
 |---|---|---|
-| `@n-uf/hypr-tiling` | `TilingRenderer`, theming, the curated public API | yes — `"use client"` module |
+| `@n-uf/hypr-tiling` | `TilingRenderer`, pane primitives, theme context, and curated public types | yes — `"use client"` module |
+| `@n-uf/hypr-tiling/workspaces` | `TilingWorkspaceTabs`, `useTilingWorkspaceSetController`, `TilingLinearView`, `TilingWorkspacePageStage`, swipe & transition hooks/components | yes — `"use client"` module |
 | `@n-uf/hypr-tiling/devtools` | observability panel and drag telemetry props | yes — `"use client"` module |
-| `@n-uf/hypr-tiling/engine` | the pure layout / workspace-set / keymap engine (`@beta`) | **no** |
+| `@n-uf/hypr-tiling/engine` | pure layout reducers, geometry/fold/fit solvers, workspace-set ops, extensible `SpaceDriver` spaces, persistence, and headless `createTilingController` | **no** |
+| `@n-uf/hypr-tiling/dom` | framework-free DOM mounting (`mountTiling`), `createDomViewPort`, `createContentSizes`, and ref-counted style injection | **no** |
+| `@n-uf/hypr-tiling/themes` | built-in theme definitions, accent palette, and pure theme resolvers (`resolveTilingTheme`, `resolveDragChrome`, `accentHue`) | **no** |
+| `@n-uf/hypr-tiling/styles.css` | static built-in CSS stylesheet (for hosts using `injectStyles={false}`) | **no** |
 
-`./engine` is React-free and isomorphic: `dist/engine.{mjs,cjs}` is built as a
-standalone bundle that shares no chunk with the two React entries and never
-imports `react` / `react-dom`, so it is safe to import from server code and
-react-server layers (Next.js route handlers, Server Components, Node scripts).
-The invariant is guarded on every build by
+`./engine`, `./dom`, and `./themes` are React-free and built as standalone
+bundles (`dist/{engine,dom,themes}.{mjs,cjs}`) that share no chunk and no
+`"use client"` directive with the React entries (`.`, `./devtools`,
+`./workspaces`). They never import `react` or `react-dom`, so `./engine` and
+`./themes` are safe to import from server code and react-server layers (Next.js
+route handlers, Server Components, Node scripts), and `./dom` runs in plain
+browser scripts without React. The invariant is guarded on every build by
 `__tests__/engine-entry-react-free.test.ts` (`pnpm test:dist`: static scan of
-the emitted bundle for `createContext` / `from "react"` markers plus a bare-Node
-import with `react` made unresolvable) and by the `engine ↛ react` layering rule
-in `scripts/check-guardrails.mjs`.
+the emitted bundles for `createContext` / `from "react"` markers plus a
+bare-Node import with `react` made unresolvable) and by the layering rules in
+`scripts/check-guardrails.mjs`.
 
 A host that places its own windows by a layout tree reads the renderer's geometry
 from `./engine`: `resolveLayoutGeometry(layout, container, config)` gives every
@@ -90,16 +96,15 @@ unrounded, by the same pass the renderer lays panes out with
 
 ## Compatibility
 
-- React and React DOM: 18.2 and later, or 19. Both are optional peers: `./engine` alone needs neither, so an engine-only project installs without them
-- CSS: built in. The renderer puts its own style sheets on the page; there is no file to import and nothing for Tailwind to scan
-- Runtime: browser DOM (React renderer package)
+- React and React DOM: 18.2 and later, or 19. Both are optional peers: `./engine`, `./dom`, and `./themes` need neither, so non-React or engine-only projects install without them
+- CSS: built in. The renderer puts its own style sheets on the page automatically; hosts that disable runtime injection with `injectStyles={false}` can import `@n-uf/hypr-tiling/styles.css` directly. Nothing for Tailwind to scan
+- Runtime: browser DOM (React renderer and `./dom` entries), or isomorphic Node/server (`./engine`, `./themes`)
 
-Two things differ under React 18:
+One note under React 18:
 
-- `TilingDragHandle`'s `ref` prop needs React 19, which passes a `ref` as a
-  prop. Under React 18 put the ref on an element of your own inside the handle.
 - React 18's development build logs "useLayoutEffect does nothing on the
-  server" when it renders the layout on a server. The HTML is right.
+  server" when it renders the layout on a server. The HTML is right. (`TilingDragHandle`
+  forwards `ref` via `React.forwardRef` and works on both React 18 and React 19.)
 
 ### Styles
 
@@ -133,12 +138,17 @@ Tailwind 4 layers its preflight itself and needs nothing. Another unlayered
 reset, such as a `* { border: 0 }` of your own, needs the same treatment.
 
 **Your own loading.** `injectStyles={false}` on `TilingRenderer`,
-`TilingWorkspaceSetRenderer` or `TilingWorkspacePageStage` puts no sheet on the
-page and none in server HTML. For a page whose content security policy refuses
-inline `<style>`, say. The CSS is then yours to serve: copy it from the
-`data-hpt-style-id` tags of a page that has them, and copy it again with every
-upgrade, as the package ships no `.css` file. Without it the panes have no
-layout.
+`TilingLinearView`, `TilingWorkspacePageStage`, or `mountTiling` puts no sheet
+on the page and none in server HTML — useful when a content security policy
+refuses inline `<style>` tags. Import the package's static stylesheet once in
+your app entry instead:
+
+```ts
+import "@n-uf/hypr-tiling/styles.css";
+```
+
+Without either runtime injection or `@n-uf/hypr-tiling/styles.css`, the panes
+have no layout.
 
 **The devtools panel** (`@n-uf/hypr-tiling/devtools`) is the exception: it is
 drawn with Tailwind utility classes. If you show it, let Tailwind scan
@@ -314,9 +324,8 @@ slot) carry the wiring.
 Because you own the layout tree, you can mutate it from your own code — not just
 through drag/keyboard interaction. The package exports a set of pure layout
 reducers (each takes a layout node and returns a new one, never mutating in
-place), documented here, on the `./engine` entry, which is still `@beta` (see
-below). Use these to script layout changes, build custom commands, or restore
-persisted arrangements:
+place) on the React-free `./engine` entry. Use these to script layout changes,
+build custom commands, or restore persisted arrangements:
 
 | Reducer | Purpose |
 | --- | --- |
@@ -346,8 +355,10 @@ import {
 } from "@n-uf/hypr-tiling/engine";
 ```
 
-`./engine` is marked `@beta`: its names may still move between releases, and
-the changelog lists every move. Pin an exact version (see Versioning).
+The reducers, headless controller (`createTilingController`), and extensible
+spaces API (`SpaceDriver`, `bspSpaceDriver`, `stripSpaceDriver`,
+`workspaceSetOps`) are exported from the React-free `./engine` entry. Pin an
+exact version (see Versioning).
 
 The reducers are your own edits to your own tree: they are never refused. A
 move the user makes is judged instead. A pointer drag, keyboard move mode and

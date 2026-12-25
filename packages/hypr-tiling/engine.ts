@@ -1,29 +1,21 @@
 /**
- * `@n-uf/hypr-tiling/engine` — the `@beta` engine escape hatch.
+ * `@n-uf/hypr-tiling/engine` — the framework-free, isomorphic tiling engine.
  *
- * NO STABILITY GUARANTEES. This entry exposes the engine-grade, framework-free
- * internals of the tiling package for power users who need to drive the layout
- * tree, keymap, or drag-adjacent math directly (headless / controlled-layout
- * scenarios). Everything here is implementation detail of the `.` public API:
- * it is not semver-tracked, may change or disappear in any release, and is kept
- * OFF the consumer documentation site. Prefer the `.` public API
- * (`@n-uf/hypr-tiling`) — reach for `./engine` only when the curated surface
- * genuinely cannot express what you need.
+ * Exposes the pure layout-tree reducers, geometry and fold solvers, start-ratio
+ * fitting, workspace-set operations, extensible space drivers (`SpaceDriver`,
+ * `bspSpaceDriver`, `stripSpaceDriver`, `workspaceSetOps`), persistence and
+ * repair adapters, keymap and command helpers, and the headless
+ * {@link createTilingController} state machine.
  *
  * This entry is framework-free (no React, no DOM) — in SOURCE and in the BUILT
- * artifact. Every module reachable from here lives under `engine/`; the renderer
- * lives on `.`. `dist/engine.{mjs,cjs}` is built as a standalone bundle that
- * shares no chunk with `.` / `./devtools`, so importing it from a server or
- * react-server layer (Next.js route handlers, RSC) never evaluates
- * `react.createContext` or any hook. Guarded by
+ * artifact. Every module reachable from here lives under `engine/`; the React
+ * renderer lives on `.` and plain-DOM mounting lives on `./dom`.
+ * `dist/engine.{mjs,cjs}` is built as a standalone bundle that shares no chunk
+ * with the React entries, so importing it from server code or react-server
+ * layers (Next.js route handlers, Server Components, Node scripts) never
+ * evaluates `react.createContext` or any hook. Guarded by
  * `__tests__/engine-entry-react-free.test.ts` (`pnpm test:dist`) and the
  * `engine ↛ react` layering rule in `scripts/check-guardrails.mjs`.
- *
- * The small "demoted from `.`" group at the bottom of this file — `accentHue` —
- * was pulled off the consumer `.` surface (a custom-chrome helper, not
- * dogfooded by any renderer prop a consumer sets) and is re-exported here for
- * power users. It is pure data and lives in `engine/accent-hues.ts`; the React
- * theme engine imports it from there.
  *
  * @packageDocumentation
  */
@@ -54,6 +46,7 @@ export type {
   TilingSplitAxis,
   TilingSplitNode,
   TilingPaneFit,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept until the next breaking release
   TilingTileMinBBoxSource,
   TilingTileSizingSource,
   TilingTileSpec,
@@ -121,6 +114,7 @@ export {
   TILING_DEFAULT_WORKSPACE_PLACEMENT,
   TILING_MAIN_WORKSPACE_ID,
   TILING_MAIN_WORKSPACE_NAME,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept until the next breaking release
   TILING_WORKSPACES_MAX,
   TILING_WORKSPACE_NAME_MAX_CHARS,
   activeWorkspace,
@@ -391,3 +385,97 @@ export {
   type DragRearmEvent,
   type DragSubject,
 } from "./engine/drag-machine";
+
+// ── Headless tiling controller ───────────────────────────────────────────────
+import { bspSpaceDriver as bspSpaceDriverImpl } from "./engine/spaces/bsp";
+import type { SpaceDriver } from "./engine/spaces/driver";
+import { stripSpaceDriver as stripSpaceDriverImpl, type StripSpaceOptions } from "./engine/spaces/strip";
+import type { StripModel } from "./engine/spaces/strip-model";
+import type { TilingLayoutNode } from "./engine/types";
+
+export { createTilingController } from "./engine/headless/controller";
+export type {
+  TilingController,
+  TilingControllerInputs,
+  TilingControllerOptions,
+  TilingDragView,
+  TilingDropView,
+  TilingHandle,
+  TilingInterruption,
+  TilingPointerInput,
+  TilingSeat,
+  TilingSnapshot,
+  TilingSpine,
+  TilingViewPort,
+  TilingViewSize,
+} from "./engine/headless/types";
+export type { TilingFrameLoop } from "./engine/frame-loop";
+export type {
+  TilingClientPoint,
+  TilingCommand,
+  TilingDropAction,
+  TilingInteractionCapabilities,
+  TilingMovePlacement,
+  TilingPaneShortEvent,
+  TilingPaneSizing,
+  TilingResizeFloor,
+} from "./engine/types";
+
+// ── Extensible spaces & multi-kind workspace sets ────────────────────────────
+export type {
+  AnySpaceDriver,
+  SpaceArrival,
+  SpaceCargo,
+  SpaceChange,
+  SpaceContext,
+  SpaceDriver,
+  SpaceHandle,
+  SpaceRegistry,
+  SpaceResize,
+  SpaceSeat,
+  SpaceSeatTraits,
+  SpaceStack,
+} from "./engine/spaces/driver";
+export {
+  createSpaceRegistry,
+  type CreateSpaceRegistryOptions,
+} from "./engine/spaces/registry";
+/** Built-in binary-space-partitioning (`"layout"`) space driver. */
+export const bspSpaceDriver: SpaceDriver<TilingLayoutNode> =
+  bspSpaceDriverImpl as unknown as SpaceDriver<TilingLayoutNode>;
+/** Create a scrolling-strip (`"strip"`) space driver. */
+export function stripSpaceDriver(options?: StripSpaceOptions): SpaceDriver<StripModel> {
+  return stripSpaceDriverImpl(options) as unknown as SpaceDriver<StripModel>;
+}
+export type { StripSpaceOptions } from "./engine/spaces/strip";
+export type { StripModel, StripSpaceColumn } from "./engine/spaces/strip-model";
+export { spaceNeighbor } from "./engine/spaces/focus";
+export type {
+  TilingAnyWorkspace,
+  TilingSpaceWorkspace,
+} from "./engine/spaces/workspace";
+export {
+  workspaceSetOps,
+  type CreateSpaceWorkspaceOptions,
+  type SpaceSetIssue,
+  type WorkspaceSetOps,
+} from "./engine/set/ops";
+export {
+  readSpaceSet,
+  writeSpaceSet,
+  type StoredSpaceSet,
+  type StoredSpaceWorkspace,
+} from "./engine/set/storage";
+export {
+  repairSpaceSet,
+  type SpaceSetRepair,
+  type SpaceSetRepairDetail,
+  type SpaceSetRepairReason,
+} from "./engine/set/repair";
+export {
+  createPersistedSpaceSet,
+  sameSpaceSet,
+  type PersistedSpaceSet,
+  type PersistedSpaceSetLoad,
+  type PersistedSpaceSetOptions,
+} from "./engine/set/persisted";

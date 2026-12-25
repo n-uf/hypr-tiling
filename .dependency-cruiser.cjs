@@ -18,7 +18,7 @@ module.exports = {
       // Plain-DOM helpers stay framework-free: no React, and nothing of the renderer above them, `import type` included.
       name: "dom-no-react",
       severity: "error",
-      from: { path: "^packages/hypr-tiling/dom/" },
+      from: { path: "^packages/hypr-tiling/(dom/|dom[.]ts$)" },
       to: { path: "(^packages/hypr-tiling/react/|(^|/)node_modules/(@types/)?react(-dom)?/|^(@types/)?react(-dom)?(/|$))" },
     },
     {

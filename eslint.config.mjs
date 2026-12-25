@@ -69,7 +69,7 @@ export default defineConfig([
   { rules: { eqeqeq: ["error", "always", { null: "ignore" }] } },
   // `console` stays out of the library (an `eslint-disable no-console` marks the few that print on purpose).
   {
-    files: ["packages/hypr-tiling/{engine,react,dom}/**/*.{ts,tsx}", "packages/hypr-tiling/{index,devtools,engine}.ts"],
+    files: ["packages/hypr-tiling/{engine,react,dom}/**/*.{ts,tsx}", "packages/hypr-tiling/{index,devtools,engine,dom,workspaces,themes}.ts"],
     rules: { "no-console": "error" },
   },
   {

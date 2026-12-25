@@ -589,7 +589,7 @@ export const TILING_TILE_ACCENTS: readonly TilingTileAccent[];
 // @public
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number;
 
-// @public
+// @public @deprecated
 export const TILING_WORKSPACES_MAX: number;
 
 // @public
@@ -608,6 +608,9 @@ export interface TilingAccentHue {
     readonly text: string;
     readonly textStrong: string;
 }
+
+// @public
+export type TilingAnyWorkspace = TilingWorkspace | TilingSpaceWorkspace;
 
 // @public
 export type TilingChromeFocusOutline = "suppress" | "native";
@@ -865,7 +868,7 @@ export interface TilingDeleteWorkspaceResult {
 export type TilingDimension = "width" | "height";
 
 // @public
-export function TilingDragHandle(input: TilingDragHandleProps): React_2.ReactElement;
+export const TilingDragHandle: React_2.ForwardRefExoticComponent<Omit<TilingDragHandleProps, "ref"> & React_2.RefAttributes<HTMLDivElement>>;
 
 // @public
 export interface TilingDragHandleProps extends Omit<React_2.HTMLAttributes<HTMLElement>, "onPointerDown" | "onClick"> {
@@ -1543,6 +1546,16 @@ export interface TilingRevealTileResult {
 }
 
 // @public
+export interface TilingSpaceWorkspace<TKind extends string = string, TModel = unknown> {
+    readonly id: TilingWorkspaceId;
+    readonly name: string;
+    readonly space: {
+        readonly kind: TKind;
+        readonly model: TModel | null;
+    };
+}
+
+// @public
 export type TilingSplitAxis = "horizontal" | "vertical";
 
 // @public
@@ -1753,7 +1766,7 @@ export interface TilingTileAccentSwatch {
     swatchClassName: string;
 }
 
-// @public
+// @public @deprecated
 export type TilingTileMinBBoxSource = TilingTileSizingSource;
 
 // @public
@@ -1844,9 +1857,9 @@ export interface TilingWorkspacesCapability {
 }
 
 // @public
-export interface TilingWorkspaceSet {
+export interface TilingWorkspaceSet<W extends TilingAnyWorkspace = TilingWorkspace> {
     readonly activeId: TilingWorkspaceId;
-    readonly workspaces: ReadonlyArray<TilingWorkspace>;
+    readonly workspaces: ReadonlyArray<W>;
 }
 
 // @public

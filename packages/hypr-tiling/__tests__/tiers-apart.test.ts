@@ -11,12 +11,31 @@ import * as motionGestures from "@n-uf/motion/gestures";
 import * as placement from "@n-uf/placement";
 import * as placementTiling from "@n-uf/placement/tiling";
 
-const REPORTS: ReadonlyArray<string> = ["hypr-tiling.api.md", "hypr-tiling.engine.api.md", "hypr-tiling.devtools.api.md"];
+const REPORTS: ReadonlyArray<string> = [
+  "hypr-tiling.api.md",
+  "hypr-tiling.engine.api.md",
+  "hypr-tiling.devtools.api.md",
+  "hypr-tiling.dom.api.md",
+  "hypr-tiling.workspaces.api.md",
+  "hypr-tiling.themes.api.md",
+];
 
-/** Two placement types `./engine`'s drag signatures still name; they are to get hypr-tiling's own words, as the rest has. */
+/**
+ * Explicit SPI boundary types referenced by `./engine` (`SpaceDriver` over `@n-uf/placement/solver`,
+ * `createTilingController` over `@n-uf/motion/clock`, and the two legacy drag-preview types) and `./dom`
+ * (`TilingMountOptions.clock` over `@n-uf/motion/clock`). Every other entry (`.`, `./devtools`, `./workspaces`,
+ * `./themes`) names zero `@n-uf/motion` or `@n-uf/placement` imports.
+ */
 const KNOWN: ReadonlySet<string> = new Set([
   "hypr-tiling.engine.api.md: import { TilingHeld } from '@n-uf/placement/tiling';",
   "hypr-tiling.engine.api.md: import { TilingMark } from '@n-uf/placement/tiling';",
+  "hypr-tiling.engine.api.md: import { PlacementLayout } from '@n-uf/placement/solver';",
+  "hypr-tiling.engine.api.md: import { PlacementRefusal } from '@n-uf/placement/solver';",
+  "hypr-tiling.engine.api.md: import { PlacementSolver } from '@n-uf/placement/solver';",
+  "hypr-tiling.engine.api.md: import { PlacementStack } from '@n-uf/placement/solver';",
+  "hypr-tiling.engine.api.md: import { ClockPort } from '@n-uf/motion/clock';",
+  "hypr-tiling.engine.api.md: import { FrameLoop } from '@n-uf/motion/clock';",
+  "hypr-tiling.dom.api.md: import { ClockPort } from '@n-uf/motion/clock';",
 ]);
 
 describe("hypr-tiling's API and the tiers under it", () => {

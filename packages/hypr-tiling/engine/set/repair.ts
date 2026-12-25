@@ -13,7 +13,7 @@ import { mapWorkspaces, openSpace, withModel, type OpenSpace } from "./access";
  * - `leaf-rebound`: a tile had another leaf id than in an earlier workspace; its workspace was built anew with the right one.
  * - `active-reset`: a dangling `activeId` now names the first workspace.
  */
-type SpaceSetRepairReason = "space-rebuilt" | "workspace-id-minted" | "workspace-renamed" | "leaf-rebound" | "active-reset";
+export type SpaceSetRepairReason = "space-rebuilt" | "workspace-id-minted" | "workspace-renamed" | "leaf-rebound" | "active-reset";
 
 export interface SpaceSetRepairDetail {
   readonly reason: SpaceSetRepairReason;

@@ -100,8 +100,8 @@ export interface TilingDragHandleProps extends Omit<
     | "isTitleBarDoubleClickEnabled"
   >;
   /**
-   * Forwarded to the handle element (a host group-drop target, for example) under React 19, which passes a `ref` as a
-   * prop. React 18 passes none: put it on an element of your own inside the handle.
+   * Forwarded to the handle element (a host group-drop target, for example) on
+   * both React 18 and React 19.
    */
   ref?: React.Ref<HTMLDivElement>;
 }
@@ -117,25 +117,10 @@ export function handleTouchAction(
   return pane.isTitleBarDoubleClickEnabled === true ? "manipulation" : undefined;
 }
 
-/**
- * The drag-pickup surface of a custom pane (typically the header). Wires the
- * renderer's `onHandlePointerDown` and sets `touch-action: pinch-zoom` so a
- * touch held there starts a drag instead of scrolling and two fingers still
- * zoom the page, except while the pane's `isTouchRearrangeEnabled` is `false`
- * (no touch picks the pane up); absent, it is set. Then it sets
- * `touch-action: manipulation` while `isTitleBarDoubleClickEnabled` is `true`, so
- * a double tap isn't the browser's zoom. It folds in the Alt/Opt+click
- * multi-select toggle (which must not establish focus). Renders a `<div>`;
- * bring your own `className` / `style` / children.
- *
- * @param props - {@link TilingDragHandleProps}
- */
-export function TilingDragHandle({
-  pane,
-  style,
-  ref,
-  ...rest
-}: TilingDragHandleProps): React.ReactElement {
+function RenderTilingDragHandle(
+  { pane, style, ...rest }: Omit<TilingDragHandleProps, "ref">,
+  ref: React.ForwardedRef<HTMLDivElement>,
+): React.ReactElement {
   return (
     <div
       ref={ref}
@@ -158,6 +143,27 @@ export function TilingDragHandle({
     />
   );
 }
+
+/**
+ * The drag-pickup surface of a custom pane (typically the header). Wires the
+ * renderer's `onHandlePointerDown` and sets `touch-action: pinch-zoom` so a
+ * touch held there starts a drag instead of scrolling and two fingers still
+ * zoom the page, except while the pane's `isTouchRearrangeEnabled` is `false`
+ * (no touch picks the pane up); absent, it is set. Then it sets
+ * `touch-action: manipulation` while `isTitleBarDoubleClickEnabled` is `true`, so
+ * a double tap isn't the browser's zoom. It folds in the Alt/Opt+click
+ * multi-select toggle (which must not establish focus). Renders a `<div>` and
+ * forwards `ref` on both React 18 and React 19; bring your own `className` /
+ * `style` / children.
+ *
+ * @param props - {@link TilingDragHandleProps}
+ */
+export const TilingDragHandle: React.ForwardRefExoticComponent<
+  Omit<TilingDragHandleProps, "ref"> & React.RefAttributes<HTMLDivElement>
+> = React.forwardRef<HTMLDivElement, Omit<TilingDragHandleProps, "ref">>(
+  RenderTilingDragHandle,
+);
+TilingDragHandle.displayName = "TilingDragHandle";
 
 /** Props for {@link TilingPaneAction}. */
 export type TilingPaneActionProps =

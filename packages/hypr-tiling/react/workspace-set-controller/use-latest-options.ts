@@ -1,8 +1,9 @@
 /** The controller's options as handlers read them: defaults applied, always those of the last commit. */
-import { TILING_WORKSPACES_MAX, type TilingWorkspaceSet } from "../../engine/workspace-set";
+import type { TilingWorkspaceSet } from "../../engine/workspace-set";
 import { useLatestRef, type LatestRef } from "../use-latest-ref";
 import type { TilingWorkspaceSetControllerOptions } from "./types";
 
+const DEFAULT_MAX_WORKSPACES: number = 12;
 const DEFAULT_TREE_DEBOUNCE_MS: number = 400;
 
 /** The default `mintWorkspaceId`. */
@@ -32,7 +33,7 @@ export function useLatestOptions(options: TilingWorkspaceSetControllerOptions): 
     readOnly = false,
     mintWorkspaceId = defaultMintWorkspaceId,
     nextWorkspaceName,
-    maxWorkspaces = TILING_WORKSPACES_MAX,
+    maxWorkspaces = DEFAULT_MAX_WORKSPACES,
     defaults,
   } = options;
   const onCommitRef = useLatestRef(onCommit);
