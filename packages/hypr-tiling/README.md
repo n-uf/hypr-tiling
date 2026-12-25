@@ -48,7 +48,13 @@ npm install @n-uf/hypr-tiling react react-dom
 yarn add @n-uf/hypr-tiling react react-dom
 ```
 
-`react` and `react-dom` are peer dependencies (version `^19`), optional: `./engine` alone needs neither.
+The package has no `dependencies` of its own, only peers, so your app holds one
+copy of each:
+
+| Peer | Range | |
+|---|---|---|
+| `@n-uf/motion`, `@n-uf/placement` | `>=26.12.22` | required. npm 7 and later and pnpm 8 and later install them with the package; with Yarn, or with automatic peer installs turned off, add both yourself |
+| `react`, `react-dom` | `^18.2.0 \|\| ^19.0.0` | optional: `./engine` alone needs neither |
 
 ## Versioning
 
@@ -84,72 +90,70 @@ unrounded, by the same pass the renderer lays panes out with
 
 ## Compatibility
 
-- React: `^19`
-- React DOM: `^19`
-- Both are optional peers: `./engine` alone needs neither, so an engine-only project installs without them
-- Tailwind scanning: optional for layout — required only for the built-in visual themes (`neon-terminal`, `clean-flat`, `mosaic`) or Tailwind utility classes in custom `theme` tokens (`content` glob or v4 `@source`)
+- React and React DOM: 18.2 and later, or 19. Both are optional peers: `./engine` alone needs neither, so an engine-only project installs without them
+- CSS: built in. The renderer puts its own style sheets on the page; there is no file to import and nothing for Tailwind to scan
 - Runtime: browser DOM (React renderer package)
 
-### Tailwind content requirement
+Two things differ under React 18:
 
-Structural layout CSS — root sizing, viewport flex layout, splits, leaf wrappers,
-tab groups, tab strips, fold rails and spines, resize dividers, default tile
-structure, in-root overlays, and button resets — ships directly from the package
-as a stylesheet **scoped to `.hpt-root`** inside `@layer base` (React 19
-`<style href="hypr-tiling-chrome-structure">` hoisting), alongside inline
-structural styles on portaled overlays (such as the drag cursor badge) and the
-unlayered critical chrome stylesheets (resize-divider cursors, touch hit areas,
-leaf-motion overflow, and focus-outline handling). As a result,
-`@n-uf/hypr-tiling` lays out with exact geometry even when your host does not
-use Tailwind or does not scan this package. Because the structural rules live in
-`@layer base`, any Tailwind utility (`className="h-[320px]"`, `p-2`, or
-`theme.*` overrides) wins automatically in both Tailwind v3 and v4.
+- `TilingDragHandle`'s `ref` prop needs React 19, which passes a `ref` as a
+  prop. Under React 18 put the ref on an element of your own inside the handle.
+- React 18's development build logs "useLayoutEffect does nothing on the
+  server" when it renders the layout on a server. The HTML is right.
 
-Tailwind scanning is required **only** when you use the built-in visual themes
-(`neon-terminal`, `clean-flat`, `mosaic`) or Tailwind utility classes inside
-custom `theme` tokens. Those visual surfaces (colors, borders, radii, shadows,
-focus rings, drop indicator paint) are emitted as Tailwind utility class strings
-(via `clsx` + `tailwind-merge`), which resolve to styles only if Tailwind scans
-this package's built output.
+### Styles
 
-Add `@n-uf/hypr-tiling` to your Tailwind `content` configuration when using the
-built-in themes or Tailwind-based custom themes:
+The renderer brings its CSS with it: layout, controls, and the built-in themes
+(`neon-terminal`, the default, `clean-flat` and `mosaic`). While a renderer is
+mounted, its sheets are on the page as `<style data-hpt-style-id="…">` tags: one
+of each per document, however many renderers there are, and inside the shadow
+root for a renderer in one. The last renderer to unmount takes them out. Server
+HTML carries the same CSS inline, so it paints styled before any script runs.
 
-```js
-// tailwind.config.js
-export default {
-  content: [
-    "./src/**/*.{js,ts,jsx,tsx}",
-    "./node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}",
-  ],
-  // ...
-};
-```
+**Your classes win.** The layout and theme rules sit in `@layer base`, and the
+theme's weigh nothing (`:where(…)`), so a class of yours from an unlayered
+sheet or a later layer beats them: Tailwind utilities, CSS modules or plain CSS,
+in a theme token or on the renderer's `className`. Tailwind only has to scan
+your own source.
 
-For Tailwind v4 (CSS-first config), declare the same path as a source in your
-stylesheet:
+**Tailwind 3.** Its preflight (`@tailwind base`) is written outside any layer,
+so it beats every layered rule and takes the borders and button colours off the
+panes. Put it in a layer that comes first:
 
 ```css
-@import "tailwindcss";
-@source "../node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}";
+@layer reset, base;
+@layer reset {
+  @tailwind base;
+}
+@tailwind components;
+@tailwind utilities;
 ```
 
-A custom `overlayPortalContainer` does not change that scan: library
-`dragChrome` visual tokens still come from this package's dist, while portaled
-overlay positioning and `pointer-events: none` are applied inline so they work
-outside `.hpt-root` without Tailwind. If the drag cursor renders **host-only**
-Tailwind utilities (classes declared only in the host app), those still need the
-host's own `content` / `@source` globs — the portal mount does not pull them
-into the library scan.
+Tailwind 4 layers its preflight itself and needs nothing. Another unlayered
+reset, such as a `* { border: 0 }` of your own, needs the same treatment.
+
+**Your own loading.** `injectStyles={false}` on `TilingRenderer`,
+`TilingWorkspaceSetRenderer` or `TilingWorkspacePageStage` puts no sheet on the
+page and none in server HTML. For a page whose content security policy refuses
+inline `<style>`, say. The CSS is then yours to serve: copy it from the
+`data-hpt-style-id` tags of a page that has them, and copy it again with every
+upgrade, as the package ships no `.css` file. Without it the panes have no
+layout.
+
+**The devtools panel** (`@n-uf/hypr-tiling/devtools`) is the exception: it is
+drawn with Tailwind utility classes. If you show it, let Tailwind scan
+`./node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs}` (`content` in v3,
+`@source` in v4).
 
 ## Styling contract
 
 The renderer takes its look through three channels:
 
-- **A theme** (`theme` or `themeId` on the renderer, a `TilingTheme`):
-  Tailwind class strings for the pane shell, header, dividers, focus frame,
-  drag chrome, workspace tabs, the tab group frame (`group.frame`) and the
-  fold spines (`fold.spine`, `fold.spineEnabled`).
+- **A theme** (`theme` or `themeId` on the renderer, a `TilingTheme`): class
+  strings, of any kind of CSS, for the pane shell, header, dividers, focus
+  frame, drag chrome, workspace tabs, the tab group frame (`group.frame`) and
+  the fold spines (`fold.spine`, `fold.spineEnabled`), and `vars`, the custom
+  properties the built-in themes draw with (see "Theme variables" below).
 - **A strip theme** (`interaction.grouping.groupTabStrip.theme` and
   `interaction.paneSwitching.tabStrip.theme`, a `TilingGroupTabStripTheme`):
   CSS values for the group and pane tab strips.
@@ -200,8 +204,9 @@ a `renderTabLabel` of yours, may read them.
 
 One more is read and never written: `--hpt-control-dim`, the amount of the
 dim on a refused title-bar control (`0.38` unless set). A theme sets it in its
-`paneHeader.controlDisabled` token, as `[--hpt-control-dim:0.5]`. The value 1
-turns the dim off, so the token alone draws a refused control. What only a
+`vars` (`{ "--hpt-control-dim": "0.5" }`), or for one token in a class of
+`paneHeader.controlDisabled` (`[--hpt-control-dim:0.5]` in Tailwind). The value
+1 turns the dim off, so the token alone draws a refused control. What only a
 live control does (hover, press, the pointer cursor) goes in
 `paneHeader.controlIdleEnabled` and `controlActiveEnabled`, which a refused
 control never gets; a refused control carries `aria-disabled="true"`.
@@ -226,6 +231,35 @@ a spine beside a divider opens its pane.
 
 The compiled `custom-theme` example on the docs page uses all three
 channels together.
+
+### Theme variables (`vars`) and joining (`join`)
+
+The built-in themes share their classes and differ in custom properties:
+`--hpt-pane-bg`, `--hpt-pane-radius`, `--hpt-header-bg`, `--hpt-divider-bg` and
+so on, listed per theme in
+[`styles/hypr-tiling.css`](https://github.com/n-uf/hypr-tiling/blob/main/packages/hypr-tiling/styles/hypr-tiling.css). To adjust one, spread
+it and set `vars`; they go inline on the renderer's root:
+
+```tsx
+const SQUARE: TilingTheme = {
+  ...TILING_THEME_REGISTRY["clean-flat"],
+  id: "square",
+  label: "Square",
+  vars: { "--hpt-pane-radius": "0px", "--hpt-pane-bg": "#0b1220" },
+};
+```
+
+A theme made this way keeps the values of the theme it was spread from. The
+built-in classes read them from the renderer's root, so on an element of your
+own outside it they draw nothing. The root says which theme it shows in
+`data-hpt-theme`, and a pane or tab with an accent names it in
+`data-hpt-accent`, for your CSS to select on.
+
+Tokens are joined in order and nothing is merged. If two of your tokens set
+the same property on one element, such as a border colour in
+`paneShell.surface` and another in `resolveFocusFrame`, your CSS decides which
+wins, by its own order. To have the later token win among Tailwind classes, pass
+a merging function: `join: twMerge`, from `tailwind-merge`, which you install.
 
 ## Quick start
 
@@ -585,10 +619,9 @@ const THEME: TilingTheme = {
 };
 ```
 
-**Theme scoping.** `dragChrome` tokens are literal class strings so
-Tailwind's JIT can emit them — that is not a portal constraint. The lifted
-pane and the drop indicator render inside the renderer, so they inherit the
-host's scoped CSS. Only the custom drag cursor portals; host CSS that scopes
+**Theme scoping.** The lifted pane and the drop indicator render inside the
+renderer, so they inherit the host's scoped CSS. Only the custom drag cursor
+portals (it carries the theme's `vars` with it); host CSS that scopes
 colours via CSS variables, `data-theme`, or a scoped `dark` class reaches it
 only if it mounts on the overlay portal container (default `document.body`,
 see `overlayPortalContainer`):
@@ -972,7 +1005,9 @@ function Dashboard() {
   `resetWorkspaceSet`, `workspaceSetEquals`, `queryWorkspaceSet`,
   `workspaceSetIssues`, `repairWorkspaceSet`. `TilingWorkspacePlacement` adds
   `{ kind: "region"; region: "start" | "end" }` for reading-order ends.
-  Limits: `TILING_WORKSPACES_MAX` (12), `TILING_WORKSPACE_NAME_MAX_CHARS` (40).
+  `TILING_WORKSPACES_MAX` (12) is the set controller's default `maxWorkspaces`,
+  not a limit of the set: the ops add past it and a set with more is valid.
+  A name has at most `TILING_WORKSPACE_NAME_MAX_CHARS` (40) characters.
   A leaf may sit in several trees (`showInWorkspace`); there is no pin table
   (`TilingLeafPin` did not ship).
 - **Renderer** — `workspaces` + `onWorkspacesChange` replace `layout` +

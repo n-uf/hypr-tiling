@@ -105,18 +105,15 @@ import { WorkspacesExample } from "./docs-examples/workspaces";
 // accent, Fraunces headings, Inter body, JetBrains Mono code). The injected API
 // HTML is styled through the scoped `.ht-api` rules below.
 
-// Authored config snippet (a Tailwind config, not a runnable module — kept as an
-// authored string). The runnable TS/TSX snippets are all compiled examples.
-const TAILWIND_CONTENT_SNIPPET: string = `// tailwind.config.{js,ts}
-export default {
-  content: [
-    "./src/**/*.{ts,tsx}",
-    // For the built-in themes (the default one included): their colours,
-    // borders and focus frame are Tailwind classes in the package's dist.
-    // Without this glob Tailwind purges them. Layout works without it.
-    "./node_modules/@n-uf/hypr-tiling/dist/**/*.{js,mjs,cjs}",
-  ],
-};`;
+// Authored style sheet snippet (not a runnable module — kept as an authored
+// string). The runnable TS/TSX snippets are all compiled examples.
+const TAILWIND_3_LAYER_SNIPPET: string = `/* Tailwind 3 only: its preflight goes in a layer of its own. */
+@layer reset, base;
+@layer reset {
+  @tailwind base;
+}
+@tailwind components;
+@tailwind utilities;`;
 
 // --- Primitives -----------------------------------------------------------
 
@@ -1570,7 +1567,7 @@ function QuickstartBody(): React.ReactElement {
             </SectionLead>
             <Step n={1} title="Install">
               <SectionLead>
-                Add the package and its React 19 peers.
+                Add the package and its React peers, 18.2 or later.
               </SectionLead>
               <Pre>{INSTALL_SNIPPET}</Pre>
               <div className={PHONE_LINK_TAP_CLASS}>
@@ -1579,17 +1576,14 @@ function QuickstartBody(): React.ReactElement {
                 </SectionLead>
               </div>
             </Step>
-            <Step n={2} title="Let Tailwind scan the package for the built-in themes">
+            <Step n={2} title="Nothing to import, unless you use Tailwind 3">
               <SectionLead>
-                Layout works without Tailwind, but the default look doesn&apos;t:
-                the built-in themes, including the default that step 3 uses, are
-                Tailwind classes in the package&apos;s <Code>dist</Code>. Add that
-                directory to your Tailwind <Code>content</Code> globs (or an{" "}
-                <Code>@source</Code> line in v4), or their colours, borders and
-                focus frame get purged. Skip this step only if your own theme uses
-                no Tailwind classes.
+                The renderer brings its own CSS, built-in themes included: no file
+                to import, nothing for Tailwind to scan. Tailwind 3 is the one
+                exception. Its preflight sits outside every CSS layer and wipes the
+                panes&apos; borders, so put it in a layer that comes first.
               </SectionLead>
-              <Pre>{TAILWIND_CONTENT_SNIPPET}</Pre>
+              <Pre>{TAILWIND_3_LAYER_SNIPPET}</Pre>
             </Step>
             <Step n={3} title="Render a controlled TilingRenderer">
               <SectionLead>
@@ -1767,9 +1761,8 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                   renderer; set <Code>tile.accent</Code> for one pane.{" "}
                   <Code>useTilingTheme()</Code> reads the active theme inside a
                   pane; <Code>resolveTilingTheme</Code> maps an id to its token
-                  object for <Code>TilingThemeProvider</Code>. Theme class
-                  tokens stay literal strings (Tailwind JIT) — that is not a
-                  portal constraint. Host CSS variables, <Code>data-theme</Code>,
+                  object for <Code>TilingThemeProvider</Code>. Host CSS
+                  variables, <Code>data-theme</Code>,
                   or a scoped <Code>dark</Code> class on a wrapper must pass
                   that wrapper as <Code>overlayPortalContainer</Code> (element
                   or thunk; default <Code>document.body</Code>) so the drag
@@ -1806,11 +1799,11 @@ const GUIDE_BODIES: Readonly<Record<string, () => React.ReactElement>> = {
                 <>
                   The renderer takes its look through three channels. A{" "}
                   <Code>TilingTheme</Code> passed as <Code>theme</Code> holds
-                  Tailwind class strings; make one by spreading a built-in
-                  theme from <Code>resolveTilingTheme</Code> and replacing
-                  fields. Your
-                  Tailwind build must scan your own source for them, and this
-                  package&apos;s <Code>dist</Code> for the built-in ones. A{" "}
+                  class strings, Tailwind or any other CSS, and{" "}
+                  <Code>vars</Code>, custom properties such as{" "}
+                  <Code>--hpt-pane-radius</Code>; make one by spreading a
+                  built-in theme from <Code>resolveTilingTheme</Code> and
+                  replacing fields. A{" "}
                   <Code>TilingGroupTabStripTheme</Code> holds CSS values for
                   the group strip (<Code>interaction.grouping.groupTabStrip</Code>)
                   and the pane strip (<Code>interaction.paneSwitching.tabStrip</Code>).{" "}

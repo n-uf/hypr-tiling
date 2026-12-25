@@ -171,7 +171,7 @@ export const SEO_FAQ_ITEMS: ReadonlyArray<SeoFaqItem> = [
   {
     question: "How do I install hypr-tiling in a React app?",
     answer:
-      "Run pnpm add @n-uf/hypr-tiling react react-dom. React and react-dom 19 are peer dependencies (only the ./engine entry works without them). Layout works without Tailwind, but the default, a built-in theme, is made of Tailwind classes: without a Tailwind scan, pass your own theme or the pane chrome stays unstyled. The quickstart on the docs page has the full setup.",
+      "Run pnpm add @n-uf/hypr-tiling react react-dom. React and react-dom, 18.2 or later, are peer dependencies (only the ./engine entry works without them). The renderer brings its own CSS, built-in themes included, so there is nothing to import and no Tailwind needed. The quickstart on the docs page has the full setup.",
   },
   {
     question: "Can I control layout state myself?",
@@ -475,7 +475,7 @@ export const INSTALL_NPM_PARAGRAPH: DocParagraph = [
   { link: `${PACKAGE_NAME} on npm`, href: NPM_URL },
 ];
 export const INSTALL_INTRO_PARAGRAPH: DocParagraph = [
-  "React 19 peers. Full walkthrough in the ",
+  "React 18 or 19. Full walkthrough in the ",
   { link: "quickstart", href: "/docs/quickstart" },
   ".",
 ];
@@ -701,7 +701,7 @@ export const DOC_PANES: ReadonlyArray<DocPaneSpec> = [
     title: "install",
     accent: "amber",
     summary:
-      "Install with pnpm add @n-uf/hypr-tiling react react-dom. Calendar YY.M.R versioning — pin exact releases and read the changelog before upgrading. React 19 peer deps. Render TilingRenderer with controlled layout state.",
+      "Install with pnpm add @n-uf/hypr-tiling react react-dom. Calendar YY.M.R versioning — pin exact releases and read the changelog before upgrading. React 18 or 19 as a peer. Render TilingRenderer with controlled layout state.",
     content: (
       <div className="flex flex-col gap-4">
         <SectionHeading>Install</SectionHeading>

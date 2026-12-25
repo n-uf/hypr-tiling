@@ -10,7 +10,10 @@ function blob(path: string): string {
 
 export function proofParagraphs(): ReadonlyArray<DocParagraph> {
   const facts: ProofFacts = PROOF_FACTS;
-  const dependencyNames: string = facts.runtimeDependencies.join(", ");
+  const dependencies: string =
+    facts.runtimeDependencyCount === 0
+      ? "No runtime dependencies"
+      : `${facts.runtimeDependencyCount} runtime dependencies: ${facts.runtimeDependencies.join(", ")}`;
   return [
     [`${facts.testSuites} test suites, ${facts.tests} tests.`],
     [
@@ -18,7 +21,7 @@ export function proofParagraphs(): ReadonlyArray<DocParagraph> {
       { code: String(facts.gzipIndexBytes) },
       ` bytes (about ${Math.round(facts.gzipIndexBytes / 1000)} KB), without its dependencies; with the whole @n-uf/motion and @n-uf/placement modules it imports, `,
       { code: String(facts.gzipIndexWithLibrariesBytes) },
-      ` bytes (about ${Math.round(facts.gzipIndexWithLibrariesBytes / 1000)} KB, before tree-shaking; React, clsx and tailwind-merge not counted). dist/engine.mjs with its chunks, `,
+      ` bytes (about ${Math.round(facts.gzipIndexWithLibrariesBytes / 1000)} KB, before tree-shaking; React not counted). dist/engine.mjs with its chunks, `,
       { code: String(facts.gzipEngineBytes) },
       ` bytes (about ${Math.round(facts.gzipEngineBytes / 1000)} KB), without its dependencies.`,
     ],
@@ -66,7 +69,7 @@ export function proofParagraphs(): ReadonlyArray<DocParagraph> {
       ".",
     ],
     [
-      `${facts.runtimeDependencyCount} runtime dependencies: ${dependencyNames}. Peer react ${facts.reactPeer}, react-dom ${facts.reactDomPeer}.`,
+      `${dependencies}. Peer react ${facts.reactPeer}, react-dom ${facts.reactDomPeer}.`,
     ],
     [
       "Versions are calendar YY.M.R. Breaking changes are flagged in ",
