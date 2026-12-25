@@ -1,7 +1,7 @@
 /** How a controller commits: the debounce timer, the fold of the waiting trees and the hand-over to the host. */
 import * as React from "react";
 import type { TilingLayoutNode } from "../../engine/types";
-import { foldPendingTrees } from "../../engine/workspace-set-controller";
+import { diffWorkspaceTreeLayouts, foldPendingTrees } from "../../engine/workspace-set-controller";
 import type { TilingWorkspace, TilingWorkspaceId, TilingWorkspaceSet } from "../../engine/workspace-set";
 import type { TilingWorkspaceSetCommitReason } from "./types";
 import type { LatestControllerOptions } from "./use-latest-options";
@@ -13,6 +13,13 @@ export interface WorkspaceSetCommits {
   readonly clearTimer: () => void;
   /** Make `next` the base and hand it to the host; nothing when it is the base already. */
   readonly emit: (next: TilingWorkspaceSet, reason: TilingWorkspaceSetCommitReason) => void;
+  /**
+   * Make `next`, a reset, the base at once and hand it to the host with the next commit, before paint. The renderer
+   * runs a fit asked for in the same handler in that commit, on the reset trees, so the host gets one set with both.
+   */
+  readonly emitReset: (next: TilingWorkspaceSet) => void;
+  /** Hand a reset still held to the host, with the trees edited since, as `"lifecycle"`. */
+  readonly releaseReset: () => void;
   /** Fold pending trees into the base and clear the debounce; does not commit. */
   readonly withPendingFlushed: () => TilingWorkspaceSet;
   /** Commit `flushed` as `"tree"` when folding changed `original`. */
@@ -34,6 +41,9 @@ export function useWorkspaceSetCommits(
     lastCommittedSetRef,
     aheadRef,
     timerRef,
+    heldResetRef,
+    mountedRef,
+    viewedRef,
   } = session;
 
   const clearTimer = React.useCallback((): void => {
@@ -68,11 +78,9 @@ export function useWorkspaceSetCommits(
     [localTreesRef, replaceLocalTrees],
   );
 
-  const emit = React.useCallback(
-    (next: TilingWorkspaceSet, reason: TilingWorkspaceSetCommitReason): void => {
-      if (next === baseSetRef.current) {
-        return;
-      }
+  /** Make `next` the base, as a set the host is about to get. */
+  const adopt = React.useCallback(
+    (next: TilingWorkspaceSet): void => {
       clearTimer();
       pendingRef.current = new Map<TilingWorkspaceId, TilingLayoutNode | null>();
       setPending(false);
@@ -80,19 +88,46 @@ export function useWorkspaceSetCommits(
       lastCommittedSetRef.current = next;
       aheadRef.current = true;
       reconcileLocalTrees(next);
-      onCommitRef.current(next, reason);
     },
-    [
-      aheadRef,
-      baseSetRef,
-      clearTimer,
-      lastCommittedSetRef,
-      onCommitRef,
-      pendingRef,
-      reconcileLocalTrees,
-      setBaseSet,
-      setPending,
-    ],
+    [aheadRef, clearTimer, lastCommittedSetRef, pendingRef, reconcileLocalTrees, setBaseSet, setPending],
+  );
+
+  const emit = React.useCallback(
+    (next: TilingWorkspaceSet, reason: TilingWorkspaceSetCommitReason): void => {
+      if (next === baseSetRef.current) {
+        return;
+      }
+      const joinsReset: boolean = heldResetRef.current != null && reason === "tree";
+      if (heldResetRef.current != null && !joinsReset) {
+        // Only tree edits join a held reset: before any other change the host gets the reset on its own.
+        heldResetRef.current = null;
+        onCommitRef.current(baseSetRef.current, "lifecycle");
+      }
+      heldResetRef.current = null;
+      adopt(next);
+      onCommitRef.current(next, joinsReset ? "lifecycle" : reason);
+    },
+    [adopt, baseSetRef, heldResetRef, onCommitRef],
+  );
+
+  const emitReset = React.useCallback(
+    (next: TilingWorkspaceSet): void => {
+      if (!mountedRef.current) {
+        emit(next, "lifecycle");
+        return;
+      }
+      // What was drawn: the trees edited since the base included.
+      const replaced: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<TilingWorkspaceId, TilingLayoutNode | null>();
+      for (const { workspaceId } of diffWorkspaceTreeLayouts(viewedRef.current, next)) {
+        const drawn: TilingWorkspace | undefined = viewedRef.current.workspaces.find(
+          (workspace: TilingWorkspace): boolean => workspace.id === workspaceId,
+        );
+        replaced.set(workspaceId, drawn?.layout ?? null);
+      }
+      heldResetRef.current = { replaced };
+      adopt(next);
+    },
+    [adopt, emit, heldResetRef, mountedRef, viewedRef],
   );
 
   /** Fold pending trees into the base and clear the debounce; does not commit. */
@@ -115,5 +150,16 @@ export function useWorkspaceSetCommits(
     [emit],
   );
 
-  return { clearTimer, emit, withPendingFlushed, emitFlushedIfChanged };
+  const releaseReset = React.useCallback((): void => {
+    if (heldResetRef.current == null) {
+      return;
+    }
+    emitFlushedIfChanged(baseSetRef.current, withPendingFlushed());
+    if (heldResetRef.current != null) {
+      heldResetRef.current = null;
+      onCommitRef.current(baseSetRef.current, "lifecycle");
+    }
+  }, [baseSetRef, emitFlushedIfChanged, heldResetRef, onCommitRef, withPendingFlushed]);
+
+  return { clearTimer, emit, emitReset, releaseReset, withPendingFlushed, emitFlushedIfChanged };
 }
