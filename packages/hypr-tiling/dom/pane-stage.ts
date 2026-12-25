@@ -108,7 +108,7 @@ export function createPaneStage(options: PaneStageOptions): PaneStage {
   };
 
   const fillSlot = (slot: Slot, leaf: TilingLeafNode): void => {
-    slot.clear = options.renderPane(leaf, slot.body) ?? null;
+    if (!disposed) slot.clear = options.renderPane(leaf, slot.body) ?? null;
   };
 
   const emptySlot = (slot: Slot): void => {
@@ -244,8 +244,6 @@ export function createPaneStage(options: PaneStageOptions): PaneStage {
       drawnSize = size;
 
       for (const seat of snapshot.seats.values()) {
-        // The host may take the tiling down while it fills a pane.
-        if (disposed) return;
         const id: string = paneId(seat.leafId);
         const leaf: TilingLeafNode | null = findLeafById(snapshot.layout, seat.leafId);
         let slot: Slot | undefined = slots.get(seat.leafId);
@@ -260,6 +258,8 @@ export function createPaneStage(options: PaneStageOptions): PaneStage {
           slot.tileId = seat.tileId;
           if (leaf != null) fillSlot(slot, leaf);
         }
+        // The host may take the tiling down while it fills a pane: that pane is cleared too, and nothing more is drawn.
+        if (disposed) return emptySlot(slot);
         writeSlot(slot, seat, drag?.refused === true);
         live.add(id);
         if (seat.rect == null) continue;
@@ -295,7 +295,9 @@ export function createPaneStage(options: PaneStageOptions): PaneStage {
     },
     focusPane(leafId: string): void {
       const pane: HTMLElement | undefined = slots.get(leafId)?.element;
-      if (pane != null && !pane.contains(page.activeElement)) pane.focus({ preventScroll: true });
+      // In a shadow root the document's active element is the host, never what has focus inside.
+      const focused: Element | null = (viewport.getRootNode() as Document | ShadowRoot).activeElement ?? null;
+      if (pane != null && !pane.contains(focused)) pane.focus({ preventScroll: true });
     },
     dispose(): void {
       disposed = true;
