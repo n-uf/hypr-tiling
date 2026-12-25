@@ -230,6 +230,7 @@ export function createPaneStage(options: PaneStageOptions): PaneStage {
 
   return {
     draw(snapshot: TilingSnapshot, handleSizePx: number): void {
+      if (disposed) return;
       const { size, drag } = snapshot;
       const live: Set<string> = new Set<string>([DROP_ID]);
       // A new size is the page's own change: the boxes are simply there. A divider's drag holds them to the pointer.
