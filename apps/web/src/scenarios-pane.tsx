@@ -11,7 +11,7 @@ import {
   type HomeScenarioId,
   type ScenarioHost,
 } from "./home-scenarios";
-import type { HomeSkin } from "./page";
+import type { HomeSkin } from "./skin";
 import { useLatestRef } from "./use-latest-ref";
 
 export interface ScenariosPaneProps {

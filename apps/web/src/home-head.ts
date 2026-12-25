@@ -16,19 +16,13 @@ import {
 } from "./docs";
 import { N_UF_ORG, N_UF_REF, SOFTWARE_NODE_ID, WEBSITE_NODE } from "./content-head";
 import { SITE_NAME } from "./content/constants";
+import { escapeHtml } from "./content/markdown";
 import { PHONE_DESCRIPTION, PHONE_TITLE, PHONE_URL } from "./phone-route";
+import { socialMetaTags } from "./social-meta";
 
 // The <head> of the home page: meta tags and the JSON-LD graph. Pure string
 // building (no React), so a unit test can read it; entry-server.tsx re-exports
 // it for the prerender. The docs pages' heads are in docs-head.ts.
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 interface StructuredDataGraph {
   readonly "@context": "https://schema.org";
@@ -174,19 +168,17 @@ function homeHead({
     `<meta name="author" content="n-uf" />`,
     `<link rel="canonical" href="${SITE_URL}" />`,
     `<link rel="sitemap" type="application/xml" href="/sitemap.xml" />`,
-    `<meta property="og:type" content="website" />`,
-    `<meta property="og:title" content="${title}" />`,
-    `<meta property="og:description" content="${description}" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${escapeHtml(SOCIAL_IMAGE_URL)}" />`,
-    `<meta property="og:image:alt" content="hypr-tiling social preview" />`,
-    `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
-    `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="twitter:title" content="${title}" />`,
-    `<meta name="twitter:description" content="${description}" />`,
-    `<meta name="twitter:image" content="${escapeHtml(SOCIAL_IMAGE_URL)}" />`,
-    `<meta name="twitter:site" content="${escapeHtml(TWITTER_SITE_HANDLE)}" />`,
-    `<meta name="twitter:creator" content="${escapeHtml(TWITTER_CREATOR_HANDLE)}" />`,
+    ...socialMetaTags({
+      ogType: "website",
+      title,
+      description,
+      url,
+      imageUrl: SOCIAL_IMAGE_URL,
+      imageAlt: "hypr-tiling social preview",
+      siteName: SITE_NAME,
+      twitterSite: TWITTER_SITE_HANDLE,
+      twitterCreator: TWITTER_CREATOR_HANDLE,
+    }),
     `<link rel="alternate" type="application/json" href="${escapeHtml(API_REFERENCE_URL)}" />`,
     `<link rel="alternate" type="text/markdown" href="/llms.txt" />`,
     ...(withGraph ? [`<script type="application/ld+json">${JSON.stringify(structuredData())}</script>`] : []),

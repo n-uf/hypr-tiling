@@ -17,27 +17,27 @@ import {
 // when the page is hidden or closed, so there is no listener to add.
 
 const tiles: TilingTile[] = [
-  { id: "notes", title: "Notes" },
-  { id: "preview", title: "Preview" },
-  { id: "log", title: "Log" },
+  { id: "editor", title: "Editor" },
+  { id: "terminal", title: "Terminal" },
+  { id: "metrics", title: "Metrics" },
 ];
 
 const defaults: TilingWorkspaceSet = {
-  activeId: "write",
+  activeId: "code",
   workspaces: [
     {
-      id: "write",
-      name: "Write",
+      id: "code",
+      name: "Code",
       layout: {
         kind: "split",
-        id: "write-root",
+        id: "code-root",
         axis: "horizontal",
-        ratio: 0.5,
-        first: { kind: "leaf", id: "notes", tileId: "notes" },
-        second: { kind: "leaf", id: "preview", tileId: "preview" },
+        ratio: 0.6,
+        first: { kind: "leaf", id: "editor-pane", tileId: "editor" },
+        second: { kind: "leaf", id: "terminal-pane", tileId: "terminal" },
       },
     },
-    { id: "debug", name: "Debug", layout: { kind: "leaf", id: "log", tileId: "log" } },
+    { id: "ops", name: "Ops", layout: { kind: "leaf", id: "metrics-pane", tileId: "metrics" } },
   ],
 };
 

@@ -23,17 +23,17 @@ import {
 export const TITLE_MAX = 60;
 export const DESCRIPTION_MIN = 120;
 export const DESCRIPTION_MAX = 155;
-export const TAKEAWAYS_MIN = 3;
-export const TAKEAWAYS_MAX = 5;
-export const FAQ_MIN = 4;
-export const FAQ_MAX = 5;
-export const RELATED_MIN = 2;
-export const RELATED_MAX = 4;
-export const MAX_LINKS_TO_ONE_TARGET = 2;
+const TAKEAWAYS_MIN = 3;
+const TAKEAWAYS_MAX = 5;
+const FAQ_MIN = 4;
+const FAQ_MAX = 5;
+const RELATED_MIN = 2;
+const RELATED_MAX = 4;
+const MAX_LINKS_TO_ONE_TARGET = 2;
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
-export const OG_MAX_BYTES = 150 * 1024;
-export const SITE_HOST = "hypr-tiling.n-uf.com";
+const OG_MAX_BYTES = 150 * 1024;
+const SITE_HOST = "hypr-tiling.n-uf.com";
 
 const FIELDS: ReadonlyArray<string> = [
   "title",
@@ -60,7 +60,7 @@ export function charLength(value: string): number {
   return Array.from(value).length;
 }
 
-export function isRealDate(value: string): boolean {
+function isRealDate(value: string): boolean {
   if (!DATE_PATTERN.test(value)) {
     return false;
   }
@@ -341,7 +341,7 @@ export interface SiteContext {
  * is reported as such, not as a typo) and the sections that will have an index
  * page in this build.
  */
-export function sitePaths(pages: ReadonlyArray<ContentPage>, showDrafts: boolean = false): ReadonlySet<string> {
+function sitePaths(pages: ReadonlyArray<ContentPage>, showDrafts: boolean = false): ReadonlySet<string> {
   const paths = new Set<string>(["/", ...DOCS_PAGES.map((page): string => page.path)]);
   for (const section of CONTENT_SECTIONS) {
     if (pages.some((page): boolean => page.section === section && isVisible(page, showDrafts))) {

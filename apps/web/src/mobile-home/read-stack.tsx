@@ -9,7 +9,7 @@ import {
   type TilingWorkspace,
   type TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
-import type { HomeSkin } from "../page";
+import type { HomeSkin } from "../skin";
 import { MOBILE_HOME_SKIN_TOKENS, type MobileHomeSkinTokens } from "./skin-tokens";
 
 // Read: the phone home's reading path, the library's linear view. The active

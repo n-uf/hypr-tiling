@@ -45,7 +45,7 @@ export function escapeHtml(value: string): string {
 }
 
 /** `Why tiling? (and docking)` -> `why-tiling-and-docking`. */
-export function slugifyHeading(text: string): string {
+function slugifyHeading(text: string): string {
   const slug: string = text
     .toLowerCase()
     .replace(/['’]/g, "")
@@ -54,7 +54,7 @@ export function slugifyHeading(text: string): string {
   return slug === "" ? "section" : slug;
 }
 
-export function plainText(token: Token | Tokens.TableCell): string {
+function plainText(token: Token | Tokens.TableCell): string {
   const node = token as {
     readonly type?: string;
     readonly text?: string;

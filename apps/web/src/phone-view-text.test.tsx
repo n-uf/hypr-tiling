@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "@jest/globals";
 import { joinPrerenderedHomeCopies } from "./home-first-paint";
 import { paneContentMetrics, usePaneContentMetrics } from "./pane-metrics";
-import type { HomeSkin } from "./page";
+import type { HomeSkin } from "./skin";
 import {
   FeaturesWithPhoneText,
   IntroPhoneText,

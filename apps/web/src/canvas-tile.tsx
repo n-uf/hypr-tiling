@@ -10,6 +10,7 @@ import { CANVAS_THEME } from "./canvas-theme";
 import { SKIN_FOCUS_RING } from "./focus-ring";
 import { GroupTitleActions } from "./group-title-actions";
 import { usePaneContentMetrics, type PaneContentMetrics } from "./pane-metrics";
+import { resolveTileDropRing } from "./tile-drop-ring";
 
 // The CANVAS skin's pane chrome — an ENGINEERING INSTRUMENT panel, LED-lit.
 // This supersedes the earlier standup desktop-window frame entirely (no
@@ -106,28 +107,12 @@ function paneLed(paneOrdinal: number): CanvasLed {
 
 // Drop-state rings — squared, hairline; cyan target aligns with the LED set,
 // rose (from the theme) stays semantically distinct for an invalid drop.
-const DROP_TARGET_RING: string = "ring-1 ring-inset ring-cyan-400/70";
-const DROP_HOVER_RING: string = "ring-1 ring-inset ring-slate-400/60";
-const DROP_ELIGIBLE_RING: string = "ring-1 ring-inset ring-dashed ring-slate-300";
-
-function dropStateRing(args: TilingRenderTileProps): string {
-  if (args.isInvalidDrop) {
-    return CANVAS_THEME.paneShell.invalidDropRing;
-  }
-  if (args.preview?.mode === "group-merge") {
-    return DROP_TARGET_RING;
-  }
-  if (args.isDropTarget) {
-    return DROP_TARGET_RING;
-  }
-  if (args.isHoveringDropCandidate) {
-    return DROP_HOVER_RING;
-  }
-  if (args.isDropEligible) {
-    return DROP_ELIGIBLE_RING;
-  }
-  return "";
-}
+const CANVAS_DROP_RINGS = {
+  invalid: CANVAS_THEME.paneShell.invalidDropRing,
+  target: "ring-1 ring-inset ring-cyan-400/70",
+  hover: "ring-1 ring-inset ring-slate-400/60",
+  eligible: "ring-1 ring-inset ring-dashed ring-slate-300",
+} as const;
 
 // The machined panel: squared right angles (1px hairline radius at most),
 // hairline slate rim, flat neutral field, NO soft elevation. This flatness +
@@ -159,7 +144,7 @@ const PANEL_BODY: string = CANVAS_THEME.paneShell.bodyText;
 export function CanvasTile(args: TilingRenderTileProps): React.ReactElement {
   const { groupDropTargetRef } = args;
   const led: CanvasLed = paneLed(args.paneOrdinal);
-  const dropRing: string = dropStateRing(args);
+  const dropRing: string = resolveTileDropRing(args, CANVAS_DROP_RINGS);
   // Drop-state rings take precedence over the resting focus glow during a drag.
   const ring: string =
     dropRing !== ""

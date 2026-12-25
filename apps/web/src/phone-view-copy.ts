@@ -19,7 +19,7 @@ import { docsPageByPath } from "./docs-pages";
 export const PHONE_SECTION_TITLE: string = "On a phone";
 
 /** The guide the section links to: found in the docs registry, so a renamed or removed guide fails the build. */
-export const PHONE_GUIDE_SLUG: string = "phone-screens";
+const PHONE_GUIDE_SLUG: string = "phone-screens";
 
 function phoneGuidePath(): string {
   const page = docsPageByPath(`/docs/${PHONE_GUIDE_SLUG}`);

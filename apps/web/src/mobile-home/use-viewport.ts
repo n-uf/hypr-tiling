@@ -44,7 +44,7 @@ function useMediaQuery(query: string, hydrationValue: boolean): boolean {
 
 // Phones and small tablets in portrait; wide enough that the classic desktop
 // dwindle demo stays the default above this width.
-export const MOBILE_HOME_BREAKPOINT_PX: number = 760;
+const MOBILE_HOME_BREAKPOINT_PX: number = 760;
 
 /** The media query for the mobile home layout (also used by the prerender's CSS and `main.tsx`). */
 export const MOBILE_HOME_QUERY: string = `(max-width: ${MOBILE_HOME_BREAKPOINT_PX}px)`;
@@ -67,7 +67,7 @@ export function useIsCoarsePointer(): boolean {
  * (Tailwind's `xl`): narrower, the bar has no room for it beside the workspace
  * tabs (and a narrow enough window folds the demo by itself).
  */
-export const PHONE_VIEW_MIN_WIDTH_PX: number = 1280;
+const PHONE_VIEW_MIN_WIDTH_PX: number = 1280;
 
 /** The media query for it (also used by the prerender's CSS and `main.tsx`). */
 export const PHONE_VIEW_QUERY: string = `(min-width: ${PHONE_VIEW_MIN_WIDTH_PX}px)`;

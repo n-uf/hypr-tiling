@@ -13,15 +13,14 @@ import {
   INTRO_ONE_LINER,
   INTRO_REACH_PARAGRAPH,
   LICENSE_NAME,
-  ROADMAP_REST,
+  ROADMAP_ITEMS,
   USE_CASES,
   USECASES_LEAD,
   WORKSPACES_HOWTO_LABEL,
   WORKSPACES_LEAD,
   WORKSPACES_SHIPPED,
-  type DocInline,
-  type DocParagraph,
 } from "./docs";
+import type { DocInline, DocParagraph } from "./doc-skin-parts";
 import { HOME_SCENARIOS, type HomeScenario } from "./home-scenarios";
 import { proofParagraphs } from "./proof-lines";
 
@@ -108,7 +107,7 @@ const PANE_TEXT: Record<string, string> = {
     inlineText(WORKSPACES_LEAD),
     inlineText(WORKSPACES_SHIPPED),
     WORKSPACES_HOWTO_LABEL,
-    termDetailText(ROADMAP_REST),
+    termDetailText(ROADMAP_ITEMS),
   ].join(" "),
   discoverability: DISCOVERABILITY_PARAGRAPHS.map(inlineText).join(" "),
 };

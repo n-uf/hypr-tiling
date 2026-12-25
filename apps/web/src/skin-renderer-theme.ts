@@ -1,7 +1,7 @@
 import type { TilingTheme } from "@n-uf/hypr-tiling";
 import { CANVAS_THEME } from "./canvas-theme";
 import { EDITORIAL_THEME } from "./editorial-theme";
-import type { HomeSkin } from "./page";
+import type { HomeSkin } from "./skin";
 
 /** The library theme each skin's renderer and Read page draw with; none where the bundled one does (`RENDERER_THEME_ID`). */
 export const SKIN_RENDERER_THEME: Record<HomeSkin, TilingTheme | undefined> = {

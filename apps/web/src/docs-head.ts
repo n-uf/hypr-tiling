@@ -2,6 +2,7 @@ import { API_REFERENCE_SECTIONS } from "./api-reference/generated";
 import { apiGroupOf } from "./api-groups";
 import { N_UF_ORG, N_UF_REF, SOFTWARE_NODE_ID, WEBSITE_REF } from "./content-head";
 import { SITE_NAME, SITE_ORIGIN } from "./content/constants";
+import { escapeHtml } from "./content/markdown";
 import {
   PACKAGE_NAME,
   REPO_URL,
@@ -18,20 +19,13 @@ import {
   movedDocsAnchorTarget,
   type DocsPageEntry,
 } from "./docs-pages";
+import { socialMetaTags } from "./social-meta";
 
 // The <head> of every docs page: meta tags, the canonical, the JSON-LD graph
 // (the n-uf node, a TechArticle and the breadcrumb), and on the hub and the API
 // index the script that forwards an old `/docs#anchor` to its new page. Pure
 // string building (no React), so a unit test can read it; entry-server.tsx
 // re-exports `renderDocsHead` for the prerender.
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 /** JSON inside a <script>: `<` escaped so the text can never close the tag. */
 function scriptJson(value: unknown): string {
@@ -45,7 +39,7 @@ const API_ID_PREFIX: string = "api-";
  * concepts and examples keep their ids and are forwarded by prefix in the
  * script itself; API symbols are in `oldApiGroups`.
  */
-export function oldAnchorMap(): Readonly<Record<string, string>> {
+function oldAnchorMap(): Readonly<Record<string, string>> {
   const map: Record<string, string> = {};
   for (const page of DOCS_PAGES) {
     for (const id of page.oldIds) {
@@ -64,7 +58,7 @@ export function oldAnchorMap(): Readonly<Record<string, string>> {
  * forwards a symbol straight to its group page, one hop, and this shape keeps
  * the inline map small (an id once, no path).
  */
-export function oldApiGroups(): ReadonlyArray<readonly [string, ReadonlyArray<string>]> {
+function oldApiGroups(): ReadonlyArray<readonly [string, ReadonlyArray<string>]> {
   const byGroup: Map<string, Array<string>> = new Map();
   for (const section of API_REFERENCE_SECTIONS) {
     if (!section.id.startsWith(API_ID_PREFIX)) {
@@ -193,19 +187,17 @@ export function renderDocsHead(path: string = DOCS_HUB_PATH): string {
     `<meta name="author" content="n-uf" />`,
     `<link rel="canonical" href="${url}" />`,
     `<link rel="sitemap" type="application/xml" href="/sitemap.xml" />`,
-    `<meta property="og:type" content="article" />`,
-    `<meta property="og:title" content="${title}" />`,
-    `<meta property="og:description" content="${description}" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${escapeHtml(SOCIAL_IMAGE_URL)}" />`,
-    `<meta property="og:image:alt" content="hypr-tiling social preview" />`,
-    `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
-    `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="twitter:title" content="${title}" />`,
-    `<meta name="twitter:description" content="${description}" />`,
-    `<meta name="twitter:image" content="${escapeHtml(SOCIAL_IMAGE_URL)}" />`,
-    `<meta name="twitter:site" content="${escapeHtml(TWITTER_SITE_HANDLE)}" />`,
-    `<meta name="twitter:creator" content="${escapeHtml(TWITTER_CREATOR_HANDLE)}" />`,
+    ...socialMetaTags({
+      ogType: "article",
+      title,
+      description,
+      url,
+      imageUrl: SOCIAL_IMAGE_URL,
+      imageAlt: "hypr-tiling social preview",
+      siteName: SITE_NAME,
+      twitterSite: TWITTER_SITE_HANDLE,
+      twitterCreator: TWITTER_CREATOR_HANDLE,
+    }),
     `<link rel="alternate" type="text/markdown" href="/llms.txt" />`,
     `<script type="application/ld+json">${scriptJson(docsGraph(page))}</script>`,
   ].join("\n    ");

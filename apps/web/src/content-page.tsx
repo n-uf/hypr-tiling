@@ -313,7 +313,7 @@ function PaneHeader({
 // --- Article ---------------------------------------------------------------------
 
 /** What a "Read next" card shows for a related path. */
-export function relatedCard(
+function relatedCard(
   path: string,
   site: ContentSite,
 ): { readonly label: string; readonly title: string } {

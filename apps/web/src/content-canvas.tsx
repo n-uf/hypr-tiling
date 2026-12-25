@@ -1,40 +1,14 @@
 import * as React from "react";
+import * as docCopy from "./docs";
+import type { SeoFaqItem } from "./docs";
 import {
-  DISCOVERABILITY_PARAGRAPHS,
-  SEO_FAQ_ITEMS,
-  FEATURE_BLOCKS,
-  INSTALL_CONTROLLED_PARAGRAPH,
-  INSTALL_INTRO_PARAGRAPH,
-  INSTALL_NPM_PARAGRAPH,
-  INSTALL_SNIPPET,
-  PHONE_LINK_TAP_CLASS,
-  INTEGRATION_EXAMPLE,
-  INTRO_H1,
-  INTRO_HEADLINE_ACCENT,
-  INTRO_HEADLINE_LEAD,
-  INTRO_LICENSE_TAIL,
-  INTRO_ONE_LINER,
-  INTRO_REACH_PARAGRAPH,
-  INTRO_KUDOS_PARAGRAPH,
-  LICENSE_NAME,
-  LICENSE_URL,
-  ROADMAP_REST,
-  GUIDE_LINKS_HEADING,
-  guideLinks,
-  introLinks,
-  USE_CASES,
-  USECASES_LEAD,
-  WORKSPACES_ALSO_PLANNED,
-  WORKSPACES_HEADING,
-  WORKSPACES_HOWTO_HREF,
-  WORKSPACES_HOWTO_LABEL,
-  WORKSPACES_LEAD,
-  WORKSPACES_SHIPPED,
-  type DocInline,
+  DocGuideLinksNav,
+  DocInlineSegments,
+  DocIntroLinksNav,
+  SkinLink,
   type DocParagraph,
   type IntroLink,
-  type SeoFaqItem,
-} from "./docs";
+} from "./doc-skin-parts";
 import { CANVAS_TICKS } from "./canvas-theme";
 import { useShowHomeFaq } from "./home-first-paint";
 import { useIsMobileHomeViewport } from "./mobile-home/use-viewport";
@@ -126,15 +100,13 @@ function CanvasLink({
   href: string;
   children: React.ReactNode;
 }): React.ReactElement {
-  const external: boolean = /^https?:\/\//i.test(href);
   return (
-    <a
+    <SkinLink
       href={href}
-      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className="text-cyan-700 underline decoration-cyan-300 underline-offset-[3px] transition-colors hover:decoration-cyan-500"
     >
       {children}
-    </a>
+    </SkinLink>
   );
 }
 
@@ -165,28 +137,18 @@ export function CanvasInline({
   paragraph: DocParagraph;
 }): React.ReactElement {
   return (
-    <>
-      {paragraph.map((segment: DocInline, index: number): React.ReactNode => {
-        if (typeof segment === "string") {
-          return <React.Fragment key={index}>{segment}</React.Fragment>;
-        }
-        if ("code" in segment) {
-          return <CanvasCode key={index}>{segment.code}</CanvasCode>;
-        }
-        if ("em" in segment) {
-          return (
-            <em key={index} className="font-medium not-italic text-slate-900">
-              {segment.em}
-            </em>
-          );
-        }
-        return (
-          <CanvasLink key={index} href={segment.href}>
-            {segment.link}
-          </CanvasLink>
-        );
-      })}
-    </>
+    <DocInlineSegments
+      paragraph={paragraph}
+      emClassName="font-medium not-italic text-slate-900"
+      renderCode={(code: string, index: number): React.ReactNode => (
+        <CanvasCode key={index}>{code}</CanvasCode>
+      )}
+      renderLink={(href: string, label: string, index: number): React.ReactNode => (
+        <CanvasLink key={index} href={href}>
+          {label}
+        </CanvasLink>
+      )}
+    />
   );
 }
 
@@ -248,36 +210,27 @@ function CanvasGuideLinks({
 }: {
   compact?: boolean;
 }): React.ReactElement | null {
-  const links: ReadonlyArray<IntroLink> = guideLinks();
-  if (links.length === 0) {
-    return null;
-  }
   return (
-    <nav
-      aria-label={GUIDE_LINKS_HEADING}
-      className={
+    <DocGuideLinksNav
+      heading={docCopy.GUIDE_LINKS_HEADING}
+      links={docCopy.guideLinks()}
+      navClassName={
         compact
           ? "mb-2 mt-2 flex flex-col gap-1.5"
           : "flex flex-col gap-2 border-t border-slate-200 pt-4"
       }
-    >
-      <CanvasKicker>{GUIDE_LINKS_HEADING}</CanvasKicker>
-      <ul
-        className={`flex flex-col gap-1 max-[760px]:gap-0 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center ${
-          compact
-            ? "text-[14px] leading-[1.4]"
-            : "text-[13px] max-[760px]:text-[14px] leading-[1.6]"
-        }`}
-      >
-        {links.map(
-          (link: IntroLink): React.ReactElement => (
-            <li key={link.href}>
-              <CanvasLink href={link.href}>{link.label}</CanvasLink>
-            </li>
-          ),
-        )}
-      </ul>
-    </nav>
+      listClassName={`flex flex-col gap-1 max-[760px]:gap-0 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center ${
+        compact
+          ? "text-[14px] leading-[1.4]"
+          : "text-[13px] max-[760px]:text-[14px] leading-[1.6]"
+      }`}
+      renderKicker={(heading: string): React.ReactNode => (
+        <CanvasKicker>{heading}</CanvasKicker>
+      )}
+      renderLink={(link: IntroLink): React.ReactNode => (
+        <CanvasLink href={link.href}>{link.label}</CanvasLink>
+      )}
+    />
   );
 }
 
@@ -297,39 +250,33 @@ function IntroContent(): React.ReactElement {
           <CanvasLedRow />
         </div>
         <h1 className="min-h-[2.1em] text-balance text-[clamp(1.3rem,2.3vw,2rem)] font-semibold max-[760px]:text-[1.5rem] leading-[1.05] tracking-[-0.02em] text-slate-900">
-          {INTRO_H1}
+          {docCopy.INTRO_H1}
         </h1>
         <p className="text-[clamp(0.75rem,1.05vw,1.05rem)] font-semibold max-[760px]:text-[1.05rem] leading-[1.15] tracking-[-0.01em] text-slate-700">
-          {INTRO_HEADLINE_LEAD}{" "}
-          <span className="text-cyan-600">{INTRO_HEADLINE_ACCENT}</span>
+          {docCopy.INTRO_HEADLINE_LEAD}{" "}
+          <span className="text-cyan-600">{docCopy.INTRO_HEADLINE_ACCENT}</span>
         </p>
         <span aria-hidden className="h-px w-full bg-slate-200" />
       </div>
       <p className="max-w-[64ch] text-[14px] leading-[1.45] text-slate-600">
-        {INTRO_ONE_LINER}
+        {docCopy.INTRO_ONE_LINER}
       </p>
       <p className="max-w-[64ch] text-[14px] leading-[1.45] text-slate-600">
-        {INTRO_REACH_PARAGRAPH}
+        {docCopy.INTRO_REACH_PARAGRAPH}
       </p>
       <footer className="mt-auto border-t border-slate-200 pt-2 text-[11px] max-[760px]:text-[14px] leading-[1.4] text-slate-400">
-        <nav
-          aria-label="Explore hypr-tiling"
+        <DocIntroLinksNav
+          links={docCopy.introLinks()}
           className="flex flex-wrap items-center gap-x-2 text-[12px] max-[760px]:text-[14px] leading-[1.4] text-slate-400 max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center"
-        >
-          {introLinks().map(
-            (link: IntroLink, index: number): React.ReactElement => (
-              <React.Fragment key={link.href}>
-                {index > 0 ? <span aria-hidden>·</span> : null}
-                <CanvasLink href={link.href}>{link.label}</CanvasLink>
-              </React.Fragment>
-            ),
+          renderLink={(link: IntroLink): React.ReactNode => (
+            <CanvasLink href={link.href}>{link.label}</CanvasLink>
           )}
-        </nav>
+        />
         <CanvasIntroGuides />
-        <CanvasLink href={LICENSE_URL}>{LICENSE_NAME}</CanvasLink>
-        {INTRO_LICENSE_TAIL}
+        <CanvasLink href={docCopy.LICENSE_URL}>{docCopy.LICENSE_NAME}</CanvasLink>
+        {docCopy.INTRO_LICENSE_TAIL}
         {" · "}
-        <CanvasInline paragraph={INTRO_KUDOS_PARAGRAPH} />
+        <CanvasInline paragraph={docCopy.INTRO_KUDOS_PARAGRAPH} />
       </footer>
     </div>
   );
@@ -339,8 +286,8 @@ function UseCasesContent(): React.ReactElement {
   return (
     <div className="flex flex-col gap-5">
       <CanvasHeading>Use cases</CanvasHeading>
-      <CanvasLead>{USECASES_LEAD}</CanvasLead>
-      <CanvasIndex items={USE_CASES} />
+      <CanvasLead>{docCopy.USECASES_LEAD}</CanvasLead>
+      <CanvasIndex items={docCopy.USE_CASES} />
       <CanvasGuideLinks />
     </div>
   );
@@ -350,18 +297,18 @@ function InstallContent(): React.ReactElement {
   return (
     <div className="flex flex-col gap-5">
       <CanvasHeading>Install</CanvasHeading>
-      <CanvasPre>{INSTALL_SNIPPET}</CanvasPre>
-      <div className={PHONE_LINK_TAP_CLASS}>
+      <CanvasPre>{docCopy.INSTALL_SNIPPET}</CanvasPre>
+      <div className={docCopy.PHONE_LINK_TAP_CLASS}>
         <CanvasLead>
-          <CanvasInline paragraph={INSTALL_NPM_PARAGRAPH} />
+          <CanvasInline paragraph={docCopy.INSTALL_NPM_PARAGRAPH} />
         </CanvasLead>
       </div>
-      <CanvasPre>{INTEGRATION_EXAMPLE}</CanvasPre>
+      <CanvasPre>{docCopy.INTEGRATION_EXAMPLE}</CanvasPre>
       <CanvasLead>
-        <CanvasInline paragraph={INSTALL_INTRO_PARAGRAPH} />
+        <CanvasInline paragraph={docCopy.INSTALL_INTRO_PARAGRAPH} />
       </CanvasLead>
       <CanvasLead>
-        <CanvasInline paragraph={INSTALL_CONTROLLED_PARAGRAPH} />
+        <CanvasInline paragraph={docCopy.INSTALL_CONTROLLED_PARAGRAPH} />
       </CanvasLead>
     </div>
   );
@@ -371,7 +318,7 @@ function FeaturesContent(): React.ReactElement {
   return (
     <div className="flex flex-col gap-5">
       <CanvasHeading>Ships today</CanvasHeading>
-      {FEATURE_BLOCKS.map(
+      {docCopy.FEATURE_BLOCKS.map(
         (block): React.ReactElement => (
           <React.Fragment key={block.since ?? "core"}>
             <CanvasKicker>{block.since === null ? "core tiling" : `since ${block.since}`}</CanvasKicker>
@@ -386,19 +333,19 @@ function FeaturesContent(): React.ReactElement {
 function WorkspacesContent(): React.ReactElement {
   return (
     <div className="flex flex-col gap-5">
-      <CanvasHeading>{WORKSPACES_HEADING}</CanvasHeading>
+      <CanvasHeading>{docCopy.WORKSPACES_HEADING}</CanvasHeading>
       <CanvasLead>
-        <CanvasInline paragraph={WORKSPACES_LEAD} />
+        <CanvasInline paragraph={docCopy.WORKSPACES_LEAD} />
       </CanvasLead>
       <CanvasLead>
-        <CanvasInline paragraph={WORKSPACES_SHIPPED} />
+        <CanvasInline paragraph={docCopy.WORKSPACES_SHIPPED} />
       </CanvasLead>
       <p className="max-[760px]:[&_a]:inline-flex max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:items-center">
-        <CanvasLink href={WORKSPACES_HOWTO_HREF}>{WORKSPACES_HOWTO_LABEL}</CanvasLink>
+        <CanvasLink href={docCopy.WORKSPACES_HOWTO_HREF}>{docCopy.WORKSPACES_HOWTO_LABEL}</CanvasLink>
       </p>
       <div className="flex flex-col gap-4 border-t border-slate-200 pt-5">
-        <CanvasKicker>{WORKSPACES_ALSO_PLANNED}</CanvasKicker>
-        <CanvasIndex items={ROADMAP_REST} />
+        <CanvasKicker>{docCopy.WORKSPACES_ALSO_PLANNED}</CanvasKicker>
+        <CanvasIndex items={docCopy.ROADMAP_ITEMS} />
       </div>
     </div>
   );
@@ -408,7 +355,7 @@ function DiscoverabilityContent(): React.ReactElement {
   return (
     <div className="flex flex-col gap-5">
       <CanvasHeading>SEO &amp; LLM friendly</CanvasHeading>
-      {DISCOVERABILITY_PARAGRAPHS.map(
+      {docCopy.DISCOVERABILITY_PARAGRAPHS.map(
         (paragraph: DocParagraph, index: number): React.ReactElement => (
           <CanvasLead key={index}>
             <CanvasInline paragraph={paragraph} />
@@ -429,7 +376,7 @@ function CanvasFaq(): React.ReactElement | null {
   return (
     <div className="flex flex-col gap-4 border-t border-slate-200 pt-5">
       <CanvasHeading>Questions</CanvasHeading>
-      {SEO_FAQ_ITEMS.map(
+      {docCopy.SEO_FAQ_ITEMS.map(
         (item: SeoFaqItem): React.ReactElement => (
           <div key={item.question} className="flex flex-col gap-1.5">
             <h3 className="text-[15px] font-semibold leading-snug text-slate-800">

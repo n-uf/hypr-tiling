@@ -2,6 +2,7 @@ import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   TilingRenderer,
   DEFAULT_TILING_LAYOUT_CONFIG,
+  type TilingCommand,
   type TilingLayoutNode,
   type TilingTile,
   type TilingCommandHandle,
@@ -37,6 +38,33 @@ const initialLayout: TilingLayoutNode = {
   },
 };
 
+const renderPane = ({ tile }: TilingRenderTileProps): ReactNode => (
+  <div style={{ padding: 12, fontSize: 13 }}>{tile.title}</div>
+);
+
+function ActionBar({
+  onDispatch,
+}: {
+  readonly onDispatch: (command: TilingCommand) => void;
+}): ReactElement {
+  return (
+    <div style={{ display: "flex", gap: 6 }}>
+      <button
+        type="button"
+        onClick={(): void => onDispatch({ kind: "group-leaves", leafIds: ["b", "c"] })}
+      >
+        Group B + C
+      </button>
+      <button
+        type="button"
+        onClick={(): void => onDispatch({ kind: "toggle-maximize", leafId: "a" })}
+      >
+        Maximize A
+      </button>
+    </div>
+  );
+}
+
 export function GroupSplitMaximizeExample(): ReactElement {
   const [layout, setLayout] = useState<TilingLayoutNode>(initialLayout);
   const [maximizedLeafId, setMaximizedLeafId] = useState<string | null>(null);
@@ -44,22 +72,7 @@ export function GroupSplitMaximizeExample(): ReactElement {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, height: "100%" }}>
-      <div style={{ display: "flex", gap: 6 }}>
-        <button
-          type="button"
-          onClick={(): void =>
-            handle.current?.dispatch({ kind: "group-leaves", leafIds: ["b", "c"] })
-          }
-        >
-          Group B + C
-        </button>
-        <button
-          type="button"
-          onClick={(): void => handle.current?.dispatch({ kind: "toggle-maximize", leafId: "a" })}
-        >
-          Maximize A
-        </button>
-      </div>
+      <ActionBar onDispatch={(command): void => handle.current?.dispatch(command)} />
       <div style={{ flex: 1, minHeight: 0 }}>
         <TilingRenderer
           ref={handle}
@@ -69,9 +82,7 @@ export function GroupSplitMaximizeExample(): ReactElement {
           onLayoutChange={setLayout}
           maximizedLeafId={maximizedLeafId}
           onMaximizedLeafChange={setMaximizedLeafId}
-          renderTile={({ tile }: TilingRenderTileProps): ReactNode => (
-            <div style={{ padding: 12, fontSize: 13 }}>{tile.title}</div>
-          )}
+          renderTile={renderPane}
         />
       </div>
     </div>

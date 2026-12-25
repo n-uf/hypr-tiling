@@ -35,9 +35,11 @@ import {
   type HomeInspectorEvent,
 } from "./changelog-widgets";
 import { preloadRoute } from "./docs-route";
+import { handleSpaAnchorClick } from "./spa-nav";
 import { DOC_PANES, REPO_URL } from "./docs";
 import { DocTile } from "./tile";
 import { SKIN_RENDERER_THEME } from "./skin-renderer-theme";
+import type { HomeSkin } from "./skin";
 import { EditorialTile } from "./editorial-tile";
 import { EditorialPaneContent } from "./content-editorial";
 import { CanvasTile } from "./canvas-tile";
@@ -127,8 +129,6 @@ const HOME_TAB_LABELS: Readonly<Record<string, string>> = {
 function homeTabLabel(tileId: string, fallback: string): string {
   return HOME_TAB_LABELS[tileId] ?? fallback;
 }
-
-export type HomeSkin = "mosaic" | "editorial" | "canvas";
 
 // The pane floor, for resizing and for folding.
 const MIN_PANE_PX: number = 180;
@@ -596,13 +596,9 @@ function HomeTopBar({
           aria-label="Phone view"
           aria-current={phoneView ? "true" : undefined}
           title="Phone view: see the folded layout"
-          onClick={(event: React.MouseEvent<HTMLAnchorElement>): void => {
-            if (navigate == null || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-              return;
-            }
-            event.preventDefault();
-            navigate(phoneView ? "/" : PHONE_PATH);
-          }}
+          onClick={(event: React.MouseEvent<HTMLAnchorElement>): void =>
+            handleSpaAnchorClick(event, phoneView ? "/" : PHONE_PATH, navigate)
+          }
           // The bar's buttons drop its capitals by themselves; a link doesn't.
           className={`normal-case ${phoneView ? tokens.switchActive : tokens.switchInactive}`}
         >

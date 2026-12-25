@@ -62,6 +62,69 @@ const initialLayout: TilingLayoutNode = {
   second: { kind: "leaf", id: "b", tileId: "preview" },
 };
 
+const FRAME_STYLE: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  height: "100%",
+  borderRadius: 10,
+  background: "#101114",
+  overflow: "hidden",
+  boxShadow: "0 18px 40px -30px rgba(0,0,0,0.9)",
+};
+
+const HEADER_STYLE: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 8,
+  padding: "7px 10px",
+  cursor: "grab",
+  borderBottom: "1px solid #ffffff14",
+};
+
+const TITLE_STYLE: CSSProperties = {
+  fontFamily: "ui-monospace, monospace",
+  fontSize: 11,
+  textTransform: "uppercase",
+  letterSpacing: "0.14em",
+};
+
+const BODY_STYLE: CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflow: "auto",
+  padding: 12,
+  fontSize: 13,
+  color: "#e7e5e4",
+};
+
+const GROUP_BTN_STYLE: CSSProperties = {
+  fontSize: 10,
+  padding: "2px 6px",
+  borderRadius: 6,
+  border: "1px solid #fbbf2470",
+  color: "#fde68a",
+  background: "transparent",
+};
+
+const MAXIMIZE_BTN_STYLE: CSSProperties = {
+  fontSize: 12,
+  lineHeight: 1,
+  padding: "2px 6px",
+  borderRadius: 6,
+  border: "1px solid #ffffff1f",
+  color: "#d6d3d1",
+  background: "transparent",
+};
+
+function HeaderTitle({ theme, tile }: { theme: TilingTheme; tile: TilingTile }): ReactElement {
+  return (
+    <span className={theme.resolveAccentText(tile.accent)} style={TITLE_STYLE}>
+      {tile.title}
+    </span>
+  );
+}
+
 // THE EASY PATH — the same custom pane, built with the helper primitives. Each
 // primitive owns one wiring rule; you supply only className/style and content.
 function PrimitivesPane(args: TilingRenderTileProps): ReactElement {
@@ -70,39 +133,15 @@ function PrimitivesPane(args: TilingRenderTileProps): ReactElement {
     <TilingPaneRoot
       pane={args}
       className={args.isFocused ? theme.resolveFocusFrame(args.tile.accent) : ""}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        borderRadius: 10,
-        background: "#101114",
-        overflow: "hidden",
-        boxShadow: "0 18px 40px -30px rgba(0,0,0,0.9)",
-      }}
+      style={FRAME_STYLE}
     >
-      <TilingDragHandle
-        pane={args}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          padding: "7px 10px",
-          cursor: "grab",
-          borderBottom: "1px solid #ffffff14",
-        }}
-      >
-        <span
-          className={theme.resolveAccentText(args.tile.accent)}
-          style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.14em" }}
-        >
-          {args.tile.title}
-        </span>
+      <TilingDragHandle pane={args} style={HEADER_STYLE}>
+        <HeaderTitle theme={theme} tile={args.tile} />
         <span style={{ display: "flex", gap: 6 }}>
           {args.isMultiSelected && canGroup(args) ? (
             <TilingPaneAction
               onClick={(): void => args.onGroupMultiSelection(args.leafId)}
-              style={{ fontSize: 10, padding: "2px 6px", borderRadius: 6, border: "1px solid #fbbf2470", color: "#fde68a", background: "transparent" }}
+              style={GROUP_BTN_STYLE}
             >
               group
             </TilingPaneAction>
@@ -111,14 +150,14 @@ function PrimitivesPane(args: TilingRenderTileProps): ReactElement {
             <TilingPaneAction
               onClick={(): void => args.onToggleMaximize()}
               aria-label={args.isMaximized ? "restore pane" : "maximize pane"}
-              style={{ fontSize: 12, lineHeight: 1, padding: "2px 6px", borderRadius: 6, border: "1px solid #ffffff1f", color: "#d6d3d1", background: "transparent" }}
+              style={MAXIMIZE_BTN_STYLE}
             >
               {args.isMaximized ? "\u2715" : "\u2922"}
             </TilingPaneAction>
           ) : null}
         </span>
       </TilingDragHandle>
-      <TilingPaneBody pane={args} style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 12, fontSize: 13, color: "#e7e5e4" }}>
+      <TilingPaneBody pane={args} style={BODY_STYLE}>
         {args.tile.content}
       </TilingPaneBody>
     </TilingPaneRoot>
@@ -131,16 +170,6 @@ function PrimitivesPane(args: TilingRenderTileProps): ReactElement {
 // used — no debug/observability fields exist on the contract.
 function RawPane(args: TilingRenderTileProps): ReactElement {
   const theme: TilingTheme = useTilingTheme();
-  const frameStyle: CSSProperties = {
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    borderRadius: 10,
-    background: "#101114",
-    overflow: "hidden",
-    outline: "none",
-    boxShadow: "0 18px 40px -30px rgba(0,0,0,0.9)",
-  };
   return (
     <article
       data-leaf-id={args.leafId}
@@ -148,7 +177,7 @@ function RawPane(args: TilingRenderTileProps): ReactElement {
       onFocus={args.onFocus}
       onPointerMove={args.onPointerMove}
       onPointerLeave={args.onPointerLeave}
-      style={frameStyle}
+      style={{ ...FRAME_STYLE, outline: "none" }}
       // Focus frame comes from the active theme + this pane's accent — a custom
       // frame still reads as part of the themed surface.
       className={args.isFocused ? theme.resolveFocusFrame(args.tile.accent) : ""}
@@ -163,23 +192,9 @@ function RawPane(args: TilingRenderTileProps): ReactElement {
             args.onToggleMultiSelect();
           }
         }}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          padding: "7px 10px",
-          cursor: "grab",
-          touchAction: "none",
-          borderBottom: "1px solid #ffffff14",
-        }}
+        style={{ ...HEADER_STYLE, touchAction: "none" }}
       >
-        <span
-          className={theme.resolveAccentText(args.tile.accent)}
-          style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.14em" }}
-        >
-          {args.tile.title}
-        </span>
+        <HeaderTitle theme={theme} tile={args.tile} />
         <span style={{ display: "flex", gap: 6 }}>
           {args.isMultiSelected && canGroup(args) ? (
             <button
@@ -189,7 +204,7 @@ function RawPane(args: TilingRenderTileProps): ReactElement {
                 e.stopPropagation();
                 args.onGroupMultiSelection(args.leafId);
               }}
-              style={{ fontSize: 10, padding: "2px 6px", borderRadius: 6, border: "1px solid #fbbf2470", color: "#fde68a", background: "transparent" }}
+              style={GROUP_BTN_STYLE}
             >
               group
             </button>
@@ -203,14 +218,14 @@ function RawPane(args: TilingRenderTileProps): ReactElement {
                 args.onToggleMaximize();
               }}
               aria-label={args.isMaximized ? "restore pane" : "maximize pane"}
-              style={{ fontSize: 12, lineHeight: 1, padding: "2px 6px", borderRadius: 6, border: "1px solid #ffffff1f", color: "#d6d3d1", background: "transparent" }}
+              style={MAXIMIZE_BTN_STYLE}
             >
               {args.isMaximized ? "\u2715" : "\u2922"}
             </button>
           ) : null}
         </span>
       </header>
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 12, fontSize: 13, color: "#e7e5e4" }}>
+      <div style={BODY_STYLE}>
         {args.paneBodyRenderMode === "render-content" ? args.tile.content : null}
       </div>
     </article>
