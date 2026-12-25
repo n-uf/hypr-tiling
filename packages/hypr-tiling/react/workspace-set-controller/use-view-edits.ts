@@ -22,19 +22,20 @@ import type { HeldReset, WorkspaceSetSession } from "./use-workspace-set-session
 
 /**
  * Development: a tree edit in the handler that reset its workspace, made from the tree drawn before the reset (a stale
- * closure). The edit wins, as every later edit does, so the reset is lost; the warning says so. `newest` is the set asked
- * for by then: where `drawn` has the same tree, the reset is on screen and the edit was made from it.
+ * closure). The edit wins, as every later edit does, so the reset is lost; the warning says so. `baseSet` is the reset
+ * itself while one is held: the edits made after it are in the local trees, not in the base. Where `drawn` has the tree
+ * of `baseSet`, the reset is on screen and the edit was made from it, however many edits came between.
  */
 function warnResetOverwritten(
   held: HeldReset,
   drawn: TilingWorkspaceSet,
-  newest: TilingWorkspaceSet,
+  baseSet: TilingWorkspaceSet,
   diffs: ReadonlyArray<TilingWorkspaceTreeDiff>,
 ): void {
   if (!isDevelopment()) {
     return;
   }
-  const undrawn: ReadonlyArray<TilingWorkspaceTreeDiff> = diffWorkspaceTreeLayouts(drawn, newest);
+  const undrawn: ReadonlyArray<TilingWorkspaceTreeDiff> = diffWorkspaceTreeLayouts(drawn, baseSet);
   const overwritten: TilingWorkspaceTreeDiff | undefined = diffs.find(
     ({ workspaceId }): boolean =>
       held.replaced.get(workspaceId) != null &&
@@ -111,12 +112,7 @@ export function useViewEdits(
       );
       if (diffs.length > 0) {
         if (heldResetRef.current != null) {
-          warnResetOverwritten(
-            heldResetRef.current,
-            current,
-            viewedWorkspaceSet(baseSetRef.current, localTreesRef.current, localActiveIdRef.current),
-            diffs,
-          );
+          warnResetOverwritten(heldResetRef.current, current, baseSetRef.current, diffs);
         }
         const merged: Map<TilingWorkspaceId, TilingLayoutNode | null> = new Map<
           TilingWorkspaceId,
@@ -156,7 +152,6 @@ export function useViewEdits(
       clearTimer,
       emit,
       heldResetRef,
-      localActiveIdRef,
       localTreesRef,
       pendingRef,
       readOnlyRef,

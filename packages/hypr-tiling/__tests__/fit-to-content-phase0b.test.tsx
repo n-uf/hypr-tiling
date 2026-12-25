@@ -1489,4 +1489,102 @@ describe("a reset overwritten by a stale closure", (): void => {
     expect(warned).toHaveBeenCalledTimes(1);
     expect(String(warned.mock.calls[0]![0])).toMatch(/reset of workspace "w1" was overwritten/);
   });
+
+  /** `set` with the split of w1 at `ratio`. */
+  const atRatio = (set: TilingWorkspaceSet, ratio: number): TilingWorkspaceSet => ({
+    ...set,
+    workspaces: set.workspaces.map((workspace) => (workspace.id === "w1" ? { ...workspace, layout: { ...COLUMN, ratio } } : workspace)),
+  });
+  const CRAMPED: TilingSplitNode = split("col", "vertical", leaf("a", minHeight(400)), leaf("b", minHeight(400)), 0.8);
+  const CRAMPED_SEED: TilingWorkspaceSet = { ...SEED, workspaces: [{ ...SEED.workspaces[0]!, layout: CRAMPED }, SEED.workspaces[1]!] };
+
+  /** A set controller under a renderer; what `inEffect` does runs in a child's layout effect, before the reset goes to the host. */
+  function mountEditing({
+    onShort,
+    inEffect,
+  }: {
+    readonly onShort?: (ctl: TilingWorkspaceSetController) => void;
+    readonly inEffect?: (ctl: TilingWorkspaceSetController) => void;
+  } = {}): { readonly ctl: () => TilingWorkspaceSetController; readonly handle: () => TilingCommandHandle; readonly commits: Array<[TilingLayoutNode, string]> } {
+    const ref = React.createRef<TilingCommandHandle>();
+    const commits: Array<[TilingLayoutNode, string]> = [];
+    const asked: Asked = askingSet();
+    let latest: TilingWorkspaceSetController | null = null;
+    function Effect({ ctl }: { readonly ctl: TilingWorkspaceSetController }): null {
+      React.useLayoutEffect((): void => inEffect?.(ctl));
+      return null;
+    }
+    function Host(): React.ReactElement {
+      const [value, setValue] = React.useState<TilingWorkspaceSet>(EDITED_SET);
+      const ctl: TilingWorkspaceSetController = useTilingWorkspaceSetController({
+        value,
+        defaults: CRAMPED_SEED,
+        nextWorkspaceName: (): string => "New",
+        onCommit: (next, reason): void => {
+          commits.push([layoutIn(next, "w1"), reason]);
+          setValue(next);
+        },
+      });
+      React.useLayoutEffect((): void => {
+        latest = ctl;
+      });
+      return (
+        <>
+          <TilingRenderer
+            ref={ref}
+            workspaces={ctl.set}
+            onWorkspacesChange={ctl.onWorkspacesChange}
+            onPaneShort={(): void => onShort?.(ctl)}
+            tiles={titled(["a", "b", "c", "d"])}
+            config={CONFIG}
+            interaction={QUIET}
+            fitToContent={asked.fit}
+          />
+          <Effect ctl={ctl} />
+        </>
+      );
+    }
+    render(<Host />);
+    return { ctl: (): TilingWorkspaceSetController => latest!, handle: (): TilingCommandHandle => ref.current!, commits };
+  }
+
+  it.each(["onPaneShort, after the fit", "a child's layout effect, twice"] as const)(
+    "two edits of the drawn reset before it goes to the host are no overwrite (%s)",
+    (where): void => {
+      const warned = jest.spyOn(console, "warn").mockImplementation((): void => undefined);
+      const calls: TilingLayoutNode[] = [];
+      let armed: boolean = false;
+      const inShort: boolean = where === "onPaneShort, after the fit";
+      const edit = (ctl: TilingWorkspaceSetController, ...ratiosAsked: ReadonlyArray<number>): void => {
+        if (!armed) return;
+        armed = false;
+        calls.push(layoutIn(ctl.set, "w1"));
+        for (const ratio of ratiosAsked) ctl.onWorkspacesChange(atRatio(ctl.set, ratio));
+      };
+      const host = mountEditing(inShort ? { onShort: (ctl): void => edit(ctl, 0.3) } : { inEffect: (ctl): void => edit(ctl, 0.6, 0.3) });
+      act((): void => {
+        armed = true;
+        host.ctl().reset("workspace");
+        if (inShort) host.handle().dispatch({ kind: "fit-to-content" });
+      });
+      // The edits were made from the reset, drawn and not handed over yet: they and the reset are one commit.
+      expect(calls).toEqual([CRAMPED]);
+      expect(host.commits).toEqual([[{ ...COLUMN, ratio: 0.3 }, "lifecycle"]]);
+      expect(warned).not.toHaveBeenCalled();
+    },
+  );
+
+  it("an edit, a reset and a report made from before the reset, in one handler under a renderer, warn once", (): void => {
+    const warned = jest.spyOn(console, "warn").mockImplementation((): void => undefined);
+    const host = mountEditing();
+    const stale: TilingWorkspaceSet = host.ctl().set;
+    act((): void => {
+      host.ctl().onWorkspacesChange(atRatio(stale, 0.6));
+      host.ctl().reset("workspace");
+      host.ctl().onWorkspacesChange(atRatio(stale, 0.9));
+    });
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(String(warned.mock.calls[0]![0])).toMatch(/reset of workspace "w1" was overwritten/);
+    expect(host.commits).toEqual([[{ ...COLUMN, ratio: 0.9 }, "lifecycle"]]);
+  });
 });
