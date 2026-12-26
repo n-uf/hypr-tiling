@@ -76,8 +76,6 @@ export type {
   TilingDragMode,
   TilingDragRecoveryCapability,
   TilingDropAction,
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- still exported until a major release removes it
-  TilingDropActionSplitContainerInsert,
   TilingDropHitZoneGeometryCapability,
   TilingFitAxes,
   TilingFitToContent,

@@ -1020,9 +1020,6 @@ export const TILING_SWIPE_DEFAULTS: TilingSwipeConfig;
 // @public
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number;
 
-// @public @deprecated
-export const TILING_WORKSPACES_MAX: number;
-
 // @public
 export interface TilingAccentHue {
     readonly focusBorder: string;
@@ -1371,10 +1368,7 @@ export interface TilingDragView {
 }
 
 // @public
-export type TilingDropAction = "swap" | "edge-insert" | TilingDropActionSplitContainerInsert | "group-merge" | "none";
-
-// @public @deprecated
-export type TilingDropActionSplitContainerInsert = "split-container-insert";
+export type TilingDropAction = "swap" | "edge-insert" | "group-merge" | "none";
 
 // @public
 export interface TilingDropHitZoneGeometryCapability {
@@ -2194,9 +2188,6 @@ export type TilingSwipePastEnd = "first" | "last";
 
 // @public
 export type TilingTileAccent = "cyan" | "sky" | "violet" | "indigo" | "emerald" | "amber" | "rose" | "pink";
-
-// @public @deprecated
-export type TilingTileMinBBoxSource = TilingTileSizingSource;
 
 // @public
 export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTileSpec, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx">>;

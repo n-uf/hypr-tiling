@@ -31,6 +31,7 @@
  */
 export * from "./leaf-geometry/types";
 export {
+  buildPlacementSplit,
   fixedAlong,
   mapLayoutToSplit,
   sizingSplitOptions,

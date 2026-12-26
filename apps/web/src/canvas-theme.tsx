@@ -5,7 +5,7 @@ import {
   type TilingGroupTabStripTheme,
   type TilingTheme,
   type TilingTileAccent,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/themes";
 
 // The CANVAS skin's theme — a light greyish "document desk" built as a genuine
 // `TilingTheme` through the public theming API (the `TilingTheme` type + the

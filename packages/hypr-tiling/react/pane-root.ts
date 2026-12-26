@@ -19,7 +19,7 @@ const NOT_A_PANE_ROOT: string = `[${WORKSPACE_TRANSITION_LAYER_ATTR}], [${FOLD_F
  * `id` as a CSS string (the body of `"…"`). `CSS.escape` where the environment has it (jsdom does not), else a local
  * escape of what can end or break a double-quoted string: backslashes, quotes, line breaks and control characters.
  */
-export function escapeAttributeValue(id: string): string {
+function escapeAttributeValue(id: string): string {
   const css: { escape?: (value: string) => string } | undefined = (
     globalThis as unknown as { CSS?: { escape?: (value: string) => string } }
   ).CSS;
@@ -162,7 +162,7 @@ export function reviewPaneRoots(
 }
 
 /** The frame after a review: warn for each pending leaf whose wrapper holds a host element and still no root. */
-export function settlePaneRoots(state: PaneRootCheckState): void {
+function settlePaneRoots(state: PaneRootCheckState): void {
   for (const [leafId, { tileId, wrapper }] of state.pending) {
     if (!wrapper.isConnected || state.judged.has(leafId)) {
       continue;

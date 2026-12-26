@@ -11,8 +11,8 @@ takeaways:
   - "react-mosaic 7 already has tab groups, touch drag and drop and React 16 to 19 support, so tabs alone are no longer a reason to leave it."
   - "dockview, FlexLayout, Golden Layout and rc-dock each name pop-out windows on their own pages; react-mosaic's pages don't mention them and hypr-tiling has none."
   - "react-resizable-panels added a Workspace component for draggable tabsets in 4.16.0 (31 October 2026) and whole-tabset dragging in 4.17.0 (3 November 2026); Allotment's pages describe resizable splits only."
-  - "hypr-tiling keeps a tiling tree and adds keyboard control and workspaces, but it needs React 19, has no floating windows, and is source-available, not open source."
-  - "react-mosaic, dockview, FlexLayout, rc-dock, react-resizable-panels and Allotment all accept React 18 in their peer ranges; hypr-tiling's is React 19 only."
+  - "hypr-tiling keeps a tiling tree and adds keyboard control and workspaces, supports React 18.2+ and 19, has no floating windows, and is source-available, not open source."
+  - "react-mosaic, dockview, FlexLayout, rc-dock, react-resizable-panels, Allotment and hypr-tiling all accept React 18 and 19 in their peer ranges (hypr-tiling starts at 18.2)."
 faq:
   - q: "Is react-mosaic still maintained?"
     a: "Its GitHub page shows v7.2.1 as the latest release, published on 28 September 2026, with the release commit made the same day (checked 3 November 2026). The release before it, v7.2.0, came out earlier that day. That is the repository's record; its releases page has the details."
@@ -158,7 +158,7 @@ The README now says it works with or without Blueprint, ships a default CSS them
 
 The docs don't describe built-in keyboard shortcuts. They show tree actions you can call from your own shortcut handlers, and maximizing a panel is a recipe you build with your own state. Nothing on its pages mentions floating or pop-out windows.
 
-Stay with react-mosaic when a tiling tree with tabs is enough, when you're on React 18 or older, or when you want Apache-2.0. If it already does the job, there's no reason to move.
+Stay with react-mosaic when a tiling tree with tabs is enough, when you're on React 18.1 or older, or when you want Apache-2.0. If it already does the job, there's no reason to move.
 
 ## Tiling, docking or split panes: which do you need?
 
@@ -222,13 +222,13 @@ The tree is plain JSON with three node kinds: `leaf`, `split` and `group`. The r
 
 Know the limits before you pick it:
 
-- It needs React 19; the peer range is `^19`.
-- Layout works without Tailwind: the structural CSS ships with the package. The default theme, like every built-in one, is built from Tailwind utility classes, so Tailwind has to scan the package's dist folder (a `content` glob in v3, an `@source` line in v4). Without that scan, and without a theme of your own that uses no Tailwind, the panes lay out but have no colours, borders or focus frame.
+- Its React peer range is `^18.2.0 || ^19.0.0` (optional for the React-free `./engine`, `./dom`, and `./themes` entries).
+- No Tailwind required: both the structural CSS and all built-in themes ship as self-contained CSS with the package, so no Tailwind scan of `dist` is needed.
 - There are no floating, free-positioned or pop-out windows, and no docking to the screen's edges.
 - It's source-available under PolyForm Perimeter 1.0.1, not open source. Internal and commercial use is allowed; a product that competes with hypr-tiling is not.
 - Versions are calendar-based (`YY.M.R`). The README says it's in active development, releases may break compatibility, and you should pin an exact version and read the changelog before upgrading.
 
-It makes sense when you want a Hyprland-style tiled screen with keyboard control and workspaces, you're on React 19, and the licence suits you. The [quickstart](/docs/quickstart) is a single component you can paste in, and the [hypr-tiling site](/) is itself built from the library's panes.
+It makes sense when you want a Hyprland-style tiled screen with keyboard control and workspaces, you're on React 18.2+ or 19, and the licence suits you. The [quickstart](/docs/quickstart) is a single component you can paste in, and the [hypr-tiling site](/) is itself built from the library's panes.
 
 ## Comparison table
 
@@ -241,18 +241,18 @@ It makes sense when you want a Hyprland-style tiled screen with keyboard control
 | rc-dock | Docking: dock box and float box | Yes | Float box; popup as new browser window | Yes | React 18 or later | Apache-2.0 |
 | react-resizable-panels | Resizable groups and grids; `Workspace` of tabsets (4.16.0 on) | Yes, in `Workspace` | Not stated | `Workspace`: tabs, and whole tabsets from 4.17.0; panels resize only | React 18, 19 | MIT |
 | Allotment | Split panes, derived from VS Code's split view | Not stated | Not stated | Not stated (resizing described) | React 17 to 19 | MIT |
-| hypr-tiling | Tiling tree: two-child splits, tab groups | Yes, tab groups | No | Yes: swap, insert beside, stack into a group; long press on touch (also while the layout folds) | React 19 only | PolyForm Perimeter 1.0.1 (source-available) |
+| hypr-tiling | Tiling tree: two-child splits, tab groups | Yes, tab groups | No | Yes: swap, insert beside, stack into a group; long press on touch (also while the layout folds) | React 18.2+ & 19 | PolyForm Perimeter 1.0.1 (source-available) |
 
 "Not stated" means we found nothing on the project's own pages, not that the feature is missing.
 
 ## Which react-mosaic alternative should you pick?
 
 - **Windows that float or pop out into a browser window:** dockview, FlexLayout, Golden Layout or rc-dock. Choose dockview if you also want Vue or Angular, and FlexLayout if documented keyboard operation matters.
-- **On React 18 or older:** react-mosaic, dockview, FlexLayout, rc-dock, react-resizable-panels and Allotment all list React 18 in their peer ranges.
+- **On React 18.1 or older:** react-mosaic, dockview, FlexLayout, rc-dock, react-resizable-panels and Allotment all list React 18 in their peer ranges.
 - **An open-source licence (MIT or Apache-2.0):** everything here except hypr-tiling. dockview's enterprise package is the one commercial piece.
 - **A fixed shell where users only resize:** Allotment, or a `Group` from react-resizable-panels.
 - **Draggable tabsets, floating windows not needed:** react-mosaic (tab nodes), the react-resizable-panels `Workspace`, FlexLayout or dockview.
-- **A tiled screen with keyboard focus, a move mode and several workspaces:** hypr-tiling, if React 19 is fine for you.
+- **A tiled screen with keyboard focus, a move mode and several workspaces:** hypr-tiling (React 18.2+ and 19).
 - **Touch:** react-mosaic, dockview, FlexLayout, Golden Layout and the `Workspace` each name touch or mobile support on their pages. In hypr-tiling a touch pane drag starts with a long press, and since 26.11.13 `config.fold` folds a split that doesn't fit a small screen into a spine you open by tap or arrow keys, or a sideways swipe for a side spine; a finger held on a title bar moves an open pane while the layout folds too. Whichever you pick, test on your devices.
 
 ## Moving a react-mosaic layout to hypr-tiling

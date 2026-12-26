@@ -8,7 +8,7 @@ import { cn } from "../../../cn";
 import { LEAF_MOTION_OVERFLOW_CLASS } from "../../chrome-interaction-css";
 import type { PaneHiddenMode } from "../../pane-visibility";
 import type { BranchInputs, BranchPlace } from "./branch-types";
-import { drawMaximizedSplit } from "./draw-maximized-split";
+import { drawMaximizedSplit, splitSectionProps } from "./draw-maximized-split";
 import { drawSplitDivider } from "./draw-split-divider";
 import { type SplitBox, splitBoxOf } from "./split-box";
 
@@ -50,20 +50,7 @@ export function drawSplit(
   }
   const { isHorizontal, first, second } = box;
   return (
-    <section
-      ref={(element: HTMLDivElement | null): void =>
-        setSplitContainerRef(node.id, element)
-      }
-      data-hpt-split={isHorizontal ? "horizontal" : "vertical"}
-      {...(isLeafMotionOverflowWindow ? { "data-hpt-overflow": "visible" } : {})}
-      className={cn(
-        "relative flex h-full max-h-full min-h-0 w-full min-w-0",
-        isLeafMotionOverflowWindow
-          ? "overflow-visible"
-          : LEAF_MOTION_OVERFLOW_CLASS,
-        isHorizontal ? "flex-row" : "flex-col",
-      )}
-    >
+    <section {...splitSectionProps(node.id, isHorizontal, isLeafMotionOverflowWindow, setSplitContainerRef)}>
       <div
         data-hpt-split-branch=""
         {...(isLeafMotionOverflowWindow ? { "data-hpt-overflow": "visible" } : {})}

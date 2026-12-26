@@ -10,7 +10,7 @@ export type TilingWorkspaceId = string;
 export interface TilingWorkspace {
   /** Unique within the set. Any non-empty string (e.g. `"main"`, `"ws:01H…"`). */
   readonly id: TilingWorkspaceId;
-  /** Display name; 1..{@link TILING_WORKSPACE_NAME_MAX_CHARS} chars after trim. */
+  /** Display name; 1..`TILING_WORKSPACE_NAME_MAX_CHARS` chars after trim. */
   readonly name: string;
   /** The workspace's tree, or `null` for an empty workspace. */
   readonly layout: TilingLayoutNode | null;
@@ -20,7 +20,7 @@ export interface TilingWorkspace {
 export interface TilingSpaceWorkspace<TKind extends string = string, TModel = unknown> {
   /** Unique within the set. */
   readonly id: TilingWorkspaceId;
-  /** Display name; 1..{@link TILING_WORKSPACE_NAME_MAX_CHARS} chars after trim. */
+  /** Display name; 1..`TILING_WORKSPACE_NAME_MAX_CHARS` chars after trim. */
   readonly name: string;
   /** Space kind and kind-owned layout model. */
   readonly space: {
@@ -47,12 +47,6 @@ export interface TilingWorkspaceSet<W extends TilingAnyWorkspace = TilingWorkspa
   readonly activeId: TilingWorkspaceId;
 }
 
-/**
- * The default of `useTilingWorkspaceSetController`'s `maxWorkspaces`: a policy for a tab strip, not a limit on a set.
- *
- * @deprecated Workspace sets are unlimited; use `maxWorkspaces` on `useTilingWorkspaceSetController`.
- */
-export const TILING_WORKSPACES_MAX: number = 12;
 /** Maximum workspace name length (after trim) `createWorkspace` / `renameWorkspace` admit. */
 export const TILING_WORKSPACE_NAME_MAX_CHARS: number = 40;
 /** Default placement when a leaf enters a tree without a host placement: a new root split, leaf last. */

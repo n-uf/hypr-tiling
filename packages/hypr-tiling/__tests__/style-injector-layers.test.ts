@@ -179,6 +179,43 @@ describe("the layers of a sheet, among the host's", () => {
     expect(order()).toEqual(["style"]);
   });
 
+  it("are declared ahead of a host sheet that a wrapper in the shadow root holds", () => {
+    const shadow = document.body.appendChild(document.createElement("div")).attachShadow({ mode: "open" });
+    const wrapper = shadow.appendChild(document.createElement("div"));
+    const inner = wrapper.appendChild(document.createElement("section"));
+    hostStyle(HOST_WITHOUT_BASE, inner);
+    const release = mountStyle(LAYERED, { root: shadow });
+    expect(order(shadow)).toEqual(["anchor", "div", "layered"]);
+    release();
+    expect(order(shadow)).toEqual(["div"]);
+
+    // A server's sheet in the same wrapper, ahead of the host's, still declares its layers itself.
+    inner.insertAdjacentHTML("afterbegin", serverStyleTags([LAYERED]));
+    const ahead = mountStyle(LAYERED, { root: shadow });
+    expect(order(shadow)).toEqual(["div"]);
+    ahead();
+  });
+
+  it("don't hold an anchor that went with the head when the new host names them", () => {
+    hostStyle(HOST_WITHOUT_BASE);
+    const first = mountStyle(LAYERED);
+    document.head.replaceChildren();
+    hostStyle("@layer reset, base;");
+    const unanchored = mountStyle(STRUCTURE);
+    expect(order()).toEqual(["style", "structure"]);
+
+    // `first` still counts on the anchor it holds; `unanchored` never does.
+    document.head.replaceChildren();
+    hostStyle(HOST_WITHOUT_BASE);
+    const third = mountStyle({ ...LAYERED, id: "third" });
+    expect(order()).toEqual(["anchor", "style", "third"]);
+    first();
+    expect(order()).toEqual(["anchor", "style", "third"]);
+    third();
+    expect(order()).toEqual(["style"]);
+    unanchored();
+  });
+
   it("need no anchor for a server's sheet ahead of the host's, and get one for a sheet after them", () => {
     document.head.innerHTML = serverStyleTags([LAYERED]);
     hostStyle(HOST_WITHOUT_BASE);

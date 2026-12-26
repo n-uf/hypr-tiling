@@ -13,7 +13,7 @@ takeaways:
   - "Three panes or more are nested splits, and a pane can be pinned to a pixel width or height (sizing: static) while the rest share space by ratio."
   - "A pane keeps its minimum size while a divider is dragged, and the gap and minimums are set in config or per split."
   - "The layout is plain JSON, so saving the sizes is writing the tree to storage; createPersistedTilingLayout does the localStorage version."
-  - "A plain splitter such as Allotment or react-resizable-panels is simpler when panes only resize; hypr-tiling needs React 19, and its README opens with a Not yet stable notice."
+  - "A plain splitter such as Allotment or react-resizable-panels is simpler when panes only resize; hypr-tiling supports React 18.2 and 19, and its README opens with a Not yet stable notice."
 faq:
   - q: "Can a pane collapse?"
     a: "Yes, as an opt-in. Set interaction.paneTitleBarControls.collapse to true and the pane gets a collapse control that pins it to its title bar's extent. The README lists this as titlebar-only pane collapse, and onPaneCollapsedChange reports it. Dragging a divider stops at a pane's minimum size."
@@ -24,7 +24,7 @@ faq:
   - q: "Does it work on touch screens?"
     a: "Yes. On touch screens a pane drag starts with a long press (interaction.touchDrag, on by default). config.fold (off by default) folds a split that doesn't fit into a spine you open by tap, arrow keys or a sideways swipe; while it folds, a finger held on a title bar still moves an open pane. Test on your devices."
   - q: "Do I need Tailwind and React 19?"
-    a: "React 19 yes; Tailwind only for the built-in themes, and the default theme is one of them. The peer range is React ^19. Layout works without Tailwind, because the structural CSS ships with the package. Without a Tailwind scan of the package's dist folder, pass your own theme, or the pane chrome stays unstyled."
+    a: "Neither Tailwind nor React 19 is required. The React peer range is ^18.2.0 || ^19.0.0, and React is optional for the React-free ./engine, ./dom and ./themes entries. The package ships its own self-contained CSS for both layout and every built-in theme, so no Tailwind build or dist scan is needed."
 sources:
   - title: "@n-uf/hypr-tiling README at v26.11.13 (Not yet stable notice, install, Tailwind, programmatic layout API, persisted layout, features)"
     url: "https://github.com/n-uf/hypr-tiling/blob/v26.11.13/packages/hypr-tiling/README.md"
@@ -87,7 +87,7 @@ Every node needs a stable `id`, and a leaf's `tileId` points into your list of t
 
 ## How do you build a react resizable split panel with two or three panes?
 
-Install the package with its React 19 peers. Layout works without Tailwind, but the default theme, like every built-in one, is built from Tailwind classes, so give Tailwind the package's `dist` folder to scan or pass your own theme; otherwise the panes lay out without colours, borders or a focus frame (the README has the `content` glob for v3 and the `@source` line for v4):
+Install the package with its React peers (React 18.2+ or 19). Structural layout CSS and all built-in themes ship with the package, so no Tailwind setup or `dist` scan is needed:
 
 ```bash
 pnpm add @n-uf/hypr-tiling react react-dom
@@ -195,7 +195,7 @@ The README says these reducers are never refused, since they're your own edits t
 The tree is plain JSON, so saving the sizes is writing it to storage in `onLayoutChange` and reading it back on load. `createPersistedTilingLayout` does the `localStorage` version:
 
 ```tsx
-import { createPersistedTilingLayout } from "@n-uf/hypr-tiling";
+import { createPersistedTilingLayout } from "@n-uf/hypr-tiling/engine";
 
 const persisted = createPersistedTilingLayout({
   storageKey: "split-panes.layout",
@@ -229,6 +229,6 @@ When panes only resize and never move, a splitter is less to set up. Three to lo
 
 {{live:/blog/react-resizable-panels-alternatives}}The [react resizable panels alternative](/blog/react-resizable-panels-alternatives) article compares them with docking and tiling libraries.{{/live}}
 
-hypr-tiling is the bigger commitment here. It needs React 19 and the browser DOM, and Tailwind if you use the built-in themes. It is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling, so it isn't open source. Pick it when users will also rearrange, group and maximize panes, not for a react resizable split panel alone.
+hypr-tiling is the bigger commitment here. It targets React 18.2+ / 19 and the browser DOM (with self-contained CSS and no Tailwind requirement). It is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling, so it isn't open source. Pick it when users will also rearrange, group and maximize panes, not for a react resizable split panel alone.
 
 hypr-tiling is made by n-uf. It isn't affiliated with Allotment, react-resizable-panels, react-split-pane or Hyprland, and none of them endorses it.

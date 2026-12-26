@@ -13,14 +13,14 @@ takeaways:
   - "FlexLayout, rc-dock and Golden Layout each name pop-out or popup windows on their own pages, so they are the closest dockview React alternatives."
   - "react-mosaic and hypr-tiling keep every pane in one tiled tree; neither describes floating or pop-out windows, and hypr-tiling has none."
   - "The libraries keep layout state differently: dockview serializes with toJSON, FlexLayout owns a Model, rc-dock saves with saveLayout, and hypr-tiling hands you a tree to own in state."
-  - "hypr-tiling needs React 19, is source-available rather than open source, and its README opens with a Not yet stable notice."
+  - "hypr-tiling supports React 18.2+ and 19, is source-available rather than open source, and its README opens with a Not yet stable notice."
 faq:
   - q: "Is dockview open source?"
     a: "Mostly. Its README says everything in the repository is MIT except dockview-enterprise, which is proprietary under a commercial licence. Its licensing page lists floating groups, popout windows and edge groups in both editions, and puts auto-hide and dock-to-edge groups, pinned and multi-row tabs, layout history and keyboard docking in the enterprise one (checked 6 December 2026)."
   - q: "Which dockview React alternatives support pop-out windows?"
     a: "FlexLayout, rc-dock and Golden Layout. FlexLayout lists popping tabs out into floating panels or new browser windows, served through a popout.html page next to your main page. rc-dock shows a panel popped out as a new browser window, and Golden Layout lists native popup windows. react-mosaic's pages don't mention pop-outs; hypr-tiling has none."
   - q: "Is there a dockview React alternative without floating windows?"
-    a: "Yes, if you want every pane inside one tiled tree. react-mosaic and hypr-tiling both lay panes out as a tree of splits that fills the space. Neither floats a panel over the layout. react-mosaic is Apache-2.0 and lists React 16 to 19; hypr-tiling needs React 19."
+    a: "Yes, if you want every pane inside one tiled tree. react-mosaic and hypr-tiling both lay panes out as a tree of splits that fills the space. Neither floats a panel over the layout. react-mosaic is Apache-2.0 and lists React 16 to 19; hypr-tiling supports React 18.2+ and 19."
   - q: "Can Golden Layout replace dockview in a React app?"
     a: "Only with extra work. Version 2's migration notes list React support as dropped and recommend FlexLayout to React developers. The older version 1 site still has a React guide that registers components with registerComponent() after you load jQuery, React and ReactDOM. The current docs also say the npm modules haven't been updated in a long time."
   - q: "Can I convert a dockview layout to hypr-tiling?"
@@ -170,13 +170,13 @@ hypr-tiling is a [react tiling window manager](/) made by n-uf. Its interaction 
 The limits come first:
 
 - No floating, free-positioned or pop-out windows, and no docking to the screen's edges: the README describes a split-tree renderer, and every pane sits in the tiled tree and fills the space.
-- It needs React 19 (`^19`). Layout works without Tailwind, because the structural CSS ships with the package. The default theme, like every built-in one, styles the panes, header, dividers and focus frame with Tailwind utility classes, so Tailwind has to scan the package's `dist` folder, or you pass your own theme; otherwise those surfaces render unstyled.
+- Its React peer range is `^18.2.0 || ^19.0.0` (optional for the React-free `./engine`, `./dom`, and `./themes` entries). Both structural CSS and every built-in theme ship as self-contained CSS with the package, so no Tailwind build or `dist` scan is needed.
 - It is source-available under PolyForm Perimeter 1.0.1, not open source. The README says business use is allowed, but no competing product built from the software.
 - The README opens with a "Not yet stable" notice and points anyone who needs a stable tiling library to Dockview or react-mosaic. Versions are dates (`YY.M.R`), so pin an exact one. This article was checked against 26.12.5.
 
 What it does: you give `TilingRenderer` a layout tree and a list of tiles. The tree is plain JSON with `leaf`, `split` and `group` nodes, you own it in state, and each change comes back through `onLayoutChange`. Where dockview keeps its layout inside the component and gives you `toJSON()`, hypr-tiling is a controlled component, so the tree is yours to save, diff and restore. Users drag a pane to swap it, insert it beside another or merge it onto a tab strip, and they drag dividers to resize. Maximize, directional focus, a keyboard move mode and workspaces (several trees over one pool of tiles) are built in. The [group, split and maximize recipe](/docs/group-split-maximize) shows the tab and split side, and the [dockable panels](/use-cases/react-dockable-panels) page says which parts of docking it covers and which it doesn't.
 
-It makes sense when your screen is a tiled workspace, such as a dashboard, an IDE-like tool or an operator console, you're on React 19, and you can live with the licence and the notice above. For floating windows it is the wrong tool.
+It makes sense when your screen is a tiled workspace, such as a dashboard, an IDE-like tool or an operator console, you're on React 18.2+ or 19, and you can live with the licence and the notice above. For floating windows it is the wrong tool.
 
 {{live:/blog/react-resizable-panels-alternatives}}If your layout only needs resizable regions, the [react resizable panels alternative](/blog/react-resizable-panels-alternatives) article covers the lighter options.{{/live}}
 
@@ -189,7 +189,7 @@ It makes sense when your screen is a tiled workspace, such as a dashboard, an ID
 | rc-dock (5.0.0) | Dock box and float box | Float box | Popup as new browser window | Tabs; drag and drop listed | `saveLayout()` and `loadLayout()` | 18 or later | Apache-2.0 |
 | Golden Layout | Layout manager, drag to rearrange | Not stated | Native popup windows | Drag and drop | "Load and save layouts" | React support dropped in version 2 (React guide on the v1 site) | MIT |
 | react-mosaic | Tiling tree, n-ary splits, tab nodes | Not stated | Not stated | Yes, mouse and touch | JSON tree, controlled or uncontrolled | 16 to 19 | Apache-2.0 |
-| hypr-tiling (26.12.5) | Tiling tree: splits and tab groups | No | No | Yes: swap, insert beside, merge into tabs | Controlled tree you own | 19 only | PolyForm Perimeter 1.0.1 (source-available) |
+| hypr-tiling | Tiling tree: splits and tab groups | No | No | Yes: swap, insert beside, merge into tabs | Controlled tree you own | 18.2+ & 19 | PolyForm Perimeter 1.0.1 (source-available) |
 
 "Not stated" means the project's own pages we read don't say, not that the feature is missing.
 
@@ -198,8 +198,8 @@ It makes sense when your screen is a tiled workspace, such as a dashboard, an ID
 - **Floating panels or pop-out windows:** dockview, FlexLayout, rc-dock or Golden Layout, though Golden Layout's version 2 no longer supports React.
 - **MIT or Apache-2.0 only:** all of these except hypr-tiling, with the note that dockview's enterprise package is commercial.
 - **A layout you save yourself:** dockview, FlexLayout, rc-dock and react-mosaic each give you a serializable layout. hypr-tiling's tree is the state itself.
-- **React 18 or older:** every option here except hypr-tiling.
-- **Tabs and splits that stay tiled:** react-mosaic or hypr-tiling. hypr-tiling adds keyboard focus, a move mode and workspaces, and needs React 19.
+- **React 18.1 or older:** every option here except hypr-tiling.
+- **Tabs and splits that stay tiled:** react-mosaic or hypr-tiling. hypr-tiling adds keyboard focus, a move mode and workspaces, and supports React 18.2+ and 19.
 
 If dockview already covers what your users do, stay on it.
 

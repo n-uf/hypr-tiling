@@ -1,5 +1,6 @@
 /** Where a workspace swipe publishes its snapshot, and how host chrome reads it. */
 import * as React from "react";
+import { subscribeListener } from "../../engine/command-notice";
 import {
   TILING_WORKSPACE_SWIPE_IDLE_SNAPSHOT,
   type TilingWorkspaceSwipeSnapshot,
@@ -30,12 +31,7 @@ export function createWorkspaceSwipeStore(): TilingWorkspaceSwipeStore {
         listener();
       }
     },
-    subscribe: (listener: () => void): (() => void) => {
-      listeners.add(listener);
-      return (): void => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: (listener: () => void): (() => void) => subscribeListener(listeners, listener),
   };
 }
 

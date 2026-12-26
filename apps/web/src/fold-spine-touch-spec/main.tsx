@@ -1,14 +1,13 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import {
-  TILING_THEMES,
   TilingRenderer,
   type TilingLayoutConfig,
   type TilingLayoutNode,
   type TilingLeafNode,
-  type TilingThemeId,
   type TilingTile,
 } from "@n-uf/hypr-tiling";
+import { TILING_THEMES, type TilingThemeId } from "@n-uf/hypr-tiling/themes";
 import "../index.css";
 
 /**

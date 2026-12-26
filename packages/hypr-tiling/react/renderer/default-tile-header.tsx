@@ -8,7 +8,7 @@ import { themeJoin, type TilingTheme } from "../theme";
 import { handleTouchAction, TilingPaneTitleBarContent } from "../tiling-pane-primitives";
 import type { TilingDefaultTileProps } from "../types";
 import { disabledControlProps, headerControlClasses } from "./header-control-classes";
-import { PaneTitleBarControls } from "./title-bar-controls";
+import { PaneTitleBarControls, stopHeaderButtonPointerDown } from "./title-bar-controls";
 
 /** The default tile's title bar: its title, the host's middle slot and its controls. Uses no hooks. */
 export function defaultTileHeader(
@@ -141,11 +141,7 @@ export function defaultTileHeader(
                   ? `group ${leafId} with the selected panes`
                   : groupButtonReason
             }
-            onPointerDown={(
-              event: React.PointerEvent<HTMLButtonElement>,
-            ): void => {
-              event.stopPropagation();
-            }}
+            onPointerDown={stopHeaderButtonPointerDown}
             onClick={(event: React.MouseEvent<HTMLButtonElement>): void => {
               event.stopPropagation();
               if (groupButtonLive) {
@@ -178,11 +174,7 @@ export function defaultTileHeader(
                 ? `expand pane ${leafId}`
                 : `collapse pane ${leafId} to titlebar`
             }
-            onPointerDown={(
-              event: React.PointerEvent<HTMLButtonElement>,
-            ): void => {
-              event.stopPropagation();
-            }}
+            onPointerDown={stopHeaderButtonPointerDown}
             onClick={(event: React.MouseEvent<HTMLButtonElement>): void => {
               event.stopPropagation();
               onToggleCollapse();
@@ -209,11 +201,7 @@ export function defaultTileHeader(
                 ? `restore pane ${leafId}`
                 : `maximize pane ${leafId}`
             }
-            onPointerDown={(
-              event: React.PointerEvent<HTMLButtonElement>,
-            ): void => {
-              event.stopPropagation();
-            }}
+            onPointerDown={stopHeaderButtonPointerDown}
             onClick={(event: React.MouseEvent<HTMLButtonElement>): void => {
               event.stopPropagation();
               onToggleMaximize();

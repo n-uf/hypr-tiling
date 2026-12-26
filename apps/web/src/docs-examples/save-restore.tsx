@@ -2,11 +2,11 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import {
   TilingRenderer,
   DEFAULT_TILING_LAYOUT_CONFIG,
-  createPersistedTilingLayout,
   type TilingLayoutNode,
   type TilingTile,
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
+import { createPersistedTilingLayout } from "@n-uf/hypr-tiling/engine";
 
 // You own the tree and it's plain JSON. createPersistedTilingLayout saves it on
 // every change and loads it on mount, and it heals a saved tree that no longer

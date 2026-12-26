@@ -1,16 +1,16 @@
 import type {
   LeastSize,
-  MasterOptions,
   MaxSize,
   Split,
   SplitFold,
   SplitOptions,
 } from "@n-uf/placement/tiling";
-import { sizingSplitOptions, storedRatio } from "../leaf-geometry";
+import { buildPlacementSplit, sizingSplitOptions } from "../leaf-geometry";
 import {
   paneLeastSize,
   paneMaxSize,
   positivePx,
+  shownTileOf,
   tileSizingEntryForLayout,
   tileSizingEntryForSource,
   type FrozenTileSizingMap,
@@ -24,7 +24,6 @@ import {
   type TilingLayoutConfig,
   type TilingLayoutNode,
   type TilingLeafNode,
-  type TilingMasterOrientation,
   type TilingSplitNode,
   type TilingTileSizingSource,
 } from "../types";
@@ -41,11 +40,7 @@ const NODE_OF_SPLIT: WeakMap<Split<string>, TilingLayoutNode> = new WeakMap<Spli
 /** The mapped nodes handed out as roots by `foldSplitOf`: the trees a layout is laid out from. */
 export const ROOTS: WeakSet<Split<string>> = new WeakSet<Split<string>>();
 
-/** The tile a slot shows, its pane key: a leaf's, or its group's active member's (the first member's when none is). */
-export function shownTileOf(slot: TilingLeafNode | TilingGroupNode): string {
-  if (slot.kind === "leaf") return slot.tileId;
-  return (slot.members.find((member: TilingLeafNode): boolean => member.id === slot.activeMemberId) ?? slot.members[0])?.tileId ?? "";
-}
+export { shownTileOf };
 
 /** The leaf a slot shows: a leaf itself, a group its active member (null when it has none). */
 export function shownLeafOf(slot: TilingLeafNode | TilingGroupNode): string | null {
@@ -56,28 +51,10 @@ export function shownLeafOf(slot: TilingLeafNode | TilingGroupNode): string | nu
 export function mapNode(node: TilingLayoutNode): Split<string> {
   const known: Split<string> | undefined = SPLIT_OF_NODE.get(node);
   if (known != null) return known;
-  let mapped: Split<string>;
-  if (node.kind !== "split") {
-    mapped = { pane: shownTileOf(node) };
-  } else {
-    const master: boolean = node.layoutMode === "master";
-    const split: { id: string; a: Split<string>; b: Split<string>; axis: "x" | "y"; ratio: number; gap?: number; master?: MasterOptions } = {
-      id: node.id,
-      a: mapNode(node.first),
-      b: mapNode(node.second),
-      axis: node.axis === "horizontal" ? "x" : "y",
-      ratio: master ? node.ratio : storedRatio(node.ratio),
-    };
-    if (master) {
-      const options: { count?: number; side?: TilingMasterOrientation } = {};
-      if (node.masterCount !== undefined) options.count = node.masterCount;
-      if (node.masterOrientation !== undefined) options.side = node.masterOrientation;
-      split.master = options;
-    } else if (node.gapPx != null) {
-      split.gap = node.gapPx;
-    }
-    mapped = split;
-  }
+  const mapped: Split<string> =
+    node.kind !== "split"
+      ? { pane: shownTileOf(node) }
+      : buildPlacementSplit(node, node.id, mapNode(node.first), mapNode(node.second));
   SPLIT_OF_NODE.set(node, mapped);
   NODE_OF_SPLIT.set(mapped, node);
   return mapped;

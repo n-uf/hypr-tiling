@@ -1,6 +1,6 @@
 /**
  * Property tests for live per-tile minimum bounding boxes (`TilingTile.minBBoxPx`
- * and React-free `TilingTileMinBBoxSource`):
+ * and React-free `TilingTileSizingSource`):
  *
  * - **M1, off-the-tree purity, precedence, validity, tab-group aggregation, and memo coherence:**
  *   1. Per-dimension resolved floor equals `positivePx(leaf) > positivePx(tile) > split (>= 0) > (fold) > config`
@@ -22,7 +22,7 @@ import { expandLeafToFit } from "../engine/expand";
 import { foldPaneFloorPx } from "../engine/fold-layout";
 import { resolveFoldPlan } from "../engine/fold-plan";
 import { assessLayoutTileIntegrity, normalizeLayout } from "../engine/layout-normalize";
-import { paneLeastSize, tileMinKeyForLayout } from "../engine/least-size";
+import { paneLeastSize, tileSizingKeyForLayout } from "../engine/least-size";
 import { resolveLayoutGeometry, resolveLeafRects } from "../engine/leaf-geometry";
 import { resolveAlongAxisFloor, resolveAlongAxisMinPaneSizePx } from "../engine/pane-sizing";
 import { annexDirection, setLeafCollapsed } from "../engine/state";
@@ -415,13 +415,13 @@ describe("M1: live tile minBBoxPx precedence, validity, tab-group aggregation, a
       });
       expect(integrity.requiresRepair).toBe(true);
 
-      // 5. tileMinKeyForLayout ignores inactive tiles, order, Array vs Map, and invalid flips
-      const kArr = tileMinKeyForLayout(bodyLayout, [
+      // 5. tileSizingKeyForLayout ignores inactive tiles, order, Array vs Map, and invalid flips
+      const kArr = tileSizingKeyForLayout(bodyLayout, [
         { id: "B", minBBoxPx: { widthPx: 0, heightPx: Number.NaN } },
         { id: "A", minBBoxPx: { widthPx: largeW } },
         { id: "INACTIVE", minBBoxPx: { widthPx: 999 } },
       ]);
-      const kMap = tileMinKeyForLayout(
+      const kMap = tileSizingKeyForLayout(
         bodyLayout,
         new Map([
           ["A", { minBBoxPx: { widthPx: largeW, heightPx: -5 } }],
@@ -429,7 +429,7 @@ describe("M1: live tile minBBoxPx precedence, validity, tab-group aggregation, a
         ]),
       );
       expect(kArr).toBe(kMap);
-      expect(tileMinKeyForLayout(bodyLayout, [{ id: "A", minBBoxPx: { widthPx: 0 } }, { id: "INACTIVE", minBBoxPx: { widthPx: 500 } }])).toBe("");
+      expect(tileSizingKeyForLayout(bodyLayout, [{ id: "A", minBBoxPx: { widthPx: 0 } }, { id: "INACTIVE", minBBoxPx: { widthPx: 500 } }])).toBe("");
 
       memoChecked += 1;
     }

@@ -21,7 +21,7 @@ import { leafMotionFrameLoop } from "./leaf-motion-dom";
 export type FoldStripEnd = "commit" | "cancel" | "abort";
 
 /** Where the strip is: following the finger, settling to an end, handed to the flip, or done. */
-export type FoldStripPhase = "tracking" | "committing" | "cancelling" | "adopted" | "ended";
+type FoldStripPhase = "tracking" | "committing" | "cancelling" | "adopted" | "ended";
 
 export interface FoldStripOptions {
   readonly splitId: string;
