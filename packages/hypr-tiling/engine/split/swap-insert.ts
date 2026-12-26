@@ -26,12 +26,6 @@ import {
 } from "./queries";
 import { normalizeStaticAxisFill } from "./sizing";
 
-/**
- * Move `sourceLeafId` adjacent to `targetLeafId`, wrapping them in a new split
- * on the resolved axis with the source on the `placement` side. Unchanged when
- * the source and target are the same, the source cannot be extracted, or the
- * target is not a loose leaf or a group's active member once the source is out.
- */
 function extractLeafWithOptions(
   layout: TilingLayoutNode,
   sourceLeafId: string,
@@ -77,6 +71,12 @@ export function insertNodeAroundSeat(
   );
 }
 
+/**
+ * Move `sourceLeafId` adjacent to `targetLeafId`, wrapping them in a new split
+ * on the resolved axis with the source on the `placement` side. Unchanged when
+ * the source and target are the same, the source cannot be extracted, or the
+ * target is not a loose leaf or a group's active member once the source is out.
+ */
 export function insertLeafAdjacent(
   layout: TilingLayoutNode,
   sourceLeafId: string,

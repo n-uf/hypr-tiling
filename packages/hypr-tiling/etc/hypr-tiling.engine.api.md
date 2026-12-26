@@ -363,7 +363,7 @@ export type IncomingWorkspaceSetKind = "echo" | "stale" | "authoritative";
 // @public
 export function insertGroupAdjacent(layout: TilingLayoutNode, groupId: string, targetLeafId: string, placement: TilingMovePlacement, options?: Partial<TilingInsertionOptions>): TilingLayoutNode;
 
-// @public (undocumented)
+// @public
 export function insertLeafAdjacent(layout: TilingLayoutNode, sourceLeafId: string, targetLeafId: string, placement: TilingMovePlacement, options?: Partial<TilingInsertionOptions>): TilingLayoutNode;
 
 // @public

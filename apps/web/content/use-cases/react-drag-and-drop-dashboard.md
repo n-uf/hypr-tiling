@@ -21,7 +21,7 @@ faq:
   - q: "Does a hypr-tiling dashboard work on phones?"
     a: "Yes, with config.fold, since 26.11.13. If a split can't fit both sides at minimum size, the focused side stays open and the other becomes a spine. A tap or arrow keys open it; a sideways swipe opens a side spine. While folded, a finger held on a title bar moves an open pane and resizing still works."
   - q: "Do I need Tailwind?"
-    a: "No. Both the structural CSS and all built-in themes ship as self-contained CSS with the package, so no Tailwind installation or dist scan is required."
+    a: "No. Both the structural layout CSS and every built-in theme ship as self-contained CSS with the package, so you do not need Tailwind installed or a dist scan in your build. If your app already uses Tailwind, you can still pass a custom theme styled with Tailwind classes or plain CSS."
   - q: "Can I use hypr-tiling in a commercial dashboard?"
     a: "Yes, within the licence. hypr-tiling is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling. It is not open source in the OSI sense, and no price is published, so read the licence text for your case."
 sources:
@@ -251,7 +251,7 @@ On a grid, each widget has a position and a size in cells, and cells between wid
 
 ### Where a grid fits better
 
-A grid library is the better choice when your widgets have fixed sizes that sit on a grid, such as a 4×2 chart card, or when users should be able to leave space empty. It's also the one to pick if you need a different layout per screen width: react-grid-layout's README lists separate layouts per responsive breakpoint, and gridstack's `columnOpts` changes the column count by width. On React 18, or when you need an MIT licence, hypr-tiling is out and both of these are in. gridstack also works outside React. If you want a grid-style React dashboard layout library, start with those two. For more options, from dnd-kit to tiling and docking, see the [react-grid-layout alternatives](/blog/react-grid-layout-alternatives) article.
+A grid library is the better choice when your widgets have fixed sizes that sit on a grid, such as a 4×2 chart card, or when users should be able to leave space empty. It's also the one to pick if you need a different layout per screen width: react-grid-layout's README lists separate layouts per responsive breakpoint, and gridstack's `columnOpts` changes the column count by width. Below React 18.2, or when you need an MIT licence, hypr-tiling is out and both of these are in. gridstack also works outside React. If you want a grid-style React dashboard layout library, start with those two. For more options, from dnd-kit to tiling and docking, see the [react-grid-layout alternatives](/blog/react-grid-layout-alternatives) article.
 
 ### Where tiling fits better
 

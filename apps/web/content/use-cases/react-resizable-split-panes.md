@@ -24,7 +24,7 @@ faq:
   - q: "Does it work on touch screens?"
     a: "Yes. On touch screens a pane drag starts with a long press (interaction.touchDrag, on by default). config.fold (off by default) folds a split that doesn't fit into a spine you open by tap, arrow keys or a sideways swipe; while it folds, a finger held on a title bar still moves an open pane. Test on your devices."
   - q: "Do I need Tailwind and React 19?"
-    a: "Neither Tailwind nor React 19 is required. The peer range is React ^18.2.0 || ^19.0.0, and the package ships its own self-contained CSS covering both layout and every built-in theme, so no Tailwind build or dist scan is needed."
+    a: "Neither Tailwind nor React 19 is required. The React peer range is ^18.2.0 || ^19.0.0, and React is optional for the React-free ./engine, ./dom and ./themes entries. The package ships its own self-contained CSS for both layout and every built-in theme, so no Tailwind build or dist scan is needed."
 sources:
   - title: "@n-uf/hypr-tiling README at v26.11.13 (Not yet stable notice, install, Tailwind, programmatic layout API, persisted layout, features)"
     url: "https://github.com/n-uf/hypr-tiling/blob/v26.11.13/packages/hypr-tiling/README.md"

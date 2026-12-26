@@ -158,7 +158,7 @@ The README now says it works with or without Blueprint, ships a default CSS them
 
 The docs don't describe built-in keyboard shortcuts. They show tree actions you can call from your own shortcut handlers, and maximizing a panel is a recipe you build with your own state. Nothing on its pages mentions floating or pop-out windows.
 
-Stay with react-mosaic when a tiling tree with tabs is enough, when you're on React 18 or older, or when you want Apache-2.0. If it already does the job, there's no reason to move.
+Stay with react-mosaic when a tiling tree with tabs is enough, when you're on React 18.1 or older, or when you want Apache-2.0. If it already does the job, there's no reason to move.
 
 ## Tiling, docking or split panes: which do you need?
 
@@ -248,7 +248,7 @@ It makes sense when you want a Hyprland-style tiled screen with keyboard control
 ## Which react-mosaic alternative should you pick?
 
 - **Windows that float or pop out into a browser window:** dockview, FlexLayout, Golden Layout or rc-dock. Choose dockview if you also want Vue or Angular, and FlexLayout if documented keyboard operation matters.
-- **On React 18 or older:** react-mosaic, dockview, FlexLayout, rc-dock, react-resizable-panels and Allotment all list React 18 in their peer ranges.
+- **On React 18.1 or older:** react-mosaic, dockview, FlexLayout, rc-dock, react-resizable-panels and Allotment all list React 18 in their peer ranges.
 - **An open-source licence (MIT or Apache-2.0):** everything here except hypr-tiling. dockview's enterprise package is the one commercial piece.
 - **A fixed shell where users only resize:** Allotment, or a `Group` from react-resizable-panels.
 - **Draggable tabsets, floating windows not needed:** react-mosaic (tab nodes), the react-resizable-panels `Workspace`, FlexLayout or dockview.

@@ -85,13 +85,6 @@ function geometryConfigOf(config: TilingLayoutConfig): TilingLayoutConfig {
   };
 }
 
-/**
- * `layout` as placement's split tree, each slot (a leaf, or a group) keyed by `keyOf`. Each split carries the id
- * `splitIdOf` gives it (asked before its children are mapped), its axis, its ratio (as {@link storedRatio} reads it; a
- * master split's as stored) and its own gap, or for a master split its count and side and no gap. `seen` is told every
- * mapped node and the layout node it stands for, so a host can answer placement's per-child callbacks from it.
- * @internal
- */
 /** Build a placement `Split` node for one `TilingSplitNode` with its mapped children `a` and `b`. @internal */
 export function buildPlacementSplit<K>(
   node: TilingSplitNode,
@@ -118,6 +111,13 @@ export function buildPlacementSplit<K>(
   return split;
 }
 
+/**
+ * `layout` as placement's split tree, each slot (a leaf, or a group) keyed by `keyOf`. Each split carries the id
+ * `splitIdOf` gives it (asked before its children are mapped), its axis, its ratio (as {@link storedRatio} reads it; a
+ * master split's as stored) and its own gap, or for a master split its count and side and no gap. `seen` is told every
+ * mapped node and the layout node it stands for, so a host can answer placement's per-child callbacks from it.
+ * @internal
+ */
 export function mapLayoutToSplit<K>(
   layout: TilingLayoutNode,
   keyOf: (slot: TilingLeafNode | TilingGroupNode) => K,

@@ -152,26 +152,6 @@ export function isCommittableTarget(
   return false;
 }
 
-/**
- * The leaf whose SLOT the dragged pane lands in once the drop commits
- * (`after(place).tree`) — the slot the drop indicator marks, the snap preview
- * settles the pane into, and the others make room around. It differs by action:
- *
- * - `swap` (`swapLeafTiles` trades the two leaves whole) → the dragged pane
- *   moves into the RESOLVED TARGET leaf's slot, named here by the leaf in it
- *   now (after the commit the dragged pane's own leaf is there, and the
- *   target's leaf is in the source's old slot). So the landing slot is the
- *   TARGET leaf's.
- * - `group-merge` → the target's slot (the group the pane joins, active).
- * - `edge-insert` (`insertLeafAdjacent` moves the source leaf, still carrying the
- *   source pane, next to the target) → the SOURCE leaf.
- * - no / self / non-committable target (`removeLeafTile` gap-closes the source
- *   out of the tree) → `null`: there is no landing slot.
- *
- * A whole group (`subject: "group"`) moves as its node, keyed by its active
- * member, which stays active in every action — the landing slot is the
- * SOURCE leaf's for any committable target.
- */
 function resolveDragCommitLeaf(
   sourceLeafId: string | null,
   resolvedTarget: DragResolvedTarget | null,
@@ -193,6 +173,26 @@ function resolveDragCommitLeaf(
   return null;
 }
 
+/**
+ * The leaf whose SLOT the dragged pane lands in once the drop commits
+ * (`after(place).tree`) — the slot the drop indicator marks, the snap preview
+ * settles the pane into, and the others make room around. It differs by action:
+ *
+ * - `swap` (`swapLeafTiles` trades the two leaves whole) → the dragged pane
+ *   moves into the RESOLVED TARGET leaf's slot, named here by the leaf in it
+ *   now (after the commit the dragged pane's own leaf is there, and the
+ *   target's leaf is in the source's old slot). So the landing slot is the
+ *   TARGET leaf's.
+ * - `group-merge` → the target's slot (the group the pane joins, active).
+ * - `edge-insert` (`insertLeafAdjacent` moves the source leaf, still carrying the
+ *   source pane, next to the target) → the SOURCE leaf.
+ * - no / self / non-committable target (`removeLeafTile` gap-closes the source
+ *   out of the tree) → `null`: there is no landing slot.
+ *
+ * A whole group (`subject: "group"`) moves as its node, keyed by its active
+ * member, which stays active in every action — the landing slot is the
+ * SOURCE leaf's for any committable target.
+ */
 export function resolveDragLandingLeafId(
   sourceLeafId: string | null,
   resolvedTarget: DragResolvedTarget | null,

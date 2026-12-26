@@ -42,14 +42,6 @@ export function dragCursorToneClassName(
   return dragChrome.cursorBadgeNeutral;
 }
 
-/**
- * The semantic glyph the cursor badge renders per kind. NO rotation / direction:
- * - `insert` — a target ring with a center dot ("release to drop into the found
- *   slot"); the slot itself already shows the direction.
- * - `swap` — a two-way exchange indicator (a different operation from insert).
- * - `invalid` — a `not-allowed` circle-with-slash.
- * - `grab` — a neutral drag-grip (the free-drag "carrying" look).
- */
 function CursorStrokeSvg({
   children,
   round,
@@ -76,6 +68,14 @@ function CursorStrokeSvg({
   );
 }
 
+/**
+ * The semantic glyph the cursor badge renders per kind. NO rotation / direction:
+ * - `insert` — a target ring with a center dot ("release to drop into the found
+ *   slot"); the slot itself already shows the direction.
+ * - `swap` — a two-way exchange indicator (a different operation from insert).
+ * - `invalid` — a `not-allowed` circle-with-slash.
+ * - `grab` — a neutral drag-grip (the free-drag "carrying" look).
+ */
 function DragCursorGlyph({
   kind,
 }: {
