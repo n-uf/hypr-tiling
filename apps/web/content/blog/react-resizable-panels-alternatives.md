@@ -182,7 +182,7 @@ Know the limits first:
 | FlexLayout (0.11.2) | Docking: tabsets, border tabsets | Yes, tabs and tabsets | Yes | Pop-out to floating panels or new browser windows | 18, 19 | MIT |
 | rc-dock (5.0.0) | Dock box and float box | Drag and drop listed; detail not stated | Yes | Float box; popup as new browser window | 18 or later | Apache-2.0 |
 | react-mosaic | Tiling tree with tab nodes | Yes, mouse and touch (react-dnd) | Yes | Not stated | 16 to 19 | Apache-2.0 |
-| hypr-tiling (26.11.13) | Tiling tree: swap, insert beside, tab groups | Yes | Yes, tab groups | No | 18.2+, 19 | PolyForm Perimeter 1.0.1 (source-available) |
+| hypr-tiling | Tiling tree: swap, insert beside, tab groups | Yes | Yes, tab groups | No | 18.2+, 19 | PolyForm Perimeter 1.0.1 (source-available) |
 
 "Not stated" means the project's own pages we read don't say, not that the feature is missing.
 
