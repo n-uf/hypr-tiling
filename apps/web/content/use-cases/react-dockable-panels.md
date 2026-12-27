@@ -12,7 +12,7 @@ takeaways:
   - "A drop resolves to a swap, an edge insert beside a pane or a group merge onto a tab strip; the strip's eject and ungroup controls undock panes again."
   - "Docking stays inside one tiled tree: hypr-tiling has no floating or pop-out windows and no docking to the screen's edges."
   - "The layout is plain JSON, group nodes included, so you save it from onLayoutChange like any other state."
-  - "dockview, FlexLayout and rc-dock name floating or pop-out windows on their own pages; hypr-tiling needs React 19 and is source-available, not open source."
+  - "dockview, FlexLayout and rc-dock name floating or pop-out windows on their own pages; hypr-tiling supports React 18.2+ and 19 and is source-available, not open source."
 faq:
   - q: "Can users drag a panel out into a floating window?"
     a: "No. hypr-tiling has no floating, free-positioned or pop-out windows: every pane sits in the tiled tree. For floats or pop-outs in their own browser window, dockview, FlexLayout and rc-dock each describe that on their own pages (read on 6 December 2026). To build in-page floating panels yourself, n-uf's @n-uf/docking holds the state but draws nothing."
@@ -145,19 +145,19 @@ Each row comes from the project's own page, read on the date in the sources. "No
 | rc-dock | A `dockbox` for docked panels and a `floatbox` for floating ones | Floating panels and a new browser window | Apache-2.0 |
 | @danfessler/react-dockable | "dockable tabbed interfaces for tools, dashboards, and more"; nested panels hold tab windows; a controlled layout and a `useDockableLocalStorage` hook save it; pre-release, "API may change" | Not stated in the README | Free for non-commercial use only; commercial use through GitHub Sponsors tiers, or an Enterprise licence by contact for teams over 10 developers (LICENSE.md) |
 | @hlorenzi/react-dockable | "An easy-to-use dockable window manager for React"; your content's state carries over when users rearrange panels; tabs, splits and saving not stated | Not stated in the README | Apache-2.0 (package.json and npm; no licence file in the repository) |
-| hypr-tiling | One tiled tree of splits and tab groups; swap, edge insert and tab-group merge; saved as plain JSON; React 19 | No floating, no pop-out, no docking to the screen's edges | PolyForm Perimeter 1.0.1 (source-available) |
+| hypr-tiling | One tiled tree of splits and tab groups; swap, edge insert and tab-group merge; saved as plain JSON; React 18.2+ & 19 | No floating, no pop-out, no docking to the screen's edges | PolyForm Perimeter 1.0.1 (source-available) |
 
 If you searched for react-dockable, those two packages are separate projects by other authors; hypr-tiling is not affiliated with either.
 
 ## Build dockable panels in React with a tiling tree
 
-Install the package with its React 19 peers:
+Install the package with its React peers (React 18.2+ or 19):
 
 ```bash
 pnpm add @n-uf/hypr-tiling react react-dom
 ```
 
-Versions follow the calendar (`YY.M.R`), and the README says releases may break compatibility, so pin an exact version. Layout works without Tailwind. The default theme, like every built-in one, is built from Tailwind utility classes, so your Tailwind build has to scan the package's `dist` folder (an `@source` line in v4, the `content` array in v3), or you pass your own theme; otherwise the panes lay out without colours, borders or a focus frame. The [quickstart](/docs/quickstart) walks through it.
+Versions follow the calendar (`YY.M.R`), and the README says releases may break compatibility, so pin an exact version. Both the structural CSS and all built-in themes ship with the package, so no Tailwind setup or `dist` scan is needed. The [quickstart](/docs/quickstart) walks through it.
 
 The layout below is the docs' initial-layout example with the tiles given some content. Files sit on the left; the editor sits above a group that holds Terminal and Problems behind a tab strip:
 
@@ -289,6 +289,6 @@ The [react mosaic alternatives](/blog/react-mosaic-alternatives) article compare
 
 If you would rather build floating panels and edge docks yourself, n-uf's [@n-uf/docking](https://motion.n-uf.com/docs/docking/) keeps a window's bars, columns, rails and floating panels as one plain-data dock state and works out the rects and drop targets. It has no React components and draws nothing, so your app renders every panel and tab, and its README marks it not yet stable. See the [docking layouts demo](https://motion.n-uf.com/docking-layouts/), which docks one workspace four ways live and sketches five more.
 
-hypr-tiling fits when every pane should stay inside one tiled screen and fill it: dashboards, IDE-like tools, operator consoles. The [hypr-tiling home page](/) is laid out in its own panes. Know the limits before you start. It needs React 19 and the browser DOM. It is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling, so it isn't open source. It is in active development and releases may break compatibility.
+hypr-tiling fits when every pane should stay inside one tiled screen and fill it: dashboards, IDE-like tools, operator consoles. The [hypr-tiling home page](/) is laid out in its own panes. Know the limits before you start. The React renderer targets React 18.2+ / 19 and the browser DOM. It is source-available under PolyForm Perimeter 1.0.1, which allows internal and commercial use but not a product that competes with hypr-tiling, so it isn't open source. It is in active development and releases may break compatibility.
 
 hypr-tiling is made by n-uf and is independent of dockview (Dockview Ltd), FlexLayout (Caplin), rc-dock (ticlo), @danfessler/react-dockable (DanFessler), @hlorenzi/react-dockable (hlorenzi) and Hyprland; none of them is affiliated with it or endorses it.

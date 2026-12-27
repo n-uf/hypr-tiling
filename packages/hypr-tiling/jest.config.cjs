@@ -5,11 +5,11 @@ module.exports = {
   roots: ["<rootDir>"],
   testMatch: ["**/__tests__/**/*.test.ts?(x)"],
   // Built-artifact tests assert against `dist/` and belong to `pnpm test:dist`
-  // (jest.dist.config.js), which runs after `pnpm build`.
+  // (jest.dist.config.cjs), which runs after `pnpm build`.
   testPathIgnorePatterns: [
     "/node_modules/",
     "/__tests__/engine-entry-react-free\\.test\\.ts$",
-    "/__tests__/dist-cjs-require\\.test\\.ts$",
+    "/__tests__/dist-esm-entries\\.test\\.ts$",
     "/__tests__/dist-hydration\\.test\\.tsx$",
   ],
   // @n-uf/motion and @n-uf/placement ship ESM only; jest runs CommonJS, so
@@ -36,5 +36,5 @@ module.exports = {
     ],
   },
   moduleFileExtensions: ["ts", "tsx", "js", "jsx", "cjs", "json"],
-  setupFilesAfterEnv: ["<rootDir>/jest.setup.js"],
+  setupFilesAfterEnv: ["<rootDir>/jest.setup.cjs"],
 };

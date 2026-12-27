@@ -28,7 +28,7 @@ export interface TilingWorkspaceSetControllerOptions {
   readonly mintWorkspaceId?: () => string;
   /** Name for a workspace `create()` makes: a name is the host's words. Receives the current workspaces (pending trees already folded). */
   readonly nextWorkspaceName: (existing: ReadonlyArray<TilingWorkspace>) => string;
-  /** Optional cap for `create()` (host concern). Default `TILING_WORKSPACES_MAX`. */
+  /** Optional cap for `create()` (host concern). Default `12`. */
   readonly maxWorkspaces?: number;
   /**
    * Seed set for {@link TilingWorkspaceSetController.reset} and

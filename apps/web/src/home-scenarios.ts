@@ -1,13 +1,15 @@
 import type {
-  PersistedTilingWorkspaceSetLoad,
-  PersistedTilingWorkspaceSetStatus,
   TilingCommand,
   TilingLayoutNode,
+} from "@n-uf/hypr-tiling";
+import type {
+  PersistedTilingWorkspaceSetLoad,
+  PersistedTilingWorkspaceSetStatus,
   TilingWorkspace,
   TilingWorkspaceSet,
   TilingWorkspaceSetRepairDetail,
   TilingWorkspaceSetRepairReason,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/engine";
 import { HOME_HERO_GROUP_ID, HOME_LAYOUT_FIT_SIZE } from "./home-workspaces";
 
 // Scripted Home demos. The runner only calls the injected host, so a test

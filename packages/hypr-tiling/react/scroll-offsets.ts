@@ -27,7 +27,7 @@ export interface ScrollOffset {
 }
 
 /** Offsets closer than this are the same offset (fractional offsets on high-DPI screens). */
-export const SCROLL_OFFSET_TOLERANCE_PX: number = 1;
+const SCROLL_OFFSET_TOLERANCE_PX: number = 1;
 
 const ZERO: ScrollOffset = { top: 0, left: 0 };
 

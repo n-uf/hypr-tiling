@@ -71,13 +71,16 @@ export function createCommandNotice(): TilingCommandNotice {
         tell();
       }
     },
-    subscribe: (listener: () => void): (() => void) => {
-      listeners.add(listener);
-      return (): void => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: (listener: () => void): (() => void) => subscribeListener(listeners, listener),
     version: (): number => version,
+  };
+}
+
+/** Subscribe a callback to a listener set and return its unsubscribe handle. @internal */
+export function subscribeListener(listeners: Set<() => void>, listener: () => void): () => void {
+  listeners.add(listener);
+  return (): void => {
+    listeners.delete(listener);
   };
 }
 

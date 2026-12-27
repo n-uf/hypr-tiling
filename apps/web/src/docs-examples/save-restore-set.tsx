@@ -2,13 +2,15 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import {
   DEFAULT_TILING_LAYOUT_CONFIG,
   TilingRenderer,
-  createPersistedTilingWorkspaceSet,
-  useTilingWorkspaceSetController,
   type TilingRenderTileProps,
   type TilingTile,
+} from "@n-uf/hypr-tiling";
+import {
+  createPersistedTilingWorkspaceSet,
   type TilingWorkspace,
   type TilingWorkspaceSet,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/engine";
+import { useTilingWorkspaceSetController } from "@n-uf/hypr-tiling/workspaces";
 
 // A workspace set is plain JSON too. createPersistedTilingWorkspaceSet loads
 // it once and saves every commit. load() never throws and never writes: it

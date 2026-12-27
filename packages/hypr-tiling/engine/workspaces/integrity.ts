@@ -11,13 +11,13 @@ import {
 } from "./types";
 
 /**
- * The set-level invariants {@link workspaceSetIssues} checks (per-tree
+ * The set-level invariants `workspaceSetIssues` checks (per-tree
  * structure is `isStructurallyValidLayout`):
  *
  * - `no-workspaces` — the set is empty.
  * - `empty-workspace-id` / `duplicate-workspace-id` — workspace ids are
  *   non-empty and unique.
- * - `invalid-workspace-name` — a name that fails {@link normalizeWorkspaceName}.
+ * - `invalid-workspace-name` — a name that fails `normalizeWorkspaceName`.
  * - `active-workspace-missing` — `activeId` names no workspace.
  * - `invalid-tree` — a tree fails `isStructurallyValidLayout` (duplicate leaf
  *   or tile inside one tree, empty ids, bad split).
@@ -38,7 +38,7 @@ export type TilingWorkspaceSetIssueKind =
   | "orphan-tile"
   | "unknown-tile";
 
-/** One integrity finding of {@link workspaceSetIssues}. */
+/** One integrity finding of `workspaceSetIssues`. */
 export interface TilingWorkspaceSetIssue {
   /** Which invariant is broken. */
   readonly kind: TilingWorkspaceSetIssueKind;

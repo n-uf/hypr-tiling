@@ -124,6 +124,22 @@ function dropStateBase(leafId: string, devicePixelRatio: number): TilingDropInte
   };
 }
 
+function dropIntentSeed(
+  layout: TilingLayoutNode,
+  place: Exclude<TilingHeld<string>, { kind: "home" }>,
+  devicePixelRatio: number,
+): { readonly base: TilingDropIntentState; readonly side: TilingEdgeZone | null } | null {
+  const leaf: TilingLeafNode | null = leafOfTile(layout, place.at);
+  if (leaf == null) {
+    return null;
+  }
+  const side: TilingEdgeZone | null = place.kind === "beside" ? place.side : null;
+  return {
+    side,
+    base: { ...dropStateBase(leaf.id, devicePixelRatio), zone: side ?? "center", dominantEdge: side ?? "top" },
+  };
+}
+
 /**
  * The drop state of a held place of the drag hit (`place`, keyed by tile id) on `layout` (the lift tree), with its
  * Indicator mark: the leaf the place names (`at`'s leaf), its zone and action, a join's member index.
@@ -135,17 +151,14 @@ export function tilingDropStateOf(
   mark: TilingMark<string> | null,
   devicePixelRatio: number,
 ): TilingDropIntentState | null {
-  const leaf: TilingLeafNode | null = leafOfTile(layout, place.at);
-  if (leaf == null) {
+  const seed = dropIntentSeed(layout, place, devicePixelRatio);
+  if (seed == null) {
     return null;
   }
-  const side: TilingEdgeZone | null = place.kind === "beside" ? place.side : null;
   return {
-    ...dropStateBase(leaf.id, devicePixelRatio),
-    zone: side ?? "center",
+    ...seed.base,
     action: place.kind === "swap" ? "swap" : place.kind === "beside" ? "edge-insert" : "group-merge",
-    dominantEdge: side ?? "top",
-    finalEdge: side,
+    finalEdge: seed.side,
     fallbackReason: place.kind === "join" ? "pane-part" : null,
     ...(place.kind === "join" && place.index !== undefined ? { memberInsertIndex: place.index } : {}),
     place,
@@ -164,12 +177,8 @@ export function tilingRefusedDropStateOf(
   code: string,
   devicePixelRatio: number,
 ): TilingDropIntentState | null {
-  const leaf: TilingLeafNode | null = leafOfTile(layout, place.at);
-  if (leaf == null) {
-    return null;
-  }
-  const side: TilingEdgeZone | null = place.kind === "beside" ? place.side : null;
-  return { ...dropStateBase(leaf.id, devicePixelRatio), zone: side ?? "center", dominantEdge: side ?? "top", blockedReason: code };
+  const seed = dropIntentSeed(layout, place, devicePixelRatio);
+  return seed == null ? null : { ...seed.base, blockedReason: code };
 }
 
 /**

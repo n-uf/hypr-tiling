@@ -68,7 +68,7 @@ export interface DragHitInputs {
 }
 
 /** A lift's fold order and the panes it draws open. @internal */
-export interface DragLiftOrder {
+interface DragLiftOrder {
   readonly order: ReadonlyArray<string>;
   readonly open: ReadonlySet<string>;
 }

@@ -3,13 +3,12 @@ import {
   TilingRenderer,
   TilingThemeProvider,
   useTilingTheme,
-  resolveTilingTheme,
   DEFAULT_TILING_LAYOUT_CONFIG,
   type TilingLayoutNode,
   type TilingTile,
-  type TilingThemeId,
   type TilingRenderTileProps,
 } from "@n-uf/hypr-tiling";
+import { resolveTilingTheme, type TilingThemeId } from "@n-uf/hypr-tiling/themes";
 
 // Two ways to theme:
 //   1. Pick a built-in theme with the `themeId` prop ("neon-terminal" |

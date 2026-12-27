@@ -24,7 +24,7 @@ declare const window:
  * walked. Far above any real layout (a dwindle of n tiles is n levels deep),
  * low enough that a hostile value cannot exhaust the stack.
  */
-export const STORED_LAYOUT_MAX_DEPTH: number = 1024;
+const STORED_LAYOUT_MAX_DEPTH: number = 1024;
 
 const DEFAULT_CONTAINER_WIDTH_PX: number = 1280;
 const DEFAULT_CONTAINER_HEIGHT_PX: number = 800;

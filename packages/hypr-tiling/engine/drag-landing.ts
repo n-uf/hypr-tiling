@@ -1,4 +1,5 @@
 import { clampInto } from "@n-uf/placement";
+import { leafOfTile } from "./drag-tree/helpers";
 import type { TilingDropIntentState } from "./drop-intent-resolver";
 import { collectLeafFootprints, footprintsByLeafId, resolveLeafRects, type TilingRect } from "./leaf-geometry";
 import { findGroupContainingLeaf, readLeafNodeIds, siblingSubtreeForLeaf } from "./state";
@@ -29,7 +30,7 @@ export interface DragLandingGroupStrip {
 }
 
 /** No group strip: a group member fills its slot. */
-export const NO_DRAG_LANDING_GROUP_STRIP: DragLandingGroupStrip = {
+const NO_DRAG_LANDING_GROUP_STRIP: DragLandingGroupStrip = {
   visible: false,
   heightPx: 0,
   placement: "top",
@@ -37,13 +38,7 @@ export const NO_DRAG_LANDING_GROUP_STRIP: DragLandingGroupStrip = {
 
 /** The leaf of `node` that carries `tileId`, or `null`. */
 export function findLeafByTileId(node: TilingLayoutNode, tileId: string): TilingLeafNode | null {
-  if (node.kind === "leaf") {
-    return node.tileId === tileId ? node : null;
-  }
-  if (node.kind === "group") {
-    return node.members.find((member: TilingLeafNode): boolean => member.tileId === tileId) ?? null;
-  }
-  return findLeafByTileId(node.first, tileId) ?? findLeafByTileId(node.second, tileId);
+  return leafOfTile(node, tileId);
 }
 
 /**
@@ -116,6 +111,18 @@ function unionFootprints(footprints: ReadonlyArray<TilingPaneFootprint>): Tiling
   return { left: minLeft, top: minTop, width: maxRight - minLeft, height: maxBottom - minTop };
 }
 
+function pushLandingOverlay(
+  overlays: Array<TilingProjectedLandingOverlay>,
+  subject: "source" | "target",
+  leafId: string,
+  projectedFootprints: ReadonlyMap<string, TilingPaneFootprint>,
+): void {
+  const footprint: TilingPaneFootprint | undefined = projectedFootprints.get(leafId);
+  if (footprint != null) {
+    overlays.push({ subject, leafId, footprint });
+  }
+}
+
 /**
  * A swap's overlays: the dragged source lands in the target's cell, and the target lands in the source's old cell.
  * The swap trades the two leaves whole, so in the projected tree each pane is its own leaf in the other's cell.
@@ -126,14 +133,8 @@ function resolveSwapLandingOverlays(
   projectedFootprints: ReadonlyMap<string, TilingPaneFootprint>,
 ): ReadonlyArray<TilingProjectedLandingOverlay> {
   const overlays: Array<TilingProjectedLandingOverlay> = [];
-  const sourceLandingFootprint: TilingPaneFootprint | undefined = projectedFootprints.get(sourceLeafId);
-  if (sourceLandingFootprint != null) {
-    overlays.push({ subject: "source", leafId: sourceLeafId, footprint: sourceLandingFootprint });
-  }
-  const targetLandingFootprint: TilingPaneFootprint | undefined = projectedFootprints.get(targetLeafId);
-  if (targetLandingFootprint != null) {
-    overlays.push({ subject: "target", leafId: targetLeafId, footprint: targetLandingFootprint });
-  }
+  pushLandingOverlay(overlays, "source", sourceLeafId, projectedFootprints);
+  pushLandingOverlay(overlays, "target", targetLeafId, projectedFootprints);
   return overlays;
 }
 
@@ -147,10 +148,7 @@ function resolveInsertLandingOverlays(
   projectedFootprints: ReadonlyMap<string, TilingPaneFootprint>,
 ): ReadonlyArray<TilingProjectedLandingOverlay> {
   const overlays: Array<TilingProjectedLandingOverlay> = [];
-  const sourceLandingFootprint: TilingPaneFootprint | undefined = projectedFootprints.get(sourceLeafId);
-  if (sourceLandingFootprint != null) {
-    overlays.push({ subject: "source", leafId: sourceLeafId, footprint: sourceLandingFootprint });
-  }
+  pushLandingOverlay(overlays, "source", sourceLeafId, projectedFootprints);
   const siblingSubtree: TilingLayoutNode | null = siblingSubtreeForLeaf(layout, sourceLeafId);
   if (siblingSubtree != null) {
     const successorLeafIds: ReadonlyArray<string> = readLeafNodeIds(siblingSubtree);

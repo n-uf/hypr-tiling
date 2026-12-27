@@ -8,7 +8,7 @@ import { withoutFields } from "./internal-collapse";
  * the pane lands.
  * @internal
  */
-export const TILING_LEAF_PLACE_FIELDS = ["collapsedDimension"] as const;
+const TILING_LEAF_PLACE_FIELDS = ["collapsedDimension"] as const;
 
 /**
  * The slot state a pane gives up while it is a member of a tab group: the group is the slot, so the group's sizing is
@@ -38,7 +38,7 @@ export function paneOwnState(leaf: TilingLeafNode): TilingLeafNode {
  * ({@link paneOwnedFields}) and goes where the pane goes: a swap, a join, and a layout that normalize rebuilds.
  * @internal
  */
-export const TILING_LEAF_IDENTITY_FIELDS = ["kind", "id", "tileId"] as const;
+const TILING_LEAF_IDENTITY_FIELDS = ["kind", "id", "tileId"] as const;
 
 /** The pane-owned fields `leaf` sets: every field but {@link TILING_LEAF_IDENTITY_FIELDS}. @internal */
 export function paneOwnedFields(leaf: TilingLeafNode): Partial<TilingLeafNode> {

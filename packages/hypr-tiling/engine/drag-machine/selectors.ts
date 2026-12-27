@@ -11,7 +11,7 @@ import type { DragMachineState, DragResolvedTarget, DragSubject } from "./types"
  * The group a drag of `subject` on `sourceLeafId` moves as a whole, or `null`
  * when it moves the one pane.
  */
-export function dragSubjectGroupId(
+function dragSubjectGroupId(
   layout: TilingLayoutNode,
   sourceLeafId: string,
   subject: DragSubject | undefined,

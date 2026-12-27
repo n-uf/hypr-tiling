@@ -229,6 +229,21 @@ export function ungroupNode(layout: TilingLayoutNode, groupId: string): TilingLa
   return normalizeStaticAxisFill(replaceNodeById(layout, groupId, replacement));
 }
 
+/** Insert `moved` into `existing` at clamped `insertIndex` (or end when omitted/non-finite). @internal */
+export function spliceMembersAt(
+  existing: ReadonlyArray<TilingLeafNode>,
+  moved: ReadonlyArray<TilingLeafNode>,
+  insertIndex?: number,
+): TilingLeafNode[] {
+  const members: TilingLeafNode[] = existing.slice();
+  const at: number =
+    insertIndex == null || !Number.isFinite(insertIndex)
+      ? members.length
+      : Math.max(0, Math.min(Math.trunc(insertIndex), members.length));
+  members.splice(at, 0, ...moved);
+  return members;
+}
+
 /**
  * Extract `sourceLeafId` from wherever it sits and insert it as a member of
  * `groupId` (the drag-into-group commit). `insertIndex` is the member slot
@@ -255,12 +270,7 @@ export function addLeafToGroup(
     return layout;
   }
   const member: TilingLeafNode = asGroupMember(extraction.extractedLeaf);
-  const members: TilingLeafNode[] = group.members.slice();
-  const at: number =
-    insertIndex == null || !Number.isFinite(insertIndex)
-      ? members.length
-      : Math.max(0, Math.min(Math.trunc(insertIndex), members.length));
-  members.splice(at, 0, member);
+  const members: TilingLeafNode[] = spliceMembersAt(group.members, [member], insertIndex);
   const nextGroup: TilingGroupNode = {
     ...group,
     members,

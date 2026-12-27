@@ -1,18 +1,24 @@
 import * as React from "react";
+import type {
+  TilingTile,
+  TilingTileAccent,
+  TilingWorkspaceSwitchEvent,
+} from "@n-uf/hypr-tiling";
 import {
   queryWorkspaceSet,
-  TILING_ACCENT_HUES,
-  TILING_TILE_ACCENTS,
-  useWorkspaceSwipe,
-  type TilingAccentHue,
-  type TilingTile,
-  type TilingTileAccent,
   type TilingWorkspace,
   type TilingWorkspaceSet,
   type TilingWorkspaceSetQuery,
-  type TilingWorkspaceSwitchEvent,
+} from "@n-uf/hypr-tiling/engine";
+import {
+  TILING_ACCENT_HUES,
+  TILING_TILE_ACCENTS,
+  type TilingAccentHue,
+} from "@n-uf/hypr-tiling/themes";
+import {
+  useWorkspaceSwipe,
   type TilingWorkspaceSwipeSnapshot,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 import {
   breakingChangeGroups,
   CHANGELOG_RELEASES,

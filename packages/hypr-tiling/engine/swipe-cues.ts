@@ -121,7 +121,7 @@ export interface TilingSwipeBetweenFrame {
 }
 
 /** The gap each `between` option leaves between the two pages (px): tuning, not contract. */
-export const TILING_SWIPE_CUES_GAP_PX: Readonly<Record<TilingSwipeCuesBetween, number>> = { none: 0, gap: 32, label: 44, cards: 28 };
+const TILING_SWIPE_CUES_GAP_PX: Readonly<Record<TilingSwipeCuesBetween, number>> = { none: 0, gap: 32, label: 44, cards: 28 };
 
 /** How far `cards` shrinks the pages at the height of a crossing. */
 const CARDS_SHRINK: number = 0.1;

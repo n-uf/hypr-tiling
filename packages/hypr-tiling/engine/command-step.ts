@@ -58,7 +58,7 @@ export interface TilingStepCause {
 }
 
 /** A command that ran: its step, the state it asks for, and why. @internal */
-export interface TilingStepRan {
+interface TilingStepRan {
   readonly ran: true;
   readonly step: TilingCommandStep;
   readonly next: TilingCommandState;
@@ -66,7 +66,7 @@ export interface TilingStepRan {
 }
 
 /** A command the router refused, with the reason. @internal */
-export interface TilingStepRefused {
+interface TilingStepRefused {
   readonly ran: false;
   readonly reason: TilingCommandRefusal;
 }
@@ -129,7 +129,7 @@ function panesOnScreen(layout: TilingLayoutNode, maximize: string | null): Reado
  * A set step on an empty workspace keeps the layout (the renderer draws none there).
  * @internal
  */
-export function applyTilingCommandStep(
+function applyTilingCommandStep(
   state: TilingCommandState,
   step: TilingCommandStep,
   via: TilingCommandVia = "command",

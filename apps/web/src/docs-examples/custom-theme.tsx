@@ -2,13 +2,12 @@ import { useState, type ReactElement } from "react";
 import {
   DEFAULT_TILING_LAYOUT_CONFIG,
   TilingRenderer,
-  resolveTilingTheme,
   tilingStyleVariables,
   type TilingGroupTabStripTheme,
   type TilingLayoutNode,
-  type TilingTheme,
   type TilingTile,
 } from "@n-uf/hypr-tiling";
+import { resolveTilingTheme, type TilingTheme } from "@n-uf/hypr-tiling/themes";
 
 // Your own look, through the three channels the renderer takes:
 //   1. a theme: class strings (Tailwind's here) for panes, headers, dividers

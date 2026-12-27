@@ -20,7 +20,7 @@ import type { TilingMoveModeState, TilingMultiSelectionEntry, TilingPaneSwitcher
  * `useState`'s no-op re-render suppression (e.g. `clearMultiSelection`'s
  * return-`current`-when-already-empty).
  */
-export type TilingControllerSliceUpdate<T> = T | ((previous: T) => T);
+type TilingControllerSliceUpdate<T> = T | ((previous: T) => T);
 
 function resolveSliceUpdate<T>(
   update: TilingControllerSliceUpdate<T>,

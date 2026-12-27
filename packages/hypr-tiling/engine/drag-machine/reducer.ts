@@ -50,6 +50,28 @@ function armedFrom(event: Extract<DragMachineEvent, { type: "POINTER_DOWN" }>): 
   };
 }
 
+/** Enter `dragging` from `armed` with the pointer at `client`. */
+function enterDragging(
+  state: Extract<DragMachineState, { phase: "armed" }>,
+  client: DragMachinePoint,
+): DragMachineState {
+  return {
+    phase: "dragging",
+    pointerId: state.pointerId,
+    pointerType: state.pointerType,
+    touchDrag: state.touchDrag,
+    sourceLeafId: state.sourceLeafId,
+    ...(state.subject != null ? { subject: state.subject } : {}),
+    anchorFootprint: state.anchorFootprint,
+    pointerAnchorOffset: state.pointerAnchorOffset,
+    heldFootprint: heldFootprintAt(state.anchorFootprint, state.pointerAnchorOffset, client),
+    resolvedTarget: null,
+    // The drag hit says where home is from its first sample (`TARGET_RESOLVED`).
+    atHome: true,
+    leftHome: false,
+  };
+}
+
 /** The dragging state after the pointer moved to `client`: held there. Home is the drag hit's (`TARGET_RESOLVED`). */
 function movedTo(
   state: Extract<DragMachineState, { phase: "dragging" }>,
@@ -128,21 +150,7 @@ export function dragMachineReducer(state: DragMachineState, event: DragMachineEv
           } else if (!hasCrossedPickupThreshold(state.originClient, event.client)) {
             return state;
           }
-          return {
-            phase: "dragging",
-            pointerId: state.pointerId,
-            pointerType: state.pointerType,
-            touchDrag: state.touchDrag,
-            sourceLeafId: state.sourceLeafId,
-            ...(state.subject != null ? { subject: state.subject } : {}),
-            anchorFootprint: state.anchorFootprint,
-            pointerAnchorOffset: state.pointerAnchorOffset,
-            heldFootprint: heldFootprintAt(state.anchorFootprint, state.pointerAnchorOffset, event.client),
-            resolvedTarget: null,
-            // The drag hit says where home is from its first sample (`TARGET_RESOLVED`).
-            atHome: true,
-            leftHome: false,
-          };
+          return enterDragging(state, event.client);
         }
         // Touch long-press elapsed while the finger is held within tolerance →
         // begin the drag in place. The pane lifts at the anchor (the finger is at
@@ -152,20 +160,7 @@ export function dragMachineReducer(state: DragMachineState, event: DragMachineEv
           if (!state.touchDrag) {
             return state;
           }
-          return {
-            phase: "dragging",
-            pointerId: state.pointerId,
-            pointerType: state.pointerType,
-            touchDrag: state.touchDrag,
-            sourceLeafId: state.sourceLeafId,
-            ...(state.subject != null ? { subject: state.subject } : {}),
-            anchorFootprint: state.anchorFootprint,
-            pointerAnchorOffset: state.pointerAnchorOffset,
-            heldFootprint: heldFootprintAt(state.anchorFootprint, state.pointerAnchorOffset, state.originClient),
-            resolvedTarget: null,
-            atHome: true,
-            leftHome: false,
-          };
+          return enterDragging(state, state.originClient);
         }
         // Sub-threshold release / cancel / interruption: it was a click/tap,
         // nothing was ever mounted — return straight to idle.

@@ -10,7 +10,6 @@ import {
 
 export {
   DEAD_CONTROL_DIM,
-  DEFAULT_TILING_THEME_ID,
   TILING_THEMES,
   TILING_THEME_REGISTRY,
   resolveControlDisabled,

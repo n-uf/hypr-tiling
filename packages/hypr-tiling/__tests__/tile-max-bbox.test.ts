@@ -16,7 +16,7 @@
  *      always win over `maxBBoxPx` under both `resizeFloor: "chrome"` and `"body"`.
  *   5. Invalid values (`undefined`, `0`, negative, `NaN`, `±Infinity`) read as uncapped.
  *   6. `TilingTileSizingSource` accepts `{ id, minBBoxPx }`, `{ id, maxBBoxPx }`, `TilingTile[]`,
- *      and `Map<string, TilingTile>` identically (with `TilingTileMinBBoxSource` as alias).
+ *      and `Map<string, TilingTile>` identically.
  *   7. `layoutsEquivalent` with live `tiles` (`maxBBoxPx`) distinguishes two different stored
  *      ratios clamped identically by `maxBBoxPx` (`false`), while a clean default tree with
  *      `maxBBoxPx` matches itself (`true`).
@@ -61,7 +61,6 @@ import type {
   TilingSplitAxis,
   TilingSplitNode,
   TilingTile,
-  TilingTileMinBBoxSource,
   TilingTileSizingSource,
 } from "../react/types";
 import { seeded } from "./golden/cases";
@@ -181,12 +180,10 @@ describe("H-C1: live TilingTile.maxBBoxPx, tab groups, off-tree purity, and layo
       ];
       const tilesMap = new Map<string, TilingTile>(tilesArray.map((tile) => [tile.id, tile]));
       const structuralArray: TilingTileSizingSource = [{ id: "A", maxBBoxPx: { [key]: capA } }, { id: "B" }];
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- intentionally tests the backwards-compatible alias
-      const aliasSource: TilingTileMinBBoxSource = structuralArray;
 
       const geomArr = resolveLayoutGeometry(tree, container, config, tilesArray);
       const geomMap = resolveLayoutGeometry(tree, container, config, tilesMap);
-      const rectsStruct = resolveLeafRects(tree, container, config, aliasSource);
+      const rectsStruct = resolveLeafRects(tree, container, config, structuralArray);
       const decisions = layoutSplitDecisions(tree, container, config, tilesArray);
       const sides = splitDecisionSides(tree, config, tilesArray);
 
@@ -196,7 +193,7 @@ describe("H-C1: live TilingTile.maxBBoxPx, tab groups, off-tree purity, and layo
         expect("maxBBoxPx" in l).toBe(false);
       }
 
-      // Source shape equivalence: TilingTile[], Map<string, TilingTile>, TilingTileSizingSource, TilingTileMinBBoxSource.
+      // Source shape equivalence: TilingTile[], Map<string, TilingTile>, TilingTileSizingSource.
       expect(geomArr.leaves.get("A")).toEqual(geomMap.leaves.get("A"));
       expect(geomArr.leaves.get("B")).toEqual(geomMap.leaves.get("B"));
       expect(rectsStruct.get("A")).toEqual(geomArr.leaves.get("A"));

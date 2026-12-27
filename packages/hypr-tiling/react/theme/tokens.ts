@@ -209,7 +209,7 @@ export interface TilingThemeDragChromeTokens {
 
 /**
  * Workspace-switch motion tokens. Optional + partial — omitted fields
- * resolve through {@link resolveWorkspaceTransition} to the library defaults
+ * resolve through `resolveWorkspaceTransition` to the library defaults
  * (200 ms, a snappy decel). Same additive slot pattern as `dragChrome`.
  */
 export interface TilingThemeWorkspaceTransitionTokens {

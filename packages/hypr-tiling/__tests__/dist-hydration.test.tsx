@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * Built-artifact guard (runs via `pnpm test:dist` after `pnpm build`): the built package hydrates a page a real
- * server rendered with it. A child `node` process (no `window`) renders the shared scene through `dist/index.cjs`;
+ * server rendered with it. A child `node` process (no `window`) renders the shared scene through `dist/index.mjs`;
  * this jsdom test hydrates that HTML with the same entry and the same scene, outside `act`.
  */
 import { afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
@@ -12,8 +12,8 @@ import * as React from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 
 const packageDir: string = resolve(__dirname, "..");
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the built CommonJS entry, as a host's bundler resolves it
-const dist = require(resolve(packageDir, "dist", "index.cjs")) as typeof import("../index");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the built ESM entry, transformed by jest.dist.config.cjs
+const dist = require(resolve(packageDir, "dist", "index.mjs")) as typeof import("../index");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the scene is plain CommonJS, shared with the child process
 const { scene } = require("./fixtures/hydration-scene.cjs") as {
   scene: (
@@ -46,7 +46,7 @@ afterEach((): void => {
 function serverHtml(): string {
   const stdout: string = execFileSync(
     process.execPath,
-    ["--no-warnings", resolve(__dirname, "fixtures", "ssr-html.cjs")],
+    ["--no-warnings", resolve(__dirname, "fixtures", "ssr-html.mjs")],
     { cwd: packageDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   );
   const report = JSON.parse(stdout.trim().split("\n").pop() ?? "{}") as { html: string | null; error: string | null };

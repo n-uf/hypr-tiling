@@ -10,7 +10,7 @@ import type { TilingCommand } from "./types/commands";
 /** A keyboard modifier a trackpad's wheel run must hold to swipe (`null`: none). */
 export type TilingSwipeModifier = "meta" | "alt" | "shift" | null;
 
-/** The swipe's tunables; every field has a default in {@link TILING_SWIPE_DEFAULTS}. */
+/** The swipe's tunables; every field has a default in `TILING_SWIPE_DEFAULTS`. */
 export interface TilingSwipeConfig {
   /** Travel (CSS px) before a swipe follows the finger or the wheel. Default `24`. */
   thresholdPx: number;

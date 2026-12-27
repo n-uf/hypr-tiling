@@ -4,6 +4,7 @@ import {
 } from "../pane-sizing";
 import type {
   TilingDimension,
+  TilingGroupNode,
   TilingLayoutNode,
   TilingLeafNode,
   TilingPaneSizing,
@@ -34,25 +35,29 @@ function samePaneSizing(
   );
 }
 
+function applySlotSizing<T extends TilingLeafNode | TilingGroupNode>(
+  node: T,
+  sizing: TilingPaneSizing | undefined,
+): T {
+  const hasStatic: boolean =
+    sizing != null && (sizing.width === "static" || sizing.height === "static");
+  const nextSizing: TilingPaneSizing | undefined = hasStatic ? sizing : undefined;
+  if (samePaneSizing(node.sizing, nextSizing)) {
+    return node;
+  }
+  return {
+    ...node,
+    sizing: nextSizing,
+  };
+}
+
 function writeLeafSizing(
   node: TilingLayoutNode,
   leafId: string,
   sizing: TilingPaneSizing | undefined,
 ): TilingLayoutNode {
   if (node.kind === "leaf") {
-    if (node.id !== leafId) {
-      return node;
-    }
-    const hasStatic: boolean =
-      sizing != null && (sizing.width === "static" || sizing.height === "static");
-    const nextSizing: TilingPaneSizing | undefined = hasStatic ? sizing : undefined;
-    if (samePaneSizing(node.sizing, nextSizing)) {
-      return node;
-    }
-    return {
-      ...node,
-      sizing: nextSizing,
-    };
+    return node.id === leafId ? applySlotSizing(node, sizing) : node;
   }
 
   if (node.kind === "group") {
@@ -61,19 +66,7 @@ function writeLeafSizing(
     const targetsMember: boolean = node.members.some(
       (member: TilingLeafNode): boolean => member.id === leafId,
     );
-    if (!targetsMember) {
-      return node;
-    }
-    const hasStatic: boolean =
-      sizing != null && (sizing.width === "static" || sizing.height === "static");
-    const nextSizing: TilingPaneSizing | undefined = hasStatic ? sizing : undefined;
-    if (samePaneSizing(node.sizing, nextSizing)) {
-      return node;
-    }
-    return {
-      ...node,
-      sizing: nextSizing,
-    };
+    return targetsMember ? applySlotSizing(node, sizing) : node;
   }
 
   const nextFirst: TilingLayoutNode = writeLeafSizing(node.first, leafId, sizing);

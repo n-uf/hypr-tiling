@@ -40,20 +40,17 @@ export function useWorkspaceSetRequests({
   const onMoveLeafRef = useLatestRef(onMoveLeaf);
   const onWorkspaceSwitchRef = useLatestRef(onWorkspaceSwitch);
   const innerHandleRef = React.useRef<TilingCommandHandle | null>(null);
-  // The requested state is the wrapper's: the inner renderer remounts on a
-  // switch and is absent on an empty workspace, and the holder outlives both.
-  // A commit of either clears it.
-  const [requestedState] = React.useState<TilingRequestedState>(
-    (): TilingRequestedState => createTilingRequestedState(),
+  // The requested state, command notice and fit slot are the wrapper's: the
+  // inner renderer remounts on a switch and is absent on an empty workspace,
+  // and these holders outlive both. Held in one lazy state object to keep hook
+  // count minimal without changing mount-time initialization or sibling order.
+  const [{ requestedState, commandNotice, fitSlot }] = React.useState(
+    (): Pick<WorkspaceSetRequests, "requestedState" | "commandNotice" | "fitSlot"> => ({
+      requestedState: createTilingRequestedState(),
+      commandNotice: createCommandNotice(),
+      fitSlot: createTilingFitSlot(activeId),
+    }),
   );
-  // The handle's notice is the wrapper's too (the inner renderer asks it, and the wrapper tells last, after its own
-  // effects).
-  const [commandNotice] = React.useState<TilingCommandNotice>(
-    (): TilingCommandNotice => createCommandNotice(),
-  );
-  // The fit slot is the wrapper's for the same reason, with the workspace reset
-  // that waits in it (`heldWorkspaceReset` below).
-  const [fitSlot] = React.useState<TilingFitSlot>((): TilingFitSlot => createTilingFitSlot(activeId));
   const heldResetRef = React.useRef<{ readonly command: TilingCommand; readonly step: TilingWorkspaceStep } | null>(null);
   React.useInsertionEffect((): void => {
     requestedState.clear(); // the wrapper's commit clears what was requested

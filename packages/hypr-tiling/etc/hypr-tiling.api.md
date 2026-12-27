@@ -7,117 +7,13 @@
 import * as React_2 from 'react';
 
 // @public
-export function activeWorkspace(set: TilingWorkspaceSet): TilingWorkspace | null;
-
-// @public
-export function adoptIncomingWorkspaceTrees(input: AdoptIncomingWorkspaceTreesInput): AdoptIncomingWorkspaceTreesResult;
-
-// @public
-export interface AdoptIncomingWorkspaceTreesInput {
-    readonly dropMissingWorkspaces?: boolean;
-    readonly incoming: TilingWorkspaceSet;
-    readonly lastCommitted: TilingWorkspaceTreeMap;
-    readonly localTrees: TilingWorkspaceTreeMap;
-    readonly pending: TilingWorkspaceTreeMap;
-}
-
-// @public
-export interface AdoptIncomingWorkspaceTreesResult {
-    readonly droppedPending: boolean;
-    readonly lastCommitted: Map<TilingWorkspaceId, TilingLayoutNode | null>;
-    readonly localTrees: Map<TilingWorkspaceId, TilingLayoutNode | null>;
-    readonly localTreesChanged: boolean;
-    readonly pending: Map<TilingWorkspaceId, TilingLayoutNode | null>;
-}
-
-// @public
-export function clampUnitProgress(progress: number): number;
-
-// @public
-export function classifyIncomingWorkspaceSet(incoming: TilingWorkspaceSet, lastCommitted: TilingWorkspaceSet, ahead: boolean): IncomingWorkspaceSetKind;
-
-// @public
-export function clientRectContains(rect: TilingClientRect, point: TilingClientPoint): boolean;
-
-// @public
-export function createPersistedTilingLayout(options: CreatePersistedTilingLayoutOptions): PersistedTilingLayout;
-
-// @public
-export interface CreatePersistedTilingLayoutOptions {
-    config: TilingLayoutConfig;
-    expectedTileIds: ReadonlyArray<string>;
-    fallbackLayout: TilingLayoutNode | (() => TilingLayoutNode);
-    heal?: TilingLayoutHealMode;
-    omitDefault?: boolean | PersistedTilingLayoutOmitDefaultOptions;
-    onError?: (error: unknown, operation: PersistedTilingLayoutErrorOperation) => void;
-    resolveContainerSize?: () => TilingLayoutContainerSize;
-    storage?: TilingLayoutStorage;
-    storageKey: string;
-    tiles?: TilingTileSizingSource | (() => TilingTileSizingSource);
-}
-
-// @public
-export function createPersistedTilingWorkspaceSet(options: CreatePersistedTilingWorkspaceSetOptions): PersistedTilingWorkspaceSet;
-
-// @public
-export interface CreatePersistedTilingWorkspaceSetOptions {
-    readonly defaults: TilingWorkspaceSet;
-    readonly expectedTileIds?: ReadonlyArray<string>;
-    readonly geometry?: PersistedTilingWorkspaceSetGeometry;
-    readonly mintLeafId?: (tileId: string) => string;
-    readonly onError?: (error: unknown, operation: "commit" | "clear") => void;
-    readonly orphanPlacement?: TilingWorkspacePlacement;
-    readonly orphanTiles?: "seat-in-active" | "ignore";
-    readonly orphanWorkspaceId?: TilingWorkspaceId;
-    readonly storage?: TilingLayoutStorage;
-    readonly storageKey: string;
-    readonly version: number;
-}
-
-// @public
-export function createWorkspace(set: TilingWorkspaceSet, input: CreateWorkspaceInput): TilingWorkspaceSet;
-
-// @public
-export interface CreateWorkspaceInput {
-    readonly activate?: boolean;
-    readonly at?: number;
-    readonly id: TilingWorkspaceId;
-    readonly layout?: TilingLayoutNode | null;
-    readonly name: string;
-}
-
-// @public
-export function cycleWorkspace(set: TilingWorkspaceSet, direction: TilingPaneCycleDirection): TilingWorkspaceSet;
-
-// @public
 export const DEFAULT_DRAG_ANIMATION_SPEED_PERCENT: number;
-
-// @public
-export const DEFAULT_TILE_ACCENT: TilingTileAccent;
 
 // @public
 export const DEFAULT_TILING_LAYOUT_CONFIG: TilingLayoutConfig;
 
 // @public
-export const DEFAULT_TILING_THEME_ID: TilingThemeId;
-
-// @public
-export const DEFAULT_WORKSPACE_TRANSITION_CONFIG: TilingWorkspaceTransitionConfig;
-
-// @public
-export const DEFAULT_WORKSPACE_TRANSITION_DURATION_MS: number;
-
-// @public
-export const DEFAULT_WORKSPACE_TRANSITION_EASING: string;
-
-// @public
 export function defaultPaneShortLabel(event: TilingPaneShortEvent, title: string | null): string;
-
-// @public
-export function deleteWorkspace(set: TilingWorkspaceSet, id: TilingWorkspaceId): TilingDeleteWorkspaceResult;
-
-// @public
-export function diffWorkspaceTreeLayouts(current: TilingWorkspaceSet, next: TilingWorkspaceSet): ReadonlyArray<TilingWorkspaceTreeDiff>;
 
 // @public
 export const DRAG_ANIMATION_SPEED_MAX_PERCENT: number;
@@ -126,64 +22,13 @@ export const DRAG_ANIMATION_SPEED_MAX_PERCENT: number;
 export const DRAG_ANIMATION_SPEED_MIN_PERCENT: number;
 
 // @public
-export function findWorkspaceById(set: TilingWorkspaceSet, id: TilingWorkspaceId): TilingWorkspace | null;
-
-// @public
-export function fitLayoutToContent<T extends TilingLayoutNode>(layout: T, container: {
-    readonly width: number;
-    readonly height: number;
-}, config: TilingLayoutConfig, fit: TilingFitToContent, options?: TilingFitLayoutOptions): {
-    readonly layout: T;
-    readonly short: TilingPaneFit | null;
-};
-
-// @public
-export function foldPendingTrees(set: TilingWorkspaceSet, pending: TilingWorkspaceTreeMap): TilingWorkspaceSet;
-
-// @public
 export function heldLookForPreview(look: TilingHeldLook, preview: TilingDragPreview): TilingHeldLook;
-
-// @public
-export function hideFromWorkspace(set: TilingWorkspaceSet, leafId: string, from: TilingWorkspaceId): TilingWorkspaceSet;
-
-// @public
-export function hideTileFromWorkspace(set: TilingWorkspaceSet, tileId: string, from: TilingWorkspaceId): TilingHideTileResult;
-
-// @public
-export type IncomingWorkspaceSetKind = "echo" | "stale" | "authoritative";
 
 // @public
 export function isCommandEnabled(command: TilingCommand, gates: TilingCommandGates): boolean;
 
 // @public
 export function isMultiSelectModifierActive(event: MultiSelectModifierState): boolean;
-
-// @public
-export function isWorkspaceNavigationCommand(command: TilingCommand): command is Extract<TilingCommand, {
-    kind: "switch-workspace" | "cycle-workspace" | "move-leaf-to-workspace" | "reveal-tile" | "reset-workspace" | "reset-workspaces";
-}>;
-
-// @public
-export function layoutsEquivalent(a: TilingLayoutNode, b: TilingLayoutNode, options?: TilingLayoutEquivalenceOptions): boolean;
-
-// @public
-export function measureLayoutLeastExtent(layout: TilingLayoutNode, axis: TilingSplitAxis, config: Pick<TilingLayoutConfig, "gapPx" | "minPaneSizePx" | "handleSizePx" | "collapsedExtentPx" | "fold">, options?: TilingFitLayoutOptions): number;
-
-// @public
-export function moveGroupToWorkspace(set: TilingWorkspaceSet, groupId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement): TilingWorkspaceSet;
-
-// @public
-export function moveLeafToWorkspace(set: TilingWorkspaceSet, leafId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement): TilingWorkspaceSet;
-
-// @public
-export function moveTileToWorkspace(set: TilingWorkspaceSet, tileId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement, options?: MoveTileToWorkspaceOptions): TilingWorkspaceSet;
-
-// @public
-export interface MoveTileToWorkspaceOptions {
-    readonly leaf?: {
-        readonly id: string;
-    };
-}
 
 // @public
 export type MultiSelectionAction = {
@@ -201,100 +46,13 @@ export interface MultiSelectModifierState {
 }
 
 // @public
-export function normalizeWorkspaceName(name: string): string | null;
-
-// @public
-export function parseWorkspaceSet(value: unknown): TilingWorkspaceSet | null;
-
-// @public
-export interface PersistedTilingLayout {
-    clear(): TilingLayoutNode;
-    commit(layout: TilingLayoutNode): TilingLayoutNode;
-    has(): boolean;
-    load(): TilingLayoutNode;
-    loadWithStatus(): PersistedTilingLayoutLoad;
-    reset(): TilingLayoutNode;
-}
-
-// @public
-export type PersistedTilingLayoutErrorOperation = "load" | "commit" | "clear" | "reset";
-
-// @public
-export interface PersistedTilingLayoutLoad {
-    readonly layout: TilingLayoutNode;
-    readonly saved: boolean;
-    readonly status: PersistedTilingLayoutStatus;
-}
-
-// @public
-export interface PersistedTilingLayoutOmitDefaultOptions {
-    readonly tolerancePx?: number;
-}
-
-// @public
-export type PersistedTilingLayoutStatus = "absent" | "unreadable" | "incompatible" | "sound" | "repaired";
-
-// @public
-export interface PersistedTilingWorkspaceSet {
-    clear(): TilingWorkspaceSet;
-    commit(set: TilingWorkspaceSet): void;
-    load(): PersistedTilingWorkspaceSetLoad;
-}
-
-// @public
-export interface PersistedTilingWorkspaceSetGeometry {
-    readonly config: TilingLayoutConfig;
-    readonly resolveContainerSize?: () => TilingLayoutContainerSize;
-}
-
-// @public
-export interface PersistedTilingWorkspaceSetLoad {
-    readonly details: ReadonlyArray<TilingWorkspaceSetRepairDetail>;
-    readonly reasons: ReadonlyArray<TilingWorkspaceSetRepairReason>;
-    readonly set: TilingWorkspaceSet;
-    readonly status: PersistedTilingWorkspaceSetStatus;
-}
-
-// @public
-export type PersistedTilingWorkspaceSetStatus = "absent" | "unreadable" | "outdated" | "sound" | "repaired";
-
-// @public
 export function queryTilingLayout(layout: TilingLayoutNode): TilingLayoutQuery;
-
-// @public
-export function queryWorkspaceSet(set: TilingWorkspaceSet): TilingWorkspaceSetQuery;
 
 // @public
 export function readNumberedPaneIds(layout: TilingLayoutNode, maximizedLeafId: string | null): ReadonlyArray<string>;
 
 // @public
-export function removeTile(set: TilingWorkspaceSet, tileId: string): TilingWorkspaceSet;
-
-// @public
-export function renameWorkspace(set: TilingWorkspaceSet, id: TilingWorkspaceId, name: string): TilingWorkspaceSet;
-
-// @public
-export function repairWorkspaceSet(set: TilingWorkspaceSet, options?: RepairWorkspaceSetOptions): TilingWorkspaceSetRepairResult;
-
-// @public
-export interface RepairWorkspaceSetOptions extends WorkspaceSetIntegrityOptions {
-    readonly geometry?: TilingWorkspaceSetGeometry;
-    readonly mintLeafId?: (tileId: string) => string;
-    readonly orphanPlacement?: TilingWorkspacePlacement;
-    readonly orphanWorkspaceId?: TilingWorkspaceId;
-}
-
-// @public
-export function resetWorkspaceLayout(set: TilingWorkspaceSet, defaults: TilingWorkspaceSet, workspaceId?: string): TilingWorkspaceSet;
-
-// @public
-export function resetWorkspaceSet(set: TilingWorkspaceSet, defaults: TilingWorkspaceSet): TilingWorkspaceSet;
-
-// @public
 export function resolveCommandGates(capabilities: ResolvedTilingInteractionCapabilities, mode: TilingRendererMode): TilingCommandGates;
-
-// @public
-export function resolveDragChrome(theme: TilingTheme): TilingThemeDragChromeTokens;
 
 // @public
 export interface ResolvedTilingDragRecoveryCapability {
@@ -500,48 +258,6 @@ export function resolveInteractionCapabilities(capabilities?: TilingInteractionC
 export function resolveJumpedPaneId(layout: TilingLayoutNode, maximizedLeafId: string | null, paneNumber: number): string | null;
 
 // @public
-export function resolveTilingTheme(themeId: TilingThemeId | undefined): TilingTheme;
-
-// @public
-export function resolveTransitionMode(requested: TilingWorkspaceTransitionMode, flags: ResolveTransitionModeFlags): TilingWorkspaceTransitionMode;
-
-// @public
-export interface ResolveTransitionModeFlags {
-    readonly degraded: boolean;
-    readonly reducedMotion: boolean;
-}
-
-// @public
-export function resolveWorkspaceTabHover(targets: ReadonlyArray<TilingWorkspaceTabTarget>, point: TilingClientPoint): TilingWorkspaceTabDragHover | null;
-
-// @public
-export function resolveWorkspaceTabKey(key: string, focusedIndex: number, count: number, orientation?: TilingWorkspaceTabsOrientation): TilingWorkspaceTabKeyAction | null;
-
-// @public
-export function resolveWorkspaceTransition(theme: TilingTheme): TilingThemeWorkspaceTransitionTokens;
-
-// @public
-export function revealTile(set: TilingWorkspaceSet, tileId: string, prefer?: TilingWorkspaceId): TilingRevealTileResult | null;
-
-// @public
-export function sampleTransitionEase(t: number): number;
-
-// @public
-export function setWorkspaceLayout(set: TilingWorkspaceSet, id: TilingWorkspaceId, layout: TilingLayoutNode | null): TilingWorkspaceSet;
-
-// @public
-export function showInWorkspace(set: TilingWorkspaceSet, leafId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement): TilingWorkspaceSet;
-
-// @public
-export function showTileInWorkspace(set: TilingWorkspaceSet, tileId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement): TilingWorkspaceSet;
-
-// @public
-export function switchWorkspace(set: TilingWorkspaceSet, id: TilingWorkspaceId): TilingWorkspaceSet;
-
-// @public
-export const TILING_ACCENT_HUES: Record<TilingTileAccent, TilingAccentHue>;
-
-// @public
 export const TILING_DASHBOARD_PRESET: TilingInteractionCapabilities;
 
 // @public
@@ -551,63 +267,7 @@ export const TILING_DEFAULT_COLLAPSED_EXTENT_PX: number;
 export const TILING_DEFAULT_FOLD_SPINE_PX: number;
 
 // @public
-export const TILING_DEFAULT_WORKSPACE_PLACEMENT: TilingWorkspacePlacement;
-
-// @public
 export const TILING_INTERACTION_CAPABILITY_DEFAULTS: ResolvedTilingInteractionCapabilities;
-
-// @public
-export const TILING_KEEP_SWIPE_ATTRIBUTE: "data-swipe-keep";
-
-// @public
-export const TILING_MAIN_WORKSPACE_ID: TilingWorkspaceId;
-
-// @public
-export const TILING_MAIN_WORKSPACE_NAME: string;
-
-// @public
-export const TILING_PANE_TAB_STRIP_THEME_DEFAULTS: ResolvedTilingGroupTabStripTheme;
-
-// @public
-export const TILING_SPRING_LOAD_DEFAULTS: TilingSpringLoadConfig;
-
-// @public
-export const TILING_SWIPE_DEFAULTS: TilingSwipeConfig;
-
-// @public
-export const TILING_THEME_REGISTRY: Record<TilingThemeId, TilingTheme>;
-
-// @public
-export const TILING_THEMES: readonly TilingTheme[];
-
-// @public
-export const TILING_TILE_ACCENT_SWATCHES: readonly TilingTileAccentSwatch[];
-
-// @public
-export const TILING_TILE_ACCENTS: readonly TilingTileAccent[];
-
-// @public
-export const TILING_WORKSPACE_NAME_MAX_CHARS: number;
-
-// @public @deprecated
-export const TILING_WORKSPACES_MAX: number;
-
-// @public
-export interface TilingAccentHue {
-    readonly focusBorder: string;
-    readonly focusGlow: string;
-    readonly focusGlowSoft: string;
-    readonly focusRing: string;
-    readonly label: string;
-    readonly surfaceBorder: string;
-    readonly surfaceShadow: string;
-    readonly swatch: string;
-    readonly tabBg: string;
-    readonly tabBgSoft: string;
-    readonly tabBorder: string;
-    readonly text: string;
-    readonly textStrong: string;
-}
 
 // @public
 export type TilingAnyWorkspace = TilingWorkspace | TilingSpaceWorkspace;
@@ -619,14 +279,6 @@ export type TilingChromeFocusOutline = "suppress" | "native";
 export interface TilingClientPoint {
     readonly x: number;
     readonly y: number;
-}
-
-// @public
-export interface TilingClientRect {
-    readonly bottom: number;
-    readonly left: number;
-    readonly right: number;
-    readonly top: number;
 }
 
 // @public
@@ -859,12 +511,6 @@ export interface TilingCommandHandle {
 export type TilingControlledChangeReason = "input" | "stale" | "switch";
 
 // @public
-export interface TilingDeleteWorkspaceResult {
-    readonly removedTileIds: ReadonlyArray<string>;
-    readonly set: TilingWorkspaceSet;
-}
-
-// @public
 export type TilingDimension = "width" | "height";
 
 // @public
@@ -889,10 +535,7 @@ export interface TilingDragRecoveryCapability {
 }
 
 // @public
-export type TilingDropAction = "swap" | "edge-insert" | TilingDropActionSplitContainerInsert | "group-merge" | "none";
-
-// @public @deprecated
-export type TilingDropActionSplitContainerInsert = "split-container-insert";
+export type TilingDropAction = "swap" | "edge-insert" | "group-merge" | "none";
 
 // @public
 export interface TilingDropHitZoneGeometryCapability {
@@ -930,11 +573,6 @@ export type TilingExternalDropSubject = {
 
 // @public
 export type TilingFitAxes = "both" | "vertical" | "horizontal";
-
-// @public
-export interface TilingFitLayoutOptions {
-    readonly tiles?: TilingTileSizingSource;
-}
 
 // @public
 export interface TilingFitToContent {
@@ -1042,12 +680,6 @@ export interface TilingGroupTabStripTheme {
 export type TilingHeldLook = "auto" | "title-bar" | "thumbnail" | "fade" | "none";
 
 // @public
-export interface TilingHideTileResult {
-    readonly orphaned: boolean;
-    readonly set: TilingWorkspaceSet;
-}
-
-// @public
 export type TilingInactiveWorkspacesMode = "unmount" | "keep-mounted";
 
 // @public
@@ -1138,27 +770,6 @@ export interface TilingLayoutConfig {
 }
 
 // @public
-export interface TilingLayoutContainerSize {
-    containerHeightPx: number;
-    containerWidthPx: number;
-}
-
-// @public
-export interface TilingLayoutEquivalenceOptions {
-    readonly config?: TilingLayoutConfig;
-    readonly container?: {
-        readonly width: number;
-        readonly height: number;
-    };
-    readonly ratioTolerance?: number;
-    readonly tiles?: TilingTileSizingSource;
-    readonly tolerancePx?: number;
-}
-
-// @public
-export type TilingLayoutHealMode = "structure" | "structure+size";
-
-// @public
 export type TilingLayoutMode = "dwindle" | "master";
 
 // @public
@@ -1172,13 +783,6 @@ export interface TilingLayoutQuery {
     readonly neighborLeafId: (fromLeafId: string, direction: TilingFocusDirection) => string | null;
     readonly splits: ReadonlyArray<TilingSplitNode>;
     readonly tileOrder: ReadonlyArray<string>;
-}
-
-// @public
-export interface TilingLayoutStorage {
-    getItem(key: string): string | null;
-    removeItem(key: string): void;
-    setItem(key: string, value: string): void;
 }
 
 // @public
@@ -1210,26 +814,6 @@ export type TilingLeafPreviewMode = "swap" | "edge-insert" | "group-merge";
 
 // @public
 export type TilingLeafPreviewRole = "drag-source-landing-shadow" | "drop-target-result-shadow";
-
-// @public
-export function TilingLinearView(props: TilingLinearViewProps): React_2.ReactElement;
-
-// @public
-export interface TilingLinearViewProps extends Omit<TilingWorkspacePageStageProps, "children" | "tiles"> {
-    readonly listClassName?: string;
-    readonly listStyle?: React_2.CSSProperties;
-    readonly omitTiles?: ReadonlyArray<string>;
-    readonly renderEmptyWorkspace?: (workspace: TilingWorkspace) => React_2.ReactNode;
-    readonly renderSection?: (section: TilingLinearViewSection) => React_2.ReactNode;
-    readonly tiles: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>;
-}
-
-// @public
-export interface TilingLinearViewSection {
-    readonly count: number;
-    readonly index: number;
-    readonly tile: TilingTile;
-}
 
 // @public
 export type TilingMasterOrientation = "left" | "right" | "top" | "bottom";
@@ -1535,17 +1119,6 @@ export type TilingResizeCapability = "both" | "horizontal" | "vertical" | "none"
 export type TilingResizeFloor = "body" | "chrome";
 
 // @public
-export type TilingRevealTileChanged = "none" | "tab" | "workspace" | "both";
-
-// @public
-export interface TilingRevealTileResult {
-    readonly changed: TilingRevealTileChanged;
-    readonly leafId: string;
-    readonly set: TilingWorkspaceSet;
-    readonly workspaceId: TilingWorkspaceId;
-}
-
-// @public
 export interface TilingSpaceWorkspace<TKind extends string = string, TModel = unknown> {
     readonly id: TilingWorkspaceId;
     readonly name: string;
@@ -1766,9 +1339,6 @@ export interface TilingTileAccentSwatch {
     swatchClassName: string;
 }
 
-// @public @deprecated
-export type TilingTileMinBBoxSource = TilingTileSizingSource;
-
 // @public
 export type TilingTileSizingSource = ReadonlyArray<Pick<TilingTileSpec, "id" | "minBBoxPx" | "maxBBoxPx">> | ReadonlyMap<string, Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx">>;
 
@@ -1802,31 +1372,6 @@ export interface TilingWorkspace {
 
 // @public
 export type TilingWorkspaceId = string;
-
-// @public
-export function TilingWorkspacePageStage(props: TilingWorkspacePageStageProps): React_2.ReactElement;
-
-// @public
-export interface TilingWorkspacePageStageProps {
-    readonly children?: React_2.ReactNode;
-    readonly className?: string;
-    readonly injectStyles?: boolean;
-    readonly interaction?: Pick<TilingInteractionCapabilities, "swipe" | "workspaces">;
-    readonly onWorkspacesChange: (next: TilingWorkspaceSet) => void;
-    readonly style?: React_2.CSSProperties;
-    readonly theme?: TilingTheme;
-    readonly themeId?: TilingThemeId;
-    readonly tiles?: ReadonlyArray<TilingTile> | ReadonlyMap<string, TilingTile>;
-    readonly workspaces: TilingWorkspaceSet;
-}
-
-// @public
-export interface TilingWorkspacePanelElementProps {
-    readonly "aria-labelledby": string;
-    readonly hidden: boolean;
-    readonly id: string;
-    readonly role: "tabpanel";
-}
 
 // @public
 export type TilingWorkspacePlacement = {
@@ -1863,42 +1408,6 @@ export interface TilingWorkspaceSet<W extends TilingAnyWorkspace = TilingWorkspa
 }
 
 // @public
-export type TilingWorkspaceSetCommitReason = "tree" | "lifecycle" | "move" | "reveal";
-
-// @public
-export interface TilingWorkspaceSetController {
-    readonly atDefaults: boolean;
-    readonly create: () => TilingWorkspaceId | null;
-    readonly flush: () => void;
-    readonly moveTile: (tileId: string, to: TilingWorkspaceId, placement?: TilingWorkspacePlacement) => void;
-    readonly onWorkspacesChange: (next: TilingWorkspaceSet) => void;
-    readonly pending: boolean;
-    readonly remove: (id: TilingWorkspaceId) => ReadonlyArray<string>;
-    readonly rename: (id: TilingWorkspaceId, name: string) => void;
-    readonly reset: (scope: "workspace" | "all", workspaceId?: string) => boolean;
-    readonly reveal: (tileId: string) => TilingRevealTileResult | null;
-    readonly set: TilingWorkspaceSet;
-    readonly switch: (id: TilingWorkspaceId) => void;
-}
-
-// @public
-export interface TilingWorkspaceSetControllerOptions {
-    readonly defaults?: TilingWorkspaceSet;
-    readonly maxWorkspaces?: number;
-    readonly mintWorkspaceId?: () => string;
-    readonly nextWorkspaceName: (existing: ReadonlyArray<TilingWorkspace>) => string;
-    readonly onCommit: (next: TilingWorkspaceSet, reason: TilingWorkspaceSetCommitReason) => void;
-    readonly readOnly?: boolean;
-    readonly treeDebounceMs?: number;
-    readonly value: TilingWorkspaceSet;
-}
-
-// @public
-export interface TilingWorkspaceSetGeometry extends TilingLayoutContainerSize {
-    readonly config: TilingLayoutConfig;
-}
-
-// @public
 export interface TilingWorkspaceSetIssue {
     readonly kind: TilingWorkspaceSetIssueKind;
     readonly leafId?: string;
@@ -1909,72 +1418,6 @@ export interface TilingWorkspaceSetIssue {
 
 // @public
 export type TilingWorkspaceSetIssueKind = "no-workspaces" | "empty-workspace-id" | "duplicate-workspace-id" | "invalid-workspace-name" | "active-workspace-missing" | "invalid-tree" | "leaf-tile-binding-mismatch" | "orphan-tile" | "unknown-tile";
-
-// @public
-export interface TilingWorkspaceSetQuery {
-    readonly active: TilingWorkspace;
-    readonly leafCount: (workspaceId: TilingWorkspaceId) => number;
-    readonly leafIds: (workspaceId: TilingWorkspaceId) => ReadonlyArray<string>;
-    readonly neighbour: (workspaceId: TilingWorkspaceId, direction: TilingPaneCycleDirection) => TilingWorkspaceId | null;
-    readonly tileIds: (workspaceId: TilingWorkspaceId) => ReadonlyArray<string>;
-    readonly workspace: (id: TilingWorkspaceId) => TilingWorkspace | null;
-    readonly workspacesOfLeaf: (leafId: string) => ReadonlyArray<TilingWorkspaceId>;
-    readonly workspacesOfTile: (tileId: string) => ReadonlyArray<TilingWorkspaceId>;
-}
-
-// @public
-export interface TilingWorkspaceSetRepairDetail {
-    readonly leafId?: string;
-    readonly reason: TilingWorkspaceSetRepairReason;
-    readonly tileId?: string;
-    readonly workspaceId: TilingWorkspaceId;
-}
-
-// @public
-export type TilingWorkspaceSetRepairReason = "workspace-created" | "workspace-dropped" | "workspace-renamed" | "tree-rebuilt" | "leaf-rebound" | "leaf-removed" | "unknown-tile-pruned" | "orphan-seated" | "geometry-repaired" | "active-reset";
-
-// @public
-export interface TilingWorkspaceSetRepairResult {
-    readonly details: ReadonlyArray<TilingWorkspaceSetRepairDetail>;
-    readonly reasons: ReadonlyArray<TilingWorkspaceSetRepairReason>;
-    readonly set: TilingWorkspaceSet;
-}
-
-// @public
-export interface TilingWorkspaceSwipeFrame {
-    readonly offsetPx: number;
-    readonly outcome?: "commit" | "cancel";
-    readonly pastEnd?: "first" | "last" | null;
-    readonly phase: TilingWorkspaceSwipePhase;
-    readonly position?: number;
-    readonly progress: number;
-}
-
-// @public
-export interface TilingWorkspaceSwipeOptions {
-    config?: Partial<TilingSwipeConfig>;
-    draw?: (frame: TilingWorkspaceSwipeFrame) => void | Promise<void>;
-}
-
-// @public
-export type TilingWorkspaceSwipePhase = "idle" | "armed" | "tracking" | "settling" | "lockout";
-
-// @public
-export function TilingWorkspaceSwipeScope(input: {
-    children?: React_2.ReactNode;
-}): React_2.ReactElement;
-
-// @public
-export interface TilingWorkspaceSwipeSnapshot {
-    pastEnd?: "first" | "last" | null;
-    phase: TilingWorkspaceSwipePhase;
-    position?: number;
-    progress: number;
-    target: TilingWorkspaceSwipeTarget | null;
-}
-
-// @public
-export type TilingWorkspaceSwipeTarget = "prev" | "next";
 
 // @public
 export interface TilingWorkspaceSwitchCapability {
@@ -1996,22 +1439,6 @@ export interface TilingWorkspaceSwitchEvent {
 export type TilingWorkspaceSwitchVia = "tab" | "tab-drop" | "key" | "command" | "swipe" | "spring-load" | "reveal";
 
 // @public
-export interface TilingWorkspaceTab {
-    readonly activate: () => void;
-    readonly close: () => TilingDeleteWorkspaceResult;
-    readonly id: string;
-    readonly index: number;
-    readonly isActive: boolean;
-    readonly isDropTarget: boolean;
-    readonly isFocused: boolean;
-    readonly rename: (name: string) => boolean;
-    readonly requestClose: () => void;
-    readonly requestRename: () => void;
-    readonly tabProps: TilingWorkspaceTabElementProps;
-    readonly workspace: TilingWorkspace;
-}
-
-// @public
 export interface TilingWorkspaceTabDragHover {
     readonly kind: "workspace-tab";
     readonly placement?: TilingWorkspacePlacement;
@@ -2021,251 +1448,10 @@ export interface TilingWorkspaceTabDragHover {
 }
 
 // @public
-export interface TilingWorkspaceTabElementProps {
-    readonly "aria-controls": string;
-    readonly "aria-selected": boolean;
-    readonly "data-active": "" | undefined;
-    readonly "data-drop-target": "" | undefined;
-    readonly "data-workspace-id": string;
-    readonly className: string | undefined;
-    readonly id: string;
-    readonly onClick: () => void;
-    readonly onFocus: () => void;
-    readonly onKeyDown: (event: React_2.KeyboardEvent<HTMLElement>) => void;
-    readonly ref: (element: HTMLElement | null) => void;
-    readonly role: "tab";
-    readonly tabIndex: 0 | -1;
-    readonly type: "button";
-}
-
-// @public
-export type TilingWorkspaceTabKeyAction = {
-    readonly kind: "focus";
-    readonly index: number;
-} | {
-    readonly kind: "activate";
-} | {
-    readonly kind: "rename";
-} | {
-    readonly kind: "close";
-};
-
-// @public
-export interface TilingWorkspaceTablistElementProps {
-    readonly "aria-orientation": TilingWorkspaceTabsOrientation;
-    readonly className: string | undefined;
-    readonly role: "tablist";
-}
-
-// @public
-export function TilingWorkspaceTabs(input: TilingWorkspaceTabsProps): React_2.ReactElement;
-
-// @public
-export type TilingWorkspaceTabsOrientation = "horizontal" | "vertical";
-
-// @public
-export interface TilingWorkspaceTabsProps extends UseTilingWorkspaceTabsOptions {
-    readonly children: (tabs: UseTilingWorkspaceTabsResult) => React_2.ReactNode;
-}
-
-// @public
-export interface TilingWorkspaceTabTarget {
-    readonly placement?: TilingWorkspacePlacement;
-    readonly rect: TilingClientRect;
-    readonly targetId: string;
-    readonly workspaceId: string;
-}
-
-// @public
-export interface TilingWorkspaceTransitionCard {
-    readonly more: number;
-    readonly name: string;
-    readonly titles: ReadonlyArray<string>;
-}
-
-// @public
-export interface TilingWorkspaceTransitionConfig {
-    readonly durationMs: number;
-    readonly easing: string;
-    readonly mode: TilingWorkspaceTransitionMode;
-}
-
-// @public
-export type TilingWorkspaceTransitionDirection = "prev" | "next";
-
-// @public
-export interface TilingWorkspaceTransitionLayerStyle {
-    readonly opacity: number;
-    readonly transform: string;
-}
-
-// @public
 export type TilingWorkspaceTransitionMode = "none" | "slide" | "fade";
 
 // @public
-export interface TilingWorkspaceTransitionTransform {
-    readonly incoming: TilingWorkspaceTransitionLayerStyle;
-    readonly outgoing: TilingWorkspaceTransitionLayerStyle;
-}
-
-// @public
-export interface TilingWorkspaceTreeDiff {
-    readonly layout: TilingLayoutNode | null;
-    readonly workspaceId: TilingWorkspaceId;
-}
-
-// @public
-export type TilingWorkspaceTreeMap = ReadonlyMap<TilingWorkspaceId, TilingLayoutNode | null>;
-
-// @public
-export function transitionTransform(progress: number, direction: TilingWorkspaceTransitionDirection, mode: TilingWorkspaceTransitionMode): TilingWorkspaceTransitionTransform;
-
-// @public
-export function unitProgressFromSigned(signed: number, direction: TilingWorkspaceTransitionDirection): number;
-
-// @public
 export function useTilingTheme(): TilingTheme;
-
-// @public
-export function useTilingWorkspaceSetController(options: TilingWorkspaceSetControllerOptions): TilingWorkspaceSetController;
-
-// @public
-export function useTilingWorkspaceSwipe(elementRef: React_2.RefObject<HTMLElement | null>, controller: TilingWorkspaceSetController, options?: TilingWorkspaceSwipeOptions): TilingWorkspaceSwipeSnapshot;
-
-// @public
-export function useTilingWorkspaceTabs(options: UseTilingWorkspaceTabsOptions): UseTilingWorkspaceTabsResult;
-
-// @public
-export interface UseTilingWorkspaceTabsOptions {
-    readonly activation?: "manual" | "automatic";
-    readonly dropPlacement?: (workspace: TilingWorkspace) => TilingWorkspacePlacement | undefined;
-    readonly idPrefix?: string;
-    readonly onCloseRequest?: (workspace: TilingWorkspace) => void;
-    readonly onRenameRequest?: (workspace: TilingWorkspace) => void;
-    readonly onWorkspacesChange: (workspaces: TilingWorkspaceSet) => void;
-    readonly orientation?: TilingWorkspaceTabsOrientation;
-    readonly theme?: TilingTheme;
-    readonly workspaces: TilingWorkspaceSet;
-}
-
-// @public
-export interface UseTilingWorkspaceTabsResult {
-    readonly activeTab: TilingWorkspaceTab | null;
-    readonly create: (input: CreateWorkspaceInput) => boolean;
-    readonly dropTargetWorkspaceId: string | null;
-    readonly focusTab: (workspaceId: string) => void;
-    readonly panelProps: (workspaceId: string) => TilingWorkspacePanelElementProps;
-    readonly rendererProps: {
-        readonly resolveExternalDragHover: TilingExternalDragHoverResolver;
-        readonly onExternalDragHoverChange: (hover: TilingExternalDragHover | null) => void;
-    };
-    readonly tablistProps: TilingWorkspaceTablistElementProps;
-    readonly tabs: ReadonlyArray<TilingWorkspaceTab>;
-}
-
-// @public
-export function useWorkspaceSwipe(): TilingWorkspaceSwipeSnapshot;
-
-// @public
-export function useWorkspaceTransition(options: UseWorkspaceTransitionOptions): UseWorkspaceTransitionResult;
-
-// @public
-export interface UseWorkspaceTransitionOptions {
-    readonly cues?: ResolvedTilingSwipeCues;
-    readonly durationMs?: number;
-    readonly easing?: string;
-    readonly endLabels?: {
-        readonly first: string | null;
-        readonly last: string | null;
-    };
-    readonly mode?: TilingWorkspaceTransitionMode;
-    readonly onProgress?: (unitProgress: number) => void;
-    readonly onSettled?: (kind: WorkspaceTransitionSettleKind) => void;
-    readonly reducedMotion?: boolean;
-    readonly viewportRef: React_2.RefObject<HTMLElement | null>;
-}
-
-// @public
-export interface UseWorkspaceTransitionResult {
-    readonly activeMode: TilingWorkspaceTransitionMode;
-    readonly begin: (input: {
-        direction: TilingWorkspaceTransitionDirection;
-        mode?: TilingWorkspaceTransitionMode;
-        card?: TilingWorkspaceTransitionCard;
-    }) => void;
-    readonly card?: TilingWorkspaceTransitionCard | null;
-    readonly cardOpacity?: number;
-    readonly direction: TilingWorkspaceTransitionDirection | null;
-    readonly finish: (kind: WorkspaceTransitionSettleKind) => void;
-    readonly incomingStyle: React_2.CSSProperties;
-    readonly outgoingNode: HTMLElement | null;
-    readonly outgoingStyle: React_2.CSSProperties;
-    readonly phase: WorkspaceTransitionPhase;
-    readonly pull?: (offsetPx: number, pastEnd: "first" | "last") => void;
-    readonly pulled?: {
-        readonly offsetPx: number;
-        readonly pastEnd: "first" | "last";
-    } | null;
-    readonly releasePull?: () => void;
-    readonly scrub: (progress: number) => void;
-    readonly treeHidden?: boolean;
-    readonly unitProgress: number;
-}
-
-// @public
-export function viewedWorkspaceSet(value: TilingWorkspaceSet, localTrees: TilingWorkspaceTreeMap, localActiveId?: TilingWorkspaceId | null): TilingWorkspaceSet;
-
-// @public
-export const WORKSPACE_KEY_BINDINGS: ReadonlyArray<TilingKeyBinding>;
-
-// @public
-export function workspaceSetEquals(a: TilingWorkspaceSet, b: TilingWorkspaceSet): boolean;
-
-// @public
-export interface WorkspaceSetIntegrityOptions {
-    readonly expectedTileIds?: ReadonlyArray<string>;
-    readonly orphanTiles?: "seat-in-active" | "ignore";
-}
-
-// @public
-export function workspaceSetIssues(set: TilingWorkspaceSet, options?: WorkspaceSetIntegrityOptions): ReadonlyArray<TilingWorkspaceSetIssue>;
-
-// @public
-export function workspaceSetLayoutMap(set: TilingWorkspaceSet): Map<TilingWorkspaceId, TilingLayoutNode | null>;
-
-// @public
-export function workspaceSetOfLayout(layout: TilingLayoutNode | null, id?: TilingWorkspaceId, name?: string): TilingWorkspaceSet;
-
-// @public
-export function workspaceSetsAlign(left: TilingWorkspaceSet, right: TilingWorkspaceSet): boolean;
-
-// @public
-export type WorkspaceTransitionPhase = "idle" | "scrubbing" | "settling";
-
-// @public
-export type WorkspaceTransitionSettleKind = "commit" | "cancel";
-
-// @public
-export const WorkspaceTransitionStage: React_2.ForwardRefExoticComponent<WorkspaceTransitionStageProps & React_2.RefAttributes<UseWorkspaceTransitionResult>>;
-
-// @public
-export interface WorkspaceTransitionStageProps {
-    readonly children?: React_2.ReactNode;
-    readonly className?: string;
-    readonly cues?: ResolvedTilingSwipeCues;
-    readonly durationMs?: number;
-    readonly easing?: string;
-    readonly endLabels?: {
-        readonly first: string | null;
-        readonly last: string | null;
-    };
-    readonly mode?: TilingWorkspaceTransitionMode;
-    readonly onProgress?: (unitProgress: number) => void;
-    readonly onSettled?: (kind: WorkspaceTransitionSettleKind) => void;
-    readonly progress?: number | null;
-    readonly reducedMotion?: boolean;
-    readonly viewportRef: React_2.RefObject<HTMLElement | null>;
-}
 
 // (No @packageDocumentation comment for this package)
 

@@ -77,8 +77,8 @@ export const MUTANTS = [
     name: "the width share moves in the one shared place (the held look and the drop part both change)",
     package: PKG,
     file: STRIP,
-    find: "export const TITLE_BAR_MIN_WIDTH_SHARE: number = 0.6;\n",
-    replace: "export const TITLE_BAR_MIN_WIDTH_SHARE: number = 0.5;\n",
+    find: "const TITLE_BAR_MIN_WIDTH_SHARE: number = 0.6;\n",
+    replace: "const TITLE_BAR_MIN_WIDTH_SHARE: number = 0.5;\n",
     tests: [HELD_LOOK, PROPERTY],
   },
 ];

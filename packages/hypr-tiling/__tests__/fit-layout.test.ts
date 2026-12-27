@@ -5,8 +5,6 @@ import * as rootEntry from "../index";
 import * as engineEntry from "../engine";
 import {
   TILING_DEFAULT_COLLAPSED_EXTENT_PX,
-  fitLayoutToContent,
-  measureLayoutLeastExtent,
   type TilingFitToContent,
   type TilingGroupNode,
   type TilingLayoutConfig,
@@ -16,6 +14,8 @@ import {
   type TilingTile,
 } from "../index";
 import {
+  fitLayoutToContent,
+  measureLayoutLeastExtent,
   resolveLayoutGeometry,
   setLeafCollapsed,
 } from "../engine";
@@ -891,10 +891,10 @@ describe("fit-partial-and-idempotent: partial dimensions, identity, and entry bo
     expect(second.layout).toBe(first.layout);
   });
 
-  it("exports the unified surface on both . and ./engine with zero @n-uf/placement re-exports (values or types)", () => {
-    expect(rootEntry.fitLayoutToContent).toBe(fitLayoutToContent);
+  it("exports the unified surface on ./engine (not .) with zero @n-uf/placement re-exports (values or types)", () => {
+    expect(Object.prototype.hasOwnProperty.call(rootEntry, "fitLayoutToContent")).toBe(false);
     expect(engineEntry.fitLayoutToContent).toBe(fitLayoutToContent);
-    expect(rootEntry.measureLayoutLeastExtent).toBe(measureLayoutLeastExtent);
+    expect(Object.prototype.hasOwnProperty.call(rootEntry, "measureLayoutLeastExtent")).toBe(false);
     expect(engineEntry.measureLayoutLeastExtent).toBe(measureLayoutLeastExtent);
     const forbiddenNames = [
       "solveStartRatios",

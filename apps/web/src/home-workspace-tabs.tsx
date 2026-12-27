@@ -4,7 +4,7 @@ import {
   type TilingWorkspaceTab,
   type TilingWorkspaceTablistElementProps,
   type TilingWorkspaceSwipeSnapshot,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 import { LIBRARY_VERSION } from "./changelog";
 import { SKIN_FOCUS_RING_ONLY } from "./focus-ring";
 import { HOME_WORKSPACE_ID_CHANGELOG } from "./home-workspaces";

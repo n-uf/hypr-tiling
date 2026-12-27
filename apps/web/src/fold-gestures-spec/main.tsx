@@ -2,9 +2,6 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import {
   TilingRenderer,
-  TilingWorkspaceSwipeScope,
-  useWorkspaceSwipe,
-  type TilingWorkspaceSwipeSnapshot,
   type TilingInteractionCapabilities,
   type TilingLayoutConfig,
   type TilingLayoutNode,
@@ -13,6 +10,11 @@ import {
   type TilingTile,
   type TilingWorkspaceSet,
 } from "@n-uf/hypr-tiling";
+import {
+  TilingWorkspaceSwipeScope,
+  useWorkspaceSwipe,
+  type TilingWorkspaceSwipeSnapshot,
+} from "@n-uf/hypr-tiling/workspaces";
 import "../index.css";
 
 /**

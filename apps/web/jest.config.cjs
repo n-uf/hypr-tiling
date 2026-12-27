@@ -11,7 +11,11 @@ module.exports = {
   moduleNameMapper: {
     // marked ships ESM only; its UMD build loads under Jest's CommonJS runtime.
     "^marked$": path.join(__dirname, "node_modules/marked/lib/marked.umd.js"),
+    "^@n-uf/hypr-tiling/devtools$": path.join(packageDir, "devtools.ts"),
+    "^@n-uf/hypr-tiling/dom$": path.join(packageDir, "dom.ts"),
     "^@n-uf/hypr-tiling/engine$": path.join(packageDir, "engine.ts"),
+    "^@n-uf/hypr-tiling/themes$": path.join(packageDir, "themes.ts"),
+    "^@n-uf/hypr-tiling/workspaces$": path.join(packageDir, "workspaces.ts"),
     "^@n-uf/hypr-tiling$": path.join(packageDir, "index.ts"),
   },
   // @n-uf/motion and @n-uf/placement (hypr-tiling dependencies) and
@@ -40,7 +44,11 @@ module.exports = {
           baseUrl: packageDir,
           paths: {
             "@jest/globals": ["node_modules/@jest/globals/build/index.d.ts"],
+            "@n-uf/hypr-tiling/devtools": ["devtools.ts"],
+            "@n-uf/hypr-tiling/dom": ["dom.ts"],
             "@n-uf/hypr-tiling/engine": ["engine.ts"],
+            "@n-uf/hypr-tiling/themes": ["themes.ts"],
+            "@n-uf/hypr-tiling/workspaces": ["workspaces.ts"],
             "@n-uf/hypr-tiling": ["index.ts"],
             // `moduleResolution: "node"` reads no `exports` map: point the
             // motion, phone-sim and placement subpaths at their declaration files.

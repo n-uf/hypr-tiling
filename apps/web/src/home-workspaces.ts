@@ -1,13 +1,15 @@
+import type {
+  TilingLayoutConfig,
+  TilingLayoutNode,
+} from "@n-uf/hypr-tiling";
 import {
   createPersistedTilingWorkspaceSet,
   type PersistedTilingWorkspaceSet,
-  type TilingLayoutConfig,
   type TilingLayoutContainerSize,
-  type TilingLayoutNode,
   type TilingLayoutStorage,
   type TilingWorkspace,
   type TilingWorkspaceSet,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/engine";
 
 // Seed workspace set for the docs homepage. Workspace 1 (Home) is active on
 // SSR / first paint. Home is four columns: intro over discoverability in the

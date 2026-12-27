@@ -140,7 +140,7 @@ export interface TilingDropIntentState {
   mark?: TilingMark<string> | null;
 }
 
-export interface TilingDropIntentHitZoneDiagnosticEntry {
+interface TilingDropIntentHitZoneDiagnosticEntry {
   zone: TilingEdgeZone;
   isValid: boolean;
   rejectionReason: string | null;

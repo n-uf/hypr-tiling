@@ -1,4 +1,5 @@
 import type { TilingStack } from "@n-uf/placement/tiling";
+import { findLeafById } from "../split/queries";
 import type {
   TilingGroupNode,
   TilingLayoutNode,
@@ -29,13 +30,7 @@ export function leafOfTile(node: TilingLayoutNode | null, tileId: string): Tilin
 
 /** The leaf carrying `leafId` in `node` (a loose leaf or a group member), or null. */
 export function leafOfLeafId(node: TilingLayoutNode, leafId: string): TilingLeafNode | null {
-  if (node.kind === "leaf") {
-    return node.id === leafId ? node : null;
-  }
-  if (node.kind === "group") {
-    return node.members.find((member: TilingLeafNode): boolean => member.id === leafId) ?? null;
-  }
-  return leafOfLeafId(node.first, leafId) ?? leafOfLeafId(node.second, leafId);
+  return findLeafById(node, leafId);
 }
 
 /** The group that has a member carrying `tileId`, or null. */

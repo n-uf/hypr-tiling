@@ -25,7 +25,7 @@ export interface MaxPx {
  * `minBBoxPx` and/or `maxBBoxPx`).
  * @internal
  */
-export interface FrozenTileSizing {
+interface FrozenTileSizing {
   readonly minBBoxPx?: TilingMinBBoxPx;
   readonly maxBBoxPx?: TilingMaxBBoxPx;
 }
@@ -49,9 +49,6 @@ export interface TileSizingEntry {
   readonly hasCaps: boolean;
 }
 
-/** Backwards-compatible internal alias for {@link TileSizingEntry}. @internal */
-export type TileMinEntry = TileSizingEntry;
-
 const EMPTY_TILE_SIZING: TileSizingEntry = { key: "", map: undefined, hasCaps: false };
 
 function isTileSizingArray(
@@ -64,34 +61,23 @@ function isTileSizingArray(
 export const positivePx = (px: number | undefined): number | undefined =>
   px != null && Number.isFinite(px) && px > 0 ? px : undefined;
 
-function normalizedPositiveMinBBox(minBBox: TilingMinBBoxPx | undefined): TilingMinBBoxPx | undefined {
-  if (minBBox == null) return undefined;
-  const widthPx: number | undefined = positivePx(minBBox.widthPx);
-  const heightPx: number | undefined = positivePx(minBBox.heightPx);
+function normalizedPositiveBBox<T extends { widthPx?: number; heightPx?: number }>(bbox: T | undefined): T | undefined {
+  if (bbox == null) return undefined;
+  const widthPx: number | undefined = positivePx(bbox.widthPx);
+  const heightPx: number | undefined = positivePx(bbox.heightPx);
   if (widthPx == null && heightPx == null) return undefined;
   return {
     ...(widthPx != null ? { widthPx } : {}),
     ...(heightPx != null ? { heightPx } : {}),
-  };
-}
-
-function normalizedPositiveMaxBBox(maxBBox: TilingMaxBBoxPx | undefined): TilingMaxBBoxPx | undefined {
-  if (maxBBox == null) return undefined;
-  const widthPx: number | undefined = positivePx(maxBBox.widthPx);
-  const heightPx: number | undefined = positivePx(maxBBox.heightPx);
-  if (widthPx == null && heightPx == null) return undefined;
-  return {
-    ...(widthPx != null ? { widthPx } : {}),
-    ...(heightPx != null ? { heightPx } : {}),
-  };
+  } as T;
 }
 
 function normalizedTileSizing(
   tile: Pick<TilingTileSpec, "minBBoxPx" | "maxBBoxPx"> | undefined,
 ): FrozenTileSizing | undefined {
   if (tile == null) return undefined;
-  const minBBoxPx: TilingMinBBoxPx | undefined = normalizedPositiveMinBBox(tile.minBBoxPx);
-  const maxBBoxPx: TilingMaxBBoxPx | undefined = normalizedPositiveMaxBBox(tile.maxBBoxPx);
+  const minBBoxPx: TilingMinBBoxPx | undefined = normalizedPositiveBBox(tile.minBBoxPx);
+  const maxBBoxPx: TilingMaxBBoxPx | undefined = normalizedPositiveBBox(tile.maxBBoxPx);
   if (minBBoxPx == null && maxBBoxPx == null) return undefined;
   return {
     ...(minBBoxPx != null ? { minBBoxPx } : {}),
@@ -231,15 +217,6 @@ export function tileSizingKeyForLayout(
 ): string {
   return tileSizingEntryForLayout(layout, tiles).key;
 }
-
-/** Backwards-compatible internal alias for {@link tileSizingEntryForLayout}. @internal */
-export const tileMinEntryForLayout = tileSizingEntryForLayout;
-
-/** Backwards-compatible internal alias for {@link tileSizingEntryForSource}. @internal */
-export const tileMinEntryForSource = tileSizingEntryForSource;
-
-/** Backwards-compatible internal alias for {@link tileSizingKeyForLayout}. @internal */
-export const tileMinKeyForLayout = tileSizingKeyForLayout;
 
 /**
  * Active-layout normalized tile map with `maxBBoxPx` stripped (keeping only

@@ -6,7 +6,7 @@ import { createPaneScrollMemory, type PaneScrollCapture, type PaneScrollMemory }
 /** The attribute the stable pool's pane wrapper carries (its tile id). */
 export const STABLE_PANE_ATTRIBUTE: string = "data-hpt-pane";
 /** The attribute of the hidden pool a pane is parked in. */
-export const STABLE_PANE_POOL_ATTRIBUTE: string = "data-hpt-pane-pool";
+const STABLE_PANE_POOL_ATTRIBUTE: string = "data-hpt-pane-pool";
 
 const isParkedInPool = (element: Element): boolean => element.closest(`[${STABLE_PANE_POOL_ATTRIBUTE}]`) != null;
 

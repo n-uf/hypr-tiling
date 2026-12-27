@@ -86,7 +86,7 @@ function inFrame(view: Window): boolean {
  * Whether the root should contain vertical overscroll now: not in a frame, and no scroll container between the root
  * and the top (its ancestors, then the document) can scroll vertically.
  */
-export function shouldContainPaneOverscroll(root: HTMLElement): boolean {
+function shouldContainPaneOverscroll(root: HTMLElement): boolean {
   const doc: Document = root.ownerDocument;
   const view: Window | null = doc.defaultView;
   if (view == null || inFrame(view)) {

@@ -39,7 +39,7 @@ export interface FoldPreview {
   readonly turned: TilingFold;
 }
 
-export const EMPTY_FOLD_LOOKUP: FoldLookup = {
+const EMPTY_FOLD_LOOKUP: FoldLookup = {
   foldBySplitId: null,
   railMembersBySplitId: null,
   spineByLeafId: null,

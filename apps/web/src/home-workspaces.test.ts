@@ -1,13 +1,13 @@
 import { describe, expect, it } from "@jest/globals";
+import type { TilingLayoutNode } from "@n-uf/hypr-tiling";
 import {
   createWorkspace,
+  isStructurallyValidLayout,
   setWorkspaceLayout,
   switchWorkspace,
-  type TilingLayoutNode,
   type TilingLayoutStorage,
   type TilingWorkspaceSet,
-} from "@n-uf/hypr-tiling";
-import { isStructurallyValidLayout } from "@n-uf/hypr-tiling/engine";
+} from "@n-uf/hypr-tiling/engine";
 import {
   createHomeWorkspaceStore,
   HOME_HERO_GROUP_ID,

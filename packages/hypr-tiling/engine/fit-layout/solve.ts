@@ -43,6 +43,16 @@ import {
   sanitizePx,
   toPaneFit,
 } from "./helpers";
+
+function collectSolvedSplitIds<K>(solved: ReadonlyMap<Split<K>, number>): Set<string> {
+  const solvedIds = new Set<string>();
+  for (const mapped of solved.keys()) {
+    if (!("pane" in mapped) && mapped.id !== undefined) {
+      solvedIds.add(mapped.id);
+    }
+  }
+  return solvedIds;
+}
 import type { TilingFitAxes, TilingFitLayoutOptions, TilingFitToContent, TilingFitToContentWithAxes } from "./types";
 
 /**
@@ -198,12 +208,7 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
         }),
         axes,
       );
-      const solvedIds = new Set<string>();
-      for (const mapped of solved.keys()) {
-        if (!("pane" in mapped) && mapped.id !== undefined) {
-          solvedIds.add(mapped.id);
-        }
-      }
+      const solvedIds = collectSolvedSplitIds(solved);
       const next: T = applySolvedRatios(layout, solved, (mapped: Split<string>): TilingSplitNode | undefined =>
         "pane" in mapped || mapped.id === undefined ? undefined : splitById.get(mapped.id),
       );
@@ -260,12 +265,7 @@ export function fitLayoutToContent<T extends TilingLayoutNode>(
     }),
     axes,
   );
-  const solvedIds = new Set<string>();
-  for (const mapped of solved.keys()) {
-    if (!("pane" in mapped) && mapped.id !== undefined) {
-      solvedIds.add(mapped.id);
-    }
-  }
+  const solvedIds = collectSolvedSplitIds(solved);
   const next: T = applySolvedRatios(layout, solved, (mapped: Split<number>): TilingSplitNode | undefined =>
     ctx.splitOfMapped.get(mapped),
   );

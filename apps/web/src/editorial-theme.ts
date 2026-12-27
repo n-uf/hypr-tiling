@@ -1,4 +1,4 @@
-import { resolveTilingTheme, type TilingTheme } from "@n-uf/hypr-tiling";
+import { resolveTilingTheme, type TilingTheme } from "@n-uf/hypr-tiling/themes";
 
 /**
  * The library theme the Editorial skin draws with: the built-in `mosaic`, whose renderer-owned surfaces are transparent

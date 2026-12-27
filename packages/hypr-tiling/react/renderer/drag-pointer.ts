@@ -1,5 +1,6 @@
 /** Small reads of a drag's pointer, its handle and its target. */
-import type { DragPointerType } from "../../engine/drag-machine";
+import type * as React from "react";
+import type { DragMachineEvent, DragPointerType } from "../../engine/drag-machine";
 import type { TilingDropIntentState as TilingDropState } from "../../engine/drop-intent-resolver";
 import type { TilingRect } from "../../engine/leaf-geometry";
 import type { TilingExternalDragHover } from "../types";
@@ -20,7 +21,7 @@ export function isSameExternalDragTarget(
     : true;
 }
 
-export function resolveDragPointerType(pointerType: string): DragPointerType {
+function resolveDragPointerType(pointerType: string): DragPointerType {
   if (pointerType === "touch") {
     return "touch";
   }
@@ -88,4 +89,42 @@ export function isPointerLikeEvent(
   event: MouseEvent | PointerEvent,
 ): event is PointerEvent {
   return "pointerId" in event;
+}
+
+/** Record press state and dispatch `POINTER_DOWN` into the drag machine. @internal */
+export function armDragPointerDown(input: {
+  readonly event: React.PointerEvent<HTMLElement>;
+  readonly anchor: TilingClientRectLike;
+  readonly sourceLeafId: string;
+  readonly subject?: "group" | "pane";
+  readonly holdOnly: boolean;
+  readonly lastDragClientPointRef: React.RefObject<{ x: number; y: number } | null>;
+  readonly pressHandleRef: React.RefObject<{ readonly element: HTMLElement; readonly rect: TilingClientRectLike } | null>;
+  readonly dispatchDrag: (event: Extract<DragMachineEvent, { type: "POINTER_DOWN" }>) => void;
+}): void {
+  const { event, anchor, sourceLeafId, subject, holdOnly, lastDragClientPointRef, pressHandleRef, dispatchDrag } = input;
+  lastDragClientPointRef.current = { x: event.clientX, y: event.clientY };
+  pressHandleRef.current = {
+    element: event.currentTarget,
+    rect: event.currentTarget.getBoundingClientRect(),
+  };
+  dispatchDrag({
+    type: "POINTER_DOWN",
+    pointerId: event.nativeEvent.pointerId,
+    pointerType: resolveDragPointerType(event.pointerType),
+    holdOnly,
+    sourceLeafId,
+    ...(subject != null ? { subject } : {}),
+    anchorFootprint: {
+      left: anchor.left,
+      top: anchor.top,
+      width: anchor.width,
+      height: anchor.height,
+    },
+    pointerAnchorOffset: {
+      x: event.clientX - anchor.left,
+      y: event.clientY - anchor.top,
+    },
+    originClient: { x: event.clientX, y: event.clientY },
+  });
 }

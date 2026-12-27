@@ -90,7 +90,7 @@ function stripElementIdentity(el: Element): void {
  * descendant so the clone cannot steal `getElementById` / `[data-leaf-id]`
  * queries from the live incoming tree.
  */
-export function stripCloneIdentity(root: HTMLElement): void {
+function stripCloneIdentity(root: HTMLElement): void {
   stripElementIdentity(root);
   const descendants: NodeListOf<Element> = root.querySelectorAll("*");
   for (let i: number = 0; i < descendants.length; i += 1) {
@@ -151,10 +151,10 @@ export const WORKSPACE_TRANSITION_FRAME_ATTR = "data-hpt-workspace-transition-fr
  * They stay mounted while hidden; a capture leaves them out, so no canvas is
  * copied and no iframe is cloned for them.
  */
-export const HIDDEN_PANES_SELECTOR: string = "[data-hpt-undrawn], [data-hpt-pane-pool]";
+const HIDDEN_PANES_SELECTOR: string = "[data-hpt-undrawn], [data-hpt-pane-pool]";
 
 /** Remove the hidden panes ({@link HIDDEN_PANES_SELECTOR}) from a clone, before it is inserted anywhere. */
-export function removeHiddenPanes(root: HTMLElement): void {
+function removeHiddenPanes(root: HTMLElement): void {
   for (const hidden of Array.from(root.querySelectorAll(HIDDEN_PANES_SELECTOR))) {
     hidden.remove();
   }
@@ -165,7 +165,7 @@ export function removeHiddenPanes(root: HTMLElement): void {
  * mid-flight second `begin` captures the live view; pairing must ignore
  * bitmaps that belong to the outgoing clone already in the overlay.
  */
-export function liveCanvases(root: HTMLElement): HTMLCanvasElement[] {
+function liveCanvases(root: HTMLElement): HTMLCanvasElement[] {
   const all: NodeListOf<HTMLCanvasElement> = root.querySelectorAll("canvas");
   const live: HTMLCanvasElement[] = [];
   for (let i: number = 0; i < all.length; i += 1) {
@@ -186,7 +186,7 @@ export function liveCanvases(root: HTMLElement): HTMLCanvasElement[] {
  * (`getContext("2d").drawImage(source, 0, 0)` at the source intrinsic
  * size). Returns `true` when any canvas could not be copied.
  */
-export function copyCanvasBitmaps(
+function copyCanvasBitmaps(
   sourceRoot: HTMLElement,
   cloneRoot: HTMLElement,
   pixelBudget: number = VIEW_CAPTURE_CANVAS_PIXEL_BUDGET,

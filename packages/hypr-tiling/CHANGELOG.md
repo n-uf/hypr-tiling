@@ -7,6 +7,51 @@ SemVer "major" bump. The library is in active development, and any release may
 include breaking changes. Read the per-release notes below before upgrading —
 the version number alone does not flag them.
 
+## 26.12.16 — 2026-12-25
+
+Breaking cleanup release. `@n-uf/hypr-tiling` now ships ESM-only (`"type": "module"`, zero `.cjs` output), drops all deprecated root (`.`) re-exports in favor of the focused subpath entries (`./engine`, `./workspaces`, `./themes`), and removes three deprecated legacy symbols (`TilingTileMinBBoxSource`, `TILING_WORKSPACES_MAX`, `TilingDropActionSplitContainerInsert`).
+
+### Breaking: ESM-only package (`"type": "module"`)
+
+- **Changed: `@n-uf/hypr-tiling` is now ESM-only.** `package.json` declares `"type": "module"`, removes `"main"`, and removes all `"require"` branches from `"exports"` (every JS subpath exposes `types` + `import` only). The build no longer emits `dist/*.cjs` files.
+- **Migration:** use ESM `import` (or dynamic `import()` from CommonJS, or Node 22.12+ / bundlers that resolve ESM exports). React-free entries (`./engine`, `./dom`, `./themes`) continue to emit standalone ESM bundles with zero `"use client"` directive and zero React imports; React entries (`.`, `./devtools`, `./workspaces`) keep `"use client"`.
+
+### Breaking: dropped deprecated root (`.`) re-exports
+
+All 21 deprecated re-export blocks on `@n-uf/hypr-tiling` have been removed. Every removed symbol remains exported from its canonical subpath:
+
+- **Import from `@n-uf/hypr-tiling/themes`:**
+  - Accent palette: `DEFAULT_TILE_ACCENT`, `TILING_TILE_ACCENTS`, `TILING_TILE_ACCENT_SWATCHES`, `TILING_ACCENT_HUES`, `TilingAccentHue`.
+  - Built-in themes & pure resolvers: `DEFAULT_TILING_THEME_ID`, `TILING_THEMES`, `TILING_THEME_REGISTRY`, `resolveDragChrome`, `resolveTilingTheme`, `resolveWorkspaceTransition`.
+  - Tab-strip theme defaults: `TILING_PANE_TAB_STRIP_THEME_DEFAULTS`.
+  - (`TilingTheme`, `TilingThemeId`, and the `TilingTheme*Tokens` interfaces remain exported as types on `.` for `TilingThemeProvider`, `useTilingTheme`, and `TilingRendererProps` signatures, and are also exported from `./themes`.)
+- **Import from `@n-uf/hypr-tiling/engine`:**
+  - Start-ratio fitting: `fitLayoutToContent`, `measureLayoutLeastExtent`, `TilingFitLayoutOptions`.
+  - Pure workspace-set operations & types: `TILING_DEFAULT_WORKSPACE_PLACEMENT`, `TILING_MAIN_WORKSPACE_ID`, `TILING_MAIN_WORKSPACE_NAME`, `TILING_WORKSPACE_NAME_MAX_CHARS`, `activeWorkspace`, `createWorkspace`, `cycleWorkspace`, `deleteWorkspace`, `findWorkspaceById`, `hideFromWorkspace`, `moveGroupToWorkspace`, `moveLeafToWorkspace`, `normalizeWorkspaceName`, `parseWorkspaceSet`, `queryWorkspaceSet`, `renameWorkspace`, `repairWorkspaceSet`, `resetWorkspaceLayout`, `resetWorkspaceSet`, `setWorkspaceLayout`, `showInWorkspace`, `switchWorkspace`, `workspaceSetEquals`, `workspaceSetIssues`, `workspaceSetOfLayout`, `CreateWorkspaceInput`, `RepairWorkspaceSetOptions`, `TilingDeleteWorkspaceResult`, `TilingWorkspaceSetGeometry`, `TilingWorkspaceSetQuery`, `TilingWorkspaceSetRepairDetail`, `TilingWorkspaceSetRepairReason`, `TilingWorkspaceSetRepairResult`, `WorkspaceSetIntegrityOptions`.
+  - Tile-keyed workspace-set operations: `hideTileFromWorkspace`, `moveTileToWorkspace`, `removeTile`, `revealTile`, `showTileInWorkspace`, `MoveTileToWorkspaceOptions`, `TilingHideTileResult`, `TilingRevealTileChanged`, `TilingRevealTileResult`.
+  - Pure workspace-set controller helpers: `adoptIncomingWorkspaceTrees`, `classifyIncomingWorkspaceSet`, `diffWorkspaceTreeLayouts`, `foldPendingTrees`, `viewedWorkspaceSet`, `workspaceSetLayoutMap`, `workspaceSetsAlign`, `AdoptIncomingWorkspaceTreesInput`, `AdoptIncomingWorkspaceTreesResult`, `IncomingWorkspaceSetKind`, `TilingWorkspaceTreeDiff`, `TilingWorkspaceTreeMap`.
+  - Persistence & layout equivalence: `createPersistedTilingLayout`, `CreatePersistedTilingLayoutOptions`, `PersistedTilingLayout`, `PersistedTilingLayoutErrorOperation`, `PersistedTilingLayoutLoad`, `PersistedTilingLayoutOmitDefaultOptions`, `PersistedTilingLayoutStatus`, `TilingLayoutContainerSize`, `TilingLayoutHealMode`, `TilingLayoutStorage`, `layoutsEquivalent`, `TilingLayoutEquivalenceOptions`, `createPersistedTilingWorkspaceSet`, `CreatePersistedTilingWorkspaceSetOptions`, `PersistedTilingWorkspaceSet`, `PersistedTilingWorkspaceSetGeometry`, `PersistedTilingWorkspaceSetLoad`, `PersistedTilingWorkspaceSetStatus`.
+  - Workspace commands & key bindings: `isWorkspaceNavigationCommand`, `WORKSPACE_KEY_BINDINGS`.
+  - (`TilingWorkspace`, `TilingWorkspaceId`, `TilingWorkspaceSet`, `TilingWorkspaceSetIssue`, `TilingWorkspaceSetIssueKind` remain exported as types on `.` for `TilingRendererProps` signatures, and are also exported from `./engine`.)
+- **Import from `@n-uf/hypr-tiling/workspaces` (pure helpers also on `@n-uf/hypr-tiling/engine`):**
+  - Workspace tab strip & hook: `TilingWorkspaceTabs`, `useTilingWorkspaceTabs`, `TilingWorkspacePanelElementProps`, `TilingWorkspaceTab`, `TilingWorkspaceTabElementProps`, `TilingWorkspaceTablistElementProps`, `TilingWorkspaceTabsProps`, `UseTilingWorkspaceTabsOptions`, `UseTilingWorkspaceTabsResult`.
+  - Workspace-set controller hook: `useTilingWorkspaceSetController`, `TilingWorkspaceSetCommitReason`, `TilingWorkspaceSetController`, `TilingWorkspaceSetControllerOptions`.
+  - Workspace page & linear view: `TilingLinearView`, `TilingWorkspacePageStage`, `TilingLinearViewProps`, `TilingLinearViewSection`, `TilingWorkspacePageStageProps`.
+  - Workspace transition stage & hook: `WorkspaceTransitionStage`, `useWorkspaceTransition`, `TilingWorkspaceTransitionCard`, `UseWorkspaceTransitionOptions`, `UseWorkspaceTransitionResult`, `WorkspaceTransitionPhase`, `WorkspaceTransitionSettleKind`, `WorkspaceTransitionStageProps`.
+  - Workspace swipe hooks & scope: `TILING_KEEP_SWIPE_ATTRIBUTE`, `TilingWorkspaceSwipeScope`, `useTilingWorkspaceSwipe`, `useWorkspaceSwipe`, `TilingWorkspaceSwipeFrame`, `TilingWorkspaceSwipeOptions`.
+  - Pure tab, transition, swipe, and spring-load helpers & defaults (exported from both `./workspaces` and `./engine`): `clientRectContains`, `resolveWorkspaceTabHover`, `resolveWorkspaceTabKey`, `TilingClientRect`, `TilingWorkspaceTabKeyAction`, `TilingWorkspaceTabTarget`, `TilingWorkspaceTabsOrientation`, `DEFAULT_WORKSPACE_TRANSITION_CONFIG`, `DEFAULT_WORKSPACE_TRANSITION_DURATION_MS`, `DEFAULT_WORKSPACE_TRANSITION_EASING`, `clampUnitProgress`, `resolveTransitionMode`, `sampleTransitionEase`, `transitionTransform`, `unitProgressFromSigned`, `ResolveTransitionModeFlags`, `TilingWorkspaceTransitionConfig`, `TilingWorkspaceTransitionDirection`, `TilingWorkspaceTransitionLayerStyle`, `TilingWorkspaceTransitionTransform`, `TILING_SWIPE_DEFAULTS`, `TilingWorkspaceSwipePhase`, `TilingWorkspaceSwipeSnapshot`, `TilingWorkspaceSwipeTarget`, `TILING_SPRING_LOAD_DEFAULTS`.
+  - (`TilingSwipeConfig`, `TilingSwipeModifier`, `TilingSpringLoadCapability`, `TilingSpringLoadConfig`, `TilingWorkspaceTransitionMode` remain exported as types on `.` for `TilingRendererProps` signatures.)
+
+### Breaking: removed deprecated legacy symbols
+
+- **Removed: `TilingTileMinBBoxSource`** (from `.` and `./engine`). Use `TilingTileSizingSource`.
+- **Removed: `TILING_WORKSPACES_MAX`** (from `.` and `./engine`). Workspace sets are unlimited; pass `maxWorkspaces` on `useTilingWorkspaceSetController` (default `12`) when you want a tab-strip cap.
+- **Removed: `TilingDropActionSplitContainerInsert`** and the `"split-container-insert"` member of `TilingDropAction` (from `.`, `./engine`, and `./dom`). No drop produced it; drop any dead branch matching `"split-container-insert"`.
+
+### Fixed
+
+- **Fixed: two edge cases of the style layers from `26.12.15`.** In a shadow root whose host `<style>` or `<link>` sits inside a wrapper element, `@layer base` is now declared ahead of that wrapper; before, only sheets right inside the root were seen, and the built-in styles outranked the host's layers. And when a page swap replaces the head with one that names `base` itself, a sheet mounted after it no longer counts on the `<style data-hpt-style-layers="base">` that went with the old head, which could leave that element on the page after its last user.
+
 ## 26.12.15 — 2026-12-25
 
 A patch on `26.12.14`: the built-in styles no longer outrank a host's own cascade layers. No API, peer or bundling changes.

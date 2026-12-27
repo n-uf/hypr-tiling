@@ -17,6 +17,7 @@ import * as React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from "typescript";
 import * as libraryIndex from "../index";
+import * as libraryThemes from "../themes";
 import { TilingRenderer } from "../react/tiling-renderer";
 import * as paneControls from "../engine/pane-controls";
 import type { TilingPaneControlsAvailability, TilingPaneControlsInputs } from "../engine/pane-controls";
@@ -35,7 +36,12 @@ const CANVAS_THEME: TilingTheme = ((): TilingTheme => {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2020, jsx: JsxEmit.React },
   });
   const module = { exports: {} as { CANVAS_THEME?: TilingTheme } };
-  const load = (name: string): unknown => (name === "@n-uf/hypr-tiling" ? libraryIndex : jest.requireActual(name));
+  const load = (name: string): unknown =>
+    name === "@n-uf/hypr-tiling"
+      ? libraryIndex
+      : name === "@n-uf/hypr-tiling/themes"
+        ? libraryThemes
+        : jest.requireActual(name);
   const run = runInThisContext(`(function (require, module, exports) {\n${outputText}\n})`) as (
     require: (name: string) => unknown,
     module: { exports: object },
